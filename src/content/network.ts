@@ -336,7 +336,11 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
   if (!open) throw new Error('The Message button is unavailable on this profile.');
   const name = textOf(top.querySelector('h1, h2')),
     before = new Set(chatWindows());
-  const mine = (): HTMLElement[] => {
+  const EDITOR = '[role="textbox"][contenteditable="true"], .msg-form__contenteditable';
+  const headerOf = (e: ParentNode): string =>
+    plain(textOf(e.querySelector('.msg-overlay-bubble-header__title, .msg-entity-lockup__entity-title, header h2')));
+  /** Every window on the page that belongs to this recipient, however LinkedIn happens to be showing it. */
+  const candidates = (): HTMLElement[] => {
     const found = conversations(cmd.url, name);
     if (found.length) return found;
     // LinkedIn navigated to the full-page thread (the Message link) instead of opening an overlay — use it, but
@@ -347,17 +351,51 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
     const opened = chatWindows().filter(w => !before.has(w));
     return opened.length === 1 ? opened : [];
   };
+  /*
+   * The window to type into. Several windows can legitimately belong to one person: LinkedIn keeps a collapsed
+   * bubble beside an expanded conversation, which is the ordinary state for someone already messaged. Treating
+   * "more than one" as "none" reported those as "the window did not open", so an existing conversation was never
+   * recognised, the send was retried every five minutes, and the person was finally skipped. Windows for the SAME
+   * person are the same conversation, so the one that can be typed into wins; only windows that disagree about
+   * whose they are are refused, and they are refused in words that say so.
+   */
+  let clash = false;
+  const pick = (): HTMLElement | null => {
+    clash = false;
+    const found = candidates();
+    if (found.length <= 1) return found[0] ?? null;
+    const wrong = found.filter(w => {
+      const header = headerOf(w);
+      return !!header && header !== plain(name);
+    });
+    if (wrong.length) {
+      clash = true;
+      return null;
+    }
+    const typable = found.filter(w => [...w.querySelectorAll<HTMLElement>(EDITOR)].some(visible));
+    if (typable.length === 1) return typable[0]!;
+    const exact = (typable.length ? typable : found).filter(w =>
+      [...w.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')].some(a => profileUrl(a.href) === cmd.url),
+    );
+    if (exact.length === 1) return exact[0]!;
+    clash = true;
+    return null;
+  };
+  /** Already in touch. True for any of this person's windows: identifying one exactly only matters for typing. */
+  const inTouch = (): boolean => candidates().some(w => !!w.querySelector(HISTORY));
   if (!conversations(cmd.url, name).length) open.click();
-  const conversation = await wait(
-    () => {
-      const found = mine();
-      return found.length === 1 ? found[0] : null;
-    },
-    signal,
-    18000,
-  ).catch(() => {
-    throw new Error('The message window for this person did not open, so the message was NOT sent.');
+  const resolved = await wait<HTMLElement | 'history'>(() => (inTouch() ? 'history' : pick()), signal, 18000).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    return null;
   });
+  if (resolved === 'history') return { state: 'conversation' };
+  if (!resolved)
+    throw new Error(
+      clash
+        ? 'More than one LinkedIn message window matched this person, so it was not clear which one to use. Nothing was sent.'
+        : 'The message window for this person did not open, so the message was NOT sent.',
+    );
+  const conversation = resolved;
   const editor = await wait(
     () =>
       [...conversation.querySelectorAll<HTMLElement>('[role="textbox"][contenteditable="true"], .msg-form__contenteditable')].find(visible),
@@ -369,7 +407,7 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
   // Give an existing thread time to load: its messages appear a moment after the window does.
   await sleep(3000, signal);
   // Already in touch: nothing is typed or sent. The engine files this person as "in conversation", not as a problem.
-  if (conversation.querySelector(HISTORY)) return { state: 'conversation' };
+  if (inTouch()) return { state: 'conversation' };
   if (readEditor(editor).trim()) throw new Error('This conversation has an unsent draft. It has been left untouched.');
   insert(editor, cmd.body);
   if (!sameText(readEditor(editor), cmd.body)) throw new Error('The introduction could not be verified.');

@@ -1265,7 +1265,7 @@ async function sweepAcceptances(s: NetworkState, signal: AbortSignal, onRequest 
     current.nextSweepAt = now + ACCEPTANCE_SWEEP + Math.floor(Math.random() * 600000);
     current.status = names.length
       ? `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} accepted your invitation.`
-      : 'No new acceptances yet. Checking again in about 2 hours.';
+      : 'No new acceptances since the last check. Checking again in about 2 hours.';
     return current;
   });
   if ((await getNetwork()).contacts.some(p => p.state === 'pending' && p.requestedAt > 0)) await closeGoneInvitations(connected, signal);
@@ -1576,6 +1576,16 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
         current.status = `${p.name}: LinkedIn requires their email to connect. Moved to Needs you.`;
         return current;
       });
+    } else if (/more than one linkedin message window/i.test(message)) {
+      // Retrying resolves nothing here: the same windows will still be there in five minutes. Hand it over
+      // instead of burning attempts and finally filing a connected person as skipped.
+      p.state = 'attention';
+      p.reason = `${message} Open the conversation in LinkedIn and send it yourself, or close the spare message window and press Try again.`;
+      await updateNetwork(current => {
+        current.actions = current.actions.filter(a => !(a.at === intent.at && a.url === p.url && a.kind === kind));
+        current.status = `${p.name}: more than one message window matched, so nothing was sent. Moved to Needs you.`;
+        return current;
+      });
     } else if (RECIPIENT_ONLY.test(message)) {
       // Nothing was submitted and the problem is this one profile: skip them and keep going.
       p.state = 'skipped';
@@ -1850,11 +1860,24 @@ async function run(): Promise<void> {
       return;
     }
     if (referralsOnly) {
+      /*
+       * Status is one field and the last writer wins, so a run that ended on "Could not send to …" used to sign
+       * off with a sentence shaped like success. Anything unresolved is named here instead of being papered over.
+       */
+      const needsYou = view.contacts.filter(p => p.state === 'attention').length,
+        retrying = view.contacts.filter(p => (p.retryAfter ?? 0) > Date.now() && !!p.lastError).length;
+      const outstanding = needsYou
+        ? `${needsYou} ${needsYou === 1 ? 'person needs' : 'people need'} you. `
+        : retrying
+          ? `Retrying ${retrying === 1 ? 'one person' : `${retrying} people`} shortly. `
+          : '';
       await note(
         s,
         view.contacts.some(p => p.state === 'pending')
-          ? 'Referral invitations are out. Acceptances are checked every 2 hours.'
-          : 'Referral outreach is up to date.',
+          ? `${outstanding}Referral invitations are out. Acceptances are checked every 2 hours.`
+          : outstanding
+            ? `${outstanding}Nothing else is waiting to go out.`
+            : 'Referral outreach is up to date.',
       );
       return;
     }
