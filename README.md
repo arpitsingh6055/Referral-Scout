@@ -156,6 +156,13 @@ pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 - **No Credential Capture:** Operates inside your own signed-in tabs; passwords and session cookies are never collected or stored.
 - **Opt-In Usage Counting Off by Default:** Never enabled automatically; even when opted in manually in Settings, transmits only an anonymous install UUID, display name, and LinkedIn handle (never CVs, emails, jobs, or messages).
 
+## LinkedIn Terms & Account Risk
+
+LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn's limits, sends
+nothing you have not approved, and halts the moment LinkedIn shows a security check — but any automation on
+LinkedIn carries a real risk that your account is warned, restricted or closed. The product asks you to accept
+that risk once, before the first invitation or message, and will not send until you do. No pacing removes it.
+
 See [PRIVACY POLICY](docs/privacy.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [CHANGELOG.md](CHANGELOG.md).
 
 ## License

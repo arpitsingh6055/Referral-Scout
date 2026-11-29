@@ -66,6 +66,7 @@ async function seed(patch: Partial<ReturnType<typeof emptyNetwork>> = {}, settin
   return updateNetwork(() => ({
     ...emptyNetwork(),
     active: true,
+    outreachRiskAckAt: 1, // running outreach implies the LinkedIn risk gate was accepted
     profile: me,
     ownerVerifiedAt: Date.now(),
     dossier: '',

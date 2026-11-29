@@ -65,7 +65,12 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   const steps = div('setup-steps', [
-    step('1', 'Connect LinkedIn and read your profile', 'Optional. Use your existing LinkedIn session now or later.', linkedInReady),
+    step(
+      '1',
+      'Connect LinkedIn and read your profile',
+      'Optional. Use your existing LinkedIn session now or later. LinkedIn does not permit automated activity, so outreach asks you to accept that risk once before anything is sent.',
+      linkedInReady,
+    ),
     step('2', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
     step('3', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
   ]);

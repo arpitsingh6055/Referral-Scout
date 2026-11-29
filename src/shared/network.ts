@@ -185,6 +185,16 @@ export const outreachSettingsSchema = z.object({
     .default(null),
 });
 export type OutreachSettings = z.infer<typeof outreachSettingsSchema>;
+/*
+ * Shown once, before anything is sent on the person's behalf, and acknowledged before outreach can run.
+ *
+ * Autopilot already had a disclosure and an enforced checkbox, but that only ever gated auto-apply. The feature
+ * that actually puts a LinkedIn account at risk — sending invitations and messages — had none, so someone could
+ * reach their first send without being told. This is the text for that gate.
+ */
+export const OUTREACH_RISK_DISCLOSURE =
+  'LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn’s limits and sends nothing you have not approved, but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. That risk is yours to accept, and no pacing removes it.';
+
 export const defaultSettings: OutreachSettings = {
   roles: ['Product Management internship'],
   outreachMode: 'review',
@@ -251,6 +261,8 @@ export interface NetworkState {
   applyQueue?: string[];
   saved?: SavedItem[];
   aiDefaultV3?: boolean;
+  /** When the person accepted that automated LinkedIn activity can get their account restricted. Unset = never asked. */
+  outreachRiskAckAt?: number;
   noteV2?: boolean;
   paceV2?: boolean;
   hoursV2?: boolean;
@@ -442,6 +454,7 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('diagnostics') }),
   z.object({ kind: z.literal('network'), action: z.literal('selfTest') }),
   z.object({ kind: z.literal('network'), action: z.literal('import') }),
+  z.object({ kind: z.literal('network'), action: z.literal('acknowledgeOutreachRisk') }),
   z.object({ kind: z.literal('network'), action: z.literal('start') }),
   z.object({ kind: z.literal('network'), action: z.literal('pause') }),
   z.object({ kind: z.literal('network'), action: z.literal('clear'), confirm: z.literal(true) }),

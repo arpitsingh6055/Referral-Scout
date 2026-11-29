@@ -38,6 +38,9 @@
 > - **100% Local Storage:** Your CV, profile, Answer Bank, jobs, contacts, and conversations stay in your browser (`chrome.storage.local` and IndexedDB).
 > - **Zero Credential Capture & Zero CAPTCHA Bypass:** Never reads passwords or session cookies, and never automates CAPTCHA/security challenges.
 > - **No Unattended Spam:** Applications pause before submit by default (`submitPolicy: 'review'`), and outreach drafts wait for explicit user approval.
+>
+> **What You Should Know Before Installing:**
+> - **LinkedIn Terms & Account Risk:** LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn's limits, sends nothing you have not approved, and stops the moment LinkedIn shows a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
 
 ---
 

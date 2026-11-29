@@ -1310,6 +1310,17 @@ const MAX_ATTEMPTS = 2,
 const RECIPIENT_ONLY =
   /Connect is unavailable on this recipient|requires a recipient email|Message button is unavailable|already have a conversation|unsent draft|already contains a draft|permits \d+ characters|open profile changed/i;
 export async function processContact(s: NetworkState, p: NetworkContact, signal: AbortSignal, approved = false): Promise<void | false> {
+  /*
+   * The backstop, and it sits before anything touches LinkedIn. `start` refuses without the acknowledgement, but
+   * a draft approved in an earlier session could otherwise reach a send without one. Checking here rather than
+   * next to the send means an unacknowledged campaign does not even open the person's profile.
+   */
+  if (!s.outreachRiskAckAt) {
+    await pauseNetwork(
+      'Outreach is paused until you accept that automated LinkedIn activity can get your account restricted. Open Mission in the dashboard to read it and continue.',
+    );
+    return false;
+  }
   remember(p); // the copy this work starts from; only what it changes is saved back
   let failed = false;
   void failed;

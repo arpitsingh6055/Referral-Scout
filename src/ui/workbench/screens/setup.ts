@@ -8,7 +8,7 @@
 
 import { button, card, div, el, field, input, pill, select, setFieldError, text } from '../dom';
 import { send, sendNetwork, sendWorkspace } from '../api';
-import { defaultSettings } from '../../../shared/network';
+import { OUTREACH_RISK_DISCLOSURE, defaultSettings } from '../../../shared/network';
 import { AUTOPILOT_RISK_DISCLOSURE, HARD_DAILY_CAP } from '../../../shared/autopilot';
 import type { MissionMode } from '../../../shared/domain/campaign';
 import type { StrategyOrder } from '../../../shared/apply-status';
@@ -283,7 +283,43 @@ export function setup(ctx: Ctx): HTMLElement {
     ],
   });
 
-  return div('grid split-wide', [form, rules]);
+  /*
+   * The gate on the feature that actually carries the risk. Autopilot has had a disclosure and an enforced
+   * checkbox since it shipped, but that only covers auto-apply; sending invitations and messages had nothing, so
+   * a person could reach their first send without ever being told. Asked once and remembered, like Autopilot's.
+   */
+  const acknowledged = !!ctx.workspace?.outreachRiskAckAt;
+  const ackCheck = input('', { type: 'checkbox', ...(acknowledged ? { checked: true, disabled: true } : {}) });
+  const outreachRisk = card('LinkedIn terms & your account', {
+    sub: 'Read this before the first invitation or message. It is asked once.',
+    body: [
+      div(acknowledged ? 'note' : 'note note-amber', [
+        text('p', '', OUTREACH_RISK_DISCLOSURE),
+        acknowledged
+          ? text('p', 'cell-muted', `Accepted ${new Date(ctx.workspace!.outreachRiskAckAt!).toLocaleDateString()}. Outreach can run.`)
+          : el('label', { class: 'inline' }, [
+              ackCheck,
+              text('span', '', 'I understand LinkedIn may restrict my account, and I accept that risk.'),
+            ]),
+      ]),
+      ...(acknowledged
+        ? []
+        : [
+            button('Accept and allow outreach', 'btn btn-primary', async () => {
+              if (!ackCheck.checked) {
+                ctx.fail('Tick the box to confirm you accept the risk to your LinkedIn account.');
+                ackCheck.focus();
+                return;
+              }
+              await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
+              ctx.inform('Noted. Outreach can now run.');
+              ctx.go('setup');
+            }),
+          ]),
+    ],
+  });
+
+  return div('grid split-wide', [form, div('stack', [outreachRisk, rules])]);
 }
 
 export const setupHeader = (): { title: string; sub: string } => ({

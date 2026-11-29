@@ -232,6 +232,8 @@ export interface WorkspaceView {
   perContactOn: boolean;
   /** True when side-panel outreach settings allow invitations to send automatically. */
   outreachAutomatic: boolean;
+  /** When the person accepted the LinkedIn account risk. Unset means outreach has not been allowed to run yet. */
+  outreachRiskAckAt?: number;
   storage: { jobs: number; applications: number; contacts: number; events: number; facts: number };
 }
 
@@ -382,6 +384,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     ...(me.review ? { reviewMeta: me.review } : {}),
     usageReporting: network?.usageConsent === true,
     outreachAutomatic: network?.settings?.outreachMode === 'automatic',
+    ...(network?.outreachRiskAckAt ? { outreachRiskAckAt: network.outreachRiskAckAt } : {}),
     chatgptMode: await chatGptMode(),
     ...(await (async () => {
       const b = await aiBudget();

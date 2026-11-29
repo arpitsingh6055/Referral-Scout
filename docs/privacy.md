@@ -25,7 +25,15 @@ You retain full control of your data. In **Workbench → Settings**, you can exp
 
 ---
 
-## 2. Website Sessions & External Transfers You Initiate
+## 2. LinkedIn Terms & Account Risk
+
+LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn's limits, sends nothing you have not approved, and stops the moment LinkedIn shows a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
+
+Referral Scout cannot indemnify you against this, and it does not try to hide it: the acknowledgment is enforced
+in the product, not merely written here. If LinkedIn shows a security or rate-limit check, all automation halts
+and tells you to clear it yourself rather than attempting to work around it.
+
+## 3. Website Sessions & External Transfers You Initiate
 
 Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT passwords, authentication cookies, or OAuth refresh tokens. Instead, it operates only through tabs/windows inside your own browser session when you trigger a feature:
 
@@ -38,7 +46,7 @@ Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT 
 
 ---
 
-## 3. Optional Anonymous Usage Counting (Off by Default)
+## 4. Optional Anonymous Usage Counting (Off by Default)
 
 Optional one-time usage reporting is **disabled by default** and is never required to use any extension feature.
 
@@ -51,7 +59,7 @@ Optional one-time usage reporting is **disabled by default** and is never requir
 
 ---
 
-## 4. Chrome Web Store Limited Use & Non-Sale Commitment
+## 5. Chrome Web Store Limited Use & Non-Sale Commitment
 
 Referral Scout complies with browser extension user-data policies:
 - We **never** sell, rent, broker, or transfer user data to third parties, data brokers, or advertising networks.
@@ -60,6 +68,6 @@ Referral Scout complies with browser extension user-data policies:
 
 ---
 
-## 5. Contact
+## 6. Contact
 
 Questions, deletion requests, or privacy inquiries: open an issue at the project repository (`https://github.com/arpitsingh6055/Referral-Scout/issues`).

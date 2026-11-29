@@ -64,6 +64,7 @@ async function state(p = contact()): Promise<NetworkState> {
     ...emptyNetwork(),
     active: true,
     profile,
+    outreachRiskAckAt: 1, // running outreach implies the LinkedIn risk gate was accepted
     ownerVerifiedAt: Date.now(),
     dossier: 'Profile dossier',
     settings: { ...defaultSettings, roles: ['Product Management'], outreachMode: 'automatic', followupMode: 'automatic', noteMode: 'none' },
@@ -349,7 +350,7 @@ it('starts for a user whose saved settings pre-date aiMode, without a dossier st
     workMode: 'any',
     employmentType: 'any',
   };
-  await updateNetwork(s => ({ ...s, profile, dossier: '', settings: legacy as never }));
+  await updateNetwork(s => ({ ...s, profile, dossier: '', outreachRiskAckAt: 1, settings: legacy as never }));
   const reply = await networkUi()({ action: 'start' });
   expect(reply.ok).toBe(true);
   expect(prepareDossier).not.toHaveBeenCalled();
@@ -492,6 +493,7 @@ it('sends an approved invitation on the next turn and clears the approval', asyn
     ...s,
     profile,
     active: true,
+    outreachRiskAckAt: 1,
     ownerVerifiedAt: Date.now(),
     settings: { ...defaultSettings, roles: ['Product Management'], aiMode: 'template', activeHours: null },
     contacts: [p],
@@ -514,4 +516,34 @@ it('saves a short gap between sends, and explains a rejected setting instead of 
     ok: false,
     error: 'Not saved. Please check: Seconds between sends (5 or more).',
   });
+});
+
+it('refuses to start outreach until the LinkedIn account risk has been accepted', async () => {
+  await updateNetwork(s => ({ ...s, profile, ownerVerifiedAt: Date.now(), dossier: 'd' }));
+  const reply = await networkUi()({ action: 'start' });
+  expect(reply.ok).toBe(false);
+  expect(reply.error ?? '').toMatch(/restricted/i);
+  expect((await getNetwork()).active).toBeFalsy();
+
+  await networkUi()({ action: 'acknowledgeOutreachRisk' });
+  expect((await getNetwork()).outreachRiskAckAt).toBeGreaterThan(0);
+  expect((await networkUi()({ action: 'start' })).ok).toBe(true);
+});
+
+it('does not send anything when a draft approved earlier predates the risk acknowledgement', async () => {
+  const p = contact({ state: 'review', approvalKind: 'connect', approved: true, invitationNote: 'Hi Alex' });
+  await updateNetwork(s => ({
+    ...s,
+    profile,
+    active: true,
+    ownerVerifiedAt: Date.now(),
+    settings: { ...defaultSettings, roles: ['Product Management'], aiMode: 'template', activeHours: null },
+    contacts: [p],
+  }));
+  const s = await getNetwork();
+  await processContact(s, s.contacts[0]!, new AbortController().signal, true);
+  expect(networkCommand).not.toHaveBeenCalled();
+  const after = await getNetwork();
+  expect(after.paused).toBe(true);
+  expect(after.status).toMatch(/restricted/i);
 });

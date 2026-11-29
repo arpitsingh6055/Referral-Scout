@@ -896,9 +896,16 @@ export function registerNetworkMessages(): void {
             return { ...s, status: `Draft prepared for ${person.name}. No LinkedIn message was sent.` };
           });
         }
+        if (req.action === 'acknowledgeOutreachRisk') {
+          return await updateNetwork(s => ({ ...s, outreachRiskAckAt: s.outreachRiskAckAt ?? Date.now() }));
+        }
         if (req.action === 'start') {
           const after = await getNetwork();
           if (!after.profile) throw new Error('Read your own LinkedIn profile first.');
+          if (!after.outreachRiskAckAt)
+            throw new Error(
+              'Before the first invitation or message, open Mission in the dashboard and accept that automated LinkedIn activity can get your account restricted.',
+            );
           await updateNetwork(s => {
             if (s.revision !== after.revision) throw new Error('Outreach was paused while processing; start again when ready.');
             // v0.9.0 read a hidden "1st" label and wrongly set people aside as already connected; give them another look.

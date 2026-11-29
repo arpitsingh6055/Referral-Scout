@@ -52,8 +52,13 @@ export function guard(signal: AbortSignal): void {
     .map(e => (e as HTMLElement).innerText)
     .join(' ');
   if (/weekly invitation limit|reached the weekly|invitation limit/i.test(`${notices} ${dialogs}`))
-    throw new Error('HALT: LinkedIn weekly invitation limit reached');
-  if (/unusual activity|verify you are human|too many requests/i.test(document.title)) throw new Error('HALT: Site restriction page');
+    throw new Error(
+      'HALT: LinkedIn weekly invitation limit reached. Nothing more is sent until it resets; pushing past it is what draws a restriction.',
+    );
+  if (/unusual activity|verify you are human|too many requests/i.test(document.title))
+    throw new Error(
+      'HALT: LinkedIn is showing a security or rate-limit check on your account. Everything is stopped. Open LinkedIn yourself and clear the check, then leave automation off for a day or two before resuming: repeated checks are how accounts get restricted.',
+    );
 }
 export async function sleep(ms: number, signal: AbortSignal): Promise<void> {
   for (let left = ms; left > 0; left -= 250) {
