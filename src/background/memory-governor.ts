@@ -119,7 +119,6 @@ export function thresholds(capacity: number): {
   performanceEnter: number;
   performanceExit: number;
 } {
-  const share = (fraction: number, floor: number): number => Math.max(floor, capacity * fraction);
   // Combine ratio + absolute cap so high-RAM (16-64 GB) machines with OS file cache do not false-trigger critical.
   const capped = (fraction: number, floor: number, ceiling: number): number => Math.min(ceiling, Math.max(floor, capacity * fraction));
   return {
@@ -127,8 +126,12 @@ export function thresholds(capacity: number): {
     criticalExit: capped(0.09, 1.25 * GB, 2.1 * GB),
     constrainedEnter: capped(0.15, 1.5 * GB, 3.2 * GB),
     constrainedExit: capped(0.21, 2.1 * GB, 4.2 * GB),
-    performanceEnter: share(0.3, 4 * GB),
-    performanceExit: share(0.24, 3 * GB),
+    // Capped for the same reason as the thresholds above, in the other direction: left as a bare share of
+    // capacity, a 64 GB workstation needed 19.2 GB reported free to reach `performance`, which the same OS file
+    // cache that caused the false criticals makes rare. 8 GB free covers the reserve and three renderers several
+    // times over, so asking for more than that buys nothing.
+    performanceEnter: capped(0.3, 4 * GB, 8 * GB),
+    performanceExit: capped(0.24, 3 * GB, 6 * GB),
   };
 }
 
@@ -190,7 +193,13 @@ export function ceilingFor(
    * moment any reading says there is no room for one, there is no room for one; waiting for the filter to catch
    * up would spend 350 MB on a machine that has already run out.
    */
-  const byTier = tier === 'performance' ? ABSOLUTE_MAX_WORKER_TABS : tier === 'balanced' ? Number.POSITIVE_INFINITY : 1;
+  /*
+   * `balanced` is capped at the default rather than left unbounded. Unbounded, it was limited only by
+   * capacityCeiling — already 3 on any machine with 16 GB — so `balanced` and `performance` produced the same
+   * ceiling at every capacity and the whole upper half of this controller governed nothing: the 12 GB gate, the
+   * 120-second dwell and the performanceEnter/Exit pair all decided a number that was going to be 3 regardless.
+   */
+  const byTier = tier === 'performance' ? ABSOLUTE_MAX_WORKER_TABS : tier === 'balanced' ? FALLBACK_WORKER_TABS : 1;
   const affordable = affordableSlots(Math.min(smoothedAvailable, rawAvailable));
   const raw = Math.min(capacityCeiling(capacity), affordable, byTier, ABSOLUTE_MAX_WORKER_TABS);
   const bounded = Math.max(0, Math.min(ABSOLUTE_MAX_WORKER_TABS, raw));
@@ -221,10 +230,15 @@ let sampledAt = 0;
 let failedAt = 0;
 let source: GovernorSnapshot['source'] = 'unavailable';
 /*
- * A cold service worker starts in `balanced` and has to earn `performance`. Persisting the smoothed value would
- * write on every sample — the storage churn the retention work was spent removing — and a restored tier is a claim
- * about memory conditions that may be minutes stale. The cost of not persisting is that a workstation runs at two
- * tabs instead of three for the first two minutes after the worker wakes.
+ * Continuity across MV3 service-worker sleeps.
+ *
+ * A worker that dies every thirty seconds and restarts in `balanced` can never satisfy a 120-second dwell, so the
+ * smoothed value, the tier and the dwell clock are kept in `chrome.storage.session` — RAM only, never written to
+ * disk, expired after five minutes. A restored tier cannot cause over-admission, because the ceiling is gated on
+ * the freshly read raw figure rather than the restored smoothed one.
+ *
+ * Only the service worker persists. The workbench page imports this module too and would otherwise run a second
+ * state machine writing the same key, which would mean a UI tab being open changed the background's pacing.
  */
 interface SessionStorageLike {
   get?(keys: string | string[]): Promise<Record<string, unknown>>;
@@ -247,9 +261,17 @@ let tier: MemoryTier = 'balanced';
 let tierSince = 0;
 let sessionLoaded = false;
 let sessionWrittenAt = -Infinity;
+let sessionPersistence = false;
 let relief: (() => Promise<void> | void) | undefined;
 let constrainedRelief: (() => Promise<void> | void) | undefined;
 
+/**
+ * Opts this context into reading and writing the shared session state. The service worker calls it; the workbench
+ * deliberately does not, so a UI page cannot reset the background's dwell clock or inherit its tier.
+ */
+export function enableSessionPersistence(on = true): void {
+  sessionPersistence = on;
+}
 /** Replaces the memory reader. Tests only; production uses the Chrome API reader above. */
 export function setMemoryReader(next: MemoryReader | undefined): void {
   reader = next ?? chromeReader;
@@ -265,6 +287,7 @@ export function resetGovernor(): void {
   tierSince = 0;
   sessionLoaded = false;
   sessionWrittenAt = -Infinity;
+  sessionPersistence = false;
   void Promise.resolve(sessionStorageApi()?.remove?.(SESSION_KEY)).catch(() => undefined);
 }
 /**
@@ -281,6 +304,7 @@ export function registerPressureRelief(
 }
 
 async function hydrateFromSession(now: number): Promise<void> {
+  if (!sessionPersistence) return;
   if (sessionLoaded) return;
   sessionLoaded = true;
   if (smoothed !== undefined) return;
@@ -310,6 +334,7 @@ async function hydrateFromSession(now: number): Promise<void> {
 }
 
 async function persistToSession(now: number, tierChanged: boolean): Promise<void> {
+  if (!sessionPersistence) return;
   if (smoothed === undefined) return;
   if (!tierChanged && now - sessionWrittenAt < SESSION_WRITE_INTERVAL_MS) return;
   const store = sessionStorageApi();

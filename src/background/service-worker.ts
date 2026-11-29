@@ -39,8 +39,8 @@ chrome.notifications?.onClicked.addListener(notificationId => {
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'network-tick') void networkTick();
 });
-import { reapOrphanWorkTabs, releaseIdleRenderers } from './network-browser';
-import { registerPressureRelief, snapshot } from './memory-governor';
+import { liveWorkerTabCount, reapOrphanWorkTabs, releaseIdleRenderers } from './network-browser';
+import { enableSessionPersistence, registerPressureRelief, snapshot } from './memory-governor';
 
 let starting: Promise<void> | undefined;
 
@@ -74,15 +74,23 @@ async function start(): Promise<void> {
    * for work: the idle about:blank renderer, and the storage the next full-store read would have allocated.
    * Registered here so the governor never has to import the tab layer that consults it.
    */
+  // Only the worker keeps the shared memory state; the workbench reads memory for its own display and no more.
+  enableSessionPersistence();
   registerPressureRelief(
     async () => {
       await releaseIdleRenderers().catch(() => false);
       await compactStores().catch(() => 0);
     },
-    () =>
-      releaseIdleRenderers()
-        .then(() => undefined)
-        .catch(() => undefined),
+    /*
+     * `constrained` is the steady state on a small machine, not an exception, so relief there must not tax the
+     * work itself. The spare about:blank tab is only given back when nothing is running: with a worker tab live,
+     * the window is in use and closing anything in it would make the next page pay to recreate it. Gated on live
+     * tabs rather than on an idle timer because this fires once per tier entry, so a timer would never elapse.
+     */
+    async () => {
+      if (liveWorkerTabCount() > 0) return;
+      await releaseIdleRenderers().catch(() => false);
+    },
   );
   // One reading now, so the first batch decides on the real machine rather than on the fallback ceiling.
   await snapshot().catch(() => undefined);

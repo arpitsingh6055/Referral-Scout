@@ -658,6 +658,13 @@ html {
   white-space: nowrap;
 }
 
+/* A pill is sometimes a button (the memory-saver badge). Without this it keeps the UA border and font. */
+button.pill {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+
 .pill-green {
   background: var(--success-tint);
   color: var(--success);

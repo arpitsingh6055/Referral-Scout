@@ -20,6 +20,7 @@ import {
   nextTier,
   paceMultiplier,
   registerPressureRelief,
+  enableSessionPersistence,
   resetGovernor,
   setMemoryReader,
   snapshot,
@@ -236,6 +237,53 @@ describe('governor against a live reader', () => {
   });
 });
 
+describe('the performance tier has to be worth having', () => {
+  it('gives a bigger ceiling than balanced on the machines it is meant for', () => {
+    // The assertion that was missing. The old test compared the two only on an 8 GB machine, where the capacity
+    // ceiling made them agree by accident, so a performance tier that decided nothing looked correct.
+    for (const capacityGb of [16, 32, 64]) {
+      const capacity = capacityGb * GB;
+      const free = capacityGb * 0.7 * GB;
+      expect(ceilingFor('balanced', capacity, free, 0, free)).toBe(2);
+      expect(ceilingFor('performance', capacity, free, 0, free)).toBe(ABSOLUTE_MAX_WORKER_TABS);
+    }
+  });
+
+  it('stays reachable on a very large machine, where a bare share of capacity would put it out of reach', () => {
+    // 30% of 64 GB is 19.2 GB reported free, which the OS file cache makes rare on exactly the machines most able
+    // to afford three renderers. Capped, the bar is what three renderers plus the reserve actually need.
+    for (const capacityGb of [16, 32, 64]) {
+      const t = thresholds(capacityGb * GB);
+      expect(t.performanceEnter).toBeLessThanOrEqual(8 * GB);
+      expect(t.performanceExit).toBeLessThan(t.performanceEnter);
+      expect(t.performanceExit).toBeGreaterThan(t.constrainedExit);
+    }
+    expect(tierFor(64 * GB, 9 * GB)).toBe('performance');
+  });
+
+  it('writes nothing from a context that has not opted into the shared session state', async () => {
+    const writes: string[] = [];
+    vi.stubGlobal('chrome', {
+      storage: {
+        session: {
+          get: async () => ({}),
+          set: async (items: Record<string, unknown>) => void writes.push(Object.keys(items).join(',')),
+          remove: async () => undefined,
+        },
+      },
+    });
+    try {
+      // The workbench reads memory for its own badge. It must not write the worker's tier or dwell clock.
+      setMemoryReader(async () => machine(16, 10));
+      await snapshot(0, tick());
+      await snapshot(0, tick());
+      expect(writes).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 /* -------------------------------- fallbacks -------------------------------- */
 
 describe('fallbacks', () => {
@@ -329,6 +377,7 @@ describe('fallbacks', () => {
     });
     try {
       const start = 1_000_000;
+      enableSessionPersistence();
       setMemoryReader(async () => machine(16, 10));
       expect((await snapshot(0, start)).tier).toBe('balanced');
       expect(store.size).toBe(1);
@@ -336,18 +385,21 @@ describe('fallbacks', () => {
       // Simulate MV3 worker sleep + restart 45s later: still balanced, dwell clock preserved.
       vi.resetModules();
       let fresh = await import('../src/background/memory-governor');
+      fresh.enableSessionPersistence();
       fresh.setMemoryReader(async () => machine(16, 10));
       expect((await fresh.snapshot(0, start + 45_000)).tier).toBe('balanced');
 
       // Second restart past the 2-minute window promotes to performance using persisted tierSince.
       vi.resetModules();
       fresh = await import('../src/background/memory-governor');
+      fresh.enableSessionPersistence();
       fresh.setMemoryReader(async () => machine(16, 10));
       expect((await fresh.snapshot(0, start + 125_000)).tier).toBe('performance');
 
       // Restart after >5 minutes expires session state and restarts dwell cleanly in balanced.
       vi.resetModules();
       fresh = await import('../src/background/memory-governor');
+      fresh.enableSessionPersistence();
       fresh.setMemoryReader(async () => machine(16, 10));
       expect((await fresh.snapshot(0, start + 125_000 + 6 * 60_000)).tier).toBe('balanced');
       fresh.resetGovernor();

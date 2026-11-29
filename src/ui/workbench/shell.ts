@@ -537,6 +537,9 @@ export function memorySaverPill(snap: GovernorSnapshot | null, onClick: () => vo
 }
 
 function syncMemorySnap(): void {
+  // Nothing to show while the tab is in the background, and this is a feature whose whole point is not paying
+  // for work nobody asked for.
+  if (document.visibilityState !== 'visible') return;
   const now = Date.now();
   if (now - memoryCheckedAt < 10_000) return;
   memoryCheckedAt = now;
