@@ -635,12 +635,16 @@ export const threadMessage = z.object({
   name: z.string().min(1).max(200),
   /** Headline/subtitle read from the open chat header (especially helpful when the contact is not in Referral Scout). */
   headline: z.string().max(300).optional(),
-  /** Optional quick intent selected by the user in the reply card. */
+  /** Optional realistic intent selected by the user in the reply card. */
   goal: z.string().max(120).optional(),
   /** Optional free-text instructions/context provided by the user for this reply. */
   userContext: z.string().max(600).optional(),
   /** Explicit user toggle for whether to share/mention their CV in this draft. */
   includeCv: z.boolean().optional(),
+  /** Quick refinement modifier ("shorter" | "warmer") applied when regenerating. */
+  tweak: z.enum(['shorter', 'warmer']).optional(),
+  /** When true, return a concise local fallback template without calling ChatGPT. */
+  useFallback: z.boolean().optional(),
   messages: z.array(z.object({ mine: z.boolean(), text: z.string().max(800), at: z.string().max(60).optional() })).max(20),
 });
 /** The person a conversation belongs to: by LinkedIn's messaging id once known, otherwise by a name only one of them has. */

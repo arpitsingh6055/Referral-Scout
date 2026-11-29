@@ -28,7 +28,9 @@ import {
   unfinished,
 } from '../shared/network';
 import { trustedExtension, trustedSite } from '../validators/security';
-import { referralMessage, referralAsk, referralNote } from '../shared/referral';
+import { referralMessage, referralAsk, referralNote, humanizeJobTitle, humanizeCompanyName } from '../shared/referral';
+import { companyMatches, companyOf } from '../shared/targeting';
+import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } from '../shared/reply-copilot';
 import { fitNote } from '../shared/network';
 import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
 import { importContacts } from './bridge';
@@ -199,11 +201,10 @@ export function registerNetworkMessages(): void {
         respond({ ours: false });
         return false;
       }
-      const { action, id, name, messages, url, headline, goal, userContext, includeCv } = thread.data;
+      const { action, id, name, messages, url, headline, goal, userContext, includeCv, tweak, useFallback } = thread.data;
       void (async () => {
         const state = await getNetwork(),
           person = contactForThread(state.contacts, id, name, url ? (profileUrl(url) ?? undefined) : undefined);
-        const cvSharedInThread = messages.some(m => m.mine && /\b(?:cv|résumé|resume)\b|\[sent attachment|\[attachment:/i.test(m.text));
         if (person) {
           const changed =
             (['attention', 'connected', 'review'].includes(person.state) &&
@@ -226,42 +227,42 @@ export function registerNetworkMessages(): void {
               return s;
             });
         }
-        const job = person ? (state.referralJobs ?? []).find(j => j.url === person.referralJob) : undefined,
+        const directJob = person ? (state.referralJobs ?? []).find(j => j.url === person.referralJob) : undefined,
           settings = state.settings;
-        const first = (person?.name ?? name).split(/\s+/)[0] ?? name;
-        // What the conversation page shows about this person: Referral Scout history (if tracked) + live CV/headline context.
-        if (action === 'sync') {
-          if (!person) {
-            return {
-              ours: false,
-              canDraft: true,
-              info: {
-                first,
-                job: null,
-                history: '',
-                headline: headline ?? '',
-                hasCv: !!state.cv,
-                cvSharedInThread,
-              },
-            };
+        const effectiveHeadline = person?.headline || headline || '';
+        const inferredCompany = person?.companyName || companyOf(effectiveHeadline) || directJob?.company || '';
+        const matchedJobs: MatchedCompanyJob[] = [];
+        const seenJobUrls = new Set<string>();
+        const pushMatch = (item: { title: string; company: string; url: string; fitNote?: string | undefined }) => {
+          if (!item.url || seenJobUrls.has(item.url)) return;
+          seenJobUrls.add(item.url);
+          const jid = jobIdOf(item.url);
+          matchedJobs.push({
+            title: humanizeJobTitle(item.title),
+            company: humanizeCompanyName(item.company),
+            url: item.url,
+            ...(jid ? { id: jid } : {}),
+            ...(item.fitNote ? { fitNote: item.fitNote } : {}),
+          });
+        };
+        if (directJob) pushMatch(directJob);
+        if (inferredCompany) {
+          for (const j of state.referralJobs ?? []) {
+            if (companyMatches(j.company, inferredCompany)) pushMatch(j);
           }
-          return {
-            ours: true,
-            canDraft: true,
-            info: {
-              first,
-              job: job ? { title: job.title, company: job.company, url: job.url } : null,
-              history: historyLine({
-                ...person,
-                ...(messages.some(m => !m.mine) && !person.outcome ? { outcome: 'replied' as const } : {}),
-              }),
-              headline: person.headline || headline || '',
-              hasCv: !!state.cv,
-              cvSharedInThread,
-            },
-          };
+          for (const j of state.jobSearch?.found ?? []) {
+            if (companyMatches(j.company, inferredCompany)) pushMatch({ title: j.title, company: j.company, url: j.url, fitNote: j.why });
+          }
+          for (const item of state.saved ?? []) {
+            if (item.type === 'job' && item.company && companyMatches(item.company, inferredCompany)) {
+              pushMatch({ title: item.title, company: item.company, url: item.url });
+            }
+          }
         }
+        const topMatched = matchedJobs.slice(0, 3);
+
         let dossierHighlights: string | undefined;
+        let topStrength = '';
         if (dossierUsable(state) && state.dossier) {
           try {
             const d = JSON.parse(state.dossier) as Record<string, unknown>;
@@ -278,10 +279,13 @@ export function registerNetworkMessages(): void {
                     )
                     .filter(Boolean)
                 : [];
+            const strengths = list('targetRoleStrengths', 4);
+            const experience = list('experience', 4);
+            topStrength = (strengths[0] || experience[0] || '').slice(0, 64);
             dossierHighlights = JSON.stringify({
               summary: typeof d.summary === 'string' ? d.summary.slice(0, 300) : '',
-              strengths: list('targetRoleStrengths', 4),
-              experience: list('experience', 4),
+              strengths,
+              experience,
               education: list('education', 3),
               projects: list('projects', 3),
               skills: list('skills', 8),
@@ -290,8 +294,78 @@ export function registerNetworkMessages(): void {
             dossierHighlights = state.dossier.slice(0, 1500);
           }
         }
+
         const lastTouchAt = person ? person.messagedAt || person.requestedAt || 0 : 0;
         const lastContactedDaysAgo = lastTouchAt > 0 ? Math.max(0, Math.floor((Date.now() - lastTouchAt) / DAY)) : undefined;
+        const analysis = analyzeThreadState(messages, {
+          hasMatchedJob: topMatched.length > 0,
+          lastContactedDaysAgo,
+          category: person?.category,
+        });
+        const first = (person?.name ?? name).split(/\s+/)[0] ?? name;
+        const contextChips: string[] = [];
+        if (topMatched[0]) {
+          contextChips.push(`Mention ${topMatched[0].title} at ${topMatched[0].company}`);
+          if (topMatched[0].id && !analysis.jobLinkSharedInChat) {
+            contextChips.push(`Include Job ID ${topMatched[0].id} & link`);
+          }
+        }
+        if (topStrength) {
+          contextChips.push(`Highlight: ${topStrength}`);
+        }
+
+        // What the conversation page shows about this person: Referral Scout history (if tracked) + live CV/headline/job context.
+        if (action === 'sync') {
+          if (!person) {
+            return {
+              ours: false,
+              canDraft: true,
+              info: {
+                first,
+                job: null,
+                history: '',
+                headline: effectiveHeadline,
+                hasCv: !!state.cv,
+                cvSharedInThread: analysis.cvSharedInChat,
+                matchedJobs: topMatched,
+                contextChips,
+                analysis,
+              },
+            };
+          }
+          return {
+            ours: true,
+            canDraft: true,
+            info: {
+              first,
+              job: directJob ? { title: directJob.title, company: directJob.company, url: directJob.url } : null,
+              history: historyLine({
+                ...person,
+                ...(messages.some(m => !m.mine) && !person.outcome ? { outcome: 'replied' as const } : {}),
+              }),
+              headline: effectiveHeadline,
+              hasCv: !!state.cv,
+              cvSharedInThread: analysis.cvSharedInChat,
+              matchedJobs: topMatched,
+              contextChips,
+              analysis,
+            },
+          };
+        }
+
+        if (useFallback) {
+          const text = fallbackReply({
+            firstName: first,
+            company: inferredCompany || undefined,
+            intent: goal || analysis.recommendedIntent || 'Ask for Referral',
+            job: topMatched[0],
+            cvSharedInChat: analysis.cvSharedInChat,
+            includeCv: includeCv ?? !analysis.cvSharedInChat,
+            tweak,
+          });
+          return { ok: true, text };
+        }
+
         const me = state.profile?.name ?? 'the sender';
         const profileHeadline =
           state.profile?.headline && !/^verify\b|verification/i.test(state.profile.headline) ? state.profile.headline : '';
@@ -303,20 +377,29 @@ export function registerNetworkMessages(): void {
           roles: settings?.roles?.length ? settings.roles : state.target ? [state.target] : [],
           hasCv: !!state.cv,
           ...(state.cv?.name ? { cvName: state.cv.name } : {}),
-          cvSharedInThread,
+          cvSharedInThread: analysis.cvSharedInChat,
           ...(includeCv !== undefined ? { includeCv } : {}),
           isTrackedContact: !!person,
           ...(goal ? { userGoal: goal } : {}),
           ...(userContext ? { userContext } : {}),
+          ...(tweak ? { tweak } : {}),
           person: {
             name: person?.name ?? name,
-            headline: person?.headline || headline || '',
-            ...(person?.companyName ? { companyName: person.companyName } : {}),
+            headline: effectiveHeadline,
+            ...(inferredCompany ? { companyName: inferredCompany } : {}),
             ...(person?.category ? { category: person.category } : {}),
             ...(person?.reason ? { reason: person.reason } : {}),
             ...(person?.invitationNote ? { invitationNote: person.invitationNote } : {}),
           },
-          job: job ? { title: job.title, company: job.company, url: job.url, ...(job.fitNote ? { fitNote: job.fitNote } : {}) } : undefined,
+          job: directJob
+            ? {
+                title: directJob.title,
+                company: directJob.company,
+                url: directJob.url,
+                ...(directJob.fitNote ? { fitNote: directJob.fitNote } : {}),
+              }
+            : undefined,
+          ...(topMatched.length ? { matchedJobs: topMatched } : {}),
           ...(lastContactedDaysAgo !== undefined ? { lastContactedDaysAgo } : {}),
           messages,
         });

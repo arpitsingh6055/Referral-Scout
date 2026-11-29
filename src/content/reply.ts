@@ -1,7 +1,7 @@
 /**
- * LinkedIn messaging assistant. Shows on ANY open LinkedIn conversation (both Referral Scout contacts and general
- * LinkedIn chats) with quick-goal chips, a custom user-context box, and CV sharing control. The draft is placed
- * in the message box for the user to review, attach files if needed, and send themselves.
+ * LinkedIn messaging reply copilot. Shows on ANY open LinkedIn conversation (both Referral Scout contacts and
+ * general LinkedIn chats) with stage-aware realistic intents, zero-typing matched-job/profile context chips,
+ * a "You replied last" guard, and 1-click insertion into LinkedIn's message composer.
  *
  * Checked on the live page, 12 November 2026 (the full /messaging/ page): the header link
  * `a.msg-thread__link-to-profile` holds LinkedIn's encoded member id, not the profile address; the name is in
@@ -11,6 +11,7 @@
  */
 import { insert, queryAll, readEditor, visible, send } from './dom';
 import { friendlyError } from '../shared/errors';
+import { REPLY_INTENTS, type MatchedCompanyJob, type ReplyTweak, type ThreadAnalysis } from '../shared/reply-copilot';
 
 export interface ThreadMessage {
   mine: boolean;
@@ -81,20 +82,17 @@ export function readThread(scope: ParentNode, path: string, chatWindow = false):
     messages: messages.slice(-20),
   };
 }
+
 /** The conversation in front of the person: the open thread on the messaging page, otherwise the chat window in use. */
 function current(): { thread: OpenThread; scope: ParentNode; overlay: boolean } | null {
   const page = readThread(document, location.pathname);
   if (page) return { thread: page, scope: document, overlay: false };
-  // On in-app (single-page) navigation LinkedIn mounts the full messaging view inside a same-origin preload iframe
-  // (src "/preload/?_bprMode=vanilla"), so the open thread is not in the top document - only a hard reload renders it
-  // there. Look inside same-origin child frames too. The card still lives in the top frame, and the composer inside
-  // the frame stays reachable for drafting because the frame shares our origin.
   for (const frame of Array.from(document.querySelectorAll('iframe'))) {
     let doc: Document | null = null;
     try {
       doc = frame.contentDocument;
     } catch {
-      doc = null; // a cross-origin frame (for example an ad) cannot be read; skip it
+      doc = null;
     }
     const inFrame = doc ? readThread(doc, location.pathname) : null;
     if (inFrame && doc) return { thread: inFrame, scope: doc, overlay: false };
@@ -117,12 +115,15 @@ interface Info {
   headline?: string;
   hasCv?: boolean;
   cvSharedInThread?: boolean;
+  matchedJobs?: MatchedCompanyJob[];
+  contextChips?: string[];
+  analysis?: ThreadAnalysis;
 }
-const GOALS = ['Ask referral', 'Share CV', 'Follow up', 'Coffee chat', 'Thank / Close'] as const;
+
 const FONT = "font:500 12.5px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;box-sizing:border-box";
 const host = document.createElement('referral-scout-reply');
 const root = host.attachShadow({ mode: 'closed' });
-const placement = new CSSStyleSheet(); // CSSOM only, so page rules against inline styles do not apply
+const placement = new CSSStyleSheet();
 const setHostPosition = (css: string): void => placement.replaceSync(`:host{position:fixed;z-index:2147483000;display:block;${css}}`);
 setHostPosition('left:20px;bottom:20px');
 root.adoptedStyleSheets = [placement];
@@ -132,6 +133,7 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text =
   el.textContent = text;
   return el;
 };
+
 const card = make(
   'div',
   `${FONT};display:none;width:308px;max-height:calc(100vh - 40px);overflow-y:auto;background:#fff;color:#111827;border:1px solid #d5dbe5;border-radius:16px;padding:13px 14px;box-shadow:0 10px 28px rgba(15,23,42,.18)`,
@@ -150,33 +152,38 @@ const fold = make(
   `${FONT};border:0;background:transparent;color:#64748b;cursor:pointer;font-size:16px;line-height:1;padding:0 3px`,
   '–',
 );
-const contextBox = make(
-  'div',
-  `${FONT};background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:10px`,
-);
+
+const contextBox = make('div', `${FONT};background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:8px`);
 const why = make('div', `${FONT};font-size:12px;color:#334155`);
 const jobLink = make('a', `${FONT};font-size:12px;color:#0b57d0;font-weight:600;text-decoration:none;display:none;margin-top:2px`);
 const history = make('div', `${FONT};color:#64748b;font-size:11.5px;margin-top:3px`);
-const cvBadge = make(
+const badgeRow = make('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-top:5px');
+const cvBadge = make('span', `${FONT};display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px`);
+badgeRow.append(cvBadge);
+
+const waitBanner = make(
   'div',
-  `${FONT};display:inline-block;margin-top:5px;font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px`,
+  `${FONT};display:none;font-size:11.5px;font-weight:600;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:6px 9px;margin-bottom:8px`,
 );
 
-const goalLabel = make('div', `${FONT};font-size:11px;font-weight:700;color:#475569;margin-bottom:5px`, 'Reply intent (optional)');
+const goalLabel = make('div', `${FONT};font-size:11px;font-weight:700;color:#475569;margin-bottom:5px`, 'Reply intent');
 const chipRow = make('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px');
 const chips = new Map<string, HTMLButtonElement>();
-const contextLabel = make(
+
+const smartChipsLabel = make(
   'div',
-  `${FONT};font-size:11px;font-weight:700;color:#475569;margin-bottom:4px`,
-  'Add context for ChatGPT (optional)',
+  `${FONT};display:none;font-size:11px;font-weight:700;color:#475569;margin-bottom:4px`,
+  'Quick context (1-click)',
 );
+const smartChipRow = make('div', 'display:none;flex-wrap:wrap;gap:5px;margin-bottom:8px');
+
+const contextLabel = make('div', `${FONT};font-size:11px;font-weight:700;color:#475569;margin-bottom:4px`, 'Add custom note (optional)');
 const contextInput = make(
   'textarea',
-  `${FONT};width:100%;min-height:52px;max-height:110px;resize:vertical;border:1px solid #cbd5e1;border-radius:10px;padding:7px 9px;font-size:12px;color:#0f172a;background:#fff;outline:none;margin-bottom:8px`,
+  `${FONT};width:100%;min-height:46px;max-height:100px;resize:vertical;border:1px solid #cbd5e1;border-radius:10px;padding:6px 9px;font-size:12px;color:#0f172a;background:#fff;outline:none;margin-bottom:8px`,
 );
-contextInput.placeholder = 'e.g. Ask for PM intern roles at their company, mention my product project';
+contextInput.placeholder = 'Optional details to include (Ctrl+Enter to draft)';
 contextInput.maxLength = 600;
-// Stop LinkedIn global single-key shortcuts (j/k/r/m//) from firing while typing inside the assistant box.
 for (const evt of ['keydown', 'keyup', 'keypress'] as const) {
   contextInput.addEventListener(evt, e => {
     e.stopPropagation();
@@ -189,18 +196,40 @@ for (const evt of ['keydown', 'keyup', 'keypress'] as const) {
 
 const cvRow = make(
   'label',
-  `${FONT};display:flex;align-items:center;gap:7px;font-size:12px;color:#334155;cursor:pointer;margin-bottom:10px;user-select:none`,
+  `${FONT};display:flex;align-items:center;gap:7px;font-size:12px;color:#334155;cursor:pointer;margin-bottom:9px;user-select:none`,
 );
 const cvCheck = document.createElement('input');
 cvCheck.type = 'checkbox';
 cvCheck.style.cssText = 'margin:0;accent-color:#0b57d0;cursor:pointer';
-const cvCheckText = make('span', `${FONT};font-size:12px;color:#334155`, 'Share CV in this reply');
+const cvCheckText = make('span', `${FONT};font-size:12px;color:#334155`, 'Include CV in this reply');
 cvRow.append(cvCheck, cvCheckText);
 
 const pill = make(
   'button',
   `${FONT};font-weight:700;font-size:13px;display:block;width:100%;border:0;border-radius:999px;background:#0b57d0;color:#fff;cursor:pointer;padding:9px 14px`,
 );
+
+const tweakRow = make('div', 'display:none;gap:6px;margin-top:7px');
+const makeTweakBtn = (label: string): HTMLButtonElement => {
+  const b = make(
+    'button',
+    `${FONT};flex:1;font-size:11.5px;font-weight:600;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;color:#334155;cursor:pointer;padding:5px 8px`,
+    label,
+  );
+  b.type = 'button';
+  return b;
+};
+const shorterBtn = makeTweakBtn('Shorter');
+const warmerBtn = makeTweakBtn('Warmer');
+tweakRow.append(shorterBtn, warmerBtn);
+
+const fallbackBtn = make(
+  'button',
+  `${FONT};display:none;width:100%;margin-top:6px;font-size:12px;font-weight:600;border:1px solid #0b57d0;border-radius:999px;background:#eff6ff;color:#0b57d0;cursor:pointer;padding:6px 10px`,
+  'Use quick template instead',
+);
+fallbackBtn.type = 'button';
+
 const note = make(
   'div',
   `${FONT};font-size:11.5px;color:#475569;margin-top:8px;display:none;background:#f1f5f9;border-radius:8px;padding:7px 9px`,
@@ -215,12 +244,29 @@ jobLink.rel = 'noopener noreferrer';
 fold.title = 'Minimize assistant';
 mini.title = 'Referral Scout: Draft a reply with ChatGPT';
 head.append(badge, title, statusPill, fold);
-contextBox.append(why, jobLink, history, cvBadge);
-card.append(head, contextBox, goalLabel, chipRow, contextLabel, contextInput, cvRow, pill, note);
+contextBox.append(why, jobLink, history, badgeRow);
+card.append(
+  head,
+  contextBox,
+  waitBanner,
+  goalLabel,
+  chipRow,
+  smartChipsLabel,
+  smartChipRow,
+  contextLabel,
+  contextInput,
+  cvRow,
+  pill,
+  tweakRow,
+  fallbackBtn,
+  note,
+);
 root.append(card, mini);
 
 const LABEL_NEW = 'Draft reply with ChatGPT';
+const LABEL_WAIT = 'Draft anyway';
 const LABEL_REGEN = 'Regenerate draft';
+
 interface DraftUiState {
   goal: string;
   userContext: string;
@@ -238,7 +284,10 @@ let shownFor = '',
   hasSynced = false,
   isOverlayMode = true,
   currentGoal = '',
-  cvTouched = false;
+  cvTouched = false,
+  currentRecommended: string | null = null,
+  currentWaitWarning: string | null = null,
+  currentCvShared = false;
 
 const customPos = new Map<'page' | 'overlay', { left: number; top: number }>();
 const placeCard = (): void => {
@@ -253,8 +302,6 @@ const placeCard = (): void => {
     setHostPosition(`left:${left}px;top:${top}px;right:auto;bottom:auto`);
     return;
   }
-  // On the full /messaging/ tab, dock in the right rail above the Messaging bar so neither the inbox list nor the active chat is covered.
-  // On feed/profile/jobs pages with a side chat overlay, stay at bottom-left.
   if (isOverlayMode) setHostPosition('left:20px;bottom:20px;right:auto;top:auto');
   else setHostPosition('right:20px;bottom:64px;left:auto;top:auto');
 };
@@ -290,12 +337,14 @@ head.addEventListener('mousedown', e => {
 const paintChips = (): void => {
   for (const [label, btn] of chips) {
     const selected = label === currentGoal;
-    btn.style.background = selected ? '#0b57d0' : '#f1f5f9';
-    btn.style.color = selected ? '#fff' : '#334155';
-    btn.style.borderColor = selected ? '#0b57d0' : '#cbd5e1';
+    const suggested = !selected && label === currentRecommended;
+    btn.style.background = selected ? '#0b57d0' : suggested ? '#eff6ff' : '#f1f5f9';
+    btn.style.color = selected ? '#fff' : suggested ? '#1e40af' : '#334155';
+    btn.style.borderColor = selected ? '#0b57d0' : suggested ? '#93c5fd' : '#cbd5e1';
   }
 };
-for (const label of GOALS) {
+
+for (const label of REPLY_INTENTS) {
   const btn = make(
     'button',
     `${FONT};font-size:11px;font-weight:600;border:1px solid #cbd5e1;border-radius:999px;padding:4px 9px;cursor:pointer;background:#f1f5f9;color:#334155`,
@@ -304,9 +353,8 @@ for (const label of GOALS) {
   btn.type = 'button';
   btn.addEventListener('click', () => {
     currentGoal = currentGoal === label ? '' : label;
-    if (!cvTouched) {
-      if (currentGoal === 'Thank / Close') cvCheck.checked = false;
-      else if (currentGoal === 'Share CV' || currentGoal === 'Ask referral') cvCheck.checked = true;
+    if (!cvTouched && !currentCvShared) {
+      cvCheck.checked = currentGoal !== 'Thank & Close';
     }
     paintChips();
     saveUiFor(shownFor);
@@ -314,6 +362,44 @@ for (const label of GOALS) {
   chips.set(label, btn);
   chipRow.append(btn);
 }
+
+const renderSmartChips = (list: string[]): void => {
+  smartChipRow.replaceChildren();
+  const hasAny = list.length > 0;
+  smartChipsLabel.style.display = hasAny ? 'block' : 'none';
+  smartChipRow.style.display = hasAny ? 'flex' : 'none';
+  for (const text of list) {
+    const btn = make(
+      'button',
+      `${FONT};font-size:11px;font-weight:600;border:1px dashed #94a3b8;border-radius:999px;padding:3px 9px;cursor:pointer;background:#fff;color:#0f172a;text-align:left`,
+      `+ ${text}`,
+    );
+    btn.type = 'button';
+    const syncStyle = () => {
+      const included = contextInput.value.includes(text);
+      btn.style.background = included ? '#ecfdf5' : '#fff';
+      btn.style.borderColor = included ? '#10b981' : '#94a3b8';
+      btn.style.color = included ? '#065f46' : '#0f172a';
+    };
+    syncStyle();
+    btn.addEventListener('click', () => {
+      const cur = contextInput.value.trim();
+      if (cur.includes(text)) {
+        contextInput.value = cur
+          .split(/\n|;\s*/)
+          .filter(part => part.trim() !== text)
+          .join('; ')
+          .trim();
+      } else {
+        contextInput.value = cur ? `${cur}; ${text}` : text;
+      }
+      syncStyle();
+      saveUiFor(shownFor);
+    });
+    smartChipRow.append(btn);
+  }
+};
+
 cvCheck.addEventListener('change', () => {
   cvTouched = true;
   saveUiFor(shownFor);
@@ -331,6 +417,8 @@ function saveUiFor(key: string): void {
     draftedOnce: prev?.draftedOnce ?? false,
   });
 }
+
+const primaryLabel = (key: string): string => (perThread.get(key)?.draftedOnce ? LABEL_REGEN : currentWaitWarning ? LABEL_WAIT : LABEL_NEW);
 
 const say = (text: string, tone: 'info' | 'ok' | 'warn' = 'info'): void => {
   note.textContent = text;
@@ -353,7 +441,6 @@ mini.addEventListener('click', () => {
 });
 
 async function look(): Promise<void> {
-  // LinkedIn rebuilds parts of the page as you move around; put the card back if it was dropped.
   if (!host.isConnected) (document.body ?? document.documentElement).append(host);
   const open = current();
   if (!open) {
@@ -373,7 +460,7 @@ async function look(): Promise<void> {
   try {
     reply = (await send({ kind: 'network.thread', action: 'sync', ...thread })) as typeof reply;
   } catch {
-    reply = undefined; // the extension was reloaded: the card comes back after the tab is refreshed
+    reply = undefined;
   }
   const switched = key !== shownFor;
   if (switched) {
@@ -381,67 +468,99 @@ async function look(): Promise<void> {
     shownFor = key;
     hasSynced = false;
     say('');
+    fallbackBtn.style.display = 'none';
     confirmReplace = false;
     const saved = perThread.get(key);
     currentGoal = saved?.goal ?? '';
     contextInput.value = saved?.userContext ?? '';
     cvTouched = saved?.cvTouched ?? false;
     if (saved) cvCheck.checked = saved.includeCv;
+    tweakRow.style.display = saved?.draftedOnce ? 'flex' : 'none';
     paintChips();
-    pill.textContent = saved?.draftedOnce ? LABEL_REGEN : LABEL_NEW;
   }
   active = !!(reply?.ours || reply?.canDraft);
   if (reply?.info) {
     hasSynced = true;
-    const { first, job, history: line, headline, cvSharedInThread } = reply.info;
+    const { first, job, history: line, headline, cvSharedInThread, matchedJobs, contextChips, analysis } = reply.info;
     const isOurs = !!reply.ours;
     title.textContent = isOurs ? first : `Chat with ${first}`;
     statusPill.textContent = isOurs ? 'Referral Scout' : 'LinkedIn Chat';
     statusPill.style.background = isOurs ? '#dbeafe' : '#e2e8f0';
     statusPill.style.color = isOurs ? '#1e40af' : '#334155';
+
+    const topJob =
+      job ?? (matchedJobs?.[0] ? { title: matchedJobs[0].title, company: matchedJobs[0].company, url: matchedJobs[0].url } : null);
     why.textContent = isOurs
       ? job
         ? 'Reached out about:'
-        : 'Reached out for general networking'
-      : headline || 'Open LinkedIn conversation';
-    jobLink.style.display = job ? 'block' : 'none';
-    if (job) {
-      jobLink.textContent = `${job.title} · ${job.company} ↗`;
-      jobLink.href = job.url;
+        : topJob
+          ? 'Matched opening at their company:'
+          : 'Reached out for general networking'
+      : topJob
+        ? 'Matched opening at their company:'
+        : headline || 'Open LinkedIn conversation';
+    jobLink.style.display = topJob ? 'block' : 'none';
+    if (topJob) {
+      jobLink.textContent = `${topJob.title} · ${topJob.company} ↗`;
+      jobLink.href = topJob.url;
     }
     history.style.display = line ? 'block' : 'none';
     history.textContent = line ? line.charAt(0).toUpperCase() + line.slice(1) : '';
-    const shared = !!cvSharedInThread;
-    cvBadge.textContent = shared ? 'CV shared in this chat' : 'CV not shared yet';
-    cvBadge.style.background = shared ? '#dcfce7' : '#fef3c7';
-    cvBadge.style.color = shared ? '#166534' : '#92400e';
-    if (!cvTouched) {
-      cvCheck.checked = !shared && currentGoal !== 'Thank / Close';
+
+    currentCvShared = !!(analysis?.cvSharedInChat ?? cvSharedInThread);
+    cvBadge.textContent = currentCvShared ? 'CV shared in this chat ✓' : 'CV not shared yet';
+    cvBadge.style.background = currentCvShared ? '#dcfce7' : '#fef3c7';
+    cvBadge.style.color = currentCvShared ? '#166534' : '#92400e';
+
+    // Hide CV toggle when CV is already shared in the thread; otherwise keep it visible and smart-defaulted.
+    cvRow.style.display = currentCvShared ? 'none' : 'flex';
+    if (currentCvShared) {
+      cvCheck.checked = false;
+    } else if (!cvTouched) {
+      cvCheck.checked = currentGoal !== 'Thank & Close';
     }
-    cvCheckText.textContent = shared ? 'Mention CV again (already in chat)' : 'Share CV in this reply';
+
+    currentWaitWarning = analysis?.waitWarning ?? null;
+    waitBanner.style.display = currentWaitWarning ? 'block' : 'none';
+    waitBanner.textContent = currentWaitWarning ?? '';
+
+    const visibleSet = new Set<string>(analysis?.visibleIntents ?? REPLY_INTENTS);
+    for (const [label, btn] of chips) {
+      btn.style.display = visibleSet.has(label) ? 'inline-block' : 'none';
+    }
+    currentRecommended = analysis?.recommendedIntent ?? null;
+    if (currentGoal && !visibleSet.has(currentGoal)) currentGoal = '';
+    if (!currentGoal && !perThread.has(key) && currentRecommended && visibleSet.has(currentRecommended)) {
+      currentGoal = currentRecommended;
+      if (!cvTouched && !currentCvShared) cvCheck.checked = currentGoal !== 'Thank & Close';
+    }
+    paintChips();
+    renderSmartChips(contextChips ?? []);
+    pill.textContent = primaryLabel(key);
   }
   paint();
 }
 
-pill.addEventListener('click', () => {
+function runDraft(opts: { tweak?: ReplyTweak; useFallback?: boolean; forceReplace?: boolean } = {}): void {
   if (busy) return;
   const open = current(),
     editor = open ? ((open.scope as ParentNode).querySelector<HTMLElement>('.msg-form__contenteditable') ?? null) : null;
   if (!open || !editor) return say('Open the conversation and try again.', 'warn');
   const { thread } = open,
     key = thread.id || thread.url || thread.name;
-  if (readEditor(editor).trim() && !confirmReplace) {
+  if (!opts.forceReplace && !opts.tweak && readEditor(editor).trim() && !confirmReplace) {
     confirmReplace = true;
     return say('Message box already has text. Click again to replace it with a new draft.', 'warn');
   }
   confirmReplace = false;
+  fallbackBtn.style.display = 'none';
   busy = true;
-  pill.textContent = 'Drafting…';
+  pill.textContent = opts.useFallback ? 'Preparing template…' : opts.tweak ? `Making ${opts.tweak}…` : 'Drafting…';
   pill.style.opacity = '.7';
-  say('Drafting with ChatGPT… you can keep reading.', 'info');
+  say(opts.useFallback ? 'Inserting quick template…' : 'Drafting with ChatGPT… you can keep reading.', 'info');
   const goal = currentGoal.trim();
   const userContext = contextInput.value.trim();
-  const includeCv = cvCheck.checked;
+  const includeCv = currentCvShared ? false : cvCheck.checked;
   void send({
     kind: 'network.thread',
     action: 'draft',
@@ -449,15 +568,19 @@ pill.addEventListener('click', () => {
     ...(goal ? { goal } : {}),
     ...(userContext ? { userContext } : {}),
     includeCv,
+    ...(opts.tweak ? { tweak: opts.tweak } : {}),
+    ...(opts.useFallback ? { useFallback: true } : {}),
   })
     .then((reply: { ok?: boolean; text?: string; error?: string } | undefined) => {
       const again = current(),
         target = again ? ((again.scope as ParentNode).querySelector<HTMLElement>('.msg-form__contenteditable') ?? null) : null;
-      if (!reply?.ok || !reply.text) return say(reply?.error ? friendlyError(reply.error) : 'No draft came back. Try again.', 'warn');
+      if (!reply?.ok || !reply.text) {
+        fallbackBtn.style.display = 'block';
+        return say(reply?.error ? friendlyError(reply.error) : 'No draft came back. Try again.', 'warn');
+      }
       if (!again || !target || (again.thread.id || again.thread.url || again.thread.name) !== key)
         return say('You moved to another conversation, so the draft was not placed.', 'warn');
       insert(target, reply.text);
-      const prev = perThread.get(key);
       perThread.set(key, {
         goal: currentGoal,
         userContext: contextInput.value,
@@ -465,22 +588,30 @@ pill.addEventListener('click', () => {
         cvTouched,
         draftedOnce: true,
       });
-      void prev;
+      tweakRow.style.display = 'flex';
       const mentionsAttach = /\battach(?:ed|ing)?\b|\bcv\b|\br[eé]sum[eé]\b/i.test(reply.text);
       say(
-        mentionsAttach && includeCv
+        mentionsAttach && includeCv && !currentCvShared
           ? 'Draft placed! Click the paperclip icon below to attach your CV, then press Send.'
           : 'Draft placed in the message box. Review it and press Send.',
         'ok',
       );
     })
-    .catch(() => say('The extension was reloaded. Refresh this tab and try again.', 'warn'))
+    .catch(() => {
+      fallbackBtn.style.display = 'block';
+      say('The extension was reloaded. Refresh this tab and try again.', 'warn');
+    })
     .finally(() => {
       busy = false;
-      pill.textContent = perThread.get(shownFor)?.draftedOnce ? LABEL_REGEN : LABEL_NEW;
+      pill.textContent = primaryLabel(shownFor);
       pill.style.opacity = '1';
     });
-});
+}
+
+pill.addEventListener('click', () => runDraft());
+shorterBtn.addEventListener('click', () => runDraft({ tweak: 'shorter', forceReplace: true }));
+warmerBtn.addEventListener('click', () => runDraft({ tweak: 'warmer', forceReplace: true }));
+fallbackBtn.addEventListener('click', () => runDraft({ useFallback: true, forceReplace: true }));
 
 const installed = globalThis as typeof globalThis & { __referralScoutReply?: boolean };
 if (!installed.__referralScoutReply && location.hostname.endsWith('linkedin.com') && window.top === window) {
@@ -488,24 +619,7 @@ if (!installed.__referralScoutReply && location.hostname.endsWith('linkedin.com'
   pill.textContent = LABEL_NEW;
   (document.body ?? document.documentElement).append(host);
   console.info('[Referral Scout] Watching LinkedIn conversations on this tab.');
-  /*
-   * Everything started here used to run for the lifetime of the tab: a 1.5s heartbeat, a popstate listener, and a
-   * MutationObserver over the whole document that was never even assigned to a variable, so it could not be
-   * disconnected. On a page the person keeps open all day that is a permanent cost for a feature that is only
-   * useful while they are looking at Messaging. It is all torn down on pagehide now, and the heartbeat skips its
-   * work while the tab is in the background.
-   */
-  const teardown: (() => void)[] = [];
-  addEventListener('pagehide', () => {
-    while (teardown.length) teardown.pop()?.();
-  });
-  // A steady heartbeat catches new messages and the page rebuilding parts of itself.
-  const beat = setInterval(() => {
-    if (!document.hidden) void look();
-  }, 1500);
-  teardown.push(() => clearInterval(beat));
-  // React immediately to in-app navigation (clicking the Message icon or a conversation) and to the thread panel
-  // mounting, so the card does not wait up to 1.5s — and is not missed when LinkedIn swaps threads without a reload.
+  setInterval(() => void look(), 1500);
   let scheduled = 0,
     href = location.href;
   const soon = (): void => {
@@ -518,20 +632,12 @@ if (!installed.__referralScoutReply && location.hostname.endsWith('linkedin.com'
   const onNav = (): void => {
     if (location.href !== href) {
       href = location.href;
-      signature = ''; // a new URL always gets a fresh read, even if the thread looks like the last one
+      signature = '';
     }
     soon();
   };
   window.addEventListener('popstate', onNav);
-  teardown.push(() => {
-    window.removeEventListener('popstate', onNav);
-    if (scheduled) clearTimeout(scheduled);
-  });
-  const watch = (body: HTMLElement): void => {
-    const observer = new MutationObserver(onNav);
-    observer.observe(body, { childList: true, subtree: true });
-    teardown.push(() => observer.disconnect());
-  };
+  const watch = (body: HTMLElement): void => new MutationObserver(onNav).observe(body, { childList: true, subtree: true });
   if (document.body) watch(document.body);
   else
     window.addEventListener(

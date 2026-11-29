@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import { readThread } from '../src/content/reply';
 import { contactForThread, type NetworkContact } from '../src/shared/network';
-import { replyPrompt } from '../src/shared/referral';
+import { replyPrompt, fallbackReply } from '../src/shared/referral';
+import { analyzeThreadState, REPLY_INTENTS } from '../src/shared/reply-copilot';
 
 /* An open conversation as it is on the live page (12 November 2026): the header links to an encoded member id,
    messages from the other person carry "--other", your own do not. */
@@ -73,6 +74,9 @@ it('gives ChatGPT the conversation, the job and the rules for the reply', () => 
     'attaches it themselves',
     '15 to 45 words',
     'CV ON FIRST SUBSTANTIVE REPLY',
+    '[Me] Arpit Singh',
+    '[Them] Ananya Rao',
+    'BANNED PHRASES',
   ])
     expect(prompt).toContain(part);
 });
@@ -128,15 +132,77 @@ it('reads header headline and passes user direction & general-chat framing when 
     about: 'MBA student',
     roles: ['Product Management internship'],
     isTrackedContact: false,
-    userGoal: 'Coffee chat',
-    userContext: 'Ask about fintech product internship for summer',
+    userGoal: 'Ask Who to Contact',
+    userContext: 'Ask who handles fintech product internships',
     includeCv: false,
+    tweak: 'shorter',
     person: { name: 'Vikram Mehta', headline: parsed!.headline! },
     messages: parsed!.messages,
   });
   expect(prompt).toContain('USER DIRECTION');
-  expect(prompt).toContain('Goal selected by user: Coffee chat');
-  expect(prompt).toContain('Ask about fintech product internship for summer');
-  expect(prompt).toContain('general LinkedIn conversation');
+  expect(prompt).toContain('Selected intent: Ask Who to Contact');
+  expect(prompt).toContain('Ask who handles fintech product internships');
+  expect(prompt).toContain('General LinkedIn chat');
   expect(prompt).toContain('CV NOT REQUESTED HERE');
+  expect(prompt).toContain('10 to 25 words');
+});
+
+it('filters realistic intents dynamically and enforces the "You replied last" guard', () => {
+  expect(REPLY_INTENTS).not.toContain('Coffee chat');
+  expect(REPLY_INTENTS).not.toContain('Share CV');
+
+  // 1) [Me] sent the last message today -> wait warning triggers, Gentle Follow-up stays hidden.
+  const recentMine = analyzeThreadState(
+    [
+      { mine: false, text: "I'm good, too", at: 'TODAY 10:02 PM' },
+      { mine: true, text: 'Checking for PM internship at Vaaniverse. Shared my CV above.', at: 'TODAY 10:12 PM' },
+    ],
+    { hasMatchedJob: false, now: new Date(2026, 10, 29, 22, 30) },
+  );
+  expect(recentMine.lastSender).toBe('me');
+  expect(recentMine.cvSharedInChat).toBe(true);
+  expect(recentMine.waitWarning).toBe('You replied last • Wait 2–3 days before following up');
+  expect(recentMine.visibleIntents).not.toContain('Gentle Follow-up');
+
+  // 2) [Me] sent the last message 4 days ago -> waitWarning clears and Gentle Follow-up activates.
+  const staleMine = analyzeThreadState([{ mine: true, text: 'Hi Ananya, following up on PM Intern.', at: 'Nov 25 10:00 AM' }], {
+    hasMatchedJob: true,
+    now: new Date(2026, 10, 29, 22, 30),
+  });
+  expect(staleMine.waitWarning).toBeNull();
+  expect(staleMine.visibleIntents).toContain('Gentle Follow-up');
+  expect(staleMine.recommendedIntent).toBe('Gentle Follow-up');
+
+  // 3) [Them] asked for job link/ID when a matched job exists -> recommends Share Job Link / ID.
+  const askedRole = analyzeThreadState(
+    [
+      { mine: true, text: 'Hi, exploring PM roles at Razorpay.' },
+      { mine: false, text: 'Sure, share the job link or ID and your CV.' },
+    ],
+    { hasMatchedJob: true },
+  );
+  expect(askedRole.didTheyAskForJobOrCv).toBe(true);
+  expect(askedRole.visibleIntents).toContain('Share Job Link / ID');
+  expect(askedRole.recommendedIntent).toBe('Share Job Link / ID');
+
+  // 4) Fallback templates stay concise and respect cvSharedInChat.
+  const linkMsg = fallbackReply({
+    firstName: 'Ananya',
+    company: 'Razorpay',
+    intent: 'Share Job Link / ID',
+    job: { title: 'PM Intern', company: 'Razorpay', url: 'https://www.linkedin.com/jobs/view/123456/', id: '123456' },
+    cvSharedInChat: false,
+    includeCv: true,
+  });
+  expect(linkMsg).toContain('123456');
+  expect(linkMsg).toContain('attached my CV');
+
+  const noRepeatCv = fallbackReply({
+    firstName: 'Heema',
+    company: 'Vaaniverse',
+    intent: 'Ask Who to Contact',
+    cvSharedInChat: true,
+    includeCv: true,
+  });
+  expect(noRepeatCv).not.toContain('attached my CV');
 });
