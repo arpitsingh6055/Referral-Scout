@@ -472,6 +472,10 @@ export function replyPrompt(input: {
   hasCv?: boolean | undefined;
   cvName?: string | undefined;
   cvSharedInThread?: boolean | undefined;
+  includeCv?: boolean | undefined;
+  isTrackedContact?: boolean | undefined;
+  userGoal?: string | undefined;
+  userContext?: string | undefined;
   person: {
     name: string;
     headline: string;
@@ -489,28 +493,46 @@ export function replyPrompt(input: {
     input.cvSharedInThread ?? input.messages.some(m => m.mine && /\b(?:cv|résumé|resume)\b|\[sent attachment|\[attachment:/i.test(m.text));
   const lastMsg = input.messages.at(-1);
   const lastMine = lastMsg?.mine === true;
+  const wantCv = input.includeCv ?? !cvAlreadyShared;
   const cvRule = cvAlreadyShared
     ? '- CV ALREADY SHARED: The thread shows the seeker already shared or attached their CV. Do NOT claim to attach it again or re-send it.'
-    : input.hasCv === false
-      ? '- CV ON FIRST SUBSTANTIVE REPLY: If this is the seeker’s first real ask/reply (greeting, acceptance, "how can I help", or CV request) and no CV has been shared yet, mention sharing a CV only as [attach CV or link] since no saved CV is on file.'
-      : '- CV ON FIRST SUBSTANTIVE REPLY: Since no CV has been shared in the thread yet, proactively include sharing it right away in the first real ask, reply, or CV request (e.g., "I’ve attached my CV for quick context."). Do not wait to be asked twice.';
+    : !wantCv
+      ? '- CV NOT REQUESTED HERE: Do NOT mention attaching or sharing a CV in this message.'
+      : input.hasCv === false
+        ? '- CV ON FIRST SUBSTANTIVE REPLY: Since no CV has been shared yet, mention sharing a CV only as [attach CV or link] if appropriate for this reply, because no saved CV is on file.'
+        : '- CV ON FIRST SUBSTANTIVE REPLY: Since no CV has been shared in the thread yet, proactively include sharing it right away in this reply (e.g., "I’ve attached my CV for quick context."). Do not wait to be asked twice.';
+  const hasUserDirection = !!(input.userGoal?.trim() || input.userContext?.trim());
+  const userDirectionBlock = hasUserDirection
+    ? [
+        '',
+        'USER DIRECTION (TOP PRIORITY — fulfill what the user asked for while staying faithful to the thread):',
+        ...(input.userGoal?.trim() ? [`- Goal selected by user: ${input.userGoal.trim()}`] : []),
+        ...(input.userContext?.trim() ? [`- Specific points/context from user: ${input.userContext.trim()}`] : []),
+      ]
+    : [];
+  const generalChatNote =
+    input.isTrackedContact === false
+      ? `- Note: ${input.person.name} is from a general LinkedIn conversation (no Referral Scout job record). Rely strictly on THE CONVERSATION, THEIR HEADLINE, and USER DIRECTION — do NOT force a job-referral pitch unless the thread or USER DIRECTION asks for one.`
+      : '';
 
   return [
-    `You are helping ${input.me}, a job seeker, write the NEXT LinkedIn chat message to ${input.person.name}. Output ONLY what ${input.me} should send now.`,
+    `You are helping ${input.me} write the NEXT LinkedIn chat message to ${input.person.name}. Output ONLY what ${input.me} should send now.`,
+    ...userDirectionBlock,
     '',
     '1) READ CONTEXT IN THIS ORDER (never lose or contradict what already happened):',
     '- First, read THE CONVERSATION oldest to newest (including any [Sent attachment] lines and timestamps). Match the exact company, role, and topic already discussed in the thread.',
-    '- Second, if the thread has no specific role yet, use THE JOB (if present) and THE OTHER PERSON metadata (invitationNote, reason, category, company). If THE JOB says "no specific job on record" and the thread is general networking, match the recipient’s company and role instead of inventing a job.',
-    '- Third, use THE SEEKER (dossier highlights if present, else about) to answer questions concretely. If a requested detail is missing from THE SEEKER, write a short bracketed note like [your notice period] rather than inventing it.',
+    ...(generalChatNote ? [generalChatNote] : []),
+    '- Second, if the thread has no specific role yet, use THE JOB (if present) and THE OTHER PERSON metadata (headline, invitationNote, reason, category, company). If THE JOB says "no specific job on record", match the recipient’s company/topic or USER DIRECTION instead of inventing a job.',
+    '- Third, use THE SEEKER (dossier highlights if present, else about) to answer questions concretely. If a requested detail is missing from THE SEEKER and USER DIRECTION, write a short bracketed note like [your notice period] rather than inventing it.',
     '',
-    '2) CHOOSE THE RIGHT RESPONSE FOR THE LATEST MESSAGE:',
+    '2) CHOOSE THE RIGHT RESPONSE FOR THE LATEST MESSAGE (unless USER DIRECTION overrides):',
     `- They agreed to refer/help ("Sure, share your CV"): thank them briefly in 1 short line, confirm the CV is attached${cvAlreadyShared ? ' (already above)' : ''}, include the job link only if one is given in THE JOB and not yet in the thread, and stop. Example: "Thanks a lot, ${first}! I’ve attached my CV here — the role is <job link>."`,
-    '- They greeted, accepted, or asked how they can help ("That’s good to hear", "Sure, how can I help?"): state the specific role/team ask in 1–2 crisp sentences, mention 1 relevant background hook from THE SEEKER if helpful, and share the CV now if not already shared.',
-    '- They asked a specific question (experience, skills, graduation, availability, location, role): answer directly in 1–2 sentences from THE SEEKER facts, plus CV attachment line if not yet shared.',
+    '- They greeted, accepted, or asked how they can help ("That’s good to hear", "Sure, how can I help?"): state the specific role/topic ask in 1–2 crisp sentences, mention 1 relevant background hook from THE SEEKER if helpful, and share the CV now if applicable.',
+    '- They asked a specific question (experience, skills, graduation, availability, location, role): answer directly in 1–2 sentences from THE SEEKER facts, plus CV attachment line if applicable.',
     '- They redirected to someone else or a portal: thank them in 1 line and ask at most 1 easy follow-up (e.g., if you may mention their name or whom to reach out to).',
     '- They said they cannot help / no openings: thank them warmly in 1 short sentence and close cleanly without pushing.',
     lastMine
-      ? `- The last message is ALREADY from ${input.me}${input.lastContactedDaysAgo !== undefined ? ` (last outreach ${input.lastContactedDaysAgo} day(s) ago)` : ''}: check its timestamp/context. If it was just sent recently or already asked the question with CV, write a minimal 1-line check-in or clarification ONLY if something key (like attaching the CV or job link) was missed; if several days passed, write a polite 1–2 sentence follow-up adding 1 concrete detail rather than "just following up".`
+      ? `- The last message is ALREADY from ${input.me}${input.lastContactedDaysAgo !== undefined ? ` (last outreach ${input.lastContactedDaysAgo} day(s) ago)` : ''}: check its timestamp/context and USER DIRECTION. If it was just sent recently and USER DIRECTION is empty, write a minimal 1-line check-in or clarification ONLY if something key was missed; if several days passed, write a polite 1–2 sentence follow-up adding 1 concrete detail rather than "just following up".`
       : `- If the last message is from ${input.person.name}, answer it directly without repeating what ${input.me} already asked earlier.`,
     '',
     '3) STRICT STYLE & LENGTH RULES (CRITICAL):',

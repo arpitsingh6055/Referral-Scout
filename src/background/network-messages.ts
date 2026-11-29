@@ -193,52 +193,74 @@ export function registerNetworkMessages(): void {
     }
     const thread = threadMessage.safeParse(input);
     if (thread.success) {
-      // Sent from an open LinkedIn conversation. The conversation is kept only for people this extension asked.
+      // Sent from an open LinkedIn conversation. Contacts on the Referral Scout list get synced; any other open
+      // LinkedIn conversation can still use on-demand reply drafting without saving or tracking the stranger.
       if (!trustedSite(sender, chrome.runtime.id)) {
         respond({ ours: false });
         return false;
       }
-      const { action, id, name, messages, url } = thread.data;
+      const { action, id, name, messages, url, headline, goal, userContext, includeCv } = thread.data;
       void (async () => {
         const state = await getNetwork(),
           person = contactForThread(state.contacts, id, name, url ? (profileUrl(url) ?? undefined) : undefined);
-        if (!person || !state.profile)
-          return action === 'draft' ? { ok: false, error: 'This person is not on your Referral Scout list.' } : { ours: false };
-        const changed =
-          (['attention', 'connected', 'review'].includes(person.state) &&
-            (messages.some(m => !m.mine) || wroteYourself(messages, person.invitationNote))) ||
-          (!!id && person.messagingId !== id) ||
-          JSON.stringify(person.thread ?? []) !== JSON.stringify(messages);
-        if (changed)
-          await updateNetwork(s => {
-            const p = s.contacts.find(x => x.url === person.url);
-            if (!p) return s;
-            if (id) p.messagingId = id;
-            p.thread = messages;
-            // A message from them is a reply, whether or not it has been read or answered.
-            if (!p.outcome && messages.some(m => !m.mine)) {
-              p.outcome = 'replied';
-              p.outcomeAt = Date.now();
-            }
-            // They answered, or you wrote to them yourself: the extension stops sending and stops asking for attention.
-            if (messages.some(m => !m.mine) || wroteYourself(messages, p.invitationNote)) inConversation(p);
-            return s;
-          });
-        const job = (state.referralJobs ?? []).find(j => j.url === person.referralJob),
+        const cvSharedInThread = messages.some(m => m.mine && /\b(?:cv|résumé|resume)\b|\[sent attachment|\[attachment:/i.test(m.text));
+        if (person) {
+          const changed =
+            (['attention', 'connected', 'review'].includes(person.state) &&
+              (messages.some(m => !m.mine) || wroteYourself(messages, person.invitationNote))) ||
+            (!!id && person.messagingId !== id) ||
+            JSON.stringify(person.thread ?? []) !== JSON.stringify(messages);
+          if (changed)
+            await updateNetwork(s => {
+              const p = s.contacts.find(x => x.url === person.url);
+              if (!p) return s;
+              if (id) p.messagingId = id;
+              p.thread = messages;
+              // A message from them is a reply, whether or not it has been read or answered.
+              if (!p.outcome && messages.some(m => !m.mine)) {
+                p.outcome = 'replied';
+                p.outcomeAt = Date.now();
+              }
+              // They answered, or you wrote to them yourself: the extension stops sending and stops asking for attention.
+              if (messages.some(m => !m.mine) || wroteYourself(messages, p.invitationNote)) inConversation(p);
+              return s;
+            });
+        }
+        const job = person ? (state.referralJobs ?? []).find(j => j.url === person.referralJob) : undefined,
           settings = state.settings;
-        // What the conversation page shows about this person: why they were contacted, and what has happened since.
-        if (action === 'sync')
+        const first = (person?.name ?? name).split(/\s+/)[0] ?? name;
+        // What the conversation page shows about this person: Referral Scout history (if tracked) + live CV/headline context.
+        if (action === 'sync') {
+          if (!person) {
+            return {
+              ours: false,
+              canDraft: true,
+              info: {
+                first,
+                job: null,
+                history: '',
+                headline: headline ?? '',
+                hasCv: !!state.cv,
+                cvSharedInThread,
+              },
+            };
+          }
           return {
             ours: true,
+            canDraft: true,
             info: {
-              first: person.name.split(/\s+/)[0] ?? person.name,
+              first,
               job: job ? { title: job.title, company: job.company, url: job.url } : null,
               history: historyLine({
                 ...person,
                 ...(messages.some(m => !m.mine) && !person.outcome ? { outcome: 'replied' as const } : {}),
               }),
+              headline: person.headline || headline || '',
+              hasCv: !!state.cv,
+              cvSharedInThread,
             },
           };
+        }
         let dossierHighlights: string | undefined;
         if (dossierUsable(state) && state.dossier) {
           try {
@@ -268,30 +290,37 @@ export function registerNetworkMessages(): void {
             dossierHighlights = state.dossier.slice(0, 1500);
           }
         }
-        const cvSharedInThread = messages.some(m => m.mine && /\b(?:cv|résumé|resume)\b|\[sent attachment|\[attachment:/i.test(m.text));
-        const lastTouchAt = person.messagedAt || person.requestedAt || 0;
+        const lastTouchAt = person ? person.messagedAt || person.requestedAt || 0 : 0;
         const lastContactedDaysAgo = lastTouchAt > 0 ? Math.max(0, Math.floor((Date.now() - lastTouchAt) / DAY)) : undefined;
+        const me = state.profile?.name ?? 'the sender';
+        const profileHeadline =
+          state.profile?.headline && !/^verify\b|verification/i.test(state.profile.headline) ? state.profile.headline : '';
+        const aboutText = `${profileHeadline}${profileHeadline ? '. ' : ''}${(state.cv?.text || state.profile?.about || '').slice(0, 1500)}`;
         const prompt = replyPrompt({
-          me: state.profile.name,
-          about: `${/^verify\b|verification/i.test(state.profile.headline) ? '' : state.profile.headline}. ${(state.cv?.text || state.profile.about || '').slice(0, 1500)}`,
+          me,
+          about: aboutText,
           ...(dossierHighlights ? { dossier: dossierHighlights } : {}),
-          roles: settings?.roles?.length ? settings.roles : [state.target],
+          roles: settings?.roles?.length ? settings.roles : state.target ? [state.target] : [],
           hasCv: !!state.cv,
           ...(state.cv?.name ? { cvName: state.cv.name } : {}),
           cvSharedInThread,
+          ...(includeCv !== undefined ? { includeCv } : {}),
+          isTrackedContact: !!person,
+          ...(goal ? { userGoal: goal } : {}),
+          ...(userContext ? { userContext } : {}),
           person: {
-            name: person.name,
-            headline: person.headline,
-            companyName: person.companyName,
-            ...(person.category ? { category: person.category } : {}),
-            ...(person.reason ? { reason: person.reason } : {}),
-            ...(person.invitationNote ? { invitationNote: person.invitationNote } : {}),
+            name: person?.name ?? name,
+            headline: person?.headline || headline || '',
+            ...(person?.companyName ? { companyName: person.companyName } : {}),
+            ...(person?.category ? { category: person.category } : {}),
+            ...(person?.reason ? { reason: person.reason } : {}),
+            ...(person?.invitationNote ? { invitationNote: person.invitationNote } : {}),
           },
           job: job ? { title: job.title, company: job.company, url: job.url, ...(job.fitNote ? { fitNote: job.fitNote } : {}) } : undefined,
           ...(lastContactedDaysAgo !== undefined ? { lastContactedDaysAgo } : {}),
           messages,
         });
-        const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile.url, '', {
+        const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile?.url ?? '', '', {
           startMs: 40_000,
           totalMs: 120_000,
         });

@@ -110,3 +110,33 @@ it('reads attachment-only messages and timestamps, and suppresses repeat CV clai
   expect(prompt).toContain('Hi Heema, exploring PM roles.');
   expect(prompt).toContain('"cvAlreadySharedInThread":true');
 });
+
+it('reads header headline and passes user direction & general-chat framing when not tracked', () => {
+  const doc = new DOMParser().parseFromString(
+    `<main><div class="msg-thread">
+      <a class="xyz msg-thread__link-to-profile" href="https://www.linkedin.com/in/ACoAAB-xyz"><h2 class="msg-entity-lockup__entity-title">Vikram Mehta</h2><div class="msg-entity-lockup__entity-info">Founder at FinStack</div></a>
+      <ul class="msg-s-message-list-content">${event('Hey Arpit, nice connecting!', true)}</ul>
+      <form class="msg-form"><div class="msg-form__contenteditable" contenteditable="true" role="textbox"><p><br></p></div></form>
+    </div></main>`,
+    'text/html',
+  );
+  const parsed = readThread(doc, '/messaging/thread/2-xyz==/');
+  expect(parsed?.headline).toBe('Founder at FinStack');
+
+  const prompt = replyPrompt({
+    me: 'Arpit Singh',
+    about: 'MBA student',
+    roles: ['Product Management internship'],
+    isTrackedContact: false,
+    userGoal: 'Coffee chat',
+    userContext: 'Ask about fintech product internship for summer',
+    includeCv: false,
+    person: { name: 'Vikram Mehta', headline: parsed!.headline! },
+    messages: parsed!.messages,
+  });
+  expect(prompt).toContain('USER DIRECTION');
+  expect(prompt).toContain('Goal selected by user: Coffee chat');
+  expect(prompt).toContain('Ask about fintech product internship for summer');
+  expect(prompt).toContain('general LinkedIn conversation');
+  expect(prompt).toContain('CV NOT REQUESTED HERE');
+});

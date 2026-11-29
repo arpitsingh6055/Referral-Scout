@@ -305,10 +305,22 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
       person('stranger', { name: 'Someone Else', messagedAt: 0 }),
     ],
   });
-  expect(await talk('sync', { name: 'Not On The List' })).toEqual({ ours: false });
+  expect(await talk('sync', { name: 'Not On The List' })).toEqual({
+    ours: false,
+    canDraft: true,
+    info: { first: 'Not', job: null, history: '', headline: '', hasCv: false, cvSharedInThread: false },
+  });
   expect(await talk('sync')).toEqual({
     ours: true,
-    info: { first: 'Ananya', job: null, history: expect.stringMatching(/^messaged .* · replied$/) },
+    canDraft: true,
+    info: {
+      first: 'Ananya',
+      job: null,
+      history: expect.stringMatching(/^messaged .* · replied$/),
+      headline: 'Recruiter at Acme',
+      hasCv: false,
+      cvSharedInThread: false,
+    },
   });
   const saved = (await getNetwork()).contacts[0]!;
   expect(saved).toMatchObject({ messagingId: 'ACoAAB-123456', outcome: 'replied' });
@@ -318,6 +330,24 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
   vi.mocked(askChatGpt).mockResolvedValueOnce('{"reply":"Thank you, Ananya. I have attached my CV."}');
   expect(await talk('draft')).toEqual({ ok: true, text: 'Thank you, Ananya. I have attached my CV.' });
   expect(vi.mocked(askChatGpt).mock.calls.at(-1)![0]).toContain('Sure, share your CV');
+
+  // Drafting also works for any open LinkedIn chat not in Referral Scout, using user goal/context without tracking the stranger.
+  vi.mocked(askChatGpt).mockResolvedValueOnce('{"reply":"Thanks! Would love a quick 15-min chat about your team."}');
+  expect(
+    await talk('draft', {
+      id: 'ACoAAB-stranger',
+      name: 'Riya Verma',
+      headline: 'Product Lead at Acme',
+      goal: 'Coffee chat',
+      userContext: 'Ask about their growth team',
+      includeCv: false,
+    }),
+  ).toEqual({ ok: true, text: 'Thanks! Would love a quick 15-min chat about your team.' });
+  const strangerPrompt = vi.mocked(askChatGpt).mock.calls.at(-1)![0];
+  expect(strangerPrompt).toContain('Goal selected by user: Coffee chat');
+  expect(strangerPrompt).toContain('Ask about their growth team');
+  expect(strangerPrompt).toContain('Product Lead at Acme');
+  expect((await getNetwork()).contacts.some(c => c.name === 'Riya Verma')).toBe(false);
   vi.mocked(askChatGpt).mockRejectedValueOnce(new Error('Sign in to ChatGPT.'));
   expect(await talk('draft')).toMatchObject({ ok: false, error: 'ChatGPT could not draft a reply: Sign in to ChatGPT.' });
   // ChatGPT does not always use the "reply" key, or may answer in plain prose; the draft must still work.
