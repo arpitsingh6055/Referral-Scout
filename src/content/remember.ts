@@ -357,8 +357,11 @@ if (!installed.__referralScoutRemember && location.hostname.endsWith('linkedin.c
   installed.__referralScoutRemember = true;
   parents()[0]?.append(host);
   console.info('[Referral Scout] Remember button is active on this tab.');
-  setInterval(() => {
-    void look();
+  // A once-a-second DOM scan that outlives every campaign is a poor trade on a tab the person keeps open all day:
+  // it stops when the tab goes away, and does nothing while the tab is in the background.
+  const beat = setInterval(() => {
+    if (!document.hidden) void look();
   }, 1000);
+  addEventListener('pagehide', () => clearInterval(beat));
   void look();
 }

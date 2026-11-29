@@ -1873,10 +1873,17 @@ function create(): ApplyApi {
       if (w.__rsLoginWatcher) return;
       const root = document.body ?? document.documentElement;
       if (!root) return;
+      // A sign-in that never completes used to leave this whole-document observer running for the rest of the
+      // tab's life. It gets ten minutes, which is far longer than any real login.
+      let expiry: ReturnType<typeof setTimeout> | undefined;
+      const stop = (): void => {
+        if (expiry) clearTimeout(expiry);
+        observer.disconnect();
+        delete w.__rsLoginWatcher;
+      };
       const observer = new MutationObserver(() => {
         if (!this.signIn() && (this.openApplication(false) === 'form' || deepQueryAll(document, 'input, select, textarea').some(visible))) {
-          observer.disconnect();
-          delete w.__rsLoginWatcher;
+          stop();
           try {
             void (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.sendMessage?.({
               kind: 'apply',
@@ -1888,6 +1895,7 @@ function create(): ApplyApi {
         }
       });
       observer.observe(root, { childList: true, subtree: true, attributes: true });
+      expiry = setTimeout(stop, 10 * 60_000);
       w.__rsLoginWatcher = observer;
     },
     ensureResumeSelected() {

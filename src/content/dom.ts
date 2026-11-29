@@ -61,35 +61,51 @@ export async function sleep(ms: number, signal: AbortSignal): Promise<void> {
     await new Promise(r => setTimeout(r, Math.min(left, 250)));
   }
 }
+/**
+ * Polls `read()` until it returns something truthy, woken early by DOM changes.
+ *
+ * One observer serves the whole wait. It used to be built and thrown away on every 250 ms tick, watching the entire
+ * document for `childList`, `subtree`, `characterData` AND `attributes` — the most expensive configuration there is,
+ * on a page that mutates constantly. Every hover and lazy-load fired the callback and ran `read()`, which is a DOM
+ * query, and each batch allocated a fresh set of MutationRecords. `characterData` and `attributes` are gone too: the
+ * 250 ms timer below already covers the slow cases they caught (a button losing `disabled`, say), so the cost of
+ * watching for them continuously bought at most a quarter-second of latency.
+ */
 export async function wait<T>(read: () => T | null | undefined | false, signal: AbortSignal, timeout = 20000): Promise<T> {
   const end = Date.now() + timeout;
-  while (Date.now() < end) {
-    guard(signal);
-    const value = read();
-    if (value) return value;
-    const remaining = Math.max(20, end - Date.now());
-    // Event-driven wakeup via MutationObserver keeps `active: false` background tabs responsive despite 1Hz timer throttling.
-    await new Promise<void>(resolve => {
-      let settled = false;
-      const done = (): void => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        observer?.disconnect();
-        signal.removeEventListener('abort', done);
-        resolve();
-      };
-      const timer = setTimeout(done, Math.min(250, remaining));
-      const root = document.documentElement ?? document.body;
-      const observer =
-        typeof MutationObserver === 'function' && root
-          ? new MutationObserver(() => {
-              if (read()) done();
-            })
-          : null;
-      observer?.observe(root, { childList: true, subtree: true, characterData: true, attributes: true });
-      signal.addEventListener('abort', done, { once: true });
-    });
+  const root = document.documentElement ?? document.body;
+  let wake: (() => void) | null = null;
+  const observer =
+    typeof MutationObserver === 'function' && root
+      ? new MutationObserver(() => {
+          if (read()) wake?.();
+        })
+      : null;
+  observer?.observe(root, { childList: true, subtree: true });
+  try {
+    while (Date.now() < end) {
+      guard(signal);
+      const value = read();
+      if (value) return value;
+      const remaining = Math.max(20, end - Date.now());
+      // Event-driven wakeup keeps `active: false` background tabs responsive despite 1Hz timer throttling.
+      await new Promise<void>(resolve => {
+        let settled = false;
+        const done = (): void => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          wake = null;
+          signal.removeEventListener('abort', done);
+          resolve();
+        };
+        wake = done;
+        const timer = setTimeout(done, Math.min(250, remaining));
+        signal.addEventListener('abort', done, { once: true });
+      });
+    }
+  } finally {
+    observer?.disconnect();
   }
   throw new Error('Critical selector/state did not become ready');
 }
