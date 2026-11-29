@@ -134,11 +134,11 @@ describe('reading several job pages at once', () => {
     windows.get.mockResolvedValue({ id: 3 });
     tabs.create.mockImplementation(async () => ({ id: next++ }));
     tabs.remove.mockResolvedValue(undefined);
-    tabs.query.mockResolvedValue([{ id: 7 }, { id: 100 }, { id: 101 }, { id: 102 }, { id: 103 }]); // the LinkedIn tab stays
+    tabs.query.mockResolvedValue([{ id: 7 }, { id: 100 }, { id: 101 }]); // the LinkedIn tab stays
   });
 
-  it('uses at most four background tabs, reads every page, and closes every tab it opened', async () => {
-    const { readPagesInParallel } = await import('../src/background/network-browser');
+  it('never exceeds the worker-tab ceiling, reads every page, and closes every tab it opened', async () => {
+    const { readPagesInParallel, MAX_CONCURRENT_WORKER_TABS } = await import('../src/background/network-browser');
     let inFlight = 0,
       most = 0;
     const got = await readPagesInParallel(
@@ -155,10 +155,11 @@ describe('reading several job pages at once', () => {
     );
     expect(got.size).toBe(10);
     expect(got.get(urls[3]!)).toBe('1003/');
-    expect(most).toBeLessThanOrEqual(4);
-    expect(tabs.create).toHaveBeenCalledTimes(4);
+    // Each open tab is a renderer process worth 150-350 MB, so the ceiling is the point of this test.
+    expect(most).toBeLessThanOrEqual(MAX_CONCURRENT_WORKER_TABS);
+    expect(tabs.create).toHaveBeenCalledTimes(MAX_CONCURRENT_WORKER_TABS);
     for (const call of tabs.create.mock.calls) expect(call[0]).toMatchObject({ windowId: 3, active: false });
-    expect(tabs.remove.mock.calls.map(c => c[0]).sort()).toEqual([100, 101, 102, 103]);
+    expect(tabs.remove.mock.calls.map(c => c[0]).sort()).toEqual([100, 101]);
   });
 
   it('carries on when one page fails, and still closes the tabs', async () => {

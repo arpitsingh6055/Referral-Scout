@@ -29,6 +29,81 @@ export interface ManagedTabHandle {
 
 const activeBackgroundGuards = new Map<number, () => void>();
 
+/*
+ * Every page the extension loads costs a whole renderer process — 150-350 MB for a LinkedIn page. Four at once was
+ * comfortably over a gigabyte of peak RAM on a laptop that is also running the person's own browsing. Two is the
+ * ceiling now, and it is a ceiling for the extension as a whole rather than per call site: discovery and the
+ * application runner draw from the same pool instead of each helping themselves.
+ */
+export const MAX_CONCURRENT_WORKER_TABS = 2;
+let liveWorkerTabs = 0;
+const waitingForSlot: (() => void)[] = [];
+/** Takes one of the worker-tab slots, waiting if they are all taken. The returned function gives it back; it is safe to call twice. */
+export async function acquireWorkerSlot(signal?: AbortSignal): Promise<() => void> {
+  signal?.throwIfAborted();
+  if (liveWorkerTabs >= MAX_CONCURRENT_WORKER_TABS)
+    await new Promise<void>((resolve, reject) => {
+      const go = (): void => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = (): void => {
+        const at = waitingForSlot.indexOf(go);
+        if (at >= 0) waitingForSlot.splice(at, 1);
+        reject(signal?.reason ?? new Error('Aborted while waiting for a worker tab.'));
+      };
+      waitingForSlot.push(go);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  liveWorkerTabs++;
+  let given = false;
+  return () => {
+    if (given) return;
+    given = true;
+    liveWorkerTabs = Math.max(0, liveWorkerTabs - 1);
+    waitingForSlot.shift()?.();
+  };
+}
+/** How many worker tabs are open right now. Exported for tests and diagnostics. */
+export const liveWorkerTabCount = (): number => liveWorkerTabs;
+
+/*
+ * Pages left behind by a previous service-worker generation. closeWorkWindow only runs on pause, reset and idle, so
+ * a crash, an extension update or a browser restart in the middle of a run left the work window holding several
+ * fully loaded LinkedIn pages, and the next generation adopted the window by id without ever sweeping it. Those
+ * tabs survived until the person next pressed Pause. Nothing of ours is running at startup, so this is
+ * unconditional: everything goes except one blank tab kept as the spare.
+ */
+export async function reapOrphanWorkTabs(): Promise<number> {
+  const windowId = await read<number>('work-window');
+  const forget = async (): Promise<void> => {
+    await write('work-window', -1);
+    await write('work-spare', -1);
+    await write('network-tab', -1);
+  };
+  if (windowId === undefined || windowId < 0) return 0;
+  try {
+    const tabs = await chrome.tabs.query({ windowId });
+    if (!tabs.length) {
+      await forget();
+      return 0;
+    }
+    const [keep, ...rest] = tabs;
+    const ids = rest.map(t => t.id).filter((id): id is number => id !== undefined);
+    if (ids.length) await chrome.tabs.remove(ids);
+    if (keep?.id !== undefined) {
+      await chrome.tabs.update(keep.id, { url: 'about:blank' });
+      await write('work-spare', keep.id);
+    }
+    await write('network-tab', -1);
+    await write('work-idle-since', Date.now());
+    return ids.length;
+  } catch {
+    await forget(); // the person closed the window themselves
+    return 0;
+  }
+}
+
 /** Releases any active background focus-lock guard for `tabId` (for example right before user escalation). */
 export function releaseBackgroundGuard(tabId: number): void {
   activeBackgroundGuards.get(tabId)?.();
@@ -145,6 +220,9 @@ let closing: Promise<unknown> = Promise.resolve();
  */
 export function closeWorkTab(tabId: number): Promise<void> {
   const run = closing.then(async () => {
+    // The spare-tab path below navigates to about:blank instead of closing, so onRemoved never fires and the
+    // focus-guard listeners would stay registered against a tab id that is no longer ours.
+    releaseBackgroundGuard(tabId);
     try {
       const tab = await chrome.tabs.get(tabId);
       const windowId = await read<number>('work-window');
@@ -382,8 +460,11 @@ export async function networkTab(url: string, signal: AbortSignal): Promise<numb
   return id;
 }
 
-/** How many read-only pages (job descriptions) are loaded at the same time. Kept small: a person browsing in a few tabs. */
-export const PARALLEL_PAGES = 4;
+/**
+ * How many read-only pages (job descriptions) are loaded at the same time. Each one is a full renderer process, so
+ * this tracks the global ceiling rather than setting a second, larger one of its own.
+ */
+export const PARALLEL_PAGES = MAX_CONCURRENT_WORKER_TABS;
 /**
  * Loads several LinkedIn pages at once, each in its own extra tab of the work window, reads each with `readPage`, and
  * closes those tabs at the end - whatever happens. For read-only visits such as job descriptions: nothing is clicked or
@@ -406,7 +487,7 @@ export async function readPagesInParallel<T>(
   if (!urls.length) return results;
   const queue = [...urls],
     opened: number[] = [],
-    workers = Math.max(1, Math.min(options.concurrency ?? PARALLEL_PAGES, urls.length)),
+    workers = Math.max(1, Math.min(options.concurrency ?? PARALLEL_PAGES, MAX_CONCURRENT_WORKER_TABS, urls.length)),
     stagger = options.staggerMs ?? 900;
   let stopped = false,
     opening: Promise<unknown> = Promise.resolve();
@@ -427,21 +508,28 @@ export async function readPagesInParallel<T>(
   const worker = async (index: number): Promise<void> => {
     if (index) await new Promise(resolve => setTimeout(resolve, index * stagger));
     let tabId: number | undefined;
-    for (let url = await next(); url !== undefined; url = await next()) {
-      let result: T | undefined;
-      try {
-        if (tabId === undefined) {
-          tabId = await openTab(url);
-          opened.push(tabId);
-        } else await chrome.tabs.update(tabId, { url });
-        await readyNetworkTab(tabId, signal);
-        result = await readPage(tabId, url);
-      } catch (error) {
-        if (signal.aborted) throw error;
-        result = undefined; // one unreadable page never stops the rest
+    let giveBackSlot: (() => void) | undefined;
+    try {
+      for (let url = await next(); url !== undefined; url = await next()) {
+        let result: T | undefined;
+        try {
+          if (tabId === undefined) {
+            // The slot is held for as long as this worker keeps a tab, not per page: the tab is what costs memory.
+            giveBackSlot = await acquireWorkerSlot(signal);
+            tabId = await openTab(url);
+            opened.push(tabId);
+          } else await chrome.tabs.update(tabId, { url });
+          await readyNetworkTab(tabId, signal);
+          result = await readPage(tabId, url);
+        } catch (error) {
+          if (signal.aborted) throw error;
+          result = undefined; // one unreadable page never stops the rest
+        }
+        results.set(url, result);
+        await options.onDone?.(url, result);
       }
-      results.set(url, result);
-      await options.onDone?.(url, result);
+    } finally {
+      giveBackSlot?.();
     }
   };
   try {
