@@ -97,7 +97,37 @@ Store reviewers do **not** need a private LinkedIn account, Gmail account, or pa
 
 | Asset | Required Dimensions | Format & Alpha Rule | Status |
 |---|---|---|---|
-| **Extension Icon** | `16x16`, `32x32`, `48x48`, `128x128` | PNG | Verified in `public/icons/` & `dist/icons/` |
-| **Store Screenshots (1–5)** | `1280x800` or `640x400` | PNG or JPEG, **NO alpha/transparency** | `docs/screenshots/*.png` verified `alpha=false` (600x1500 README previews; export 1280x800 captures for Store upload) |
-| **Small Promo Tile** | `440x280` | PNG or JPEG, **NO alpha/transparency** | Required before Chrome Web Store publish |
-| **Marquee Promo Tile (Optional)** | `1400x560` | PNG or JPEG, **NO alpha/transparency** | Optional for featured placement |
+Edge and Chrome do not ask for the same things. Edge **requires** a square store logo and treats screenshots as
+optional promotional media; Chrome is the reverse. Both sets are ready in `docs/store-assets/`.
+
+| Asset | Required Dimensions | Format & Alpha Rule | Edge | Chrome | Status |
+|---|---|---|---|---|---|
+| **Extension Icon** | `16`, `32`, `48`, `128` px | PNG | Required | Required | Shipped in the package (`dist/icons/`) |
+| **Extension Store Logo** | `300x300` recommended, `128x128` minimum | PNG, square | **Required** | n/a | `docs/store-assets/edge-store-logo-300.png` |
+| **Store Screenshots (1–6)** | `1280x800` or `640x400` | PNG or JPEG, **no alpha** | Optional | **Required (≥1)** | 3 ready: `docs/store-assets/screenshot-{1,2,3}-*-1280x800.png`, verified `colorType=2` (no alpha) |
+| **Small Promo Tile** | `440x280` | PNG or JPEG, **no alpha** | Optional | Optional | Not produced; only needed for Chrome featured placement |
+| **Marquee Promo Tile** | `1400x560` | PNG or JPEG, **no alpha** | Optional | Optional | Not produced |
+
+The store logo is the 128 px icon resampled to 300 px. The mark is flat colour and bold letterforms, so it
+enlarges cleanly; if the original design file still exists, re-exporting at 300 px natively is marginally sharper.
+The screenshots are the real side-panel captures (600x1500) centred on the product's own dark canvas (`#090b10`),
+which is what makes them fit a 1280x800 frame without distortion or cropping.
+
+## 6. Edge Partner Center Submission Checklist
+
+| Step | Field | Value |
+|---|---|---|
+| Package | Upload | `release/referral-scout-v0.61.0-chrome-edge.zip` (882.8 kB) |
+| Properties | Category | Productivity |
+| Properties | Privacy policy URL | **Must be a public URL.** `docs/privacy.md` is the source text; host it (e.g. under the existing `referral-scout.vercel.app` domain) and paste that link. Edge requires it because the extension handles personal data. |
+| Properties | Website | `https://referral-scout.vercel.app` |
+| Properties | Support contact | Set a monitored address |
+| Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |
+| Store listing | Short description | Taken from the manifest `description` (111 chars) |
+| Store listing | Description | 250–10,000 characters. Use the full store description in section 1 above. |
+| Store listing | Store logo | `docs/store-assets/edge-store-logo-300.png` |
+| Store listing | Screenshots | The three 1280x800 files in `docs/store-assets/` |
+| Availability | Markets | Publisher's choice; the extension is not market-restricted |
+
+Only two things in this list cannot be prepared from the repository: a Partner Center developer account, and the
+privacy policy hosted at a public URL. Everything else is ready to paste or upload.
