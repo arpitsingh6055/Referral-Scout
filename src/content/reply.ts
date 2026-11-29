@@ -16,6 +16,7 @@ import { friendlyError } from '../shared/errors';
 export interface ThreadMessage {
   mine: boolean;
   text: string;
+  at?: string;
 }
 export interface OpenThread {
   id: string;
@@ -44,9 +45,28 @@ export function readThread(scope: ParentNode, path: string, chatWindow = false):
   const name = textOf(scope.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title')) || textOf(links[0]);
   if (!name || (!id && !own)) return null;
   const messages: ThreadMessage[] = [];
-  for (const item of scope.querySelectorAll('.msg-s-event-listitem')) {
-    const text = textOf(item.querySelector('.msg-s-event-listitem__body'));
-    if (text) messages.push({ mine: !item.classList.contains('msg-s-event-listitem--other'), text: text.slice(0, 800) });
+  let currentDay = '';
+  for (const el of scope.querySelectorAll('.msg-s-message-list__time-heading, .msg-s-event-listitem')) {
+    if (el.classList.contains('msg-s-message-list__time-heading')) {
+      const day = textOf(el);
+      if (day) currentDay = day;
+      continue;
+    }
+    const body = textOf(el.querySelector('.msg-s-event-listitem__body'));
+    const attachment = textOf(el.querySelector('.msg-s-event-listitem__attachment, [class*="msg-s-event-listitem__attachment"]'));
+    const time = textOf(
+      el.closest('.msg-s-message-group')?.querySelector('time, .msg-s-message-group__timestamp') ?? el.querySelector('time'),
+    );
+    const at = [currentDay, time].filter(Boolean).join(' ').trim();
+    const parts = [body, attachment ? `[Sent attachment: ${attachment.slice(0, 120)}]` : ''].filter(Boolean);
+    const text = parts.join(' ').trim();
+    if (text) {
+      messages.push({
+        mine: !el.classList.contains('msg-s-event-listitem--other'),
+        text: text.slice(0, 800),
+        ...(at ? { at: at.slice(0, 60) } : {}),
+      });
+    }
   }
   return { id, ...(own ? { url: `https://www.linkedin.com/in/${own}/` } : {}), name: name.slice(0, 200), messages: messages.slice(-20) };
 }

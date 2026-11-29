@@ -46,7 +46,7 @@ import {
   askChatGpt,
   saveApiConfig,
 } from './network-ai';
-import { validatedDossier } from '../shared/dossier';
+import { validatedDossier, dossierUsable } from '../shared/dossier';
 import { saveCvFile, CV_FILE_KEY } from './apply';
 import { clearAllLocalData } from './reset';
 import { activeCampaign, changeCampaign } from '../shared/persistence/campaign-store';
@@ -239,12 +239,56 @@ export function registerNetworkMessages(): void {
               }),
             },
           };
+        let dossierHighlights: string | undefined;
+        if (dossierUsable(state) && state.dossier) {
+          try {
+            const d = JSON.parse(state.dossier) as Record<string, unknown>;
+            const list = (k: string, max = 4) =>
+              Array.isArray(d[k])
+                ? d[k]
+                    .slice(0, max)
+                    .map((x: unknown) =>
+                      typeof x === 'string'
+                        ? x
+                        : x && typeof x === 'object' && 'detail' in x
+                          ? String((x as { detail: unknown }).detail)
+                          : '',
+                    )
+                    .filter(Boolean)
+                : [];
+            dossierHighlights = JSON.stringify({
+              summary: typeof d.summary === 'string' ? d.summary.slice(0, 300) : '',
+              strengths: list('targetRoleStrengths', 4),
+              experience: list('experience', 4),
+              education: list('education', 3),
+              projects: list('projects', 3),
+              skills: list('skills', 8),
+            }).slice(0, 1800);
+          } catch {
+            dossierHighlights = state.dossier.slice(0, 1500);
+          }
+        }
+        const cvSharedInThread = messages.some(m => m.mine && /\b(?:cv|résumé|resume)\b|\[sent attachment|\[attachment:/i.test(m.text));
+        const lastTouchAt = person.messagedAt || person.requestedAt || 0;
+        const lastContactedDaysAgo = lastTouchAt > 0 ? Math.max(0, Math.floor((Date.now() - lastTouchAt) / DAY)) : undefined;
         const prompt = replyPrompt({
           me: state.profile.name,
-          about: `${/^verify\b|verification/i.test(state.profile.headline) ? '' : state.profile.headline}. ${(state.cv?.text || state.profile.about || '').slice(0, 1000)}`,
+          about: `${/^verify\b|verification/i.test(state.profile.headline) ? '' : state.profile.headline}. ${(state.cv?.text || state.profile.about || '').slice(0, 1500)}`,
+          ...(dossierHighlights ? { dossier: dossierHighlights } : {}),
           roles: settings?.roles?.length ? settings.roles : [state.target],
-          person: { name: person.name, headline: person.headline, companyName: person.companyName },
-          job: job ? { title: job.title, company: job.company, url: job.url } : undefined,
+          hasCv: !!state.cv,
+          ...(state.cv?.name ? { cvName: state.cv.name } : {}),
+          cvSharedInThread,
+          person: {
+            name: person.name,
+            headline: person.headline,
+            companyName: person.companyName,
+            ...(person.category ? { category: person.category } : {}),
+            ...(person.reason ? { reason: person.reason } : {}),
+            ...(person.invitationNote ? { invitationNote: person.invitationNote } : {}),
+          },
+          job: job ? { title: job.title, company: job.company, url: job.url, ...(job.fitNote ? { fitNote: job.fitNote } : {}) } : undefined,
+          ...(lastContactedDaysAgo !== undefined ? { lastContactedDaysAgo } : {}),
           messages,
         });
         const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile.url, '', {

@@ -71,6 +71,42 @@ it('gives ChatGPT the conversation, the job and the rules for the reply', () => 
     'rather than inventing it',
     '{"reply": the message text}',
     'attaches it themselves',
+    '15 to 45 words',
+    'CV ON FIRST SUBSTANTIVE REPLY',
   ])
     expect(prompt).toContain(part);
+});
+
+it('reads attachment-only messages and timestamps, and suppresses repeat CV claims once shared', () => {
+  const doc = page(
+    event('Hi Heema', false) +
+      `<li class="msg-s-message-list__event"><div class="msg-s-event-listitem"><div class="msg-s-event-listitem__attachment">Arpit_Singh_CV.pdf</div></div></li>` +
+      event('Got it, thanks!', true),
+  );
+  const parsed = readThread(doc, '/messaging/thread/2-abc==/');
+  expect(parsed?.messages).toEqual([
+    { mine: true, text: 'Hi Heema' },
+    { mine: true, text: '[Sent attachment: Arpit_Singh_CV.pdf]' },
+    { mine: false, text: 'Got it, thanks!' },
+  ]);
+
+  const prompt = replyPrompt({
+    me: 'Arpit Singh',
+    about: 'MBA student',
+    dossier: '{"summary":"PGDM Marketing & PM focus"}',
+    roles: ['Product Management internship'],
+    hasCv: true,
+    person: {
+      name: 'Heema Hingrajia',
+      headline: 'CPaaS Growth Leader | Founder',
+      companyName: 'Vaaniverse',
+      category: 'founder',
+      invitationNote: 'Hi Heema, exploring PM roles.',
+    },
+    messages: parsed!.messages,
+  });
+  expect(prompt).toContain('CV ALREADY SHARED');
+  expect(prompt).toContain('PGDM Marketing & PM focus');
+  expect(prompt).toContain('Hi Heema, exploring PM roles.');
+  expect(prompt).toContain('"cvAlreadySharedInThread":true');
 });

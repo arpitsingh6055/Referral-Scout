@@ -125,7 +125,7 @@ export interface NetworkContact extends NetworkProfile {
   /** LinkedIn's own id for this person in messaging, learned the first time their conversation is opened. */
   messagingId?: string;
   /** The conversation with them, kept quietly for drafting replies. Never shown in the side panel. */
-  thread?: { mine: boolean; text: string }[];
+  thread?: { mine: boolean; text: string; at?: string | undefined }[];
   outcome?: 'replied' | 'referred' | 'declined';
   outcomeAt?: number;
   /** The job (its LinkedIn address) this person was found for, when the aim is a referral. */
@@ -633,7 +633,7 @@ export const threadMessage = z.object({
   /** The person's own profile address, when the conversation shows it (chat windows opened from a profile do). */
   url: z.string().max(300).optional(),
   name: z.string().min(1).max(200),
-  messages: z.array(z.object({ mine: z.boolean(), text: z.string().max(800) })).max(20),
+  messages: z.array(z.object({ mine: z.boolean(), text: z.string().max(800), at: z.string().max(60).optional() })).max(20),
 });
 /** The person a conversation belongs to: by LinkedIn's messaging id once known, otherwise by a name only one of them has. */
 export function contactForThread(contacts: NetworkContact[], id: string, name: string, url?: string): NetworkContact | undefined {
