@@ -1,8 +1,8 @@
-import { openDatabase } from '../storage/database';
+import { openDatabase, compactStores } from '../storage/database';
 import { registerAiMessages, pruneAiJobs } from './network-ai';
 import { registerNetworkMessages } from './network-messages';
 import { registerApplyMessages } from './apply';
-import { networkTick, updateNetwork } from './network';
+import { networkTick, updateNetwork, pruneSkippedContacts } from './network';
 import { registerCampaignMessages, migrateAnswerBank } from './campaign';
 import { migrateV4ToV5 } from './migration-v5';
 import { migrateV5ToV6 } from './migration-v6';
@@ -39,6 +39,8 @@ chrome.notifications?.onClicked.addListener(notificationId => {
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'network-tick') void networkTick();
 });
+import { reapOrphanWorkTabs } from './network-browser';
+
 let starting: Promise<void> | undefined;
 
 /** Runs once per service-worker generation; onInstalled, onStartup and the module's own call share one run. */
@@ -60,6 +62,12 @@ async function start(): Promise<void> {
   // free space (unlimitedStorage exempts the extension's storage from eviction).
   await navigator.storage?.persist?.().catch(() => false);
   await pruneAiJobs().catch(() => 0);
+  // Pages the previous generation left loaded cost 150-350 MB each and nothing else sweeps them until the person
+  // pauses. Nothing of ours is running yet, so this is the safe moment to clear them.
+  await reapOrphanWorkTabs().catch(() => 0);
+  // Keeps the append-only stores inside their caps, so `all('events')` and friends can never grow without limit.
+  await compactStores().catch(() => 0);
+  await pruneSkippedContacts().catch(() => 0);
   // Updating must never resume the retired Gmail / AI campaign.
   await chrome.alarms.clear('campaign-tick');
   await chrome.alarms.clear('cv-progress');
@@ -79,7 +87,9 @@ async function start(): Promise<void> {
 // After an install or update, tabs that were already open keep running the old content script, or none at all: the
 // browser injects the content script only on a fresh navigation. Put the current content script into those tabs now
 // so LinkedIn and ChatGPT work right away, without the person refreshing every open tab after a reload or update.
-const CONTENT_HOSTS = ['https://www.linkedin.com/*', 'https://linkedin.com/*', 'https://chatgpt.com/*', 'https://mail.google.com/*'];
+// Gmail is deliberately absent: `gmailTab()` finds or opens the tab and `ensureScript()` pings before injecting,
+// so Gmail pays nothing until the person actually uses an email flow.
+const CONTENT_HOSTS = ['https://www.linkedin.com/*', 'https://linkedin.com/*', 'https://chatgpt.com/*'];
 async function injectOpenTabs(): Promise<void> {
   const tabs = await chrome.tabs.query({ url: CONTENT_HOSTS }).catch(() => []);
   await Promise.all(

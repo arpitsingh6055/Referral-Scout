@@ -41,7 +41,9 @@ export async function uploadCvForWorkbench(file: File): Promise<string> {
     const buffer = await file.arrayBuffer();
     emitCvProgress(true, 46, 'Extracting CV structure & formatting…');
     const attachment = file.size <= MAX_FILE ? toBase64(new Uint8Array(buffer)) : '';
-    const extracted = await completeCvText(buffer.slice(0), file.name);
+    // pdf.js transfers the buffer to its worker and detaches it, so a PDF needs its own copy. Nothing else does,
+    // and an 8 MB CV already costs the original, the base64 string and the clone sent to the background.
+    const extracted = await completeCvText(/\.pdf$/i.test(file.name) ? buffer.slice(0) : buffer, file.name);
     if (!extracted.trim()) throw new Error('No readable text was found. Try a text-based PDF or DOCX file.');
     emitCvProgress(true, 82, 'Saving CV securely on this device…');
     const pages = (extracted.match(/^\[Page \d+\]/gm) || []).length;

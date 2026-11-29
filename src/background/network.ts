@@ -154,6 +154,29 @@ function announceImportantStatus(previous: string | undefined, next: string | un
   }
 }
 
+/**
+ * Drops people who were skipped more than two months ago.
+ *
+ * The whole outreach record is re-serialized on every mutation and there are close to a hundred mutation sites, so
+ * a contact list that only ever grows is paid for on every tick of the engine. Skipped people are dead ends by
+ * definition; they are kept long enough for the UI to still explain what happened. This runs once per
+ * service-worker generation rather than inside `updateNetwork`, because pruning during a live mutation can remove
+ * the very contact an operation is working on.
+ */
+export async function pruneSkippedContacts(now = Date.now()): Promise<number> {
+  let dropped = 0;
+  await updateNetwork(current => {
+    const kept = current.contacts.filter(p => {
+      if (p.state !== 'skipped') return true;
+      const at = Math.max(p.messagedAt ?? 0, p.requestedAt ?? 0, p.addedAt ?? 0);
+      return !at || now - at < 60 * DAY; // undated records cannot be aged out, so they stay
+    });
+    dropped = current.contacts.length - kept.length;
+    if (dropped) current.contacts = kept;
+    return current;
+  });
+  return dropped;
+}
 export async function updateNetwork(fn: (s: NetworkState) => NetworkState): Promise<NetworkState> {
   const previous = await read<NetworkState>(networkKey).catch(() => undefined);
   const state = await mutate<NetworkState>(networkKey, old => {

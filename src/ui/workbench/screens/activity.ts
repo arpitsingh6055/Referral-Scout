@@ -6,7 +6,7 @@
  * suggestion until they confirm it, and the screen says so rather than quietly moving the stage.
  */
 
-import { ago, button, card, div, emptyState, metric, pill, plural, text } from '../dom';
+import { ago, button, card, div, emptyState, metric, paginateControls, pill, plural, text } from '../dom';
 import type { Ctx } from '../shell';
 import type { OutcomeEvent } from '../../../shared/persistence/campaign-store';
 
@@ -48,6 +48,8 @@ const confidencePill = (e: OutcomeEvent): HTMLElement =>
     : e.confidence === 'suggested'
       ? pill(`${e.source} · suggested`, 'amber')
       : pill(`${e.source} · confirm this`, 'red');
+
+const PAGE_SIZE = 50;
 
 export function activity(ctx: Ctx): HTMLElement {
   const { events, counts, campaign, replies, peopleIdentified } = ctx.view;
@@ -91,32 +93,54 @@ export function activity(ctx: Ctx): HTMLElement {
     ]),
   );
 
+  /*
+   * This list used to render every event the store held, while Jobs and People have paged at 50 since they were
+   * written. The store is capped now, but a few hundred of these rows is still a lot of DOM to build on a screen
+   * people leave open, and the rows carry notes long enough to wrap.
+   */
+  const rowsHost = div('stack');
+  let currentPage = 1;
+  const drawRows = (): void => {
+    if (!events.length) {
+      rowsHost.replaceChildren(
+        emptyState({
+          icon: 'activity',
+          title: 'No events yet',
+          description: 'Submitted applications, replies and employer responses appear here as they are confirmed.',
+        }),
+      );
+      return;
+    }
+    const totalPages = Math.max(1, Math.ceil(events.length / PAGE_SIZE));
+    if (currentPage > totalPages) currentPage = totalPages;
+    const paged = events.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+    const rows = div(
+      'rows',
+      paged.map(e =>
+        div('row row-queue', [
+          div('row-title', [
+            text('div', 'row-company', e.company),
+            text('div', 'cell-strong', e.title ?? LABELS[e.type] ?? e.type),
+            e.note ? text('div', 'cell-muted', e.note) : null,
+          ]),
+          div('col-hide', [confidencePill(e)]),
+          div('', [pill(LABELS[e.type] ?? e.type, TONE[e.type] ?? 'grey')]),
+          div('col-hide', [text('div', 'cell-muted', ago(e.occurredAt))]),
+          div(''),
+        ]),
+      ),
+    );
+    const pager = paginateControls(events.length, currentPage, PAGE_SIZE, next => {
+      currentPage = next;
+      drawRows();
+    });
+    rowsHost.replaceChildren(rows, ...(pager ? [pager] : []));
+  };
+  drawRows();
+
   const timeline = card('Opportunity outcomes', {
     sub: 'Every event carries its source, its time and how confident the product is.',
-    body: [
-      events.length
-        ? div(
-            'rows',
-            events.map(e =>
-              div('row row-queue', [
-                div('row-title', [
-                  text('div', 'row-company', e.company),
-                  text('div', 'cell-strong', e.title ?? LABELS[e.type] ?? e.type),
-                  e.note ? text('div', 'cell-muted', e.note) : null,
-                ]),
-                div('col-hide', [confidencePill(e)]),
-                div('', [pill(LABELS[e.type] ?? e.type, TONE[e.type] ?? 'grey')]),
-                div('col-hide', [text('div', 'cell-muted', ago(e.occurredAt))]),
-                div(''),
-              ]),
-            ),
-          )
-        : emptyState({
-            icon: 'activity',
-            title: 'No events yet',
-            description: 'Submitted applications, replies and employer responses appear here as they are confirmed.',
-          }),
-    ],
+    body: [rowsHost],
   });
 
   // Source performance needs a denominator before it can mean anything; until then it says so rather than

@@ -159,6 +159,43 @@ export async function all<S extends Store>(store: S): Promise<Records[S][]> {
 export async function remove(store: Store, id: string): Promise<void> {
   await operation(store, 'readwrite', s => s.delete(id));
 }
+/*
+ * Append-only stores had no ceiling of any kind: nothing in this file ever deleted an old event, and
+ * `all('events')` loads the whole store into the service worker and then clones it to the workbench. Over months
+ * that grows without limit in three places at once. These caps are applied once per service-worker generation, so
+ * reads stay bounded without needing a new index and a database version bump.
+ */
+export const RETENTION: Partial<Record<Store, number>> = { events: 200, audit: 200, notifications: 100, aiJobs: 200 };
+/** Best-effort age of a record, newest first. Stores use different names for their timestamp. */
+const stamp = (record: { [key: string]: unknown }): number => {
+  for (const key of ['occurredAt', 'at', 'updatedAt', 'createdAt', 'savedAt']) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+  }
+  return 0;
+};
+/** Trims one store to its newest `keep` records. Returns how many were dropped. */
+export async function compactStore(name: Store, keep: number): Promise<number> {
+  const records = (await all(name)) as { id: string; [key: string]: unknown }[];
+  if (records.length <= keep) return 0;
+  const doomed = [...records].sort((a, b) => stamp(b) - stamp(a)).slice(keep);
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(name, 'readwrite');
+    const store = tx.objectStore(name);
+    for (const record of doomed) store.delete(record.id);
+    tx.oncomplete = () => resolve();
+    tx.onabort = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error);
+  });
+  return doomed.length;
+}
+/** Applies every cap in `RETENTION`. Safe to call repeatedly; does nothing once the stores are inside their caps. */
+export async function compactStores(): Promise<number> {
+  let dropped = 0;
+  for (const [name, keep] of Object.entries(RETENTION)) dropped += await compactStore(name as Store, keep).catch(() => 0);
+  return dropped;
+}
 export async function closeDatabase(): Promise<void> {
   if (pending) (await pending).close();
   pending = undefined;

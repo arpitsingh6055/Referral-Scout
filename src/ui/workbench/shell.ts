@@ -950,7 +950,7 @@ export async function mount(): Promise<void> {
   if (!state.campaign && !location.hash) current = 'welcome';
   render(true);
 
-  setInterval(() => {
+  const poll = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
     void Promise.all([view(), workspace().catch(() => shop)])
       .then(([a, b]) => {
@@ -966,6 +966,7 @@ export async function mount(): Promise<void> {
       })
       .catch(() => undefined);
   }, 5000);
+  addEventListener('pagehide', () => clearInterval(poll), { once: true });
 
   root.addEventListener('focusout', () => setTimeout(flushDeferred, 150));
 
