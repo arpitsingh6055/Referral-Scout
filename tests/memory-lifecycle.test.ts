@@ -139,6 +139,44 @@ describe('worker tab lifecycle', () => {
     expect(stateStore.get('work-window')).toBe(-1);
     expect(stateStore.get('work-spare')).toBe(-1);
   });
+
+  it('reclaims the idle about:blank spare tab when releaseIdleRenderers runs under pressure', async () => {
+    const { releaseIdleRenderers } = await import('../src/background/network-browser');
+    stateStore.set('work-spare', 88);
+    tabs.query.mockResolvedValue([
+      { id: 88, windowId: 3, url: 'about:blank' },
+      { id: 89, windowId: 3, url: 'https://www.linkedin.com/jobs/' },
+    ]);
+    expect(await releaseIdleRenderers()).toBe(true);
+    expect(tabs.remove).toHaveBeenCalledWith([88]);
+    expect(stateStore.get('work-spare')).toBe(-1);
+  });
+
+  it('wakes a queued waiter immediately when the sole live tab releases under critical pressure', async () => {
+    const { setMemoryReader, resetGovernor } = await import('../src/background/memory-governor');
+    const { acquireWorkerSlot, liveWorkerTabCount } = await import('../src/background/network-browser');
+    resetGovernor();
+    setMemoryReader(async () => ({ capacity: 4 * 1024 * 1024 * 1024, available: 300 * 1024 * 1024 }));
+    try {
+      const first = await acquireWorkerSlot();
+      expect(liveWorkerTabCount()).toBe(1);
+      let woke = false;
+      const secondPromise = acquireWorkerSlot().then(release => {
+        woke = true;
+        return release;
+      });
+      await new Promise(r => setTimeout(r, 30));
+      expect(woke).toBe(false);
+      await first();
+      const second = await secondPromise;
+      expect(woke).toBe(true);
+      await second();
+      expect(liveWorkerTabCount()).toBe(0);
+    } finally {
+      setMemoryReader(undefined);
+      resetGovernor();
+    }
+  });
 });
 
 /* ---------------- DOM observers: one per wait, and always disconnected ---------------- */

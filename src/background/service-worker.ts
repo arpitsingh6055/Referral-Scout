@@ -74,10 +74,16 @@ async function start(): Promise<void> {
    * for work: the idle about:blank renderer, and the storage the next full-store read would have allocated.
    * Registered here so the governor never has to import the tab layer that consults it.
    */
-  registerPressureRelief(async () => {
-    await releaseIdleRenderers().catch(() => false);
-    await compactStores().catch(() => 0);
-  });
+  registerPressureRelief(
+    async () => {
+      await releaseIdleRenderers().catch(() => false);
+      await compactStores().catch(() => 0);
+    },
+    () =>
+      releaseIdleRenderers()
+        .then(() => undefined)
+        .catch(() => undefined),
+  );
   // One reading now, so the first batch decides on the real machine rather than on the fallback ceiling.
   await snapshot().catch(() => undefined);
   // Updating must never resume the retired Gmail / AI campaign.

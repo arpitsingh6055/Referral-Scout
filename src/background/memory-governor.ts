@@ -71,6 +71,10 @@ const SMOOTHING_RISING = 0.25;
 const UPGRADE_DWELL_MS = 60_000;
 /** The only transition that makes the extension consume more than its default gets twice the dwell. */
 const PERFORMANCE_DWELL_MS = 120_000;
+/** Ephemeral session key & TTL so brief ~30s MV3 service-worker sleeps keep EWMA and dwell continuity in RAM only. */
+const SESSION_KEY = 'rs-memory-governor-state';
+const SESSION_TTL_MS = 5 * 60_000;
+const SESSION_WRITE_INTERVAL_MS = 15_000;
 
 const STAGGER: Record<MemoryTier, number> = { critical: 2.5, constrained: 1.5, balanced: 1, performance: 1 };
 const PACE: Record<MemoryTier, number> = { critical: 1.75, constrained: 1.25, balanced: 1, performance: 1 };
@@ -116,11 +120,13 @@ export function thresholds(capacity: number): {
   performanceExit: number;
 } {
   const share = (fraction: number, floor: number): number => Math.max(floor, capacity * fraction);
+  // Combine ratio + absolute cap so high-RAM (16-64 GB) machines with OS file cache do not false-trigger critical.
+  const capped = (fraction: number, floor: number, ceiling: number): number => Math.min(ceiling, Math.max(floor, capacity * fraction));
   return {
-    criticalEnter: share(0.06, 800 * MB),
-    criticalExit: share(0.09, 1.2 * GB),
-    constrainedEnter: share(0.15, 1.5 * GB),
-    constrainedExit: share(0.21, 2.1 * GB),
+    criticalEnter: capped(0.06, 900 * MB, 1.5 * GB),
+    criticalExit: capped(0.09, 1.25 * GB, 2.1 * GB),
+    constrainedEnter: capped(0.15, 1.5 * GB, 3.2 * GB),
+    constrainedExit: capped(0.21, 2.1 * GB, 4.2 * GB),
     performanceEnter: share(0.3, 4 * GB),
     performanceExit: share(0.24, 3 * GB),
   };
@@ -220,9 +226,29 @@ let source: GovernorSnapshot['source'] = 'unavailable';
  * about memory conditions that may be minutes stale. The cost of not persisting is that a workstation runs at two
  * tabs instead of three for the first two minutes after the worker wakes.
  */
+interface SessionStorageLike {
+  get?(keys: string | string[]): Promise<Record<string, unknown>>;
+  set?(items: Record<string, unknown>): Promise<void>;
+  remove?(keys: string | string[]): Promise<void>;
+}
+
+interface PersistedGovernorState {
+  smoothed: number;
+  tier: MemoryTier;
+  tierSince: number;
+  sampledAt: number;
+}
+
+function sessionStorageApi(): SessionStorageLike | undefined {
+  return (globalThis as { chrome?: { storage?: { session?: SessionStorageLike } } }).chrome?.storage?.session;
+}
+
 let tier: MemoryTier = 'balanced';
 let tierSince = 0;
+let sessionLoaded = false;
+let sessionWrittenAt = -Infinity;
 let relief: (() => Promise<void> | void) | undefined;
+let constrainedRelief: (() => Promise<void> | void) | undefined;
 
 /** Replaces the memory reader. Tests only; production uses the Chrome API reader above. */
 export function setMemoryReader(next: MemoryReader | undefined): void {
@@ -237,19 +263,66 @@ export function resetGovernor(): void {
   source = 'unavailable';
   tier = 'balanced';
   tierSince = 0;
+  sessionLoaded = false;
+  sessionWrittenAt = -Infinity;
+  void Promise.resolve(sessionStorageApi()?.remove?.(SESSION_KEY)).catch(() => undefined);
 }
 /**
- * Registers what to do when the machine first enters `critical`: close idle renderers, compact storage. Called
- * once per entry, never per sample, and never while already critical. Registered from the service worker so this
- * module does not import the tab layer it is consulted by.
+ * Registers what to do when the machine first enters `critical` (and optionally `constrained`): close idle renderers,
+ * compact storage. Called once per entry, never per sample, and never while already in that tier. Registered from the
+ * service worker so this module does not import the tab layer it is consulted by.
  */
-export function registerPressureRelief(handler: (() => Promise<void> | void) | undefined): void {
+export function registerPressureRelief(
+  handler: (() => Promise<void> | void) | undefined,
+  onConstrained?: () => Promise<void> | void,
+): void {
   relief = handler;
+  constrainedRelief = onConstrained;
+}
+
+async function hydrateFromSession(now: number): Promise<void> {
+  if (sessionLoaded) return;
+  sessionLoaded = true;
+  if (smoothed !== undefined) return;
+  const store = sessionStorageApi();
+  if (!store?.get) return;
+  try {
+    const raw = await store.get(SESSION_KEY);
+    const saved = raw?.[SESSION_KEY] as Partial<PersistedGovernorState> | undefined;
+    if (!saved) return;
+    if (
+      typeof saved.smoothed !== 'number' ||
+      !Number.isFinite(saved.smoothed) ||
+      typeof saved.sampledAt !== 'number' ||
+      typeof saved.tierSince !== 'number' ||
+      !ORDER.includes(saved.tier as MemoryTier)
+    ) {
+      return;
+    }
+    const age = now - saved.sampledAt;
+    if (age < 0 || age > SESSION_TTL_MS) return;
+    smoothed = saved.smoothed;
+    tier = saved.tier as MemoryTier;
+    tierSince = saved.tierSince;
+  } catch {
+    // Session storage is best-effort; never block memory reads on it.
+  }
+}
+
+async function persistToSession(now: number, tierChanged: boolean): Promise<void> {
+  if (smoothed === undefined) return;
+  if (!tierChanged && now - sessionWrittenAt < SESSION_WRITE_INTERVAL_MS) return;
+  const store = sessionStorageApi();
+  if (!store?.set) return;
+  sessionWrittenAt = now;
+  const payload: PersistedGovernorState = { smoothed, tier, tierSince, sampledAt };
+  await Promise.resolve(store.set({ [SESSION_KEY]: payload })).catch(() => undefined);
 }
 
 async function refresh(now: number): Promise<void> {
   if (now - sampledAt < SAMPLE_TTL_MS && lastReading) return;
   if (!lastReading && now - failedAt < FAILURE_BACKOFF_MS && failedAt) return;
+  await hydrateFromSession(now);
   let reading: MemoryReading | null = null;
   try {
     reading = await reader();
@@ -278,11 +351,14 @@ async function refresh(now: number): Promise<void> {
   if (!tierSince) tierSince = now;
   const was = tier;
   const next = nextTier(tier, reading.capacity, smoothed, now - tierSince);
-  if (next !== was) {
+  const tierChanged = next !== was;
+  if (tierChanged) {
     tier = next;
     tierSince = now;
     if (next === 'critical' && relief) await Promise.resolve(relief()).catch(() => undefined);
+    else if (next === 'constrained' && constrainedRelief) await Promise.resolve(constrainedRelief()).catch(() => undefined);
   }
+  await persistToSession(now, tierChanged);
 }
 
 /** The governor's current view. Samples if the last reading is stale. */

@@ -8,6 +8,7 @@ import './app.css';
 import { createToaster } from '../toast';
 import * as api from './api';
 import { send, sendNetwork, sendWorkspace, view, workspace, type CampaignView, type Request, type WorkspaceView } from './api';
+import { describeTier, snapshot, type GovernorSnapshot } from '../../background/memory-governor';
 import { isProfileApproved, isProfilePendingReview } from '../../shared/domain/profile';
 import type { NetworkRequest } from '../../shared/network';
 import {
@@ -511,8 +512,47 @@ function actionProgress(action: string): string {
   return labels[action] ?? 'Working…';
 }
 
+let memorySnap: GovernorSnapshot | null = null;
+let memoryCheckedAt = 0;
+
+function memoryPressureKey(snap: GovernorSnapshot | null): string {
+  if (!snap || snap.source === 'unavailable') return '';
+  return snap.tier === 'critical' || snap.tier === 'constrained' ? `${snap.tier}:${snap.ceiling}` : '';
+}
+
+/**
+ * Renders a compact Memory-Saver status pill in the header when background throttling (`constrained` or `critical`)
+ * is active, linking to Settings so slower pacing feels intentional rather than stalled.
+ */
+export function memorySaverPill(snap: GovernorSnapshot | null, onClick: () => void): HTMLElement | null {
+  if (!snap || snap.source === 'unavailable') return null;
+  if (snap.tier !== 'critical' && snap.tier !== 'constrained') return null;
+  const label = snap.tier === 'critical' ? 'Memory saver · Low RAM' : 'Memory saver · Paced';
+  const tone = snap.tier === 'critical' ? 'pill pill-red' : 'pill pill-amber';
+  return button(label, tone, onClick, {
+    title: `${describeTier(snap)} Click to view memory details in Settings.`,
+    'aria-label': `${label}. Click to open Settings.`,
+    'data-allow-during-action': true,
+  });
+}
+
+function syncMemorySnap(): void {
+  const now = Date.now();
+  if (now - memoryCheckedAt < 10_000) return;
+  memoryCheckedAt = now;
+  void snapshot()
+    .then(next => {
+      const prevKey = memoryPressureKey(memorySnap);
+      const nextKey = memoryPressureKey(next);
+      memorySnap = next;
+      if (prevKey !== nextKey && !shouldSkipRenderWhileEditing(root)) render(true);
+    })
+    .catch(() => undefined);
+}
+
 function render(force = false): void {
   if (!state) return;
+  syncMemorySnap();
   const next = signature();
   if (!force && next === drawn) return;
   drawn = next;
@@ -782,9 +822,10 @@ function render(force = false): void {
   const { header, body } = screenFor(ctx);
   document.title = `${header.title} · Referral Scout`;
 
+  const memoryBadge = memorySaverPill(memorySnap, () => ctx.go('settings'));
   const head = div('page-head', [
     div('', [text('h1', 'page-title', header.title), text('p', 'page-sub', header.sub)]),
-    div('page-actions', [header.status, ...(header.actions ?? [])].filter(Boolean) as HTMLElement[]),
+    div('page-actions', [memoryBadge, header.status, ...(header.actions ?? [])].filter(Boolean) as HTMLElement[]),
   ]);
 
   const dismissBanner = (kind: 'error' | 'note'): HTMLButtonElement =>

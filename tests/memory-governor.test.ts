@@ -6,7 +6,7 @@
  * constrained one, which makes it easy to ship a bug that silently pins everyone to a single tab — the fallback
  * assertions are the guard against that, not an afterthought.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ABSOLUTE_MAX_WORKER_TABS,
   FALLBACK_WORKER_TABS,
@@ -19,6 +19,7 @@ import {
   describeTier,
   nextTier,
   paceMultiplier,
+  registerPressureRelief,
   resetGovernor,
   setMemoryReader,
   snapshot,
@@ -277,5 +278,82 @@ describe('fallbacks', () => {
     const text = describeTier(await snapshot(0, tick()));
     expect(text).toMatch(/16 GB/);
     expect(text).toMatch(/Balanced|Performance/);
+  });
+
+  it('does not falsely enter critical on a 32 GB machine with 5% (1.6 GB) free RAM', async () => {
+    const t = thresholds(32 * 1024 * 1024 * 1024);
+    expect(t.criticalEnter).toBeLessThanOrEqual(1.5 * 1024 * 1024 * 1024);
+    setMemoryReader(async () => machine(32, 1.6));
+    const snap = await snapshot(0, tick());
+    expect(snap.tier).toBe('constrained');
+    expect(snap.tier).not.toBe('critical');
+    expect(snap.ceiling).toBeGreaterThanOrEqual(1);
+  });
+
+  it('triggers constrained idle-tab relief once per entry without firing critical relief', async () => {
+    let criticalRuns = 0;
+    let constrainedRuns = 0;
+    registerPressureRelief(
+      () => {
+        criticalRuns++;
+      },
+      () => {
+        constrainedRuns++;
+      },
+    );
+    setMemoryReader(async () => machine(8, 1.2));
+    await snapshot(0, tick());
+    await snapshot(0, tick(10_000));
+    expect(constrainedRuns).toBe(1);
+    expect(criticalRuns).toBe(0);
+
+    setMemoryReader(async () => machine(8, 0.3));
+    await snapshot(0, tick(10_000));
+    expect(criticalRuns).toBe(1);
+  });
+
+  it('preserves EWMA and dwell across brief MV3 service-worker restarts within 5 minutes and discards older state', async () => {
+    const store = new Map<string, unknown>();
+    vi.stubGlobal('chrome', {
+      storage: {
+        session: {
+          get: async (key: string) => ({ [key]: store.get(key) }),
+          set: async (items: Record<string, unknown>) => {
+            for (const [k, v] of Object.entries(items)) store.set(k, v);
+          },
+          remove: async (key: string) => {
+            store.delete(key);
+          },
+        },
+      },
+    });
+    try {
+      const start = 1_000_000;
+      setMemoryReader(async () => machine(16, 10));
+      expect((await snapshot(0, start)).tier).toBe('balanced');
+      expect(store.size).toBe(1);
+
+      // Simulate MV3 worker sleep + restart 45s later: still balanced, dwell clock preserved.
+      vi.resetModules();
+      let fresh = await import('../src/background/memory-governor');
+      fresh.setMemoryReader(async () => machine(16, 10));
+      expect((await fresh.snapshot(0, start + 45_000)).tier).toBe('balanced');
+
+      // Second restart past the 2-minute window promotes to performance using persisted tierSince.
+      vi.resetModules();
+      fresh = await import('../src/background/memory-governor');
+      fresh.setMemoryReader(async () => machine(16, 10));
+      expect((await fresh.snapshot(0, start + 125_000)).tier).toBe('performance');
+
+      // Restart after >5 minutes expires session state and restarts dwell cleanly in balanced.
+      vi.resetModules();
+      fresh = await import('../src/background/memory-governor');
+      fresh.setMemoryReader(async () => machine(16, 10));
+      expect((await fresh.snapshot(0, start + 125_000 + 6 * 60_000)).tier).toBe('balanced');
+      fresh.resetGovernor();
+      fresh.setMemoryReader(undefined);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

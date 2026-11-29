@@ -1455,3 +1455,32 @@ it('aligns screen titles with nav labels, replaces linear stepper with independe
   document.getElementById('city-input')!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   expect(document.querySelector('.floating-hud')?.classList.contains('is-collapsed')).toBe(true);
 });
+
+it('shows Memory-Saver pill only under constrained or critical pressure and navigates to Settings', async () => {
+  const { memorySaverPill } = await import('../src/ui/workbench/shell');
+  const goSettings = vi.fn();
+  const base = {
+    ceiling: 2,
+    capacityBytes: 8 * 1024 * 1024 * 1024,
+    availableBytes: 4 * 1024 * 1024 * 1024,
+    smoothedBytes: 4 * 1024 * 1024 * 1024,
+    sampledAt: 1000,
+    source: 'api' as const,
+    staggerMultiplier: 1,
+    paceMultiplier: 1,
+  };
+  expect(memorySaverPill({ ...base, tier: 'balanced' }, goSettings)).toBeNull();
+  expect(memorySaverPill({ ...base, tier: 'performance' }, goSettings)).toBeNull();
+  expect(memorySaverPill({ ...base, tier: 'critical', source: 'unavailable' }, goSettings)).toBeNull();
+
+  const paced = memorySaverPill({ ...base, tier: 'constrained', ceiling: 1 }, goSettings);
+  expect(paced?.textContent).toBe('Memory saver · Paced');
+  expect(paced?.className).toContain('pill-amber');
+
+  const low = memorySaverPill({ ...base, tier: 'critical', ceiling: 1 }, goSettings);
+  expect(low?.textContent).toBe('Memory saver · Low RAM');
+  expect(low?.className).toContain('pill-red');
+  low?.click();
+  await Promise.resolve();
+  expect(goSettings).toHaveBeenCalledTimes(1);
+});
