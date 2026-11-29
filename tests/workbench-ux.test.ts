@@ -1484,3 +1484,24 @@ it('shows Memory-Saver pill only under constrained or critical pressure and navi
   await Promise.resolve();
   expect(goSettings).toHaveBeenCalledTimes(1);
 });
+
+it('exposes AI pacing limit and Reset Cooldown / Counter actions in Settings', async () => {
+  const ctx = makeCtx();
+  ctx.workspace!.aiTier = 'free';
+  ctx.workspace!.aiUsage = { used: 8, allowed: 8, remaining: 0, cooldownActive: true, cooldownMinutes: 170 };
+  const el = settings(ctx);
+  expect(el.textContent).toContain('AI pacing & quota control');
+  expect(el.textContent).toContain('cooldown 170 min left');
+
+  const limitInput = el.querySelector<HTMLInputElement>('input[aria-label="Background auto-AI limit"]')!;
+  limitInput.value = '25';
+  const saveBtn = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Save limit'))!;
+  saveBtn.click();
+  await new Promise(r => setTimeout(r, 0));
+  expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'setCustomAiLimit', limit: 25 });
+
+  const resetBtn = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Reset Cooldown / Counter'))!;
+  resetBtn.click();
+  await new Promise(r => setTimeout(r, 0));
+  expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'resetAiCooldown' });
+});

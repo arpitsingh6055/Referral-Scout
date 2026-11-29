@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { aiJobId, askChatGpt, invalidateAiJob, recoverLatestAiReply } from '../src/background/network-ai';
+import { aiBudget, resetAiBudgetState, saveAiBudget } from '../src/background/ai-budget-store';
+import { emptyBudget, recordCall } from '../src/shared/ai-budget';
 import { put } from '../src/storage/database';
 import { clearDatabase, closeDatabase } from '../src/storage/database';
 
@@ -154,4 +156,61 @@ it('invalidates a cached malformed job so retrying sends a fresh request instead
   await expect(recoverLatestAiReply(PROMPT, KIND, OWNER)).resolves.toBeNull();
   await invalidateAiJob(PROMPT, KIND, OWNER);
   await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
+});
+
+it('runs interactive Draft Reply clicks immediately even when the background auto-AI budget is exhausted', async () => {
+  let full = emptyBudget('free');
+  const now = Date.now();
+  for (let i = 0; i < 8; i++) full = recordCall(full, now - 1000 + i);
+  await saveAiBudget(full);
+
+  // Background calls are blocked cleanly with an extension-limit message.
+  await expect(
+    askChatGpt('Background job ranking', new AbortController().signal, 'LEGACY', OWNER, '', { priority: 'background' }),
+  ).rejects.toThrow(/Extension auto-AI limit reached/);
+
+  // Explicit interactive reply draft bypasses the background cap and leaves background calls count untouched.
+  await expect(
+    askChatGpt('Draft LinkedIn reply', new AbortController().signal, 'LEGACY', OWNER, '', {
+      startMs: 40_000,
+      totalMs: 120_000,
+      priority: 'interactive',
+    }),
+  ).resolves.toBe('{"schemaVersion":2}');
+  expect((await aiBudget()).calls).toHaveLength(8);
+});
+
+it('does not burn daily background quota or set a cooldown when a ChatGPT tab fails to sign in or times out', async () => {
+  await saveAiBudget(emptyBudget('free'));
+  await seed('queued', ['queued']);
+  tabs.get.mockImplementation(async (id: number) => ({ id, url: 'https://auth.openai.com/log-in' }));
+  await expect(
+    askChatGpt(PROMPT, new AbortController().signal, 'WRITE_INVITATION_NOTE', OWNER, '', { priority: 'background' }),
+  ).rejects.toThrow(/sign in/i);
+  const after = await aiBudget();
+  expect(after.calls).toHaveLength(0);
+  expect(after.cooldownUntil).toBeUndefined();
+});
+
+it('starts a cooldown only on genuine rate-limit errors and clears it cleanly when reset', async () => {
+  await saveAiBudget(emptyBudget('free'));
+  await seed('queued', ['queued']);
+  tabs.sendMessage.mockImplementation(async (_tab: number, m: { action?: string; kind: string }) => {
+    if (m.kind === 'network.ai.ping') return { ok: true, ready: true, documentId: 'doc' };
+    if (m.action === 'begin') return { ok: true, documentId: 'doc' };
+    if (m.action === 'part') return { ok: true, index: 0, documentId: 'doc' };
+    if (m.action === 'execute') return { ok: true, documentId: 'doc', state: 'running' };
+    if (m.action === 'status') return { state: 'failed', error: 'ChatGPT reports a usage limit. No retry was sent.' };
+    return undefined;
+  });
+  await expect(
+    askChatGpt(PROMPT, new AbortController().signal, 'WRITE_INVITATION_NOTE', OWNER, '', { priority: 'background' }),
+  ).rejects.toThrow(/usage limit/i);
+  const cooled = await aiBudget();
+  expect(cooled.cooldownUntil).toBeGreaterThan(Date.now());
+  expect(cooled.calls).toHaveLength(0);
+
+  const cleared = await resetAiBudgetState();
+  expect(cleared.cooldownUntil).toBeUndefined();
+  expect(cleared.strikes).toBe(0);
 });

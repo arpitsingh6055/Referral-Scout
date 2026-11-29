@@ -4,7 +4,7 @@
  * to know the person's plan does not have to pull in the whole tab-driving machinery to find out.
  */
 import { read, write } from '../storage/state';
-import { type AiBudget, type AiTier, TIERS, emptyBudget } from '../shared/ai-budget';
+import { type AiBudget, type AiTier, TIERS, clearCooldownAndCounter, emptyBudget, setCustomPerWindow } from '../shared/ai-budget';
 
 export const AI_BUDGET_KEY = 'ai-budget';
 
@@ -19,7 +19,21 @@ export async function saveAiBudget(b: AiBudget): Promise<void> {
 }
 
 export async function setAiTier(tier: AiTier): Promise<AiBudget> {
-  const next = { ...(await aiBudget()), tier };
+  const { customPerWindow, ...rest } = await aiBudget();
+  void customPerWindow;
+  const next = { ...rest, tier };
+  await saveAiBudget(next);
+  return next;
+}
+
+export async function setCustomAiLimit(limit: number | null): Promise<AiBudget> {
+  const next = setCustomPerWindow(await aiBudget(), limit);
+  await saveAiBudget(next);
+  return next;
+}
+
+export async function resetAiBudgetState(): Promise<AiBudget> {
+  const next = clearCooldownAndCounter(await aiBudget());
   await saveAiBudget(next);
   return next;
 }

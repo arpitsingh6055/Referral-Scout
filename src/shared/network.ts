@@ -645,6 +645,8 @@ export const threadMessage = z.object({
   tweak: z.enum(['shorter', 'warmer']).optional(),
   /** When true, return a concise local fallback template without calling ChatGPT. */
   useFallback: z.boolean().optional(),
+  /** Interactive user clicks bypass background automation daily limits. */
+  priority: z.enum(['interactive', 'background']).optional(),
   messages: z.array(z.object({ mine: z.boolean(), text: z.string().max(800), at: z.string().max(60).optional() })).max(20),
 });
 /** The person a conversation belongs to: by LinkedIn's messaging id once known, otherwise by a name only one of them has. */

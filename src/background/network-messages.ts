@@ -406,6 +406,7 @@ export function registerNetworkMessages(): void {
         const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile?.url ?? '', '', {
           startMs: 40_000,
           totalMs: 120_000,
+          priority: thread.data.priority ?? 'interactive',
         });
         let answer: unknown;
         try {

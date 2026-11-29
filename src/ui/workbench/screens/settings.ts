@@ -191,6 +191,37 @@ export function settings(ctx: Ctx): HTMLElement {
               })(),
             ]),
           ]),
+          (() => {
+            const limitInput = input('', {
+              type: 'number',
+              min: '1',
+              max: '1000',
+              'aria-label': 'Background auto-AI limit',
+              value: String(w.aiUsage?.allowed ?? TIERS[aiTier].perWindow),
+            });
+            limitInput.style.width = '84px';
+            return div('rule-row', [
+              div('', [
+                text('div', 'rule-name', 'AI pacing & quota control'),
+                text(
+                  'div',
+                  'rule-note',
+                  `Applies only to automatic background tasks (job ranking, notes). Manual actions like Draft reply with ChatGPT and Profile review always run. Currently ${w.aiUsage?.used ?? 0} of ${w.aiUsage?.allowed ?? TIERS[aiTier].perWindow} used in this window${w.aiUsage?.cooldownActive ? ` · cooldown ${w.aiUsage.cooldownMinutes} min left` : ''}.`,
+                ),
+              ]),
+              div('inline', [
+                limitInput,
+                button('Save limit', 'btn btn-sm', () => {
+                  const raw = Number(limitInput.value);
+                  if (!Number.isFinite(raw) || raw < 1 || raw > 1000) {
+                    return ctx.fail('Enter a limit between 1 and 1000.');
+                  }
+                  void ctx.run({ kind: 'workspace', action: 'setCustomAiLimit', limit: Math.floor(raw) });
+                }),
+                button('Reset Cooldown / Counter', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'resetAiCooldown' })),
+              ]),
+            ]);
+          })(),
           ...(w.perContactAllowed
             ? [
                 div('rule-row', [

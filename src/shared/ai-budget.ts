@@ -11,6 +11,7 @@
  */
 
 export type AiTier = 'free' | 'go' | 'plus' | 'api';
+export type AiPriority = 'interactive' | 'background';
 
 export interface TierLimits {
   label: string;
@@ -70,15 +71,24 @@ export const TIERS: Record<AiTier, TierLimits> = {
 
 export interface AiBudget {
   tier: AiTier;
-  /** When each question was asked, oldest first. Trimmed to the current window on every write. */
+  /** Optional user override for background auto-AI calls per rolling window. */
+  customPerWindow?: number;
+  /** When each background question was answered, oldest first. Trimmed to the current window on every write. */
   calls: number[];
-  /** Set when ChatGPT itself said it had had enough. Nothing is asked before this time. */
+  /** Set when ChatGPT itself reported a genuine rate limit. Background runs pause until this time. */
   cooldownUntil?: number;
-  /** Consecutive refusals; the second one in a row waits much longer than the first. */
+  /** Consecutive genuine rate-limit hits; the second one in a row waits longer than the first. */
   strikes: number;
 }
 
 export const emptyBudget = (tier: AiTier = 'free'): AiBudget => ({ tier, calls: [], strikes: 0 });
+
+/** Returns the active per-window cap for background AI automation, respecting user overrides in Settings. */
+export function effectivePerWindow(b: AiBudget): number {
+  const custom = b.customPerWindow;
+  if (typeof custom === 'number' && Number.isFinite(custom) && custom >= 1 && custom <= 1000) return Math.floor(custom);
+  return TIERS[b.tier].perWindow;
+}
 
 /** The first refusal waits half an hour; a second in a row waits three. */
 export const COOLDOWNS = [30 * 60000, 3 * HOURS];
@@ -95,7 +105,7 @@ export interface Usage {
 
 export function usage(b: AiBudget, now = Date.now()): Usage {
   const calls = live(b, now);
-  const allowed = TIERS[b.tier].perWindow;
+  const allowed = effectivePerWindow(b);
   return {
     used: calls.length,
     allowed,
@@ -108,11 +118,12 @@ export type Refusal = { ok: false; reason: 'cooldown' | 'budget'; retryAt: numbe
 export type Permission = { ok: true } | Refusal;
 
 /**
- * Whether to ask ChatGPT now. `force` is for the one-off profile dossier and for anything the person just clicked:
- * work they are waiting on is never silently skipped to save a message they did not know they were spending.
+ * Whether to ask ChatGPT now. Interactive clicks (`force === true` or `priority === 'interactive'`) and the
+ * one-off profile dossier bypass Referral Scout's internal background budget cap so user-requested actions
+ * are never blocked by background job automation limits.
  */
-export function mayAsk(b: AiBudget, now = Date.now(), force = false): Permission {
-  if (force) return { ok: true };
+export function mayAsk(b: AiBudget, now = Date.now(), forceOrPriority: boolean | AiPriority = 'background'): Permission {
+  if (forceOrPriority === true || forceOrPriority === 'interactive') return { ok: true };
   if (b.cooldownUntil && now < b.cooldownUntil) return { ok: false, reason: 'cooldown', retryAt: b.cooldownUntil };
   const u = usage(b, now);
   if (u.remaining <= 0) return { ok: false, reason: 'budget', retryAt: u.resetsAt ?? now + TIERS[b.tier].windowMs };
@@ -130,10 +141,26 @@ export function recordSuccess(b: AiBudget): AiBudget {
   return { ...rest, strikes: 0 };
 }
 
-/** ChatGPT said it had reached a limit. Back off, and back off harder if this is not the first time. */
+/** ChatGPT itself reported a rate limit. Back off background runs, and wait longer on repeated hits. */
 export function recordLimitHit(b: AiBudget, now = Date.now()): AiBudget {
   const strikes = Math.min(b.strikes + 1, COOLDOWNS.length);
   return { ...b, strikes, cooldownUntil: now + COOLDOWNS[strikes - 1]! };
+}
+
+/** Clears any active cooldown and resets the rolling background call counter while preserving plan & limit settings. */
+export function clearCooldownAndCounter(b: AiBudget): AiBudget {
+  const { cooldownUntil, ...rest } = b;
+  void cooldownUntil;
+  return { ...rest, calls: [], strikes: 0 };
+}
+
+/** Applies or removes a custom background auto-AI per-window limit configured in Settings. */
+export function setCustomPerWindow(b: AiBudget, limit: number | null): AiBudget {
+  const { customPerWindow, ...rest } = b;
+  void customPerWindow;
+  if (limit === null || !Number.isFinite(limit)) return rest;
+  const clamped = Math.max(1, Math.min(1000, Math.floor(limit)));
+  return { ...rest, customPerWindow: clamped };
 }
 
 /** Whether this task may use thinking mode. The dossier always may: it is asked once and it is worth the wait. */
@@ -146,18 +173,18 @@ export function thinkingAllowed(tier: AiTier, kind: string, wanted: boolean): bo
 export const rankBatchesFor = (tier: AiTier): number => TIERS[tier].rankBatches;
 export const perContactAllowed = (tier: AiTier): boolean => TIERS[tier].perContactAi;
 
-/** One line for the panel: what is left, or how long until it is worth asking again. */
+/** One line for the panel and Settings: distinguishes extension pacing limits from real ChatGPT cooldowns. */
 export function budgetLine(b: AiBudget, now = Date.now()): string {
   if (b.cooldownUntil && now < b.cooldownUntil) {
     const mins = Math.max(1, Math.round((b.cooldownUntil - now) / 60000));
-    return `ChatGPT asked for a break. Waiting about ${mins} minute${mins === 1 ? '' : 's'}; your saved wording is used meanwhile.`;
+    return `ChatGPT reported a rate limit (background AI paused for ~${mins} min; manual Draft Reply still works or reset in Settings). Saved wording is used meanwhile.`;
   }
   const u = usage(b, now);
   if (u.remaining <= 0 && u.resetsAt) {
     const mins = Math.max(1, Math.round((u.resetsAt - now) / 60000));
-    return `Today's ChatGPT budget is used. More in about ${mins} minute${mins === 1 ? '' : 's'}; your saved wording is used meanwhile.`;
+    return `Extension auto-AI limit reached (${u.used}/${u.allowed} in this window; resets in ~${mins} min or raise/reset in Settings). Manual Draft Reply still works; saved wording is used for background runs.`;
   }
-  return `${u.remaining} of ${u.allowed} ChatGPT questions left in this stretch.`;
+  return `${u.remaining} of ${u.allowed} auto-AI runs left in this window.`;
 }
 
 /** What the panel says about one call before it is made. */

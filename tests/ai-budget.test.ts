@@ -7,6 +7,7 @@ import {
   COOLDOWNS,
   TIERS,
   budgetLine,
+  clearCooldownAndCounter,
   emptyBudget,
   mayAsk,
   perContactAllowed,
@@ -14,6 +15,7 @@ import {
   recordCall,
   recordLimitHit,
   recordSuccess,
+  setCustomPerWindow,
   thinkingAllowed,
   usage,
 } from '../src/shared/ai-budget';
@@ -30,15 +32,16 @@ describe('AI budget', () => {
   it('counts what it has asked and says what is left', () => {
     const b = spend(3, 'free');
     expect(usage(b, NOW)).toMatchObject({ used: 3, allowed: TIERS.free.perWindow, remaining: TIERS.free.perWindow - 3 });
-    expect(budgetLine(b, NOW)).toBe('5 of 8 ChatGPT questions left in this stretch.');
+    expect(budgetLine(b, NOW)).toBe('5 of 8 auto-AI runs left in this window.');
   });
 
-  it('stops asking once the window is spent, and says when more is available', () => {
+  it('stops asking background runs once the window is spent, and says honestly it is an extension limit', () => {
     const b = spend(TIERS.free.perWindow, 'free');
     const verdict = mayAsk(b, NOW);
     expect(verdict.ok).toBe(false);
     expect(verdict.ok === false && verdict.reason).toBe('budget');
-    expect(budgetLine(b, NOW)).toMatch(/budget is used/);
+    expect(budgetLine(b, NOW)).toMatch(/Extension auto-AI limit reached/);
+    expect(budgetLine(b, NOW)).toMatch(/manual Draft Reply still works/i);
   });
 
   it('forgets questions once they fall out of the rolling window', () => {
@@ -48,9 +51,23 @@ describe('AI budget', () => {
     expect(mayAsk(b, later).ok).toBe(true);
   });
 
-  it('never skips the one-off profile dossier to save a question', () => {
+  it('never skips interactive clicks or the one-off profile dossier to save a question', () => {
     const b = spend(TIERS.free.perWindow, 'free');
     expect(mayAsk(b, NOW, true).ok).toBe(true);
+    expect(mayAsk(b, NOW, 'interactive').ok).toBe(true);
+    const cooled = recordLimitHit(b, NOW);
+    expect(mayAsk(cooled, NOW, 'interactive').ok).toBe(true);
+  });
+
+  it('supports custom per-window limits and clearing cooldown & counter', () => {
+    const custom = setCustomPerWindow(spend(8, 'free'), 20);
+    expect(usage(custom, NOW).allowed).toBe(20);
+    expect(mayAsk(custom, NOW, 'background').ok).toBe(true);
+    const cooled = recordLimitHit(custom, NOW);
+    const cleared = clearCooldownAndCounter(cooled);
+    expect(cleared.calls).toEqual([]);
+    expect(cleared.cooldownUntil).toBeUndefined();
+    expect(cleared.customPerWindow).toBe(20);
   });
 
   it('waits longer the second time ChatGPT refuses in a row', () => {
@@ -68,8 +85,8 @@ describe('AI budget', () => {
 
   it('says it is waiting, not that it is broken, while cooling down', () => {
     const b = recordLimitHit(emptyBudget('go'), NOW);
-    expect(budgetLine(b, NOW)).toMatch(/asked for a break/);
-    expect(budgetLine(b, NOW)).toMatch(/saved wording is used/);
+    expect(budgetLine(b, NOW)).toMatch(/reported a rate limit/i);
+    expect(budgetLine(b, NOW)).toMatch(/Saved wording is used meanwhile/);
   });
 
   it('allows thinking for the dossier on every plan, and beyond it only where the plan can afford it', () => {

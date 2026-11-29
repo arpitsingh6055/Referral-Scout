@@ -61,9 +61,9 @@ import { emptyApplyProfile } from '../shared/apply';
 import { write } from '../storage/state';
 import type { AiProfileDraft } from '../shared/profile-draft';
 import { askChatGpt, invalidateAiJob, recoverLatestAiReply } from './network-ai';
-import { aiBudget, setAiTier } from './ai-budget-store';
+import { aiBudget, resetAiBudgetState, setAiTier, setCustomAiLimit } from './ai-budget-store';
 import { dossierStale } from '../shared/dossier';
-import { type AiTier, TIERS, budgetLine, perContactAllowed } from '../shared/ai-budget';
+import { type AiTier, TIERS, budgetLine, perContactAllowed, usage } from '../shared/ai-budget';
 import { chatGptMode, saveChatGptMode, type ChatGptMode } from './chatgpt-mode';
 import { updateNetwork } from './network';
 import { enqueueShortlisted, syncFromNetwork } from './bridge';
@@ -219,6 +219,14 @@ export interface WorkspaceView {
   /** Which ChatGPT plan the person told us they have, and how much of this stretch's budget is left. */
   aiTier: AiTier;
   aiBudgetLine: string;
+  aiUsage?: {
+    used: number;
+    allowed: number;
+    remaining: number;
+    customPerWindow?: number;
+    cooldownActive: boolean;
+    cooldownMinutes: number;
+  };
   /** Whether this plan allows a note rewritten for each recipient, and whether they asked for it. */
   perContactAllowed: boolean;
   perContactOn: boolean;
@@ -377,11 +385,22 @@ export async function workspaceView(): Promise<WorkspaceView> {
     chatgptMode: await chatGptMode(),
     ...(await (async () => {
       const b = await aiBudget();
+      const u = usage(b, now);
+      const cooldownActive = !!(b.cooldownUntil && now < b.cooldownUntil);
+      const cooldownMinutes = cooldownActive ? Math.max(1, Math.round((b.cooldownUntil! - now) / 60000)) : 0;
       return {
         aiReviewStale: dossierStale(network ?? {}),
         aiReviewMissing: !(network?.dossier ?? '').trim(),
         aiTier: b.tier,
-        aiBudgetLine: budgetLine(b),
+        aiBudgetLine: budgetLine(b, now),
+        aiUsage: {
+          used: u.used,
+          allowed: u.allowed,
+          remaining: u.remaining,
+          ...(b.customPerWindow !== undefined ? { customPerWindow: b.customPerWindow } : {}),
+          cooldownActive,
+          cooldownMinutes,
+        },
         perContactAllowed: perContactAllowed(b.tier),
         perContactOn: network?.settings?.perContactAi === true,
       };
@@ -495,6 +514,7 @@ export async function processProfileWithChatGPT(): Promise<void> {
       startMs: 60000,
       totalMs: 300000,
       thinking: true,
+      priority: 'interactive',
       onStage: stage => {
         const info = stageMeta(stage);
         reportAiProgress(info.label, info.percent, info.eta);
@@ -636,6 +656,12 @@ export const workspaceRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('workspace'), action: z.literal('surface'), surface: z.enum(['tab', 'panel']) }),
   z.object({ kind: z.literal('workspace'), action: z.literal('setChatGptMode'), mode: z.enum(['incognito', 'normal']) }),
   z.object({ kind: z.literal('workspace'), action: z.literal('setAiTier'), tier: z.enum(['free', 'go', 'plus', 'api']) }),
+  z.object({
+    kind: z.literal('workspace'),
+    action: z.literal('setCustomAiLimit'),
+    limit: z.number().int().min(1).max(1000).nullable(),
+  }),
+  z.object({ kind: z.literal('workspace'), action: z.literal('resetAiCooldown') }),
   z.object({ kind: z.literal('workspace'), action: z.literal('setPerContactAi'), on: z.boolean() }),
   z.object({ kind: z.literal('workspace'), action: z.literal('processProfileWithChatGPT') }),
   z.object({
@@ -934,6 +960,20 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
     case 'setAiTier': {
       await setAiTier(req.tier);
       message = `${TIERS[req.tier].label}: ${TIERS[req.tier].blurb}`;
+      break;
+    }
+    case 'setCustomAiLimit': {
+      const updated = await setCustomAiLimit(req.limit);
+      const u = usage(updated);
+      message =
+        req.limit === null
+          ? `Background auto-AI limit restored to plan default (${u.allowed} per window).`
+          : `Background auto-AI limit set to ${u.allowed} runs per window.`;
+      break;
+    }
+    case 'resetAiCooldown': {
+      await resetAiBudgetState();
+      message = 'AI cooldown and background auto-AI counter cleared.';
       break;
     }
     case 'setPerContactAi': {

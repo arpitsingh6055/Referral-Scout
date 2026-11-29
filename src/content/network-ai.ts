@@ -70,12 +70,41 @@ const turnFor = (id: string): HTMLElement | null => {
 };
 const diagnose = (id: string): string =>
   `marker on page: ${text(document.body).includes(marker(id)) ? 'yes' : 'no'}; user turns found by attribute: ${userTurns().length}; assistant turns found by attribute: ${assistantTurns().length}`;
+const RATE_LIMIT_BANNER_RE =
+  /\b(?:you['’]?ve reached (?:your|our|the)(?:\s+[\w-]+){0,4}\s+limit|our systems have detected unusual activity|too many requests|http\s*429|rate limit(?: has been)? reached|usage cap reached|message cap reached)\b|\busage limit\b.*\b(?:try again|later|upgrade|reset)\b/i;
+
+function isInsideIgnoredRegion(el: Element): boolean {
+  return !!el.closest('nav, aside, [data-user-message-bubble], [data-message-author-role="user"], [data-turn="user"]');
+}
+
+/**
+ * Checks visible ChatGPT alert/toast/error banners (and disabled/missing composer callouts) for genuine rate-limit
+ * notices, ignoring chat sidebars, user prompts, and normal conversation prose.
+ */
+function detectRateLimitBanner(): string | null {
+  const errorSelectors =
+    '[role="alert"], [data-testid*="error"], .text-token-text-error, [class*="toast"], [class*="error"], [class*="banner"], [class*="callout"]';
+  for (const el of nodes(errorSelectors)) {
+    if (isInsideIgnoredRegion(el)) continue;
+    if (RATE_LIMIT_BANNER_RE.test(text(el))) return 'ChatGPT reports a usage limit. No retry was sent.';
+  }
+  const activeComposer = composer();
+  const composerBlocked =
+    !activeComposer || activeComposer.getAttribute('aria-disabled') === 'true' || activeComposer.hasAttribute('disabled');
+  if (composerBlocked) {
+    for (const el of nodes('main [role="status"], main p, main span, form p, form span')) {
+      if (isInsideIgnoredRegion(el)) continue;
+      if (el.closest('[data-response-body], [data-message-author-role="assistant"], [data-turn="assistant"]')) continue;
+      if (RATE_LIMIT_BANNER_RE.test(text(el))) return 'ChatGPT reports a usage limit. No retry was sent.';
+    }
+  }
+  return null;
+}
+
 const errorPage = (): string | null => {
   if (/\/auth\/|\/login|\/challenge/.test(location.pathname) || find(selectors.chatgpt.challenge) || find(selectors.chatgpt.login))
     return 'Sign in to ChatGPT or resolve its challenge in the visible tab.';
-  if (/you.ve reached.*limit|usage cap|usage limit|try again later/i.test(text(document.body).slice(-3000)))
-    return 'ChatGPT reports a usage limit. No retry was sent.';
-  return null;
+  return detectRateLimitBanner();
 };
 async function progress(id: string, stage: string, extra: { text?: string; error?: string } = {}): Promise<void> {
   const job = requests.get(id);
@@ -548,4 +577,13 @@ if (window.top === window && chrome.runtime?.onMessage)
 if (window.top === window) void send({ kind: 'network.ai.hello', documentId, url: location.href }).catch(() => undefined);
 
 /** For tests only. */
-export const __test = { turnFor, relevantAssistant, replyValue, userTurns, assistantTurns, findTemporaryButton, isTemporaryChatActive };
+export const __test = {
+  turnFor,
+  relevantAssistant,
+  replyValue,
+  userTurns,
+  assistantTurns,
+  findTemporaryButton,
+  isTemporaryChatActive,
+  detectRateLimitBanner,
+};

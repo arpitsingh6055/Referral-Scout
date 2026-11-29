@@ -918,7 +918,12 @@ export function aiUnavailable(raw: string): 'limit' | 'signed-out' | 'unreachabl
   const m = raw.toLowerCase();
   // The extension's own budget refusal counts too: it is a decision to wait, and the fill should carry on
   // from saved answers exactly as it does when ChatGPT itself says no.
-  if (/usage limit|usage cap|rate limit|too many requests|reached .*limit|429|asked for a break|budget is used/.test(m)) return 'limit';
+  if (
+    /usage limit|usage cap|rate limit|too many requests|reached .*limit|429|asked for a break|budget is used|auto-ai limit reached|reported a rate limit/.test(
+      m,
+    )
+  )
+    return 'limit';
   if (/sign in|signed out|log ?in|not authenticated|unauthori[sz]ed|401/.test(m)) return 'signed-out';
   if (/could not be reached|network|offline|timed out|took too long|has not finished|no response|composer|hydration/.test(m))
     return 'unreachable';

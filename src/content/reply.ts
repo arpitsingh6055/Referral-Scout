@@ -564,6 +564,7 @@ function runDraft(opts: { tweak?: ReplyTweak; useFallback?: boolean; forceReplac
   void send({
     kind: 'network.thread',
     action: 'draft',
+    priority: 'interactive',
     ...thread,
     ...(goal ? { goal } : {}),
     ...(userContext ? { userContext } : {}),

@@ -70,3 +70,23 @@ it('defaults ChatGPT mode to incognito (?temporary-chat=true) and persists norma
   expect(await chatGptMode()).toBe('normal');
   expect(chatGptUrl('normal')).toBe('https://chatgpt.com/');
 });
+
+it('detects only genuine ChatGPT rate-limit alerts and ignores sidebar or prompt text mentioning limits', async () => {
+  vi.stubGlobal('chrome', { runtime: { onMessage: { addListener: () => undefined }, sendMessage: async () => undefined, id: 'x' } });
+  document.body.innerHTML = `
+    <nav><a>Try again later - usage limit discussion</a></nav>
+    <main>
+      <div data-user-message-bubble="true">Explain ChatGPT usage limit and try again later policy</div>
+      <div data-response-body="m1"><p>Usually ChatGPT mentions a usage cap if you send many prompts.</p></div>
+    </main>
+    <form data-chatgpt-composer><div contenteditable="true"></div></form>`;
+  vi.resetModules();
+  const { __test } = await import('../src/content/network-ai');
+  expect(__test.detectRateLimitBanner()).toBeNull();
+
+  const alert = document.createElement('div');
+  alert.setAttribute('role', 'alert');
+  alert.textContent = "You've reached our limit of messages per hour. Please try again later.";
+  document.body.append(alert);
+  expect(__test.detectRateLimitBanner()).toBe('ChatGPT reports a usage limit. No retry was sent.');
+});

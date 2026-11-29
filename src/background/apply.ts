@@ -2448,6 +2448,8 @@ export function registerApplyMessages(): void {
           AbortSignal.timeout(120000),
           'LEGACY',
           'apply-test',
+          '',
+          { priority: 'interactive' },
         );
         if (!/ready/i.test(reply)) throw new Error('ChatGPT answered, but not as expected. Open chatgpt.com and check it works.');
       }
@@ -2494,7 +2496,7 @@ export function registerApplyMessages(): void {
             'FILL_APPLICATION',
             bg.url,
             '',
-            { startMs: 90000, totalMs: 4 * 60000, thinking: req.style === 'rewrite' },
+            { startMs: 90000, totalMs: 4 * 60000, thinking: req.style === 'rewrite', priority: 'interactive' },
           );
           const text = z
             .object({ text: z.string().min(1).max(8000) })

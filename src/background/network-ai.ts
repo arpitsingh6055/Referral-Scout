@@ -9,7 +9,7 @@ import type { NetworkState, NetworkContact } from '../shared/network';
 import { renderNote, introduction, defaultSettings } from '../shared/network';
 import { humanizeCompanyName } from '../shared/referral';
 import { validatedDossier } from '../shared/dossier';
-import { budgetLine, mayAsk, recordCall, recordLimitHit, recordSuccess, thinkingAllowed } from '../shared/ai-budget';
+import { type AiPriority, budgetLine, mayAsk, recordCall, recordLimitHit, recordSuccess, thinkingAllowed } from '../shared/ai-budget';
 import { aiBudget, saveAiBudget } from './ai-budget-store';
 
 import { extractJson } from '../parsers/json';
@@ -388,33 +388,46 @@ export interface AiHealth {
 }
 const PAGE_TROUBLE =
   /cannot be verified|composer|send button|hydration|handshake|content script|prompt part|not visible|did not start the DOM task/i;
+/** Only genuine ChatGPT web rate-limit banners or HTTP 429 responses may start a cooldown. */
+export const GENUINE_LIMIT_ERROR =
+  /ChatGPT reports a usage limit|you['’]?ve reached.*limit|usage cap reached|rate limit.*reached|too many requests|rate or spending limit|\b429\b/i;
+
+export interface AskLimits {
+  startMs?: number;
+  totalMs?: number;
+  onStage?: (stage: string) => void;
+  thinking?: boolean;
+  priority?: AiPriority;
+}
+
 export async function askChatGpt(
   prompt: string,
   signal: AbortSignal,
   kind: AiJob['kind'] = 'LEGACY',
   owner = '',
   parentId = '',
-  limits?: { startMs: number; totalMs: number; onStage?: (stage: string) => void; thinking?: boolean },
+  limits?: AskLimits,
 ): Promise<string> {
-  // The profile dossier is asked once and everything downstream depends on it, so it is never skipped to save a
-  // message. Everything else spends from the budget, and a tier that forbids thinking gets the instant answer.
+  // Interactive user clicks and the one-off profile dossier bypass internal background-automation caps;
+  // only background automation spends from the rolling background budget (and only when a response succeeds).
   const budget = await aiBudget();
-  const force = kind === 'BUILD_DOSSIER';
-  const verdict = mayAsk(budget, Date.now(), force);
+  const priority: AiPriority = limits?.priority ?? (kind === 'BUILD_DOSSIER' ? 'interactive' : 'background');
+  const verdict = mayAsk(budget, Date.now(), priority);
   if (!verdict.ok) throw new Error(budgetLine(budget));
   const capped =
     limits && limits.thinking !== undefined ? { ...limits, thinking: thinkingAllowed(budget.tier, kind, limits.thinking) } : limits;
   try {
     const text = await askChatGptOnce(prompt, signal, kind, owner, parentId, capped);
-    await saveAiBudget(recordSuccess(recordCall(budget)));
+    const updated = priority === 'background' ? recordSuccess(recordCall(budget)) : recordSuccess(budget);
+    await saveAiBudget(updated);
     await writeState(AI_HEALTH_KEY, { ok: true, at: Date.now() } satisfies AiHealth).catch(() => undefined);
     return text;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    // A refusal still cost an attempt, and a limit means stop asking for a while rather than retry into a wall.
-    await saveAiBudget(
-      /reached.*limit|usage limit|usage cap|rate limit|429/i.test(message) ? recordLimitHit(recordCall(budget)) : recordCall(budget),
-    );
+    // Failed, aborted, or timed-out runs must NOT burn background quota; only genuine ChatGPT 429/limit errors set a cooldown.
+    if (GENUINE_LIMIT_ERROR.test(message)) {
+      await saveAiBudget(recordLimitHit(budget));
+    }
     // Only failures that point at ChatGPT's page itself, not a slow answer or a sign-in.
     if (PAGE_TROUBLE.test(message))
       await writeState(AI_HEALTH_KEY, { ok: false, at: Date.now(), error: message.slice(0, 300) } satisfies AiHealth).catch(
@@ -429,7 +442,7 @@ async function askChatGptOnce(
   kind: AiJob['kind'] = 'LEGACY',
   owner = '',
   parentId = '',
-  limits?: { startMs: number; totalMs: number; onStage?: (stage: string) => void; thinking?: boolean },
+  limits?: AskLimits,
 ): Promise<string> {
   const api = await apiConfig();
   if (api) return askApi(prompt, signal, api, !!limits?.thinking);
@@ -505,7 +518,9 @@ async function askChatGptOnce(
   const began = Date.now();
   let seen = '';
   // Thinking answers to long prompts can take several minutes, so the wait follows the caller's limit.
-  const rounds = limits ? Math.max(180, Math.ceil(limits.totalMs / 1500) + 20) : 180;
+  const startMs = limits?.startMs;
+  const totalMs = limits?.totalMs;
+  const rounds = totalMs !== undefined ? Math.max(180, Math.ceil(totalMs / 1500) + 20) : 180;
   for (let i = 0; i < rounds; i++) {
     signal.throwIfAborted();
     const stored = await load(id);
@@ -519,7 +534,7 @@ async function askChatGptOnce(
         seen = stored.stage;
         limits.onStage?.(seen);
       }
-      if ((!sent && waited > limits.startMs) || waited > limits.totalMs) {
+      if ((startMs !== undefined && !sent && waited > startMs) || (totalMs !== undefined && waited > totalMs)) {
         const current = stored ?? job,
           tab = current.tab;
         if (!sent) {
@@ -556,6 +571,11 @@ async function askChatGptOnce(
           // Per-contact drafts would otherwise leave hundreds of tabs open. Keep the dossier chat for inspection.
           await done(job);
           return candidate;
+        }
+        if (state?.state === 'failed' && typeof state.error === 'string' && state.error) {
+          job.error = state.error;
+          await save(job, 'failed', state.documentId);
+          throw new Error(state.error);
         }
       } catch {
         /* Tab may be navigating; no duplicate submission */
