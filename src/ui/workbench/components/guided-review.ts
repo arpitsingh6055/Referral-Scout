@@ -779,21 +779,6 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
 
   const wrapper = el('section', { class: 'guided-review-host', 'data-hud-target': 'cv-review' });
 
-  /* LinkedIn prerequisite note stays clear without dead-end copy */
-  if (!w.connections.linkedin) {
-    wrapper.append(
-      card('Step 2: CV & AI Profile Review', {
-        sub: 'Read your LinkedIn profile above first so Referral Scout can compare and organize your CV accurately.',
-        body: [
-          div('note note-violet', [
-            text('p', '', 'Once LinkedIn is connected, upload your PDF or DOCX CV here for a guided 3-step review.'),
-          ]),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-
   /* Seamless Live Status Bridge during CV parsing OR ChatGPT analysis */
   if (options.cvLiveMessage) {
     wrapper.append(

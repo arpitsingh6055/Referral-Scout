@@ -9,7 +9,7 @@ labels: bug
 Describe clearly what went wrong and on which surface (Workbench / Side Panel / Host page).
 
 ## Extension & Browser
-- Extension version: `0.58.2`
+- Extension version: `0.61.0`
 - Browser & OS: (e.g., Chrome 131 / Edge 131 on Windows / macOS)
 
 ## Steps to reproduce

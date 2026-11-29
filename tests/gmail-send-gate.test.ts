@@ -140,3 +140,69 @@ describe('the search it runs', () => {
     expect(searchQuery({ sinceDays: 7 })).toBe('newer_than:7d -in:chats');
   });
 });
+
+describe('gmail message sender verification', () => {
+  it('refuses gmail commands from untrusted web pages, subframes, or foreign extensions, and answers trusted extension pages', async () => {
+    const addListener = vi.fn();
+    vi.stubGlobal('chrome', {
+      runtime: { id: 'test-extension', onMessage: { addListener } },
+      tabs: { query: async () => [], create: async () => ({ id: 1 }), sendMessage: async () => ({ ok: true, data: {} }) },
+      scripting: { executeScript: async () => [] },
+    });
+    const { registerGmailMessages } = await import('../src/background/gmail');
+    registerGmailMessages();
+    const listener = addListener.mock.calls[0]![0] as (
+      input: unknown,
+      sender: chrome.runtime.MessageSender,
+      respond: (res: unknown) => void,
+    ) => boolean;
+
+    const webRespond = vi.fn();
+    expect(
+      listener(
+        { kind: 'gmail', action: 'status' },
+        { id: 'test-extension', frameId: 0, url: 'https://mail.google.com/mail/u/0/', origin: 'https://mail.google.com' },
+        webRespond,
+      ),
+    ).toBe(false);
+    expect(webRespond).not.toHaveBeenCalled();
+
+    const frameRespond = vi.fn();
+    expect(
+      listener(
+        { kind: 'gmail', action: 'status' },
+        {
+          id: 'test-extension',
+          frameId: 2,
+          url: 'chrome-extension://test-extension/workbench.html',
+          origin: 'chrome-extension://test-extension',
+        },
+        frameRespond,
+      ),
+    ).toBe(false);
+
+    const foreignRespond = vi.fn();
+    expect(
+      listener(
+        { kind: 'gmail', action: 'status' },
+        { id: 'other-ext', frameId: 0, url: 'chrome-extension://other-ext/workbench.html', origin: 'chrome-extension://other-ext' },
+        foreignRespond,
+      ),
+    ).toBe(false);
+
+    const reply = await new Promise<unknown>(resolve => {
+      const handled = listener(
+        { kind: 'gmail', action: 'status' },
+        {
+          id: 'test-extension',
+          frameId: 0,
+          url: 'chrome-extension://test-extension/workbench.html',
+          origin: 'chrome-extension://test-extension',
+        },
+        resolve,
+      );
+      expect(handled).toBe(true);
+    });
+    expect(reply).toEqual({ ok: true, data: { connected: false, address: undefined } });
+  });
+});

@@ -799,7 +799,6 @@ export function registerNetworkMessages(): void {
         }
         if (req.action === 'saveCv') {
           if (current.active) throw new Error('Pause outreach before changing your CV.');
-          if (!current.profile) throw new Error('Read your own LinkedIn profile before adding a CV so text is linked to the right owner.');
           await clearAiJobs();
           if (req.file) await saveCvFile({ name: req.name, type: req.type || 'application/pdf', data: req.file });
           await updateNetwork(s => ({

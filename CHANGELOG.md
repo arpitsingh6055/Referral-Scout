@@ -14,6 +14,12 @@
   - Fixed Application queue empty state dead end to offer `Queue N shortlisted` directly when shortlisted jobs exist.
   - Replaced misleading `0/100` / `Fit 0` badges on unranked referral imports with `Unscored`, fixed `100%` progress pill inflation before queueing/submitting, and fixed curly-apostrophe matching (`Founder’s Office Associate`) so non-founders are not misclassified as Founders.
   - Reduced visual noise on People (clamped headlines, primary `Open profile ↗`, quiet `Never contact`), Profile (consistent `Verified` provenance on approved records), Overview header (`Overview` breadcrumb instead of repeating campaign title), and Settings (collapsed manual job boards).
+- **Publishing & Store Readiness Hardening (`manifest.json`, `gmail.ts`, `service-worker.ts`, `content/apply.ts`, `network-messages.ts`, `workspace.ts`, `apply.ts`, `welcome.ts`, `profile.ts`, `guided-review.ts`, `check-build.mjs`, `install/*`):**
+  - Removed the unused `power` permission from `manifest.json` and orphaned `chrome.power.releaseKeepAwake()` call; added explicit `action.default_icon` entries and guarded `chrome.storage.session.setAccessLevel`.
+  - Enforced `trustedExtension` sender verification on `registerGmailMessages()` for `{ kind: 'gmail', ... }` requests.
+  - Replaced JSON-LD HTML description `.innerHTML =` parsing in `src/content/apply.ts` with `DOMParser`.
+  - Enabled offline CV upload, Guided Review, and external ATS application prep without requiring LinkedIn sign-in first so store reviewers and offline users can verify CV parsing end-to-end.
+  - Synchronized `install/install-mac.sh`, `install/install-windows.ps1`, `README.md`, `SECURITY.md`, `docs/architecture.md`, `docs/development.md`, `docs/privacy.md`, `docs/store-submission-chrome-edge.md`, and `scripts/check-build.mjs` store-asset & installer checks to `0.61.0`.
 
 ## 0.60.0: Unified Side-Panel-First Architecture, Clickable Links, Companion Dashboard Rebuild & Diagnostics
 - **Unified Data Bridge & Migration (`bridge.ts`, `migration-v6.ts`, `service-worker.ts`):** Extended `importJobs()` to sync `referralJobs` (including `applied` status) alongside `jobSearch.found`, added `ensureDefaultCampaignFromNetwork()` so the companion dashboard never shows false `"No campaign yet"` states when active data exists, and added idempotent `migrateV5ToV6()` on startup.

@@ -54,7 +54,7 @@ function initialize(): Promise<void> {
 }
 
 async function start(): Promise<void> {
-  await chrome.storage.sync.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  await chrome.storage.session?.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' })?.catch?.(() => undefined);
   // Fresh installs open the side panel first; the full workbench remains one click away for setup and detailed review.
   await applySurfaceBehaviour();
   await installMenus();
@@ -97,7 +97,6 @@ async function start(): Promise<void> {
   // Updating must never resume the retired Gmail / AI campaign.
   await chrome.alarms.clear('campaign-tick');
   await chrome.alarms.clear('cv-progress');
-  chrome.power.releaseKeepAwake();
   if (!(await chrome.alarms.get('network-tick'))) await chrome.alarms.create('network-tick', { periodInMinutes: 1 });
   // The application queue outlives this service worker. Anything the previous generation left mid-form is handed
   // back before the runner claims anything new, so a restart can never leave two workers on one application.

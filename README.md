@@ -7,8 +7,8 @@
 **Local-first Chrome & Edge assistant for CV-ranked job discovery, company prioritization, warm referrer outreach, and human-in-the-loop application autofill.**
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5b5bd6)](manifest.json)
-[![Version](https://img.shields.io/badge/Version-0.58.2-10b981)](CHANGELOG.md)
-[![Vitest](https://img.shields.io/badge/Vitest-44%20suites%20%E2%80%A2%20738%20tests-0ea5e9)](#verification--packaging)
+[![Version](https://img.shields.io/badge/Version-0.61.0-10b981)](CHANGELOG.md)
+[![Vitest](https://img.shields.io/badge/Vitest-55%20suites%20%E2%80%A2%20869%20tests-0ea5e9)](#verification--packaging)
 [![CSP Strict](https://img.shields.io/badge/Security-Local--First%20%7C%20Strict%20CSP-6366f1)](SECURITY.md)
 
 **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc)** · **[Architecture](docs/architecture.md)** · **[Development Guide](docs/development.md)** · **[Privacy Policy](docs/privacy.md)** · **[Chrome & Edge Store Packet](docs/store-submission-chrome-edge.md)**
@@ -107,7 +107,7 @@ flowchart TB
 │   ├── content/                  # Host-page scripts (apply.ts, network.ts, shadow-DOM HUD)
 │   ├── shared/                   # Domain models, state machines, allocator, progress-store
 │   └── ui/                       # Workbench (12 screens) & Side Panel components
-├── tests/                        # 55 Vitest test files (866 unit & integration tests)
+├── tests/                        # 55 Vitest test files (869 unit & integration tests)
 └── docs/
     ├── architecture.md           # Deep technical architecture & schemas
     ├── development.md            # Dev setup, testing, selectors & release checklist
@@ -143,7 +143,7 @@ Load the generated `dist/` folder in `chrome://extensions` or `edge://extensions
 ```bash
 pnpm format:check   # Prettier style check (src, tests, scripts)
 pnpm typecheck      # Strict TypeScript check
-pnpm test           # 55 suites, 866 tests (Vitest + JSDOM + fake-indexeddb)
+pnpm test           # 55 suites, 869 tests (Vitest + JSDOM + fake-indexeddb)
 pnpm check          # Full CI gate: format + vitest + tsc + vite builds + check-build.mjs
 pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 ```

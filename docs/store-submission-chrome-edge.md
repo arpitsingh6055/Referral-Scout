@@ -1,19 +1,20 @@
 # Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.61.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`55` Vitest test suites / `866` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, and `referral-scout.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`55` Vitest test suites / `869` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.61.0-chrome-edge.zip`).
 
 ---
 
 ## 1. Store Listing Metadata (Ready to Paste)
 
-- **Extension Name:** `Referral Scout — Jobs, Referrals & Autofill` *(45 / 75 chars)*
+- **Extension Name:** `Referral Scout — Jobs, Referrals & Autofill` *(43 / 75 chars)*
 - **Short Name (`manifest.json`):** `Ref Scout` *(9 / 12 chars — passes Edge & Chrome limit)*
-- **Short Summary / Tagline (113 / 132 chars):**
+- **Short Summary / Tagline (111 / 132 chars):**
   `Find jobs matching your CV, rank referrers, draft outreach, and autofill applications—always under your review.`
 - **Category:** `Productivity`
 - **Primary Language:** `English`
-- **Homepage / Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
-- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical source in [`docs/privacy.md`](privacy.md))*
+- **Website (`homepage_url`):** `https://referral-scout.vercel.app`
+- **Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
+- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.61.0 source in [`docs/privacy.md`](privacy.md))*
 
 ### Single-Purpose Description (Chrome Web Store Policy Statement)
 
@@ -48,7 +49,6 @@
 | **`sidePanel`** | Renders the compact Referral Scout companion panel beside LinkedIn and ATS job pages so users can check opportunity context, trigger autofill, or approve outreach drafts without losing their active tab. |
 | **`scripting` & `tabs`** | Required to open/focus user-initiated workflow tabs (LinkedIn profile read, LinkedIn job search, ChatGPT prompt tab, Gmail reply check, or external ATS portals) and inject the sandboxed autofill / closed-Shadow-DOM HUD scripts only when triggered by the user. |
 | **`alarms`** | Schedules periodic background queue lease recovery (`runner.ts`) and paced outreach checks when the MV3 service worker wakes up, avoiding continuous background polling. |
-| **`power`** | Requests temporary system wake lock via `chrome.power` strictly while a user-initiated batch application or scan is actively running, and releases it immediately upon pause or completion. |
 | **`contextMenus`** | Adds a toolbar right-click menu allowing users to switch their preferred launch surface between the full Workbench tab and the Side Panel. |
 | **`system.memory`** | Reads total and available physical memory to scale how many background pages Referral Scout processes concurrently, so the browser remains responsive on low-RAM devices. Readings are taken on demand, used only to set an in-memory concurrency limit, and are never stored, exported, or transmitted. |
 | **`notifications`** | Alerts the user only when an active workflow reaches a human-in-the-loop pause gate (e.g., login required, security check, or submission confirmation needed in Today / Needs You). |
@@ -80,8 +80,8 @@ Store reviewers do **not** need a private LinkedIn account, Gmail account, or pa
 
 1. **Install & Open Workbench:** Load the unpacked extension or install from `.zip`. Click the **Referral Scout** toolbar icon → click **Open setup dashboard** (or **Expand in Full Workbench →**) to open `workbench.html`.
 2. **Test Offline CV Upload & Profile Review:**
-   - Navigate to **Profile** (`#profile`) → upload any sample PDF/DOCX resume (or paste resume text).
-   - Verify local PDF.js extraction works entirely offline with zero external network calls.
+   - Navigate to **Get started** (`#welcome`) or **Profile & Answers** (`#profile`) → upload any sample PDF/DOCX resume without signing into LinkedIn.
+   - Verify local PDF.js / DOCX extraction works entirely offline with zero external network calls and saves cleanly to local browser storage.
 3. **Test Answer Bank & Pre-Flight Readiness:**
    - Navigate to **Answer Bank** (`#answers`) → click **Student / Fresher Mode** or toggle 1-click chips (`Work authorization`, `Notice period`, `Relocate`).
    - Verify values save immediately to IndexedDB and persist across page reloads.
@@ -117,9 +117,9 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.61.0-chrome-edge.zip` (882.8 kB) |
+| Package | Upload | `release/referral-scout-v0.61.0-chrome-edge.zip` (882.5 kB; verify current SHA-256 via `pnpm package`) |
 | Properties | Category | Productivity |
-| Properties | Privacy policy URL | **Must be a public URL.** `docs/privacy.md` is the source text; host it (e.g. under the existing `referral-scout.vercel.app` domain) and paste that link. Edge requires it because the extension handles personal data. |
+| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.61.0`) before submission so live disclosures match. |
 | Properties | Website | `https://referral-scout.vercel.app` |
 | Properties | Support contact | Set a monitored address |
 | Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |
@@ -129,5 +129,4 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 | Store listing | Screenshots | The three 1280x800 files in `docs/store-assets/` |
 | Availability | Markets | Publisher's choice; the extension is not market-restricted |
 
-Only two things in this list cannot be prepared from the repository: a Partner Center developer account, and the
-privacy policy hosted at a public URL. Everything else is ready to paste or upload.
+Only two things in this list cannot be prepared from `job-search-automation-v2`: a Partner Center / Chrome Web Store developer account, and syncing `main:privacy.html` with `docs/privacy.md` on `https://referral-scout.vercel.app/privacy`. Everything else is ready to paste or upload.

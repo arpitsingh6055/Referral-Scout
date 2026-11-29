@@ -610,8 +610,9 @@ describe('after the application is sent', () => {
     expect(meta.title).toBe('Management Intern');
     expect(meta.company).toBe('QuickFlo');
     document.title = 'Careers';
-    document.body.innerHTML = `<script type="application/ld+json">{"@type":"JobPosting","title":"Product Analyst","hiringOrganization":{"name":"Acme"},"jobLocation":{"address":{"addressLocality":"Pune"}}}</script>`;
+    document.body.innerHTML = `<script type="application/ld+json">{"@type":"JobPosting","title":"Product Analyst","hiringOrganization":{"name":"Acme"},"jobLocation":{"address":{"addressLocality":"Pune"}},"description":"<p>Build <strong>analytics</strong> dashboards.</p>"}</script><form><input aria-label="Full name" /></form>`;
     expect(api.jobMeta()).toMatchObject({ title: 'Product Analyst', company: 'Acme', location: 'Pune' });
+    expect(api.scan().job).toContain('Build analytics dashboards.');
   });
   it('takes the employer ChatGPT read from the page', () => {
     const plan = planFromReply(

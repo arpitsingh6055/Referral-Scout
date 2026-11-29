@@ -18,6 +18,7 @@ assert.equal(
   "script-src 'self'; object-src 'none'; base-uri 'none'",
   'Strict MV3 CSP must be preserved',
 );
+assert.ok(!(manifest.permissions ?? []).includes('power'), 'Unused power permission must not be requested');
 assert.deepEqual(manifest.host_permissions, [
   'https://www.linkedin.com/*',
   'https://linkedin.com/*',
@@ -45,6 +46,7 @@ for (const file of [
   manifest.side_panel.default_path,
   ...manifest.content_scripts.flatMap(s => s.js),
   ...Object.values(manifest.icons ?? {}),
+  ...Object.values(manifest.action?.default_icon ?? {}),
   'apply.js',
   // The workbench is an extension-hosted page, not a separate web app: it must ship inside the package.
   'workbench.html',
@@ -77,27 +79,41 @@ async function inspect(dir) {
 await inspect('dist');
 assert.ok(hasPdfWorker, 'Bundled PDF.js worker asset missing from dist/assets/');
 
-// Store screenshot PNG compliance check (no alpha channel allowed on Chrome Web Store).
-try {
-  const shots = await readdir('docs/screenshots');
-  for (const name of shots) {
-    if (!name.endsWith('.png')) continue;
-    const buf = await readFile(`docs/screenshots/${name}`);
-    if (buf.length >= 26 && buf.toString('ascii', 1, 4) === 'PNG') {
-      const w = buf.readUInt32BE(16);
-      const h = buf.readUInt32BE(20);
-      const colorType = buf.readUInt8(25);
-      assert.ok(
-        colorType !== 4 && colorType !== 6,
-        `Screenshot ${name} contains alpha channel (colorType=${colorType}); Chrome Web Store rejects transparent PNGs.`,
-      );
-      if (!((w === 1280 && h === 800) || (w === 640 && h === 400))) {
-        console.log(`Note: docs/screenshots/${name} is ${w}x${h} (store listing uploads require 1280x800 or 640x400).`);
+// Store visual asset compliance check (Chrome Web Store requires non-transparent screenshots; Edge requires 300x300 store logo).
+for (const dir of ['docs/screenshots', 'docs/store-assets']) {
+  try {
+    const shots = await readdir(dir);
+    for (const name of shots) {
+      if (!name.endsWith('.png')) continue;
+      const buf = await readFile(`${dir}/${name}`);
+      if (buf.length >= 26 && buf.toString('ascii', 1, 4) === 'PNG') {
+        const w = buf.readUInt32BE(16);
+        const h = buf.readUInt32BE(20);
+        const colorType = buf.readUInt8(25);
+        if (name === 'edge-store-logo-300.png') {
+          assert.ok(w === 300 && h === 300, `${dir}/${name} must be 300x300 (got ${w}x${h})`);
+          continue;
+        }
+        assert.ok(
+          colorType !== 4 && colorType !== 6,
+          `Screenshot ${dir}/${name} contains alpha channel (colorType=${colorType}); Chrome Web Store rejects transparent PNGs.`,
+        );
+        if (dir === 'docs/store-assets') {
+          assert.ok(
+            (w === 1280 && h === 800) || (w === 640 && h === 400),
+            `Store asset ${dir}/${name} must be 1280x800 or 640x400 (got ${w}x${h}).`,
+          );
+        }
       }
     }
+  } catch (err) {
+    if (err?.code !== 'ENOENT') throw err;
   }
-} catch {
-  // docs/screenshots optional in minimal builds.
+}
+
+for (const installer of ['install/install-mac.sh', 'install/install-windows.ps1']) {
+  const script = await readFile(installer, 'utf8');
+  assert.ok(script.includes(pkg.version), `Installer ${installer} is out of sync with version ${pkg.version}`);
 }
 
 /*

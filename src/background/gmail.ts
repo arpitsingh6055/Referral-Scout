@@ -35,7 +35,7 @@ import {
   activeCampaign,
 } from '../shared/persistence/campaign-store';
 import { read, write } from '../storage/state';
-import { trustedSite } from '../validators/security';
+import { trustedExtension, trustedSite } from '../validators/security';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
 
 const GMAIL_URL = 'https://mail.google.com/mail/u/0/';
@@ -418,6 +418,7 @@ export function registerGmailMessages(): void {
       return true;
     }
     if (!input || typeof input !== 'object' || (input as { kind?: unknown }).kind !== 'gmail') return false;
+    if (!trustedExtension(sender, chrome.runtime.id)) return false;
     const parsed = gmailRequest.safeParse(input);
     if (!parsed.success) {
       respond({ ok: false, error: 'That request was not understood.' });

@@ -1,6 +1,6 @@
 # Referral Scout — System Architecture (`v0.61.0`)
 
-This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the `43`-file (`713`-test) Vitest suite.
+This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the `55`-file (`869`-test) Vitest suite.
 
 ---
 
@@ -21,7 +21,7 @@ This document describes the live implemented architecture of **Referral Scout**,
 | Directory / Module | Responsibilities |
 | --- | --- |
 | [`manifest.json`](../manifest.json) | MV3 manifest (`permissions`: 9 narrow permissions; `host_permissions`: `linkedin.com`, `chatgpt.com`, `mail.google.com`; strict CSP `script-src 'self'; object-src 'none'; base-uri 'none'`) |
-| [`src/background/service-worker.ts`](../src/background/service-worker.ts) | MV3 entry point, message router registration, wake-lock lifecycle (`chrome.power`), notification click handlers |
+| [`src/background/service-worker.ts`](../src/background/service-worker.ts) | MV3 entry point, message router registration, startup recovery, notification click handlers |
 | [`src/background/runner.ts`](../src/background/runner.ts) | Application queue scheduler, worker poll loop, `recoverQueue()`, `staleNeedsYou()` self-healing, `reconcile()` |
 | [`src/background/campaign.ts`](../src/background/campaign.ts) | Campaign CRUD, `enqueueJobs()`, `resolveException()`, `confirmSubmission()`, `pinCompany` |
 | [`src/background/workspace.ts`](../src/background/workspace.ts) | Candidate profile/CV/Answer Bank backend handlers, `saveFact` bi-directional sync, `applyStudentDefaults`, `workspaceView()` |

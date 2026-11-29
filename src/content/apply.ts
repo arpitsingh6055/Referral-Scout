@@ -423,9 +423,12 @@ function jobText(doc: Document, form: Element): string {
       for (const d of list.flatMap(x => (Array.isArray(x?.['@graph']) ? (x['@graph'] as Record<string, unknown>[]) : [x])))
         if (d && d['@type'] === 'JobPosting') {
           const org = d['hiringOrganization'] as { name?: string } | undefined;
-          const div = doc.createElement('div');
-          div.innerHTML = String(d['description'] ?? '');
-          parts.push(`TITLE: ${String(d['title'] ?? '')}`, `COMPANY: ${org?.name ?? ''}`, `DESCRIPTION: ${clean(div.textContent)}`);
+          const rawDescription = String(d['description'] ?? '');
+          const descriptionText =
+            typeof DOMParser === 'function'
+              ? (new DOMParser().parseFromString(rawDescription, 'text/html').body?.textContent ?? '')
+              : rawDescription.replace(/<[^>]+>/g, ' ');
+          parts.push(`TITLE: ${String(d['title'] ?? '')}`, `COMPANY: ${org?.name ?? ''}`, `DESCRIPTION: ${clean(descriptionText)}`);
         }
     } catch {
       /* not JSON */

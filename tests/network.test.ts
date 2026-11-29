@@ -276,6 +276,14 @@ it('saves an original CV without opening ChatGPT and invalidates old processing'
   expect((await getNetwork()).dossierSavedAt).toBe(0);
 });
 
+it('allows saving a CV offline before LinkedIn is connected', async () => {
+  await updateNetwork(s => ({ ...s, profile: null }));
+  const ask = networkUi();
+  const reply = await ask({ action: 'saveCv', name: 'offline-cv.pdf', type: 'application/pdf', text: 'Offline CV text' });
+  expect(reply.ok).toBe(true);
+  expect(await getNetwork()).toMatchObject({ profile: null, cv: { name: 'offline-cv.pdf', text: 'Offline CV text' } });
+});
+
 it.each([
   null,
   { name: 'cv.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', text: 'Sample CV text' },

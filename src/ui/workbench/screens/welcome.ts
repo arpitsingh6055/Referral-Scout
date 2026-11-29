@@ -65,8 +65,8 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   const steps = div('setup-steps', [
-    step('1', 'Connect LinkedIn and read your profile', 'Use your existing LinkedIn session. You can do this now or later.', linkedInReady),
-    step('2', 'Add your CV', 'After LinkedIn is read, add a CV or continue with the profile details you enter yourself.', cvReady),
+    step('1', 'Connect LinkedIn and read your profile', 'Optional. Use your existing LinkedIn session now or later.', linkedInReady),
+    step('2', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
     step('3', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
   ]);
 
@@ -153,29 +153,21 @@ export function welcome(ctx: Ctx): HTMLElement {
         pill(cvReady ? 'CV saved' : 'Optional for now', cvReady ? 'green' : 'grey'),
         w.cvName ? text('span', 'cell-muted', w.cvName) : null,
       ]),
-      linkedInReady
-        ? div('inline', [
-            el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [cvReady ? 'Replace CV' : 'Upload CV']),
-            cvFile,
-          ])
-        : text(
-            'p',
-            'field-help',
-            'Read your LinkedIn profile first to associate the CV with the right candidate. You can skip the CV and add it later.',
-          ),
-      linkedInReady
-        ? guidedReviewWorkspace(ctx, {
-            variant: 'welcome',
-            cvInputId: 'welcome-cv-file',
-            ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
-            ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
-            ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
-            onApprovedNext: () => {
-              target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-              target.focus();
-            },
-          })
-        : null,
+      div('inline', [
+        el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [cvReady ? 'Replace CV' : 'Upload CV']),
+        cvFile,
+      ]),
+      guidedReviewWorkspace(ctx, {
+        variant: 'welcome',
+        cvInputId: 'welcome-cv-file',
+        ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
+        ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
+        ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
+        onApprovedNext: () => {
+          target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          target.focus();
+        },
+      }),
       text('p', 'field-help', 'Whenever your CV and LinkedIn differ, your CV wins by default. Nothing is saved until you confirm.'),
     ],
   });

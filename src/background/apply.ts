@@ -7,7 +7,7 @@
  * put into an upload field of an application the person chose to fill.
  */
 import { z } from 'zod';
-import { activeCampaign } from '../shared/persistence/campaign-store';
+import { activeCampaign, getProfile } from '../shared/persistence/campaign-store';
 import {
   canFill,
   emptyApplyProfile,
@@ -460,30 +460,40 @@ const aiWords: Record<string, string> = {
  * facts at roughly a fifth of the size, and a prompt small enough to answer quickly.
  */
 const background = async (): Promise<{ text: string; location: string; name: string; url: string; roles: string[] }> => {
-  const s = await getNetwork();
-  if (!s.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
+  const [s, me] = await Promise.all([getNetwork(), getProfile().catch(() => null)]);
+  if (!s.profile && !s.cv?.text?.trim() && !me?.identity.fullName)
+    throw new Error('Upload your CV or read your LinkedIn profile in the dashboard first.');
   // Only a review that still matches the CV and profile behind it. A stale one is worse than none: it would
   // answer this form from a résumé the person has already replaced.
   const structured = dossierUsable(s) ? (s.dossier ?? '').trim() : '';
   const evidence = structured
     ? structured.slice(0, 9000)
-    : seekerEvidence(
-        {
-          headline: s.profile.headline,
-          location: s.profile.location,
-          about: s.profile.about,
-          sections: s.profile.sections,
-          rawText: s.profile.rawText,
-        },
-        7000,
-      );
+    : s.profile
+      ? seekerEvidence(
+          {
+            headline: s.profile.headline,
+            location: s.profile.location,
+            about: s.profile.about,
+            sections: s.profile.sections,
+            rawText: s.profile.rawText,
+          },
+          7000,
+        )
+      : JSON.stringify({
+          identity: me?.identity ?? {},
+          education: me?.education ?? [],
+          employment: me?.employment ?? [],
+          projects: me?.projects ?? [],
+          skills: (me?.skills ?? []).map(sk => sk.skill),
+        }).slice(0, 7000);
   // Without a dossier the raw CV is the only evidence there is, so it still goes. With one it is already in there.
   const cv = structured ? '' : (s.cv?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 14000);
+  const fallbackLocation = [me?.identity.city, me?.identity.state, me?.identity.country].filter(Boolean).join(', ');
   return {
     text: `${evidence}${cv ? `\nCV (full text): ${cv}` : ''}`,
-    location: s.profile.location,
-    name: s.profile.name,
-    url: s.profile.url,
+    location: s.profile?.location || fallbackLocation,
+    name: s.profile?.name || me?.identity.fullName || '',
+    url: s.profile?.url || me?.identity.profileUrl || '',
     roles: s.settings?.roles ?? [],
   };
 };
@@ -605,7 +615,7 @@ async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
     // that (even with every site allowed): it is read only once the person presses the button.
     canFill: canFill(kind),
     permission: canFill(kind) ? await allowed(origin) : false,
-    onboarded: !!s.profile,
+    onboarded: !!s.profile || !!cv || !!(profile.details.email || profile.details.phone),
     cv: cv ? { name: cv.name, size: cv.size } : null,
     // A small preview for the panel; the photo is the person's own.
     photo: photo
@@ -2339,8 +2349,6 @@ export function registerApplyMessages(): void {
           ? raw
           : ((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id ?? -1);
       if (req.action === 'start') {
-        const s = await getNetwork();
-        if (!s.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
         if (!(await cvFile()))
           throw new Error('Upload your CV in Candidate profile in the dashboard first; applications need the file itself.');
         const requestedTabId = req.tabId ?? tabId;
@@ -2381,8 +2389,6 @@ export function registerApplyMessages(): void {
         return detect(tabId);
       }
       if (req.action === 'startForJob') {
-        const s = await getNetwork();
-        if (!s.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
         if (!(await cvFile()))
           throw new Error('Upload your CV in Candidate profile in the dashboard first; applications need the file itself.');
         const tabs = await chrome.tabs.query({}).catch(() => []);

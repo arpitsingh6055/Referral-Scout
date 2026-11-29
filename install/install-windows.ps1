@@ -10,8 +10,8 @@
 #   or: powershell -ExecutionPolicy Bypass -File install-windows.ps1
 
 $ErrorActionPreference = 'Stop'
-$Version = '0.58.2'
-$Url = "https://github.com/arpitsingh6055/Referral-Scout/releases/download/v$Version/referral-scout-$Version.zip"
+$Version = '0.61.0'
+$Url = "https://github.com/arpitsingh6055/Referral-Scout/releases/download/v$Version/referral-scout-v$Version-chrome-edge.zip"
 $Root = Join-Path $env:LOCALAPPDATA 'ReferralScout'
 $Target = Join-Path $Root 'extension'
 $Staging = Join-Path $Root 'staging'

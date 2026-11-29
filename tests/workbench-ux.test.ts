@@ -1505,3 +1505,22 @@ it('exposes AI pacing limit and Reset Cooldown / Counter actions in Settings', a
   await new Promise(r => setTimeout(r, 0));
   expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'resetAiCooldown' });
 });
+
+it('exposes CV upload on both Welcome and Profile screens even when LinkedIn is disconnected (offline store reviewer walkthrough)', () => {
+  const ctx = makeCtx();
+  ctx.workspace!.connections.linkedin = false;
+  ctx.workspace!.connections.cv = false;
+  ctx.workspace!.cv = { hasText: false, imported: false };
+
+  document.body.replaceChildren(welcome(ctx));
+  const welcomeInput = document.getElementById('welcome-cv-file') as HTMLInputElement | null;
+  expect(welcomeInput?.type).toBe('file');
+  expect(document.querySelector('label[for="welcome-cv-file"]')?.textContent).toContain('Upload CV');
+
+  document.body.replaceChildren(profile(ctx));
+  const profileInput = document.getElementById('profile-cv-file') as HTMLInputElement | null;
+  expect(profileInput?.type).toBe('file');
+  const profileLabels = [...document.querySelectorAll('label[for="profile-cv-file"]')].map(el => el.textContent ?? '');
+  expect(profileLabels.length).toBeGreaterThanOrEqual(2);
+  expect(profileLabels.some(t => /Upload.*CV/i.test(t))).toBe(true);
+});

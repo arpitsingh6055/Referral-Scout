@@ -19,7 +19,7 @@ corepack pnpm install --frozen-lockfile --ignore-scripts
 | `pnpm format` | `prettier --write src tests scripts` | Auto-format source, test, and release scripts |
 | `pnpm format:check` | `prettier --check src tests scripts` | Verify formatting compliance |
 | `pnpm typecheck` | `tsc --noEmit` | Strict TypeScript check (`exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`) |
-| `pnpm test` | `vitest run` | Execute all `43` unit & integration suites (`713` tests in `jsdom` + `fake-indexeddb`) |
+| `pnpm test` | `vitest run` | Execute all `55` unit & integration suites (`869` tests in `jsdom` + `fake-indexeddb`) |
 | `pnpm build` | `tsc && vite build (client/content/apply) && check-build.mjs` | Build production MV3 `dist/` and verify CSP, versions, icons, PDF worker, zero `.map` leaks |
 | `pnpm check` | Format + Test + Typecheck + Build + Audit | Full local & CI verification gate |
 | `pnpm package` | `pnpm build && node scripts/package-extension.mjs` | Create `referral-scout.zip` from verified `dist/` with SHA-256 verification |
@@ -29,7 +29,7 @@ corepack pnpm install --frozen-lockfile --ignore-scripts
 
 ## 3. Testing & Fixture Discipline
 
-- Unit & UI integration tests live in [`tests/`](../tests/) (`43` files, `713` tests):
+- Unit & UI integration tests live in [`tests/`](../tests/) (`55` files, `869` tests):
   - **Domain & State Machines:** `application-task.test.ts`, `allocator.test.ts`, `facts.test.ts`, `exceptions.test.ts`, `job.test.ts`, `profile.test.ts`, `outreach.test.ts`, `runner.test.ts`.
   - **Storage & Draft Safety:** `storage.test.ts`, `profile-draft-save.test.ts`, `message-validation.test.ts`, `security.test.ts`.
   - **Parsers, Prompts & Content Automation:** `apply.test.ts`, `linkedin-connect.test.ts`, `chatgpt-hydration.test.ts`, `chatgpt-2026-markup.test.ts`, `gmail-parser.test.ts`, `gmail-send-gate.test.ts`, `jobsearch.test.ts`.

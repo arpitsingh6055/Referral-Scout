@@ -21,7 +21,7 @@ Referral Scout stores the following records locally inside your browser (`chrome
 Referral Scout reads your device's total and available physical memory through the browser's `system.memory` permission so it can scale how many pages it opens in the background — one at a time on a low-memory laptop, up to three on a machine with memory to spare — and keep your browser responsive. These readings are used only to set an in-memory concurrency limit for the current session. They are never written to storage, never included in a data export, and never transmitted anywhere.
 
 **Retention & Deletion Controls:**  
-You retain full control of your data. In **Workbench → Settings**, you can export a local JSON backup (`Export data`, which deliberately excludes any optional OpenAI API key), delete your saved CV (`Delete CV`), suppress individual contacts permanently, or wipe all local extension data at once (`Delete everything`). Uninstalling the extension removes browser-managed storage.
+You retain full control of your data. In **Workbench → Settings**, you can export a local JSON backup (`Export a backup`, which deliberately excludes any optional OpenAI API key), delete your saved CV (`Delete CV`), suppress individual contacts permanently, or wipe all local extension data at once (`Delete everything`). Uninstalling the extension removes browser-managed storage.
 
 ---
 
