@@ -7,6 +7,7 @@
  * put into an upload field of an application the person chose to fill.
  */
 import { z } from 'zod';
+import { activeCampaign } from '../shared/persistence/campaign-store';
 import {
   canFill,
   emptyApplyProfile,
@@ -1092,7 +1093,6 @@ async function fillStep(
         : 'All steps are filled. This is the final review: check the application and press Submit on the page yourself.',
     }));
     // Hands-free: a final review page with nothing left to answer is submitted for the person.
-    const { activeCampaign } = await import('../shared/persistence/campaign-store');
     const camp = await activeCampaign().catch(() => undefined);
     const autopilotAllowed =
       camp !== undefined
@@ -1380,7 +1380,6 @@ async function fillStep(
   // A login form read as fields: the person signs in, filling carries on afterwards.
   if (plan.phase === 'signin' && !linkedin && page.form.some(f => f.sensitive === 'password')) return void (await waitForSignIn(tabId));
   // Consent/terms checkboxes stay with the person unless they explicitly opted into `allowConsentAutoTick`.
-  const { activeCampaign } = await import('../shared/persistence/campaign-store');
   const camp = await activeCampaign().catch(() => undefined);
   const handsFree =
     camp !== undefined
@@ -1720,7 +1719,6 @@ async function startOfTodayCount(): Promise<number> {
 async function submitForPerson(tabId: number, chosen: FillPlan['next'], signal: AbortSignal): Promise<void> {
   const s0 = await loadSession(tabId);
   if (!s0 || s0.autoSent || s0.sent) return;
-  const { activeCampaign } = await import('../shared/persistence/campaign-store');
   const camp = await activeCampaign().catch(() => undefined);
   const effectiveCap = Math.min(camp?.application.dailyTarget || DAILY_SOFT_CAP, DAILY_SOFT_CAP);
   if ((await startOfTodayCount()) >= effectiveCap)

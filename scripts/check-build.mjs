@@ -100,6 +100,32 @@ try {
   // docs/screenshots optional in minimal builds.
 }
 
+/*
+ * A service worker may not call import() after its initial evaluation, and Vite wraps every dynamic import in
+ * __vitePreload, whose failure handler calls window.dispatchEvent. In a worker that ReferenceError replaces the
+ * real error, so the user is told "window is not defined" while the actual cause stays hidden. `modulePreload:
+ * false` removes the polyfill but not the wrapper, so it does not prevent this — only keeping dynamic imports out
+ * of the worker's graph does. Three of them sat in the autofill path and broke it in exactly that way.
+ */
+const workerGraph = new Set();
+async function collectGraph(file) {
+  if (workerGraph.has(file)) return;
+  workerGraph.add(file);
+  const code = await readFile(`dist/${file}`, 'utf8');
+  for (const match of code.matchAll(/from\s*["'`](\.\/[^"'`]+\.js)["'`]/g)) {
+    const dep = match[1].replace(/^\.\//, file.includes('/') ? `${file.slice(0, file.lastIndexOf('/'))}/` : '');
+    await collectGraph(dep).catch(() => undefined);
+  }
+}
+await collectGraph(manifest.background.service_worker);
+for (const file of workerGraph) {
+  const code = await readFile(`dist/${file}`, 'utf8');
+  assert.ok(
+    !/[^.\w]import\s*\(/.test(code),
+    `${file} is in the service-worker graph and contains a dynamic import(). A worker cannot run one, and Vite's preload wrapper reports the failure as "window is not defined". Use a static import instead.`,
+  );
+}
+
 console.log(
-  `MV3 build v${manifest.version} verified: entry points, icons, short_name (${manifest.short_name}), PDF worker, CSP, zero source maps or unsafe code.`,
+  `MV3 build v${manifest.version} verified: entry points, icons, short_name (${manifest.short_name}), PDF worker, CSP, zero source maps or unsafe code, no dynamic import() in the ${workerGraph.size}-file service-worker graph.`,
 );

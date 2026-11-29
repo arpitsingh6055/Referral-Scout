@@ -33,7 +33,10 @@ import { companyMatches, companyOf } from '../shared/targeting';
 import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } from '../shared/reply-copilot';
 import { fitNote } from '../shared/network';
 import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
-import { importContacts } from './bridge';
+import { ensureDefaultCampaignFromNetwork, importContacts, syncFromNetwork } from './bridge';
+import { enqueueJobs } from './campaign';
+import { processProfileWithChatGPT } from './workspace';
+import { transition } from '../shared/state-machines/application-task';
 import { networkCommand, networkTab } from './network-browser';
 import { acquire, release, renew } from './lease';
 import { all, remove } from '../storage/database';
@@ -51,7 +54,7 @@ import {
 import { validatedDossier, dossierUsable } from '../shared/dossier';
 import { saveCvFile, CV_FILE_KEY } from './apply';
 import { clearAllLocalData } from './reset';
-import { activeCampaign, changeCampaign } from '../shared/persistence/campaign-store';
+import { activeCampaign, allTasks, changeCampaign, changeTask } from '../shared/persistence/campaign-store';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
 
 const authorization = z.object({ kind: z.literal('network.authorize'), id: z.uuid(), claim: z.boolean() });
@@ -831,7 +834,6 @@ export function registerNetworkMessages(): void {
            */
           void (async () => {
             if (!(await apiConfig())) return;
-            const { processProfileWithChatGPT } = await import('./workspace');
             await processProfileWithChatGPT();
           })().catch(() => undefined);
         }
@@ -1356,7 +1358,6 @@ export function registerNetworkMessages(): void {
             ...s,
             strategyOrder: req.order,
           }));
-          const { activeCampaign, changeCampaign } = await import('../shared/persistence/campaign-store');
           const camp = await activeCampaign().catch(() => undefined);
           if (camp) {
             await changeCampaign(camp.id, c =>
@@ -1365,8 +1366,6 @@ export function registerNetworkMessages(): void {
           }
         }
         if (req.action === 'queueJobsForApply') {
-          const { ensureDefaultCampaignFromNetwork, syncFromNetwork } = await import('./bridge');
-          const { enqueueJobs } = await import('./campaign');
           await syncFromNetwork().catch(() => undefined);
           const camp = await ensureDefaultCampaignFromNetwork().catch(() => null);
           const net = await getNetwork().catch(() => null);
@@ -1394,8 +1393,6 @@ export function registerNetworkMessages(): void {
           }));
         }
         if (req.action === 'dequeueJobForApply') {
-          const { allTasks, changeTask } = await import('../shared/persistence/campaign-store');
-          const { transition } = await import('../shared/state-machines/application-task');
           const tasks = await allTasks().catch(() => []);
           for (const t of tasks) {
             if (t.url === req.url && (t.state === 'queued' || t.state === 'needs-you')) {
