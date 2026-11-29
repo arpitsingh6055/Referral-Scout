@@ -53,4 +53,4 @@ corepack pnpm install --frozen-lockfile --ignore-scripts
 1. Ensure [`package.json`](../package.json), [`manifest.json`](../manifest.json), [`install/install-mac.sh`](../install/install-mac.sh), [`install/install-windows.ps1`](../install/install-windows.ps1), and [`CHANGELOG.md`](../CHANGELOG.md) share the exact same version.
 2. Run `pnpm check` and confirm zero errors or warnings.
 3. Run `pnpm package` to build `referral-scout.zip` and verify the printed SHA-256 hash.
-4. Load `dist/` unpacked in `chrome://extensions` and `edge://extensions` for smoke verification using the reviewer steps in [`docs/store-submission.md`](store-submission.md).
+4. Load `dist/` unpacked in `chrome://extensions` and `edge://extensions` for smoke verification using the reviewer steps in [`docs/store-submission-chrome-edge.md`](store-submission-chrome-edge.md).

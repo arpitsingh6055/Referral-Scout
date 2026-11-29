@@ -1,4 +1,4 @@
-# Referral Scout — System Architecture (`v0.58.2`)
+# Referral Scout — System Architecture (`v0.61.0`)
 
 This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the `43`-file (`713`-test) Vitest suite.
 

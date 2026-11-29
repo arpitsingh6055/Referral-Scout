@@ -1,6 +1,6 @@
-# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.58.2)
+# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.61.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`44` Vitest test suites / `738` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, and `referral-scout.zip` / `release/referral-scout-v0.58.2-chrome-edge.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`55` Vitest test suites / `866` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, and `referral-scout.zip`).
 
 ---
 

@@ -94,7 +94,7 @@ flowchart TB
 
 ```text
 .
-├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.58.2)
+├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.61.0)
 ├── package.json                  # Dependencies, scripts (check, test, build, package)
 ├── install/                      # Unpacked installer scripts (macOS & Windows)
 ├── public/icons/                 # Extension icons (16, 32, 48, 128 PNG)
@@ -107,12 +107,12 @@ flowchart TB
 │   ├── content/                  # Host-page scripts (apply.ts, network.ts, shadow-DOM HUD)
 │   ├── shared/                   # Domain models, state machines, allocator, progress-store
 │   └── ui/                       # Workbench (12 screens) & Side Panel components
-├── tests/                        # 43 Vitest test files (713 unit & integration tests)
+├── tests/                        # 55 Vitest test files (866 unit & integration tests)
 └── docs/
     ├── architecture.md           # Deep technical architecture & schemas
     ├── development.md            # Dev setup, testing, selectors & release checklist
     ├── privacy.md                # Store-compliant privacy policy
-    ├── store-submission.md       # Chrome Web Store & Edge Add-ons review packet
+    ├── store-submission-chrome-edge.md  # Chrome Web Store & Edge Add-ons review packet
     └── screenshots/              # Store preview screenshots
 ```
 
@@ -143,7 +143,7 @@ Load the generated `dist/` folder in `chrome://extensions` or `edge://extensions
 ```bash
 pnpm format:check   # Prettier style check (src, tests, scripts)
 pnpm typecheck      # Strict TypeScript check
-pnpm test           # 43 suites, 713 tests (Vitest + JSDOM + fake-indexeddb)
+pnpm test           # 55 suites, 866 tests (Vitest + JSDOM + fake-indexeddb)
 pnpm check          # Full CI gate: format + vitest + tsc + vite builds + check-build.mjs
 pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 ```
