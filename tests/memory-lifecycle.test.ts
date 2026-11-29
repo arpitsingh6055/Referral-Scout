@@ -101,6 +101,27 @@ describe('worker tab lifecycle', () => {
     expect(closed + 1).toBeGreaterThanOrEqual(opened); // one tab may be emptied and kept as the spare instead
   });
 
+  it('honours a ceiling the governor lowered, not just its own constant', async () => {
+    const { acquireWorkerSlot, liveWorkerTabCount } = await import('../src/background/network-browser');
+    const { setMemoryReader, resetGovernor } = await import('../src/background/memory-governor');
+    resetGovernor();
+    setMemoryReader(async () => ({ capacity: 4 * 1024 ** 3, available: 1.4 * 1024 ** 3 })); // a 4 GB laptop
+    const first = await acquireWorkerSlot();
+    expect(liveWorkerTabCount()).toBe(1);
+    let second = false;
+    void acquireWorkerSlot().then(release => {
+      second = true;
+      release();
+    });
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(second).toBe(false); // one tab is this machine's whole budget
+    first();
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(second).toBe(true); // and it is admitted the moment the first finishes
+    setMemoryReader(undefined);
+    resetGovernor();
+  });
+
   it('reaps tabs a previous service-worker generation left loaded, keeping one blank spare', async () => {
     const { reapOrphanWorkTabs } = await import('../src/background/network-browser');
     tabs.query.mockResolvedValue([{ id: 50, windowId: 3 }, { id: 51 }, { id: 52 }, { id: 53 }]);

@@ -1,6 +1,7 @@
 import { networkPageCommand, networkReplySchema, type NetworkPageCommand } from '../shared/network';
 import { publishActiveMission } from '../shared/progress-store';
 import { read, write } from '../storage/state';
+import { FALLBACK_WORKER_TABS, staggerMultiplier, workerCeiling } from './memory-governor';
 
 export type TabMode = 'background' | 'foreground';
 export type ManagedTabPurpose = 'chatgpt_extract' | 'linkedin_scrape' | 'ats_check' | 'user_navigation';
@@ -35,33 +36,55 @@ const activeBackgroundGuards = new Map<number, () => void>();
  * ceiling now, and it is a ceiling for the extension as a whole rather than per call site: discovery and the
  * application runner draw from the same pool instead of each helping themselves.
  */
-export const MAX_CONCURRENT_WORKER_TABS = 2;
+export const MAX_CONCURRENT_WORKER_TABS = FALLBACK_WORKER_TABS;
 let liveWorkerTabs = 0;
-const waitingForSlot: (() => void)[] = [];
-/** Takes one of the worker-tab slots, waiting if they are all taken. The returned function gives it back; it is safe to call twice. */
+const waitingForSlot = new Set<() => void>();
+/** A waiter wakes on a release, or on this timer, because the ceiling also moves when no slot is given back. */
+const CEILING_RECHECK_MS = 5000;
+/**
+ * Takes one of the worker-tab slots, waiting if they are all taken. The returned function gives it back; it is
+ * safe to call twice.
+ *
+ * The ceiling is asked for on every attempt rather than read once, because it moves with the machine's free
+ * memory: a slot that was available when this batch started may not be available now. A waiter is also woken on a
+ * timer, since the ceiling can rise with nothing having been released.
+ */
 export async function acquireWorkerSlot(signal?: AbortSignal): Promise<() => void> {
   signal?.throwIfAborted();
-  if (liveWorkerTabs >= MAX_CONCURRENT_WORKER_TABS)
+  for (;;) {
+    const ceiling = await workerCeiling(liveWorkerTabs);
+    if (liveWorkerTabs < ceiling) break;
     await new Promise<void>((resolve, reject) => {
+      let settled = false;
       const go = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        waitingForSlot.delete(go);
         signal?.removeEventListener('abort', onAbort);
         resolve();
       };
       const onAbort = (): void => {
-        const at = waitingForSlot.indexOf(go);
-        if (at >= 0) waitingForSlot.splice(at, 1);
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        waitingForSlot.delete(go);
         reject(signal?.reason ?? new Error('Aborted while waiting for a worker tab.'));
       };
-      waitingForSlot.push(go);
+      const timer = setTimeout(go, CEILING_RECHECK_MS);
+      waitingForSlot.add(go);
       signal?.addEventListener('abort', onAbort, { once: true });
     });
+    signal?.throwIfAborted();
+  }
   liveWorkerTabs++;
   let given = false;
   return () => {
     if (given) return;
     given = true;
     liveWorkerTabs = Math.max(0, liveWorkerTabs - 1);
-    waitingForSlot.shift()?.();
+    const next = waitingForSlot.values().next();
+    if (!next.done) next.value();
   };
 }
 /** How many worker tabs are open right now. Exported for tests and diagnostics. */
@@ -417,6 +440,40 @@ export async function openManagedTab(options: ManagedTabOptions): Promise<Manage
   };
 }
 
+/**
+ * Gives back renderers held purely for convenience. Called when the machine first reports critical memory
+ * pressure.
+ *
+ * closeWorkTab keeps one about:blank tab alive so the next task does not pay for opening a window, and that is
+ * the right trade at normal pressure. Under pressure it is a renderer held for convenience on a machine that is
+ * about to swap, so it goes. Nothing in flight is touched: relief is about not holding more, never about
+ * discarding work already paid for.
+ */
+export async function releaseIdleRenderers(): Promise<boolean> {
+  const windowId = await read<number>('work-window');
+  if (windowId === undefined || windowId < 0) return false;
+  try {
+    const tabs = await chrome.tabs.query({ windowId });
+    const idle = tabs.filter(t => t.id !== undefined && (t.url === 'about:blank' || !t.url));
+    if (!idle.length) return false;
+    if (idle.length === tabs.length) {
+      // Only the spare is left: the whole window is idle, so it goes. openWorkTab captures and restores focus
+      // when it has to make a new one, so the reopen cost is time rather than a window stealing the foreground.
+      await chrome.windows.remove(windowId).catch(() => undefined);
+      await write('work-window', -1);
+      await write('work-spare', -1);
+      await write('network-tab', -1);
+      await write('work-idle-since', 0);
+      return true;
+    }
+    await chrome.tabs.remove(idle.map(t => t.id!).filter(id => id !== undefined));
+    if ((await read<number>('work-spare')) !== undefined) await write('work-spare', -1);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Intentionally brings a background worker tab (e.g., on human intervention / Inspect Tab) to the foreground. */
 export async function focusManagedTab(tabId?: number, fallbackUrl?: string): Promise<boolean> {
   if (tabId !== undefined) {
@@ -485,10 +542,15 @@ export async function readPagesInParallel<T>(
 ): Promise<Map<string, T | undefined>> {
   const results = new Map<string, T | undefined>();
   if (!urls.length) return results;
+  // Both the width of the batch and the spacing between its page loads come from the machine's current state.
+  // The spacing multiplier only ever widens the gap: it is as much an anti-bot-detection measure as a memory one,
+  // so a workstation with memory to spare buys parallelism, never a shorter interval.
+  const ceilingNow = await workerCeiling(0);
+  const spacing = await staggerMultiplier();
   const queue = [...urls],
     opened: number[] = [],
-    workers = Math.max(1, Math.min(options.concurrency ?? PARALLEL_PAGES, MAX_CONCURRENT_WORKER_TABS, urls.length)),
-    stagger = options.staggerMs ?? 900;
+    workers = Math.max(1, Math.min(options.concurrency ?? PARALLEL_PAGES, ceilingNow, urls.length)),
+    stagger = Math.round((options.staggerMs ?? 900) * spacing);
   let stopped = false,
     opening: Promise<unknown> = Promise.resolve();
   const next = async (): Promise<string | undefined> => {

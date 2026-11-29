@@ -6,7 +6,7 @@
   "description": "Find jobs matching your CV, rank referrers, draft outreach, and autofill applications—always under your review.",
   "homepage_url": "https://referral-scout.vercel.app",
   "minimum_chrome_version": "120",
-  "permissions": ["storage", "alarms", "sidePanel", "scripting", "tabs", "power", "unlimitedStorage", "contextMenus", "notifications"],
+  "permissions": ["storage", "alarms", "sidePanel", "scripting", "tabs", "power", "unlimitedStorage", "contextMenus", "notifications", "system.memory"],
   "host_permissions": ["https://www.linkedin.com/*", "https://linkedin.com/*", "https://chatgpt.com/*", "https://mail.google.com/*"],
   "background": {
     "service_worker": "service-worker.js",

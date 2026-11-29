@@ -39,7 +39,8 @@ chrome.notifications?.onClicked.addListener(notificationId => {
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'network-tick') void networkTick();
 });
-import { reapOrphanWorkTabs } from './network-browser';
+import { reapOrphanWorkTabs, releaseIdleRenderers } from './network-browser';
+import { registerPressureRelief, snapshot } from './memory-governor';
 
 let starting: Promise<void> | undefined;
 
@@ -68,6 +69,17 @@ async function start(): Promise<void> {
   // Keeps the append-only stores inside their caps, so `all('events')` and friends can never grow without limit.
   await compactStores().catch(() => 0);
   await pruneSkippedContacts().catch(() => 0);
+  /*
+   * When the machine first reports critical memory pressure, give back what is held for convenience rather than
+   * for work: the idle about:blank renderer, and the storage the next full-store read would have allocated.
+   * Registered here so the governor never has to import the tab layer that consults it.
+   */
+  registerPressureRelief(async () => {
+    await releaseIdleRenderers().catch(() => false);
+    await compactStores().catch(() => 0);
+  });
+  // One reading now, so the first batch decides on the real machine rather than on the fallback ceiling.
+  await snapshot().catch(() => undefined);
   // Updating must never resume the retired Gmail / AI campaign.
   await chrome.alarms.clear('campaign-tick');
   await chrome.alarms.clear('cv-progress');

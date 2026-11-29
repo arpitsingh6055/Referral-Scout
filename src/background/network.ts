@@ -72,6 +72,7 @@ import { matchSpecializations, SPECIALIZATIONS } from '../shared/specializations
 import { seekerEvidence, suggestSpecializationsFromProfile, type SeekerSource } from '../shared/seeker';
 import { extractJson } from '../parsers/json';
 import { networkCommand, networkTab, closeWorkWindow, readPagesInParallel, PARALLEL_PAGES } from './network-browser';
+import { paceMultiplier } from './memory-governor';
 import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai';
 import { rankBatchesFor, perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
@@ -1526,11 +1527,13 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   };
   p.state = kind === 'connect' ? 'requesting' : 'messaging';
   delete p.approvalKind;
+  // The person's pacing setting is theirs: under memory pressure the governor widens the gap, never shortens it.
+  const pacing = await paceMultiplier();
   await updateNetwork(current => {
     if (!current.active || current.revision !== s.revision) throw new Error('Outreach was paused.');
     current.contacts = current.contacts.map(c => (c.url === p.url ? mergeContact(c, p, snapshots.get(p)) : c));
     current.intent = intent;
-    current.nextActionAt = Date.now() + Math.round(settings.paceMinutes * 60000 * (0.75 + Math.random() * 0.7));
+    current.nextActionAt = Date.now() + Math.round(settings.paceMinutes * 60000 * pacing * (0.75 + Math.random() * 0.7));
     current.actions.push({
       at: intent.at,
       kind,

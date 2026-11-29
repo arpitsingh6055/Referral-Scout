@@ -16,6 +16,7 @@
 
 import { loadApplySession, startApplyOnTab, applyRunning, checkSubmitted, cvFile, type ApplySession } from './apply';
 import { openManagedTab } from './network-browser';
+import { applicationWorkers } from './memory-governor';
 import {
   activeCampaign,
   allTasks,
@@ -551,7 +552,8 @@ export async function tick(): Promise<void> {
     const fresh = await tasksFor(campaign.id);
     const next = nextEligible(fresh, {
       owner: OWNER,
-      concurrency: campaign.application.concurrency,
+      // Clamped under memory pressure; never raised above what the person configured.
+      concurrency: await applicationWorkers(campaign.application.concurrency),
       doneToday,
       dailyTarget: effectiveDailyTarget,
     });

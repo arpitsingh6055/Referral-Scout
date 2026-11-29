@@ -1,5 +1,6 @@
 /** Settings — connections, launch behaviour, privacy and recoverable data controls. */
 import { exportData, sendGmail, testChatGpt } from '../api';
+import { describeTier, snapshot } from '../../../background/memory-governor';
 import { ago, button, card, confirmModal, div, errorStateWithRetry, field, input, metric, pill, setFieldError, text } from '../dom';
 import type { Ctx } from '../shell';
 import { type AiTier, TIERS } from '../../../shared/ai-budget';
@@ -48,6 +49,25 @@ function connection(
     div('', [text('div', 'rule-name', name), text('div', 'rule-note', note)]),
     div('inline', [pill(status, tone), ...actions]),
   ]);
+}
+
+/**
+ * One line saying how hard the extension is currently willing to work, and why.
+ *
+ * Someone on a 4 GB laptop deserves to know the product is deliberately slower for them rather than broken;
+ * everyone else reads it once. The reading is asynchronous, so the node fills in when it arrives rather than
+ * holding up the screen, and it keeps an honest placeholder if the memory API is not available here.
+ */
+function performanceLine(): HTMLElement {
+  const line = text('div', 'cell-muted', 'Reading this device’s memory…');
+  void snapshot()
+    .then(snap => {
+      line.textContent = describeTier(snap);
+    })
+    .catch(() => {
+      line.textContent = 'Background pages are limited to a fixed default on this device.';
+    });
+  return line;
 }
 
 export function settings(ctx: Ctx): HTMLElement {
@@ -327,6 +347,10 @@ export function settings(ctx: Ctx): HTMLElement {
             [button('Manage CV', 'btn btn-sm', () => ctx.go('profile'))],
           ),
         ],
+      }),
+      card('Background performance', {
+        sub: 'Referral Scout scales how many pages it opens in the background to the memory this device has free.',
+        body: [performanceLine()],
       }),
       card('Where Referral Scout opens', {
         sub: 'The toolbar icon opens your chosen default. The other surface remains available from the icon menu.',
