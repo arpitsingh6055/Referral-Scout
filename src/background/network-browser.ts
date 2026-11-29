@@ -1,4 +1,5 @@
 import { networkPageCommand, networkReplySchema, type NetworkPageCommand } from '../shared/network';
+import { LinkedInRestrictedError, isLinkedInUrl } from '../shared/linkedin-boundary';
 import { publishActiveMission } from '../shared/progress-store';
 import { read, write } from '../storage/state';
 import { FALLBACK_WORKER_TABS, staggerMultiplier, workerCeiling } from './memory-governor';
@@ -182,7 +183,10 @@ export async function readyNetworkTab(tabId: number, signal: AbortSignal): Promi
  * Pages are opened in one separate "work" window that is never brought to the front, so the
  * person can keep using their own window and tabs while outreach runs.
  */
-export async function openWorkTab(url: string, kind: 'linkedin' | 'chatgpt' = 'linkedin', active = false): Promise<number> {
+export async function openWorkTab(url: string, kind: 'linkedin' | 'chatgpt' | 'ats' = 'ats', active = false): Promise<number> {
+  if (isLinkedInUrl(url) || kind === 'linkedin') {
+    throw new LinkedInRestrictedError('background-monitoring');
+  }
   void kind;
   // One window for everything done in the background, LinkedIn and ChatGPT alike. Tabs default to `active: false` so
   // background work never steals focus, and ChatGPT tabs are closed as soon as their answer is read.
@@ -311,6 +315,9 @@ export async function showWorkTab(_tabId: number): Promise<void> {
  * - `mode: 'foreground'` explicitly focuses/opens the target tab and its window for user-initiated navigation.
  */
 export async function openManagedTab(options: ManagedTabOptions): Promise<ManagedTabHandle> {
+  if (options.purpose === 'linkedin_scrape' || (options.mode === 'background' && isLinkedInUrl(options.url))) {
+    throw new LinkedInRestrictedError('background-monitoring');
+  }
   if (options.mode === 'foreground') {
     if (options.reuseTabId !== undefined) {
       releaseBackgroundGuard(options.reuseTabId);
@@ -498,6 +505,7 @@ export async function focusManagedTab(tabId?: number, fallbackUrl?: string): Pro
 }
 
 export async function networkTab(url: string, signal: AbortSignal): Promise<number> {
+  if (isLinkedInUrl(url)) throw new LinkedInRestrictedError('background-monitoring');
   signal.throwIfAborted();
   let id = await read<number>('network-tab');
   // Only reuse a tab that lives in the work window. A tab left in the person's own window (from an older version) is never taken over.
@@ -542,9 +550,11 @@ export async function readPagesInParallel<T>(
 ): Promise<Map<string, T | undefined>> {
   const results = new Map<string, T | undefined>();
   if (!urls.length) return results;
-  // Both the width of the batch and the spacing between its page loads come from the machine's current state.
-  // The spacing multiplier only ever widens the gap: it is as much an anti-bot-detection measure as a memory one,
-  // so a workstation with memory to spare buys parallelism, never a shorter interval.
+  for (const url of urls) {
+    if (isLinkedInUrl(url)) throw new LinkedInRestrictedError('job-search-dom');
+  }
+  // Both the width of the batch and the spacing between its page loads track available system memory.
+  // The spacing multiplier increases wait under memory pressure so low-RAM machines do not swap.
   const ceilingNow = await workerCeiling(0);
   const spacing = await staggerMultiplier();
   const queue = [...urls],
@@ -563,7 +573,7 @@ export async function readPagesInParallel<T>(
   };
   // One tab opens at a time, so the work window is created at most once even when it does not exist yet.
   const openTab = (url: string): Promise<number> => {
-    const tab = opening.then(() => openWorkTab(url, 'linkedin', false));
+    const tab = opening.then(() => openWorkTab(url, 'ats', false));
     opening = tab.catch(() => undefined);
     return tab;
   };

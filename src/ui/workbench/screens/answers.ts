@@ -32,16 +32,29 @@ const PLAIN_HELP: Record<string, string> = {
   work_authorization: 'Lets companies confirm you can work legally in this country without extra paperwork.',
   sponsorship: 'Whether an employer must sponsor a visa on your behalf.',
   notice_period: 'How soon you can start — pick “Immediate” if you are a student or free right away.',
+  last_working_day: 'Confirmed last working day if currently serving notice.',
+  buyout_availability: 'Whether your current employer allows notice-period buyout.',
   start_date: 'Earliest joining date or “Immediately”.',
   relocate: 'Whether you are open to moving to another city for this role.',
+  current_ctc: 'Current total annual package (including fixed & variable) — skip or set N/A for students.',
+  fixed_ctc: 'Fixed base component of your current CTC.',
+  variable_ctc: 'Performance bonus / variable pay component of your current CTC.',
   expected_ctc: 'Students/interns can pick “As per company standard” if unsure.',
   work_mode: 'Remote, hybrid, or on-site preference.',
   preferred_location: 'Primary city or “Remote” for role matching.',
   employment_type: 'Internship, full-time, or contract.',
+  ug_cgpa: 'Undergraduate CGPA (out of 10) or aggregate percentage — asked frequently in India drives.',
+  pg_cgpa: 'Postgraduate CGPA or percentage (if applicable).',
+  active_backlogs: 'Whether you currently have any unresolved academic backlogs/arrears.',
+  school_10th: 'Class 10th / SSC percentage or CGPA.',
+  school_12th: 'Class 12th / HSC / PUC percentage.',
+  graduation_year: 'Year of degree completion (e.g., 2025, 2026).',
 };
 
 const TIER1_KEYS = ['work_authorization', 'sponsorship', 'notice_period', 'start_date', 'relocate'] as const;
-const TIER2_KEYS = ['expected_ctc', 'work_mode', 'preferred_location', 'employment_type'] as const;
+const TIER2_BASE_KEYS = ['expected_ctc', 'work_mode', 'preferred_location', 'employment_type'] as const;
+const TIER2_INDIA_PRO_KEYS = ['current_ctc', 'fixed_ctc', 'last_working_day', 'buyout_availability'] as const;
+const TIER2_STUDENT_KEYS = ['ug_cgpa', 'active_backlogs', 'graduation_year', 'school_10th', 'school_12th'] as const;
 
 let advancedSection: string = 'identity';
 let query = '';
@@ -54,11 +67,17 @@ function presetsFor(key: string, country: string, gradEnd?: string): string[] {
     case 'sponsorship':
       return ['No', 'Yes'];
     case 'notice_period':
-      return gradEnd ? ['Immediate', '15 days', `After ${gradEnd}`] : ['Immediate', '15 days', '30 days', 'Immediately available'];
+      return gradEnd ? ['Immediate', '15 days', `After ${gradEnd}`] : ['Immediate', '15 days', '30 days', '60 days', '90 days'];
+    case 'buyout_availability':
+      return ['Yes (negotiable)', 'Yes', 'No', 'Serving notice'];
+    case 'active_backlogs':
+      return ['0 / None', 'No', 'Yes'];
     case 'start_date':
       return ['Immediately', 'Next month', 'Within 2 weeks'];
     case 'relocate':
       return ['Yes', 'Open within region', 'Remote only'];
+    case 'current_ctc':
+      return ['N/A (Fresher)', 'Negotiable', 'Not applicable'];
     case 'expected_ctc':
       return ['As per company standard', 'Open / negotiable', '₹25,000 / month'];
     case 'work_mode':
@@ -257,13 +276,14 @@ export function answers(ctx: Ctx): HTMLElement {
   });
   tier1Card.dataset.hudTarget = 'answers';
 
-  /* TIER 2: Role & Compensation Preferences */
-  const tier2Facts = TIER2_KEYS.map(k => byKey.get(k)).filter((f): f is FactRow => !!f);
-  const tier2Card = card('Tier 2 · Role & Compensation Preferences', {
+  /* TIER 2: Role, Compensation & India-Specific Preferences */
+  const tier2Keys = [...TIER2_BASE_KEYS, ...(persona.mode === 'student-intern' ? TIER2_STUDENT_KEYS : TIER2_INDIA_PRO_KEYS)];
+  const tier2Facts = tier2Keys.map(k => byKey.get(k)).filter((f): f is FactRow => !!f);
+  const tier2Card = card('Tier 2 · Compensation, Notice & Campus Details', {
     sub:
       persona.mode === 'student-intern'
-        ? 'Tailored for students & interns — Current Salary & Corporate Employer fields stay tucked away in Tier 3.'
-        : 'Helps pre-fill location, compensation expectations, and work-mode filters.',
+        ? 'Tailored for students & freshers — captures expected stipend/CTC, CGPA, 10th/12th scores, graduation year & active backlogs.'
+        : 'Captures Current CTC, Fixed CTC, Expected CTC, Last Working Day & Notice Buyout alongside role preferences.',
     body: [
       div(
         'stack-xs',
@@ -275,7 +295,7 @@ export function answers(ctx: Ctx): HTMLElement {
   page.append(div('grid split-wide', [tier1Card, tier2Card]));
 
   /* TIER 3: Collapsible Learned, Extracted & Advanced Answers */
-  const tier12Set = new Set<string>([...TIER1_KEYS, ...TIER2_KEYS]);
+  const tier12Set = new Set<string>([...TIER1_KEYS, ...tier2Keys]);
   const tier3Facts = w.facts.filter(f => !tier12Set.has(f.key));
 
   const tabs = div('tabs');

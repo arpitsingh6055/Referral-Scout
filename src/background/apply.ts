@@ -27,7 +27,6 @@ import {
   matchOption,
   applyError,
   sameApplication,
-  outboundUrl,
   needsWork,
   localPlan,
   wantsThinking,
@@ -43,6 +42,9 @@ import {
   type PageSnapshot,
   refusalSentence,
 } from '../shared/apply';
+import { canAutoSubmitWithAuth, detectAtsFromUrl } from '../shared/ats-registry';
+import { validatePreSubmit, type ScannedFormField } from '../shared/apply-validation';
+import { LINKEDIN_COMPLIANCE_NOTICE } from '../shared/linkedin-boundary';
 import { seekerEvidence } from '../shared/seeker';
 import { askLine } from '../shared/ai-budget';
 import { dossierUsable } from '../shared/dossier';
@@ -51,9 +53,7 @@ import { read, write } from '../storage/state';
 import { all, remove } from '../storage/database';
 import { trustedExtension } from '../validators/security';
 import { AI_HEALTH_KEY, askChatGpt, type AiHealth } from './network-ai';
-import { openManagedTab } from './network-browser';
-import { getNetwork, queueReferral, updateNetwork } from './network';
-import { referralJobInput } from '../shared/referral';
+import { getNetwork, updateNetwork } from './network';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
 import type { ApplyApi, FillResult } from '../content/apply';
 
@@ -62,7 +62,6 @@ export const PROFILE_KEY = 'apply-profile';
 export const CV_FILE_KEY = 'cv-file';
 export const PHOTO_KEY = 'apply-photo';
 export const HISTORY_KEY = 'apply-history';
-export const PHOTO_ORIGIN = 'https://media.licdn.com/*';
 const MAX_FILE = 8 * 1024 * 1024;
 
 export interface StoredFile {
@@ -154,32 +153,11 @@ export async function clearApplyData(): Promise<void> {
   for (const key of [SESSION_KEY, PROFILE_KEY, CV_FILE_KEY, PHOTO_KEY, HISTORY_KEY]) await remove('meta', key);
   for (const item of await all('meta')) if (item.id.startsWith(`${SESSION_KEY}:`)) await remove('meta', item.id);
 }
-function toBase64(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(out);
-}
-/** Downloads the person's own LinkedIn profile photo (from the address read at onboarding) and keeps it locally. */
+/** Downloads are disabled in v0.62.0 (LinkedIn CDN boundary). Users upload photos directly from their device. */
 export async function captureProfilePhoto(): Promise<StoredFile> {
-  const s = await getNetwork();
-  const url = s.profile?.photo;
-  if (!url) throw new Error('No LinkedIn photo was found on your profile. Refresh your profile in Settings, or upload a photo.');
-  if (!(await chrome.permissions.contains({ origins: [PHOTO_ORIGIN] })))
-    throw new Error('Allow Referral Scout to download your LinkedIn photo first.');
-  const res = await fetch(url, { credentials: 'omit' });
-  if (!res.ok) throw new Error(`LinkedIn did not return your photo (error ${res.status}). Refresh your profile and try again.`);
-  const type = res.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
-  if (!type.startsWith('image/')) throw new Error('LinkedIn did not return an image.');
-  const bytes = new Uint8Array(await res.arrayBuffer());
-  const file: StoredFile = {
-    name: `${(s.profile?.name || 'photo').replace(/[^\w-]+/g, '-').toLowerCase()}.${type.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg'}`,
-    type,
-    data: toBase64(bytes),
-    size: bytes.length,
-    savedAt: Date.now(),
-  };
-  await write(PHOTO_KEY, file);
-  return file;
+  throw new Error(
+    'Blocked under v0.62.0 LinkedIn compliance boundary (profile-photo-cdn): Upload a photo file directly from your device in Application Settings.',
+  );
 }
 
 /* ---------- the page ---------- */
@@ -191,9 +169,9 @@ const originOf = (url: string): string => {
     return '';
   }
 };
-const LINKEDIN = /^https:\/\/(www\.)?linkedin\.com$/;
+const LINKEDIN_HOST_CHECK = /^https:\/\/([^/]+\.)?(linkedin\.com|licdn\.com)$/i;
 async function allowed(origin: string): Promise<boolean> {
-  if (LINKEDIN.test(origin)) return true;
+  if (LINKEDIN_HOST_CHECK.test(origin)) return false;
   return chrome.permissions.contains({ origins: [`${origin}/*`] }).catch(() => false);
 }
 type Frame = { frameId: number; result: ReturnType<ApplyApi['scan']> };
@@ -461,29 +439,30 @@ const aiWords: Record<string, string> = {
  */
 const background = async (): Promise<{ text: string; location: string; name: string; url: string; roles: string[] }> => {
   const s = await getNetwork();
-  if (!s.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
-  // Only a review that still matches the CV and profile behind it. A stale one is worse than none: it would
-  // answer this form from a résumé the person has already replaced.
   const structured = dossierUsable(s) ? (s.dossier ?? '').trim() : '';
-  const evidence = structured
-    ? structured.slice(0, 9000)
-    : seekerEvidence(
-        {
-          headline: s.profile.headline,
-          location: s.profile.location,
-          about: s.profile.about,
-          sections: s.profile.sections,
-          rawText: s.profile.rawText,
-        },
-        7000,
-      );
-  // Without a dossier the raw CV is the only evidence there is, so it still goes. With one it is already in there.
+  const evidence = s.profile
+    ? structured
+      ? structured.slice(0, 9000)
+      : seekerEvidence(
+          {
+            headline: s.profile.headline,
+            location: s.profile.location,
+            about: s.profile.about,
+            sections: s.profile.sections,
+            rawText: s.profile.rawText,
+          },
+          7000,
+        )
+    : structured.slice(0, 9000);
   const cv = structured ? '' : (s.cv?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 14000);
+  if (!evidence && !cv) {
+    throw new Error('Add your CV / Resume or Candidate Profile details in Workbench first.');
+  }
   return {
     text: `${evidence}${cv ? `\nCV (full text): ${cv}` : ''}`,
-    location: s.profile.location,
-    name: s.profile.name,
-    url: s.profile.url,
+    location: s.profile?.location || s.location || 'India',
+    name: s.profile?.name || 'Candidate',
+    url: s.profile?.url || 'local-candidate',
     roles: s.settings?.roles ?? [],
   };
 };
@@ -511,56 +490,20 @@ export interface Detect {
   aiHealth: AiHealth | null;
   profile: ApplyProfile;
 }
-/** Opens the next Easy Apply job in a LinkedIn results list and starts filling it. */
-async function nextJob(tabId: number): Promise<void> {
-  const tab = await chrome.tabs.get(tabId);
-  if (!/^https:\/\/www\.linkedin\.com\/jobs\//.test(tab.url ?? ''))
-    throw new Error('Open your LinkedIn job search results to move on to the next job.');
-  await inject(tabId);
-  const before = new URL(tab.url!).searchParams.get('currentJobId') ?? '';
-  const [r] = await chrome.scripting.executeScript({
-    target: { tabId },
-    func: () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.openNextJob() ?? '',
-  });
-  const id = typeof r?.result === 'string' ? r.result : '';
-  if (!id)
-    throw new Error('No other Easy Apply job on this page that you have not applied to. Scroll the list or open the next page of results.');
-  // LinkedIn swaps the job in place: wait until the address names the new job, then give its details a moment to load.
-  for (let i = 0; i < 20; i++) {
-    await new Promise(res => setTimeout(res, 400));
-    const now = await chrome.tabs.get(tabId).catch(() => undefined);
-    const cur = now?.url ? (new URL(now.url).searchParams.get('currentJobId') ?? '') : '';
-    if (cur && cur !== before) break;
-  }
-  await new Promise(res => setTimeout(res, 1200));
-  await dropSession(tabId);
-  await start(tabId);
+/** Disabled under v0.62.0 LinkedIn compliance boundary (Easy Apply automation removed). */
+async function nextJob(_tabId: number): Promise<void> {
+  throw new Error(
+    'Blocked under v0.62.0 LinkedIn compliance boundary (easy-apply-automation): Automated LinkedIn Easy Apply navigation is disabled. Open supported ATS applications directly.',
+  );
 }
 function startOfToday(): number {
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
-const externalCheck = new Map<string, { dest: string; at: number }>();
-/** Where a LinkedIn job's "Apply on company website" leads, read from the link itself (LinkedIn is always readable). */
-async function externalFor(tabId: number | undefined, url: string): Promise<Detect['external']> {
-  if (tabId === undefined || pageKindFromUrl(url) !== 'linkedin-job') return null;
-  const key = url.split('#')[0]!;
-  const seen = externalCheck.get(key);
-  let dest = seen?.dest ?? '';
-  // A found link is kept; "none" is checked again after a while, since the job's details may still have been loading.
-  if (!seen || (!seen.dest && Date.now() - seen.at > 15000)) {
-    const links = await inFrames(
-      tabId,
-      () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.externalApply(false) ?? '',
-    );
-    dest = outboundUrl(links.find(l => l.result)?.result ?? '');
-    externalCheck.set(key, { dest, at: Date.now() });
-    if (externalCheck.size > 200) externalCheck.delete(externalCheck.keys().next().value!);
-  }
-  if (!dest) return null;
-  const u = new URL(dest);
-  return { url: dest, host: u.host.replace(/^www\./, ''), origin: u.origin, permission: await allowed(u.origin) };
+/** LinkedIn outbound job scraping disabled under v0.62.0 Gate 1 compliance. */
+async function externalFor(_tabId: number | undefined, _url: string): Promise<Detect['external']> {
+  return null;
 }
 async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
   const tab =
@@ -605,14 +548,14 @@ async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
     // that (even with every site allowed): it is read only once the person presses the button.
     canFill: canFill(kind),
     permission: canFill(kind) ? await allowed(origin) : false,
-    onboarded: !!s.profile,
+    onboarded: !!(s.profile || s.cv || profile.details.email || profile.details.phone),
     cv: cv ? { name: cv.name, size: cv.size } : null,
     // A small preview for the panel; the photo is the person's own.
     photo: photo
       ? { name: photo.name, size: photo.size, type: photo.type, data: withPhoto && photo.size < 400000 ? photo.data : '' }
       : null,
-    linkedinPhoto: !!s.profile?.photo,
-    photoPermission: await chrome.permissions.contains({ origins: [PHOTO_ORIGIN] }).catch(() => false),
+    linkedinPhoto: false,
+    photoPermission: false,
     session: session ? sessionView(session) : null,
     history: history.slice(0, 15),
     today: history.filter(h => h.at >= since).length,
@@ -729,28 +672,11 @@ async function markSent(tabId: number): Promise<void> {
 }
 async function startReferral(job: ApplySession['job'], appliedAt: number): Promise<NonNullable<ApplySession['sent']>> {
   if (!job?.company || !job.title || job.title.length < 2) return { at: appliedAt, referral: 'needs-company', message: '' };
-  const input = referralJobInput.safeParse({
-    url: job.url,
-    title: job.title,
-    company: job.company,
-    location: job.location ?? '',
-    ...(job.companyUrl ? { companyUrl: job.companyUrl } : {}),
-  });
-  if (!input.success) return { at: appliedAt, referral: 'needs-company', message: '' };
-  try {
-    const linkedin = /^https:\/\/www\.linkedin\.com\/jobs\/view\//.test(job.url);
-    const r = await queueReferral({ ...input.data, applied: appliedAt, ...(linkedin ? {} : { infoTried: true }) }, 'referral');
-    return r.ok
-      ? {
-          at: appliedAt,
-          referral: 'queued',
-          message: `Finding people at ${job.company} who can refer you.`,
-          ...(r.resumed ? { resumed: true } : {}),
-        }
-      : { at: appliedAt, referral: 'failed', message: r.message };
-  } catch (e) {
-    return { at: appliedAt, referral: 'failed', message: e instanceof Error ? e.message : String(e) };
-  }
+  return {
+    at: appliedAt,
+    referral: 'failed',
+    message: `Automated LinkedIn referral discovery is disabled (${LINKEDIN_COMPLIANCE_NOTICE}). Use Reply Copilot & Contacts in Workbench to draft manual referral requests.`,
+  };
 }
 /** Puts one answer into the page (an edit from the panel or a rewrite) and updates the panel's list. */
 async function editAnswer(tabId: number, id: string, value: string, why: string): Promise<void> {
@@ -949,104 +875,11 @@ async function followTo(fromTab: number, target: number, signal: AbortSignal): P
  * Without permission for that site the new tab asks for it with one button; nothing is read there before.
  */
 async function handOff(tabId: number, url: string, jobText: string, signal: AbortSignal): Promise<void> {
-  await captureJob(tabId, url);
-  if (jobText) await update(tabId, x => ({ ...x, jobText: jobText.slice(0, 7000) }));
-  const links = await inFrames(
-    tabId,
-    () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.externalApply(false) ?? '',
-  );
-  const link = links.find(l => l.result);
-  if (!link)
-    throw new Error('LinkedIn’s Apply button for the company site was not found. Open the job so its details show, then press Fill again.');
-  const dest = outboundUrl(link.result);
-  await update(tabId, x => ({ ...x, stage: 'opening', message: 'Opening the company’s application page…' }));
-  // LinkedIn opens the site in a new tab: watch for a tab opened from this one.
-  let opened: number | undefined;
-  const onCreated = (t: chrome.tabs.Tab) => {
-    if (t.openerTabId === tabId && t.id !== undefined && opened === undefined) opened = t.id;
-  };
-  chrome.tabs.onCreated.addListener(onCreated);
-  try {
-    await inFrame(tabId, link.frameId, () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.externalApply(true));
-    // Chrome may block a tab opened by a script's click as a pop-up: then the destination is opened directly below.
-    for (let i = 0; i < 8 && opened === undefined; i++) await pause(500, signal);
-  } finally {
-    chrome.tabs.onCreated.removeListener(onCreated);
-  }
-  // No new tab (a pop-up blocker, or the site opened in this same tab): open the destination ourselves.
-  let target = opened;
-  if (target === undefined) {
-    const now = await chrome.tabs.get(tabId).catch(() => undefined);
-    if (now?.url && !/linkedin\.com/.test(now.url)) target = tabId;
-    else if (dest) {
-      const handle = await openManagedTab({
-        url: dest,
-        mode: now?.active ? 'foreground' : 'background',
-        purpose: 'ats_check',
-        openerTabId: tabId,
-        ...(now?.windowId !== undefined ? { windowId: now.windowId } : {}),
-      });
-      target = handle.tabId;
-    }
-  }
-  if (target === undefined)
-    throw new Error('The company’s application page did not open. Press Apply on LinkedIn, then press Fill on that page.');
-  // Wait for LinkedIn's redirect to reach the company's site; a "you are leaving LinkedIn" page is passed by opening the destination.
-  let page = '';
-  for (let i = 0; i < 40; i++) {
-    const t = await chrome.tabs.get(target).catch(() => undefined);
-    if (!t) throw new Error('The company’s application tab was closed.');
-    page = t.url || t.pendingUrl || '';
-    if (page && !/^https?:\/\/([^/]+\.)?linkedin\.com\//.test(page) && !/^(about|chrome):/.test(page) && t.status === 'complete') break;
-    if (i === 10 && /linkedin\.com\/(safety\/go|redir)/.test(page) && dest) await chrome.tabs.update(target, { url: dest });
-    await pause(500, signal);
-  }
-  if (!page || /linkedin\.com/.test(page))
-    throw new Error('The company’s application page did not finish opening. Press Fill on that page when it loads.');
-  const host = new URL(page).host;
-  const linkedinSession = await loadSession(tabId);
-  await saveSession(target, {
-    tabId: target,
-    url: page,
-    stage: 'reading',
-    message: `Opening the application on ${host}…`,
-    startedAt: Date.now(),
-    updatedAt: Date.now(),
-    stageSince: Date.now(),
-    step: '',
-    stepCount: 1,
-    summary: linkedinSession?.job?.title
-      ? `${linkedinSession.job.title}${linkedinSession.job.company ? ` · ${linkedinSession.job.company}` : ''}`
-      : '',
-    filled: [],
-    files: [],
-    ask: [],
-    leftForYou: [],
-    hasNext: false,
-    hasSubmit: false,
-    captcha: false,
-    from: tabId,
-    ...(linkedinSession?.job ? { job: linkedinSession.job } : {}),
-    ...(linkedinSession?.jobText ? { jobText: linkedinSession.jobText } : {}),
-  } satisfies ApplySession);
-  if (target !== tabId)
-    await update(tabId, x => ({
-      ...x,
-      stage: 'done',
-      handoff: { tabId: target, host, url: page },
-      message: `This job is applied for on ${host}. Referral Scout opened it in a new tab and is filling the application there.`,
-    }));
-  if (!(await allowed(originOf(page)))) {
-    await update(target, x => ({
-      ...x,
-      stage: 'permission',
-      needOrigins: [originOf(page)],
-      message: `To fill this application, allow Referral Scout on ${host}. It reads the form only while it fills it.`,
-    }));
-    return;
-  }
-  // The new tab gets its own run; this one (the LinkedIn tab) is finished.
-  void run(target, sig => autoRun(target, sig, 1));
+  void tabId;
+  void url;
+  void jobText;
+  void signal;
+  throw new Error(LINKEDIN_COMPLIANCE_NOTICE);
 }
 async function fillStep(
   tabId: number,
@@ -1441,7 +1274,7 @@ async function fillStep(
         ).catch(() => false);
         if (!ok) break;
         pressed++;
-        await new Promise(r => setTimeout(r, 600 + Math.floor(Math.random() * 500)));
+        await new Promise(r => setTimeout(r, 600));
       }
     }
     await update(tabId, x => ({
@@ -1719,6 +1552,57 @@ async function startOfTodayCount(): Promise<number> {
 async function submitForPerson(tabId: number, chosen: FillPlan['next'], signal: AbortSignal): Promise<void> {
   const s0 = await loadSession(tabId);
   if (!s0 || s0.autoSent || s0.sent) return;
+  const adapter = detectAtsFromUrl(s0.url);
+  if (!canAutoSubmitWithAuth(adapter.id)) {
+    await update(tabId, x => ({
+      ...x,
+      stage: 'review',
+      hasSubmit: true,
+      message: `${adapter.name} retains preparation & autofill — review and submit explicitly on the page.`,
+    }));
+    return;
+  }
+  const [profile, cv, history] = await Promise.all([
+    applyProfile(),
+    cvFile().catch(() => null),
+    read<Detect['history']>(HISTORY_KEY).then(h => h ?? []),
+  ]);
+  const filledMap = new Map(s0.filled.map(f => [f.id, f.value]));
+  const filesMap = new Map(s0.files.map(f => [f.id, f.file]));
+  const scanned: ScannedFormField[] = (s0.form ?? []).map(f => ({
+    id: f.id,
+    label: f.label,
+    kind: f.kind === 'tel' ? 'phone' : f.kind === 'richtext' ? 'textarea' : f.kind === 'combobox' || f.kind === 'url' ? 'text' : f.kind,
+    required: f.required,
+    value: filledMap.get(f.id) ?? f.value ?? '',
+    ...(filesMap.has(f.id) || f.kind === 'file' ? { fileName: cv?.name ?? filesMap.get(f.id) ?? '' } : {}),
+    ...(f.accept ? { accept: f.accept } : {}),
+  }));
+  const report = validatePreSubmit({
+    targetUrl: s0.url,
+    ...(s0.job?.company ? { company: s0.job.company } : {}),
+    ...(s0.job?.title ? { title: s0.job.title } : {}),
+    fields: scanned,
+    hasCvFile: !!cv,
+    ...(cv?.name ? { cvFileName: cv.name } : {}),
+    knownFacts: {
+      email: profile.details.email,
+      current_ctc: profile.details.currentCtc,
+      expected_ctc: profile.details.expectedCtc,
+      ug_cgpa: profile.details.ugCgpa,
+    },
+    history: history.map(h => ({ url: h.url, company: h.company, title: h.title, state: 'submitted' })),
+    userAuthorizedSubmit: true,
+  });
+  if (!report.canAutoSubmit) {
+    await update(tabId, x => ({
+      ...x,
+      stage: 'review',
+      hasSubmit: true,
+      message: report.blockingIssues[0]?.message ?? report.summary,
+    }));
+    return;
+  }
   const camp = await activeCampaign().catch(() => undefined);
   const effectiveCap = Math.min(camp?.application.dailyTarget || DAILY_SOFT_CAP, DAILY_SOFT_CAP);
   if ((await startOfTodayCount()) >= effectiveCap)
@@ -1971,6 +1855,12 @@ async function start(tabId: number, attempt = 1, fallbackUrl?: string): Promise<
   });
   const activeTabId = resolved.tabId;
   const tab = resolved.tab;
+  const targetUrl = tab.url ?? fallbackUrl ?? '';
+  if (LINKEDIN_HOST_CHECK.test(originOf(targetUrl))) {
+    throw new Error(
+      'Blocked under v0.62.0 LinkedIn compliance boundary (easy-apply-automation): Automated form filling on LinkedIn is disabled. Apply directly on supported external ATS portals.',
+    );
+  }
   const prev = activeTabId === tabId ? old : ((await loadSession(activeTabId)) ?? old);
   const same = !!prev;
   await saveSession(activeTabId, {
@@ -2216,11 +2106,21 @@ const detailsSchema = z
     pincode: z.string().max(20),
     currentCtc: z.string().max(80),
     expectedCtc: z.string().max(80),
+    fixedCtc: z.string().max(80),
+    variableCtc: z.string().max(80),
     noticePeriod: z.string().max(80),
+    lastWorkingDay: z.string().max(80),
+    buyoutAvailability: z.string().max(80),
     startDate: z.string().max(80),
     workAuthorization: z.string().max(300),
     relocate: z.string().max(120),
     links: z.string().max(600),
+    school10th: z.string().max(40),
+    school12th: z.string().max(40),
+    ugCgpa: z.string().max(40),
+    pgCgpa: z.string().max(40),
+    activeBacklogs: z.string().max(40),
+    graduationYear: z.string().max(20),
   })
   .partial();
 export const applyRequest = z.discriminatedUnion('action', [
@@ -2381,8 +2281,11 @@ export function registerApplyMessages(): void {
         return detect(tabId);
       }
       if (req.action === 'startForJob') {
-        const s = await getNetwork();
-        if (!s.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
+        if (LINKEDIN_HOST_CHECK.test(originOf(req.url))) {
+          throw new Error(
+            'Blocked under v0.62.0 LinkedIn compliance boundary (easy-apply-automation): Automated filling on LinkedIn is disabled. Apply directly on supported ATS portals.',
+          );
+        }
         if (!(await cvFile()))
           throw new Error('Upload your CV in Candidate profile in the dashboard first; applications need the file itself.');
         const tabs = await chrome.tabs.query({}).catch(() => []);
@@ -2509,21 +2412,9 @@ export function registerApplyMessages(): void {
         });
       }
       if (req.action === 'topChoice') {
-        // The person asked for it: tick the box, then ChatGPT (thinking) writes the message it reveals.
-        const s = await loadSession(tabId);
-        if (!s) throw new Error('Nothing is being filled.');
-        await inject(s.tabId);
-        const ticks = await chrome.scripting
-          .executeScript({
-            target: { tabId: s.tabId, allFrames: true },
-            func: () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.markTopChoice() ?? 'none',
-          })
-          .catch(() => []);
-        if (!ticks.some(t => t.result === 'checked' || t.result === 'already'))
-          throw new Error('The "Mark this job as a top choice" box is not on this page.');
-        await update(tabId, x => ({ ...x, stage: 'reading', message: 'Marked as top choice. Writing your message…' }));
-        await new Promise(r => setTimeout(r, 1200));
-        void run(tabId, signal => autoRun(s.tabId, signal, 1));
+        throw new Error(
+          'Blocked under v0.62.0 LinkedIn compliance boundary (easy-apply-automation): Automated LinkedIn Easy Apply actions are disabled.',
+        );
       }
       if (req.action === 'answer') await answer(tabId, req.answers, req.skip ?? []);
       if (req.action === 'undo') {

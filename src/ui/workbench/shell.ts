@@ -49,6 +49,7 @@ import { jobs, jobsHeader } from './screens/jobs';
 import { people, peopleHeader } from './screens/people';
 import { profile, profileHeader } from './screens/profile';
 import { answers, answersHeader } from './screens/answers';
+import { diagnostics, diagnosticsHeader } from './screens/diagnostics';
 import { settings, settingsHeader } from './screens/settings';
 import { welcome, welcomeHeader } from './screens/welcome';
 
@@ -85,6 +86,7 @@ export type Route =
   | 'profile'
   | 'answers'
   | 'setup'
+  | 'diagnostics'
   | 'settings'
   | 'welcome';
 
@@ -117,6 +119,7 @@ const NAV: { route: Route; label: string; icon: string; section: 'Workspace' | '
   { route: 'applications', label: 'Pipeline', icon: 'list', section: 'Workspace' },
   { route: 'needs-you', label: 'Needs you', icon: 'bell', section: 'Workspace' },
   { route: 'profile', label: 'Profile & Answers', icon: 'person', section: 'Candidate' },
+  { route: 'diagnostics', label: 'Diagnostics', icon: 'activity', section: 'System' },
   { route: 'settings', label: 'Settings & Help', icon: 'gear', section: 'System' },
 ];
 
@@ -137,7 +140,6 @@ let deferred: { view: CampaignView; workspace: WorkspaceView | null } | null = n
 let lastSyncFloatingHud: (() => void) | null = null;
 let mobileDrawerOpen = false;
 let cachedWindowId: number | undefined;
-let cachedLinkedInTabId: number | undefined;
 let fallbackPopoverEl: HTMLElement | null = null;
 
 function primeSurfaceCache(): void {
@@ -149,21 +151,6 @@ function primeSurfaceCache(): void {
         if (w?.id !== undefined) cachedWindowId = w.id;
       })
       ?.catch?.(() => undefined);
-    void c?.tabs
-      ?.query?.({ url: ['https://www.linkedin.com/*', 'https://linkedin.com/*'] })
-      ?.then?.(tabs => {
-        const hit = tabs.find(t => t.id !== undefined);
-        if (hit?.id !== undefined) cachedLinkedInTabId = hit.id;
-      })
-      ?.catch?.(() => undefined);
-    c?.tabs?.onUpdated?.addListener?.((tabId, _info, tab) => {
-      if (tab.url && /^https:\/\/(www\.)?linkedin\.com\//i.test(tab.url)) {
-        cachedLinkedInTabId = tabId;
-      }
-    });
-    c?.tabs?.onRemoved?.addListener?.(tabId => {
-      if (cachedLinkedInTabId === tabId) cachedLinkedInTabId = undefined;
-    });
   } catch {
     // Ignore outside extension runtime.
   }
@@ -172,8 +159,8 @@ function primeSurfaceCache(): void {
 primeSurfaceCache();
 
 function showSidePanelFallbackPopover(url?: string): void {
+  void url;
   fallbackPopoverEl?.remove();
-  const targetUrl = url || 'https://www.linkedin.com/jobs/';
   const pop = el('div', {
     class: 'sidepanel-fallback-popover',
     role: 'alertdialog',
@@ -184,13 +171,6 @@ function showSidePanelFallbackPopover(url?: string): void {
     if (fallbackPopoverEl === pop) fallbackPopoverEl = null;
   });
   closeBtn.setAttribute('aria-label', 'Dismiss notice');
-  const focusBtn = button('Focus LinkedIn Tab →', 'btn btn-sm btn-primary', () => {
-    void chrome.runtime
-      ?.sendMessage?.({ kind: 'surface', action: 'focus-linkedin-tab', url: targetUrl, tabId: cachedLinkedInTabId })
-      ?.catch?.(() => undefined);
-    pop.remove();
-    if (fallbackPopoverEl === pop) fallbackPopoverEl = null;
-  });
   pop.append(
     div('sidepanel-fallback-head', [text('strong', '', 'Side Panel needs a toolbar click'), closeBtn]),
     text(
@@ -198,7 +178,6 @@ function showSidePanelFallbackPopover(url?: string): void {
       'sidepanel-fallback-body',
       'Your browser blocked auto-opening the Side Panel. Click the Referral Scout icon in your toolbar (pin it for 1-click access).',
     ),
-    div('sidepanel-fallback-actions', [focusBtn]),
   );
   document.body.append(pop);
   fallbackPopoverEl = pop;
@@ -206,7 +185,7 @@ function showSidePanelFallbackPopover(url?: string): void {
 
 /**
  * Invokes `chrome.sidePanel.open()` synchronously on line 1 of a user click handler (zero `await` before it)
- * so Chromium and Microsoft Edge preserve the userGesture token, then focuses the LinkedIn tab.
+ * so Chromium and Microsoft Edge preserve the userGesture token.
  */
 function summonSidePanelWithGesture(url?: string): void {
   const c = (globalThis as { chrome?: typeof chrome }).chrome;
@@ -217,11 +196,6 @@ function summonSidePanelWithGesture(url?: string): void {
     try {
       void sidePanel.setOptions?.({ path: 'sidepanel.html', enabled: true })?.catch?.(() => undefined);
       const openPromise = sidePanel.open({ windowId: targetWinId });
-      if (url) {
-        void c?.runtime
-          ?.sendMessage?.({ kind: 'surface', action: 'focus-linkedin-tab', url, tabId: cachedLinkedInTabId })
-          ?.catch?.(() => undefined);
-      }
       void Promise.resolve(openPromise).catch(() => {
         showSidePanelFallbackPopover(url);
       });
@@ -233,7 +207,7 @@ function summonSidePanelWithGesture(url?: string): void {
   }
 
   void c?.runtime
-    ?.sendMessage?.(url ? { kind: 'surface', action: 'open-linkedin-panel', url } : { kind: 'surface', action: 'open-panel' })
+    ?.sendMessage?.({ kind: 'surface', action: 'open-panel' })
     ?.then?.((res: unknown) => {
       const reply = res as { opened?: boolean } | undefined;
       if (reply && reply.opened === false) {
@@ -442,6 +416,8 @@ function screenFor(ctx: Ctx): { header: Header; body: HTMLElement } {
       return { header: profileHeader(ctx), body: profile(ctx) };
     case 'answers':
       return { header: answersHeader(ctx), body: answers(ctx) };
+    case 'diagnostics':
+      return { header: diagnosticsHeader(), body: diagnostics(ctx) };
     case 'settings':
       return { header: settingsHeader(), body: settings(ctx) };
     case 'welcome':
@@ -762,7 +738,7 @@ function render(force = false): void {
     });
     const navigateHud = (target: HudState): void => {
       if (target.command === 'summonLinkedIn') {
-        summonSidePanelWithGesture(target.inspectTabUrl || 'https://www.linkedin.com/jobs/');
+        summonSidePanelWithGesture();
         return;
       }
       if (target.inspectTabId !== undefined || target.inspectTabUrl) {
@@ -785,15 +761,9 @@ function render(force = false): void {
           void ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' });
           return;
         }
-        if (target.retryTaskId === 'linkedin_import') {
-          if (current !== 'profile') ctx.go('profile');
-          void ctx.runNetwork({ kind: 'network', action: 'import' });
-          return;
-        }
       }
       if (target.command === 'findJobs') {
         if (current !== 'jobs') ctx.go('jobs');
-        void ctx.runNetwork({ kind: 'network', action: 'findJobs' });
         return;
       }
       if (target.command === 'openPanel' || (target.mode === 'ready' && target.targetRoute === 'overview' && !shop?.jobs.length)) {

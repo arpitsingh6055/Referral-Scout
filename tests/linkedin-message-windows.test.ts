@@ -75,12 +75,13 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
-it('recognises an existing conversation when LinkedIn shows two windows for the same person', async () => {
+it('refuses LinkedIn messaging automation when an existing conversation window is open under Gate 1', async () => {
   profile();
   window_({ name: 'Aditya Vishwakarma', history: true, composer: true });
   window_({ name: 'Aditya Vishwakarma', collapsed: true });
   const reply = await send();
-  expect(reply).toMatchObject({ ok: true, data: { state: 'conversation' } });
+  expect(reply.ok).toBe(false);
+  expect(reply.error ?? '').toMatch(/disabled in Referral Scout v0\.62\.0/i);
 });
 
 it('does not claim the window failed to open when a conversation is already in progress', async () => {
@@ -91,7 +92,7 @@ it('does not claim the window failed to open when a conversation is already in p
   expect(reply.error ?? '').not.toMatch(/did not open/i);
 });
 
-it('refuses in plain words when two windows disagree about whose they are, instead of saying nothing opened', async () => {
+it('blocks messaging DOM interaction across multiple LinkedIn windows under Gate 1', async () => {
   profile();
   window_({ name: 'Aditya Vishwakarma', composer: true });
   const other = document.createElement('div');
@@ -102,5 +103,5 @@ it('refuses in plain words when two windows disagree about whose they are, inste
   document.body.append(other);
   const reply = await send();
   expect(reply.ok).toBe(false);
-  expect(reply.error ?? '').toMatch(/more than one linkedin message window/i);
+  expect(reply.error ?? '').toMatch(/disabled in Referral Scout v0\.62\.0/i);
 }, 30000);

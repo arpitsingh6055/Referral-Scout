@@ -1,4 +1,5 @@
 import { profileUrl } from '../shared/network';
+import { isLinkedInUrl } from '../shared/linkedin-boundary';
 import { ownProfileEditLink, profileHeader, topCardFacts } from '../parsers/network';
 
 /*
@@ -157,6 +158,7 @@ function jobItem(doc: Document, href: string): PageItem | null {
 }
 
 export function pageItem(doc: Document, href: string, deps: PageDeps): PageItem | null {
+  if (isLinkedInUrl(href)) return null;
   const person = profileUrl(href);
   return person ? personItem(doc, person, deps) : jobItem(doc, href);
 }

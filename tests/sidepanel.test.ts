@@ -68,9 +68,9 @@ afterEach(() => {
 it('uses the side panel as a clear first-run launcher and hands profile setup to the dashboard', async () => {
   await open({ profile: null as never, targetSet: false, usageConsent: false });
   expect(document.querySelectorAll('.step')).toHaveLength(3);
-  expect(byText('button', 'Open setup dashboard')).toBeTruthy();
-  expect(byText('button', 'Open LinkedIn sign-in')).toBeTruthy();
-  byText('button', 'Open setup dashboard')!.click();
+  expect(byText('button', 'Open setup workbench →')).toBeTruthy();
+  expect(byText('button', 'Open Reply Copilot & People →')).toBeTruthy();
+  byText('button', 'Open setup workbench →')!.click();
   await vi.waitFor(() => expect(sent.map(r => r.action)).toContain('open-tab'));
   expect(sent.map(r => r.action)).not.toContain('consent');
 });
@@ -213,7 +213,7 @@ it('keeps first-run role selection in the guided dashboard instead of opening a 
   await open({ targetSet: false });
   expect($('.tabs')).toBeNull();
   expect($('.hero')).toBeTruthy();
-  expect(byText('button', 'Open setup dashboard')).toBeTruthy();
+  expect(byText('button', 'Open setup workbench →')).toBeTruthy();
   expect(document.querySelector('textarea')).toBeNull();
   expect(byText('button', 'Continue')).toBeFalsy();
 });
@@ -529,8 +529,8 @@ it('shows a way forward under Needs you, a preview of what will be sent, and nev
 
 it('does not block the extension when optional usage reporting is off', async () => {
   await open({ usageConsent: false, profile: null as never, targetSet: false });
-  expect($('.hero h1')!.textContent).toContain('Start with your profile');
-  expect(byText('button', 'Open setup dashboard')).toBeTruthy();
+  expect($('.hero h1')!.textContent).toContain('Start with your CV & goals.');
+  expect(byText('button', 'Open setup workbench →')).toBeTruthy();
   expect(byText('button', 'Accept and continue')).toBeFalsy();
 });
 
@@ -618,14 +618,13 @@ it('invokes chrome.sidePanel.open synchronously in user gesture and exposes focu
     },
   });
 
-  // Verify surfaces.ts focusLinkedInTab helper focuses/opens LinkedIn cleanly.
+  // Gate 1 v0.62.0 compliance: LinkedIn tab focusing is disabled.
   const { focusLinkedInTab } = await import('../src/background/surfaces');
   const res = await focusLinkedInTab('https://www.linkedin.com/jobs/', undefined);
-  expect(res.focused).toBe(true);
-  expect(res.tabId).toBe(42);
+  expect(res.focused).toBe(false);
 });
 
-it('routes all 5 LinkedIn HUD_ACTION_* messages from trustedSite and returns toolbar-click guidance when sidePanel.open rejects', async () => {
+it('routes HUD_ACTION_* messages from permitted ATS trustedSite/extension and blocks LinkedIn or untrusted origins', async () => {
   const listeners: ((msg: unknown, sender: chrome.runtime.MessageSender, sendResponse: (r?: unknown) => void) => boolean)[] = [];
   vi.stubGlobal('chrome', {
     windows: {
@@ -663,6 +662,14 @@ it('routes all 5 LinkedIn HUD_ACTION_* messages from trustedSite and returns too
     tab: { id: 10 },
   } as unknown as chrome.runtime.MessageSender;
 
+  const trustedSiteSender = {
+    id: 'ext-1',
+    frameId: 0,
+    url: 'https://chatgpt.com/',
+    origin: 'https://chatgpt.com',
+    tab: { id: 10 },
+  } as unknown as chrome.runtime.MessageSender;
+
   const evilSender = {
     id: 'ext-1',
     frameId: 0,
@@ -673,9 +680,10 @@ it('routes all 5 LinkedIn HUD_ACTION_* messages from trustedSite and returns too
 
   const respondUntrusted = vi.fn();
   expect(listeners[0]!({ type: HUD_ACTIONS.OPEN_WORKBENCH }, evilSender, respondUntrusted)).toBe(false);
+  expect(listeners[0]!({ type: HUD_ACTIONS.OPEN_WORKBENCH }, liSender, respondUntrusted)).toBe(false);
 
   const wbReply = await new Promise<Record<string, unknown>>(resolve => {
-    const handled = listeners[0]!({ type: HUD_ACTIONS.OPEN_WORKBENCH, route: 'jobs' }, liSender, r =>
+    const handled = listeners[0]!({ type: HUD_ACTIONS.OPEN_WORKBENCH, route: 'jobs' }, trustedSiteSender, r =>
       resolve(r as Record<string, unknown>),
     );
     expect(handled).toBe(true);
@@ -683,7 +691,7 @@ it('routes all 5 LinkedIn HUD_ACTION_* messages from trustedSite and returns too
   expect(wbReply.ok).toBe(true);
 
   const spReply = await new Promise<Record<string, unknown>>(resolve => {
-    const handled = listeners[0]!({ type: HUD_ACTIONS.OPEN_SIDEPANEL }, liSender, r => resolve(r as Record<string, unknown>));
+    const handled = listeners[0]!({ type: HUD_ACTIONS.OPEN_SIDEPANEL }, trustedSiteSender, r => resolve(r as Record<string, unknown>));
     expect(handled).toBe(true);
   });
   expect(spReply).toMatchObject({ ok: true, opened: false, needsToolbarClick: true });

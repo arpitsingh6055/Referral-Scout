@@ -54,7 +54,7 @@ export function trustedSite(sender: chrome.runtime.MessageSender, id: string): b
     return (
       url.protocol === 'https:' &&
       !url.port &&
-      ['linkedin.com', 'www.linkedin.com', 'mail.google.com', 'gemini.google.com', 'chatgpt.com'].includes(url.hostname) &&
+      ['mail.google.com', 'gemini.google.com', 'chatgpt.com'].includes(url.hostname) &&
       (!sender.origin || sender.origin === url.origin)
     );
   } catch {

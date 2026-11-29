@@ -64,7 +64,7 @@ export function pageKindFromUrl(raw: string): PageKind {
   if (/(apply|application|job|career|position|opening|vacanc|recruit|requisition)/i.test(`${host}${u.pathname}${u.search}`)) return 'maybe';
   return 'other';
 }
-export const canFill = (kind: PageKind): boolean => kind === 'linkedin-job' || kind === 'ats' || kind === 'maybe' || kind === 'other';
+export const canFill = (kind: PageKind): boolean => kind === 'ats' || kind === 'maybe' || kind === 'other';
 
 /* ---------- the form, as read from the page ---------- */
 export type FieldKind =
@@ -150,11 +150,21 @@ export interface ApplyProfile {
     pincode?: string;
     currentCtc?: string;
     expectedCtc?: string;
+    fixedCtc?: string;
+    variableCtc?: string;
     noticePeriod?: string;
+    lastWorkingDay?: string;
+    buyoutAvailability?: string;
     startDate?: string;
     workAuthorization?: string;
     relocate?: string;
     links?: string;
+    school10th?: string;
+    school12th?: string;
+    ugCgpa?: string;
+    pgCgpa?: string;
+    activeBacklogs?: string;
+    graduationYear?: string;
   };
   /** Answers the person gave to questions on earlier applications, by question, reused next time. */
   answers: Record<string, string>;
@@ -642,13 +652,23 @@ const DETAIL_FIELDS: [RegExp, keyof ApplyProfile['details']][] = [
   [/^(home |residential |street |current |permanent )?address( line)?( 1)?$|\bstreet address\b|\baddress line 1\b/i, 'address'],
   [/^(home |current )?(state|province|region)( or (province|region|union territory))?$/i, 'state'],
   [/\b(pin ?code|postal code|post ?code|zip( code)?|pin)\b/i, 'pincode'],
+  [/\b(fixed|base) (ctc|salary|compensation|pay)\b/i, 'fixedCtc'],
+  [/\b(variable|bonus) (ctc|salary|compensation|pay)\b/i, 'variableCtc'],
   [/\bexpected (ctc|salary|compensation|pay|stipend)\b|salary expectation/i, 'expectedCtc'],
   [/\bcurrent (ctc|salary|compensation|pay)\b/i, 'currentCtc'],
+  [/\b(last working day|lwd|relieving date)\b/i, 'lastWorkingDay'],
+  [/\b(buy-?out|notice (period )?buyout|early release)\b/i, 'buyoutAvailability'],
   [/\bnotice period\b/i, 'noticePeriod'],
   [/\b(earliest )?start date\b|when can you (start|join)/i, 'startDate'],
   [/\b(work authori[sz]ation|authori[sz]ed to work|visa|sponsorship)\b/i, 'workAuthorization'],
   [/\brelocat/i, 'relocate'],
   [/\b(portfolio|github|website|personal site)\b/i, 'links'],
+  [/\b(10th|ssc|sslc|matriculation)\b.*\b(%|percent|percentage|marks|cgpa)\b/i, 'school10th'],
+  [/\b(12th|hsc|puc|intermediate|higher secondary)\b.*\b(%|percent|percentage|marks|cgpa)\b/i, 'school12th'],
+  [/\b(ug|undergrad|bachelor|b\.?tech|b\.?e)\b.*\b(cgpa|gpa|percentage|marks)\b/i, 'ugCgpa'],
+  [/\b(pg|postgrad|master|m\.?tech|mba|mca)\b.*\b(cgpa|gpa|percentage|marks)\b/i, 'pgCgpa'],
+  [/\b(active )?backlogs?\b|\barrears?\b/i, 'activeBacklogs'],
+  [/\b(graduation year|passing year|year of passing)\b/i, 'graduationYear'],
 ];
 /** The saved detail a question asks for (address, PIN code, notice period...), when it plainly asks for one. */
 export function detailKeyFor(label: string): keyof ApplyProfile['details'] | undefined {

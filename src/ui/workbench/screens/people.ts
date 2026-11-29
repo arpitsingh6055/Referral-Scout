@@ -8,6 +8,16 @@
 
 import { canonicalCompany } from '../../../shared/domain/job';
 import {
+  REPLY_SCENARIOS,
+  REPLY_TONES,
+  SCENARIO_LABELS,
+  TONE_LABELS,
+  type CopilotDraftOutput,
+  type ReplyScenario,
+  type ReplyTone,
+} from '../../../shared/reply-copilot';
+import { draftWithCopilot } from '../api';
+import {
   button,
   card,
   confirmModal,
@@ -16,6 +26,8 @@ import {
   emptyState,
   errorStateWithRetry,
   externalLink,
+  field,
+  input,
   metric,
   paginateControls,
   pill,
@@ -273,6 +285,144 @@ export function people(ctx: Ctx): HTMLElement {
       }),
     ]),
   );
+
+  /* Gate 4: Independent Multi-Scenario x Multi-Tone Reply Copilot & Manual Contact Entry */
+  const scenarioSel = document.createElement('select');
+  scenarioSel.className = 'input';
+  scenarioSel.setAttribute('aria-label', 'Reply scenario');
+  for (const s of REPLY_SCENARIOS) {
+    const o = document.createElement('option');
+    o.value = s;
+    o.textContent = SCENARIO_LABELS[s];
+    scenarioSel.append(o);
+  }
+  const toneSel = document.createElement('select');
+  toneSel.className = 'input';
+  toneSel.setAttribute('aria-label', 'Reply tone');
+  for (const t of REPLY_TONES) {
+    const o = document.createElement('option');
+    o.value = t;
+    o.textContent = TONE_LABELS[t];
+    toneSel.append(o);
+  }
+  const cpRecipient = input('', { placeholder: 'Recipient name (e.g. Ananya)' });
+  const cpCompany = input('', { placeholder: 'Company (e.g. Razorpay)' });
+  const cpRole = input('', { placeholder: 'Target role (e.g. Backend Engineer)' });
+  const cpJobUrl = input('', { placeholder: 'Job URL / ID (optional)' });
+  const cpConvo = document.createElement('textarea');
+  cpConvo.className = 'input';
+  cpConvo.rows = 3;
+  cpConvo.placeholder = 'Optional: paste email/message text from the recruiter or referrer so Copilot can address their question directly.';
+  const cpIncludeCv = input('', { type: 'checkbox', checked: true, 'aria-label': 'Mention attached resume' });
+  const cpOutput = div('stack-xs', [text('p', 'cell-muted', 'Choose a scenario and tone, then click Generate draft.')]);
+
+  let lastCopilotDraft: CopilotDraftOutput | null = null;
+  const renderCopilotDraft = (d: CopilotDraftOutput): void => {
+    lastCopilotDraft = d;
+    cpOutput.replaceChildren(
+      text('div', 'cell-strong', `Subject: ${d.subject}`),
+      Object.assign(document.createElement('pre'), {
+        className: 'note',
+        textContent: d.body,
+        style: 'white-space: pre-wrap; font-family: inherit;',
+      }),
+      ...(d.tips.length ? [text('p', 'field-help', d.tips.join(' '))] : []),
+      div('inline', [
+        button('Copy body', 'btn btn-sm btn-primary', async () => {
+          await navigator.clipboard?.writeText(lastCopilotDraft?.body ?? d.body);
+          ctx.inform('Draft copied to clipboard.');
+        }),
+        button('Copy subject + body', 'btn btn-sm', async () => {
+          await navigator.clipboard?.writeText(`Subject: ${d.subject}\n\n${d.body}`);
+          ctx.inform('Subject & body copied.');
+        }),
+      ]),
+    );
+  };
+
+  const cName = input('', { placeholder: 'Full name *' });
+  const cCompany = input('', { placeholder: 'Company' });
+  const cRole = input('', { placeholder: 'Role / title' });
+  const cEmail = input('', { placeholder: 'Verified email (optional)' });
+  const cNotes = input('', { placeholder: 'Notes (e.g. alumni, hiring manager)' });
+
+  page.append(
+    div('grid split', [
+      card('Reply Copilot (Independent Context Engine)', {
+        sub: 'Generate tailored outreach across 8 scenarios and 5 tones from user-provided context — works without any LinkedIn DOM reading.',
+        body: [
+          div('form-grid', [
+            field('Scenario', scenarioSel),
+            field('Tone', toneSel),
+            field('Recipient name', cpRecipient),
+            field('Company', cpCompany),
+            field('Target role', cpRole),
+            field('Job link / ID', cpJobUrl),
+          ]),
+          field('Pasted conversation / context (optional)', cpConvo),
+          div('setup-privacy-choice', [cpIncludeCv, text('span', '', 'Mention resume attachment/link in draft')]),
+          div('inline', [
+            button('Generate draft (offline)', 'btn btn-sm btn-primary', async () => {
+              const res = await draftWithCopilot({
+                scenario: scenarioSel.value as ReplyScenario,
+                tone: toneSel.value as ReplyTone,
+                ...(cpRecipient.value.trim() ? { recipientName: cpRecipient.value.trim() } : {}),
+                ...(cpCompany.value.trim() ? { company: cpCompany.value.trim() } : {}),
+                ...(cpRole.value.trim() ? { roleTitle: cpRole.value.trim() } : {}),
+                ...(cpJobUrl.value.trim() ? { jobUrl: cpJobUrl.value.trim() } : {}),
+                ...(cpConvo.value.trim() ? { conversationText: cpConvo.value.trim() } : {}),
+                includeResumeNote: cpIncludeCv.checked,
+                useAi: false,
+              });
+              renderCopilotDraft(res.draft);
+            }),
+            (w.aiRouter?.provider ?? 'none') !== 'none'
+              ? button('Refine with AI router', 'btn btn-sm', async () => {
+                  const res = await draftWithCopilot({
+                    scenario: scenarioSel.value as ReplyScenario,
+                    tone: toneSel.value as ReplyTone,
+                    ...(cpRecipient.value.trim() ? { recipientName: cpRecipient.value.trim() } : {}),
+                    ...(cpCompany.value.trim() ? { company: cpCompany.value.trim() } : {}),
+                    ...(cpRole.value.trim() ? { roleTitle: cpRole.value.trim() } : {}),
+                    ...(cpJobUrl.value.trim() ? { jobUrl: cpJobUrl.value.trim() } : {}),
+                    ...(cpConvo.value.trim() ? { conversationText: cpConvo.value.trim() } : {}),
+                    includeResumeNote: cpIncludeCv.checked,
+                    useAi: true,
+                  });
+                  renderCopilotDraft(res.draft);
+                })
+              : null,
+          ]),
+          cpOutput,
+        ],
+      }),
+      card('Add Contact Manually', {
+        sub: 'Track recruiters, alumni, hiring managers, or referrers independently without LinkedIn scraping.',
+        body: [
+          div('form-grid', [field('Full name', cName), field('Company', cCompany), field('Role / Title', cRole), field('Email', cEmail)]),
+          field('Referral / Outreach note', cNotes),
+          button('Save contact', 'btn btn-sm btn-primary', async () => {
+            if (cName.value.trim().length < 2) return ctx.fail('Enter the contact name.');
+            await ctx.run({
+              kind: 'workspace',
+              action: 'addManualContact',
+              name: cName.value.trim(),
+              ...(cCompany.value.trim() ? { company: cCompany.value.trim() } : {}),
+              ...(cRole.value.trim() ? { role: cRole.value.trim() } : {}),
+              ...(cEmail.value.trim() ? { email: cEmail.value.trim() } : {}),
+              ...(cNotes.value.trim() ? { note: cNotes.value.trim() } : {}),
+            });
+            cName.value = '';
+            cCompany.value = '';
+            cRole.value = '';
+            cEmail.value = '';
+            cNotes.value = '';
+          }),
+        ],
+      }),
+    ]),
+  );
+
   return page;
 }
 

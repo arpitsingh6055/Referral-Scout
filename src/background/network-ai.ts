@@ -13,6 +13,14 @@ import { type AiPriority, budgetLine, mayAsk, recordCall, recordLimitHit, record
 import { aiBudget, saveAiBudget } from './ai-budget-store';
 
 import { extractJson } from '../parsers/json';
+import {
+  type AiProviderConfig,
+  type AiProviderId,
+  invokeStructuredAiPrompt,
+  maskApiKey,
+  sanitizeTextAgainstSecret,
+  validateApiKeyFormat,
+} from '../shared/ai-router';
 
 import { chatGptMode, chatGptUrl, saveChatGptMode, CHATGPT_MODE_KEY, type ChatGptMode } from './chatgpt-mode';
 
@@ -293,57 +301,103 @@ async function dispatch(job: AiJob, signal: AbortSignal): Promise<void> {
 export async function aiJobId(prompt: string, kind: AiJob['kind'], owner: string, parentId = ''): Promise<string> {
   return digest(`${kind}\n${owner}\n${parentId}\n${prompt}`);
 }
-/** Optional: the person's own OpenAI API key. With it, questions go straight to the API and no ChatGPT page is opened or read. */
+/** Optional: user-configured AI provider (OpenAI, Gemini, Anthropic, Ollama/LM Studio local, Chrome Built-in, or Offline). */
 export interface ApiConfig {
+  provider?: AiProviderId;
   key: string;
   model: string;
+  localBaseUrl?: string;
+  consentGrantedAt?: number;
 }
 export const API_ORIGIN = 'https://api.openai.com';
+const AI_PREF_KEY = 'ai-router-pref';
+
+export async function aiProviderPref(): Promise<ApiConfig | null> {
+  const pref = await readState<ApiConfig | null>(AI_PREF_KEY);
+  if (pref?.provider) return pref;
+  const legacy = await readState<ApiConfig | null>('llm-api');
+  return legacy && legacy.key && legacy.model ? { ...legacy, provider: legacy.provider ?? 'openai-api' } : null;
+}
+
+export async function saveAiProviderPref(config: ApiConfig | null): Promise<void> {
+  if (!config) {
+    await writeState(AI_PREF_KEY, null);
+    await writeState('llm-api', null);
+    return;
+  }
+  const provider = config.provider ?? 'openai-api';
+  if (config.key) {
+    const check = validateApiKeyFormat(provider, config.key);
+    if (!check.ok) throw new Error(check.error);
+  }
+  await writeState(AI_PREF_KEY, { ...config, provider });
+  if (provider === 'openai-api' && config.key) {
+    await writeState('llm-api', {
+      key: config.key,
+      model: config.model,
+      provider,
+      ...(config.consentGrantedAt ? { consentGrantedAt: config.consentGrantedAt } : {}),
+    });
+  } else {
+    await writeState('llm-api', null);
+  }
+}
+
+export async function maskedAiSummary(): Promise<{
+  provider: AiProviderId;
+  model: string;
+  keyEnding: string;
+  maskedKey: string;
+  localBaseUrl?: string;
+  consentGrantedAt?: number;
+}> {
+  const pref = await aiProviderPref();
+  const provider: AiProviderId = pref?.provider ?? 'chatgpt-web';
+  return {
+    provider,
+    model: pref?.model ?? '',
+    keyEnding: pref?.key ? pref.key.slice(-4) : '',
+    maskedKey: maskApiKey(pref?.key),
+    ...(pref?.localBaseUrl ? { localBaseUrl: pref.localBaseUrl } : {}),
+    ...(pref?.consentGrantedAt ? { consentGrantedAt: pref.consentGrantedAt } : {}),
+  };
+}
+
 export async function apiConfig(): Promise<ApiConfig | null> {
-  const saved = await readState<ApiConfig | null>('llm-api');
-  return saved && saved.key && saved.model ? saved : null;
+  const saved = await aiProviderPref();
+  if (!saved) return null;
+  const p = saved.provider ?? 'openai-api';
+  if (p === 'chatgpt-web' || p === 'none') return null;
+  if ((p === 'openai-api' || p === 'gemini-api' || p === 'anthropic-api') && !saved.key) return null;
+  return saved;
 }
 export async function saveApiConfig(config: ApiConfig | null): Promise<void> {
-  await writeState('llm-api', config);
+  await saveAiProviderPref(
+    config ? { ...config, provider: config.provider ?? 'openai-api', consentGrantedAt: config.consentGrantedAt ?? Date.now() } : null,
+  );
 }
-export async function askApi(prompt: string, signal: AbortSignal, api: ApiConfig, reasoning = false): Promise<string> {
-  let res: Response;
+export async function askApi(prompt: string, signal: AbortSignal, api: ApiConfig, _reasoning = false): Promise<string> {
+  const provider: AiProviderId = api.provider ?? 'openai-api';
+  const routerConfig: AiProviderConfig = {
+    provider,
+    model: api.model,
+    ...(api.key ? { apiKey: api.key } : {}),
+    ...(api.localBaseUrl ? { localBaseUrl: api.localBaseUrl } : {}),
+    consent: {
+      granted: true,
+      provider,
+      ...(api.consentGrantedAt ? { grantedAt: api.consentGrantedAt } : {}),
+      dataCategories: ['resume-text', 'job-description', 'form-labels'],
+    },
+  };
   try {
-    res = await fetch(`${API_ORIGIN}/v1/chat/completions`, {
-      method: 'POST',
-      signal,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${api.key}` },
-      // Reasoning models take an effort level; "medium" is the balance of care and speed. Other models do not accept it.
-      body: JSON.stringify({
-        model: api.model,
-        messages: [{ role: 'user', content: prompt }],
-        ...(reasoning && /^(o\d|gpt-5)/i.test(api.model) ? { reasoning_effort: 'medium' } : {}),
-      }),
-    });
+    const res = await invokeStructuredAiPrompt(routerConfig, prompt, { signal });
+    return res.text;
   } catch (error) {
     if (signal.aborted) throw error;
-    throw new Error('The OpenAI API could not be reached. Check your connection, and that access to api.openai.com was allowed.');
+    const msg = error instanceof Error ? error.message : String(error);
+    throw new Error(sanitizeTextAgainstSecret(msg, api.key));
   }
-  if (!res.ok) {
-    let detail = '';
-    try {
-      detail = String(((await res.json()) as { error?: { message?: string } }).error?.message ?? '');
-    } catch {
-      /* no body */
-    }
-    const hint =
-      res.status === 401
-        ? 'The API key was not accepted.'
-        : res.status === 404
-          ? 'That model name was not found.'
-          : res.status === 429
-            ? 'The API rate or spending limit was reached.'
-            : `The OpenAI API answered with error ${res.status}.`;
-    throw new Error(`${hint} ${detail}`.trim().slice(0, 300));
-  }
-  const text = ((await res.json()) as { choices?: { message?: { content?: unknown } }[] }).choices?.[0]?.message?.content;
-  if (typeof text !== 'string' || !text.trim()) throw new Error('The OpenAI API returned no text.');
-  return text;
 }
 /**
  * A task is finished: close its ChatGPT tab (the work window keeps one emptied tab). The profile summary keeps its
@@ -444,6 +498,10 @@ async function askChatGptOnce(
   parentId = '',
   limits?: AskLimits,
 ): Promise<string> {
+  const pref = await aiProviderPref();
+  if (pref?.provider === 'none') {
+    throw new Error('AI calls are set to Offline Templates & Rules Only in Settings.');
+  }
   const api = await apiConfig();
   if (api) return askApi(prompt, signal, api, !!limits?.thinking);
   const id = await aiJobId(prompt, kind, owner, parentId);

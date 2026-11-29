@@ -34,14 +34,15 @@ function makeAutopilotCampaign(overrides: Partial<Campaign['application']> = {},
 
 const baseTask = {
   fit: 82,
-  route: 'easy-apply' as const,
-  ats: 'linkedin',
-  url: 'https://www.linkedin.com/jobs/view/123456/',
+  route: 'external' as const,
+  ats: 'boards.greenhouse.io',
+  url: 'https://boards.greenhouse.io/acme/jobs/123456',
 };
 
 describe('Autopilot gates and route reliability', () => {
-  it('allows Easy Apply and reliable ATS hosts, blocks complex or unknown routes', () => {
-    expect(isReliableAutopilotRoute('easy-apply', '', 'https://www.linkedin.com/jobs/view/1/')).toBe(true);
+  it('blocks LinkedIn Easy Apply under Gate 1 while allowing reliable public ATS hosts and blocking complex/unknown routes', () => {
+    expect(isReliableAutopilotRoute('easy-apply', '', 'https://www.linkedin.com/jobs/view/1/')).toBe(false);
+    expect(isReliableAutopilotRoute('external', 'www.linkedin.com', 'https://www.linkedin.com/jobs/view/1/')).toBe(false);
     expect(isReliableAutopilotRoute('external', 'boards.greenhouse.io')).toBe(true);
     expect(isReliableAutopilotRoute('external', 'jobs.lever.co')).toBe(true);
     expect(isReliableAutopilotRoute('external', 'jobs.ashbyhq.com')).toBe(true);

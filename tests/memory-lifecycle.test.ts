@@ -72,7 +72,7 @@ describe('worker tab lifecycle', () => {
 
   it('gives the slot back when the page read throws, so one bad page cannot starve the pool', async () => {
     const { readPagesInParallel, liveWorkerTabCount } = await import('../src/background/network-browser');
-    const urls = Array.from({ length: 6 }, (_, i) => `https://www.linkedin.com/jobs/view/${i}/`);
+    const urls = Array.from({ length: 6 }, (_, i) => `https://boards.greenhouse.io/acme/jobs/${i}`);
     await readPagesInParallel(
       urls,
       async () => {
@@ -88,7 +88,7 @@ describe('worker tab lifecycle', () => {
     const { readPagesInParallel } = await import('../src/background/network-browser');
     tabs.query.mockResolvedValue([{ id: 7, windowId: 3 }, { id: 100 }, { id: 101 }]);
     await readPagesInParallel(
-      ['https://www.linkedin.com/jobs/view/1/', 'https://www.linkedin.com/jobs/view/2/'],
+      ['https://boards.greenhouse.io/acme/jobs/1', 'https://boards.greenhouse.io/acme/jobs/2'],
       async () => {
         throw new Error('boom');
       },

@@ -433,7 +433,7 @@ it('FloatingProgressHUD tracks active processing, setup completeness, ready stat
   })!;
   expect(ready.mode).toBe('ready');
   expect(ready.percent).toBe(100);
-  expect(ready.ctaLabel).toBe('Find Jobs on LinkedIn →');
+  expect(ready.ctaLabel).toBe('Discover Jobs →');
 
   const host = document.createElement('div');
   const hud = createFloatingHud(host);
@@ -444,7 +444,7 @@ it('FloatingProgressHUD tracks active processing, setup completeness, ready stat
   await vi.waitFor(() => expect(host.querySelector('.hud-chip-expand')?.getAttribute('aria-expanded')).toBe('false'));
   host.querySelector<HTMLButtonElement>('.hud-chip-expand')!.click();
   const cta = await vi.waitFor(() => {
-    const b = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Find Jobs on LinkedIn'));
+    const b = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Discover Jobs'));
     if (!b) throw new Error('waiting for expanded HUD CTA');
     return b;
   });
@@ -713,7 +713,7 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
     peopleCount: 0,
   });
   expect(s1.stage).toBe(1);
-  expect(s1.ctaLabel).toBe('Connect LinkedIn →');
+  expect(s1.ctaLabel).toBe('Upload CV →');
 
   const s3 = resolveMacroJourney({
     route: 'profile',
@@ -1222,7 +1222,7 @@ it('Master Interactive Controls Sweep: welcome CV id, settings export/theme, job
   document.body.replaceChildren(settings(ctx));
   const exportBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Export a backup')!;
   exportBtn.click();
-  await vi.waitFor(() => expect(ctx.inform).toHaveBeenCalledWith('Backup downloaded.'));
+  await vi.waitFor(() => expect(ctx.inform).toHaveBeenCalledWith('Backup downloaded (API keys excluded).'));
   anchorClick.mockRestore();
 
   const openSidePanelBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open side panel now')!;

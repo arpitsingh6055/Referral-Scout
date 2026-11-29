@@ -505,36 +505,22 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
     };
   }
 
-  // Stage 1: Connect LinkedIn OR Upload CV
-  if (!input.linkedinConnected) {
+  // Stage 1: Upload CV or enter profile basics (100% LinkedIn-independent)
+  if (!input.cvHasText && !input.cvImported) {
     return {
       stage: 1,
       totalStages: 6,
       mode: 'completion',
-      percent: input.cvHasText ? 20 : 10,
-      title: `Stage 1 of 6 · ${input.cvHasText ? 20 : 10}% Complete`,
-      detail: 'Next: Connect LinkedIn so jobs and contacts match you',
-      ctaLabel: 'Connect LinkedIn →',
-      targetRoute: input.hasCampaign ? 'profile' : 'welcome',
-      targetSelector: '[data-hud-target="linkedin"]',
-    };
-  }
-
-  if (!input.cvHasText && !input.cvImported) {
-    return {
-      stage: 2,
-      totalStages: 6,
-      mode: 'completion',
-      percent: 25,
-      title: 'Stage 2 of 6 · 25% Complete',
-      detail: 'Next: Upload your PDF or DOCX CV for AI profile setup',
+      percent: 15,
+      title: 'Stage 1 of 6 · 15% Complete',
+      detail: 'Next: Upload your PDF/DOCX CV or enter your profile details',
       ctaLabel: 'Upload CV →',
       targetRoute: input.hasCampaign ? 'profile' : 'welcome',
       targetSelector: '[data-hud-target="cv-upload"]',
     };
   }
 
-  // Stage 2b: CV uploaded, needs AI organization
+  // Stage 2: CV uploaded, organize or confirm profile
   if (input.cvHasText && !input.cvImported) {
     return {
       stage: 2,
@@ -542,8 +528,8 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       mode: 'completion',
       percent: 38,
       title: 'Stage 2 of 6 · 38% Complete',
-      detail: 'Next: Let AI organize your CV into a ready-to-apply profile',
-      ctaLabel: 'Start AI Review →',
+      detail: 'Next: Review or extract your CV details into your profile',
+      ctaLabel: 'Open Profile Review →',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
     };
@@ -609,18 +595,17 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
     };
   }
 
-  // Stage 4: Campaign exists, ready to search LinkedIn Jobs
+  // Stage 4: Campaign exists, ready to discover or import roles
   if (input.jobsCount === 0 && input.queuedCount === 0) {
     return {
       stage: 4,
       totalStages: 6,
       mode: 'ready',
       percent: 100,
-      title: 'Setup 100% Ready · Find Jobs',
-      detail: 'Profile & campaign ready — search LinkedIn roles now',
-      ctaLabel: 'Find Jobs on LinkedIn →',
+      title: 'Setup 100% Ready · Discover Jobs',
+      detail: 'Profile & campaign ready — sync public ATS boards or clip job links',
+      ctaLabel: 'Discover Jobs →',
       targetRoute: 'jobs',
-      command: 'findJobs',
     };
   }
 

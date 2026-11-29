@@ -41,7 +41,7 @@ import {
   withinActiveHoursWindow,
   type ApplicationReceipt,
 } from '../shared/autopilot';
-import { queueReferral } from './network';
+import { isSafeToAutoRetrySubmission } from '../shared/apply-validation';
 import { raise, resolve as resolveExc, type ApplicationException, type ExceptionKind } from '../shared/domain/exceptions';
 import {
   heartbeat,
@@ -333,17 +333,6 @@ async function workOne(task: ApplicationTask, campaign: Campaign, signal: AbortS
           occurredAt: Date.now(),
           confidence: 'verified',
         });
-        if (campaign.application.referralTrigger === 'on-submit' || campaign.application.referralTrigger === 'on-queue') {
-          void queueReferral(
-            {
-              url: task.url,
-              title: task.title,
-              company: task.company,
-              location: task.location,
-            },
-            'referral',
-          ).catch(() => undefined);
-        }
         await closeTab(tabId);
         return;
       }
@@ -572,7 +561,16 @@ export async function tick(): Promise<void> {
 export async function resumeApplication(id: string, reason = 'Resumed after you answered.'): Promise<void> {
   const task = await getTask(id);
   if (!task) return;
-  if (!safeToRetry(task)) throw new Error('This one may already have been submitted. Confirm what happened before retrying it.');
+  if (
+    !safeToRetry(task) ||
+    !isSafeToAutoRetrySubmission({
+      taskState: task.state,
+      uncertain: !!task.submission?.attemptedAt && !task.submission?.confirmedAt,
+      lastError: task.note,
+    })
+  ) {
+    throw new Error('This one may already have been submitted or hit a security gate. Confirm what happened manually before retrying.');
+  }
   await changeTask(id, old => (old && old.state !== 'queued' ? transition(old, { to: 'queued', reason, patch: { blockedBy: [] } }) : old));
   void tick();
 }

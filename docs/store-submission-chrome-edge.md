@@ -1,15 +1,15 @@
-# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.61.0)
+# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.62.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`55` Vitest test suites / `866` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, and `referral-scout.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`59` Vitest test suites / `811` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, and `referral-scout-v0.62.0-chrome-edge.zip`, `856.9 kB`).
 
 ---
 
 ## 1. Store Listing Metadata (Ready to Paste)
 
-- **Extension Name:** `Referral Scout — Jobs, Referrals & Autofill` *(45 / 75 chars)*
-- **Short Name (`manifest.json`):** `Ref Scout` *(9 / 12 chars — passes Edge & Chrome limit)*
-- **Short Summary / Tagline (113 / 132 chars):**
-  `Find jobs matching your CV, rank referrers, draft outreach, and autofill applications—always under your review.`
+- **Extension Name:** `Referral Scout — Multi-Portal Jobs & ATS Prep` *(50 / 75 chars)*
+- **Short Name (`manifest.json`):** `RefScout` *(8 / 12 chars — passes Edge & Chrome limit)*
+- **Short Summary / Tagline (111 / 132 chars):**
+  `Local-first career assistant: multi-portal job discovery, ATS application preparation, India Answer Bank, and Reply Copilot.`
 - **Category:** `Productivity`
 - **Primary Language:** `English`
 - **Homepage / Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
@@ -17,26 +17,25 @@
 
 ### Single-Purpose Description (Chrome Web Store Policy Statement)
 
-> Referral Scout has a single purpose: helping job seekers organize job searches, identify employee referrers, and manage job applications from a unified local-first browser workspace—with explicit human confirmation before external actions.
+> Referral Scout has a single purpose: helping job seekers discover openings from public job boards, prepare ATS job applications with an India-ready Answer Bank, and draft outreach/follow-up messages locally from one private browser workspace.
 
 ### Full Store Description (Chrome Web Store & Edge Add-ons)
 
-> **Manage every job, application, referrer, and reply in one coordinated workspace—without losing context or giving up control.**
+> **Manage multi-portal job discovery, ATS preparation, India Answer Bank fields, and outreach drafts in one private local-first browser workspace.**
 >
-> Referral Scout is a local-first Chrome & Edge assistant built for students, graduates, and professionals running active multi-company job searches:
+> Referral Scout is built for students, freshers, and professionals managing active job searches without expensive SaaS subscriptions:
 >
 > **Core Capabilities:**
-> - **Opportunity-Centred Workspace:** Inspect each vacancy's Eligibility, CV Fit evidence, Pre-Flight Application Readiness, Application Queue status, Recommended Referrers, Cross-Channel Conversations, Chronological Timeline, and Outcomes in one unified view.
-> - **Today's Priorities Command Centre:** A single ranked action feed highlighting replies needing a response, uncertain submissions to confirm, missing application facts, and outreach drafts awaiting approval.
-> - **Guided CV & LinkedIn Profile Reconciliation:** Parse PDF/DOCX resumes locally, compare against your LinkedIn background, review Before/After diffs, and save structured profile data and Answer Bank facts.
-> - **Smart 3-Tier Answer Bank:** Includes Student / Fresher Smart-Defaults, 1-click chips for work authorization, notice period, and relocation, and Just-in-Time learning as real forms ask new questions.
-> - **Company Ranking & Collision-Safe Referrer Outreach:** Identifies relevant connections, alumni, recruiters, and hiring-team members per employer, guards against contacting the same person twice for overlapping roles, and waits for your approval before sending.
-> - **Human-in-the-Loop Application Autofill:** Fills LinkedIn Easy Apply and 27+ major ATS portals (Greenhouse, Lever, Workday, Ashby, Workable, Naukri, Instahyre, Wellfound, Zoho Recruit, Keka, Darwinbox, and more), automatically pausing in **Needs You** for logins, security checks, missing answers, or final submission review.
+> - **Multi-Portal Job Discovery:** Fetch public company job boards directly (Greenhouse, Lever, Ashby, SmartRecruiters, Workable) and import or clip postings from Indian & global portals (Naukri, Instahyre, Wellfound, Internshala, Unstop, Superset, Cutshort, Hirist, IIMJobs, Foundit) with automatic cross-source deduplication.
+> - **CV-First Candidate Profile:** Parse PDF/DOCX resumes offline using `pdfjs-dist`, manage education, employment, projects, and skills cleanly in IndexedDB, and export backups anytime.
+> - **India-Ready 3-Tier Answer Bank:** Save Current/Expected/Fixed/Variable CTC, Notice Period, Last Working Day, Buyout Availability, 10th/12th/UG/PG grades, active backlogs, and work authorization once and reuse them cleanly on supported forms.
+> - **Independent Reply Copilot:** Draft tailored messages across 8 career scenarios and 5 tones using offline deterministic templates or your chosen Local/BYOK AI provider — no external social-platform scraping required.
+> - **Pre-Submission Application Preparation:** Prepare forms on major ATS platforms (Greenhouse, Lever, Ashby, Workday, Zoho Recruit, Keka, Darwinbox, Oracle, iCIMS, Taleo) with pre-submit validation catching missing required fields, bad emails/phones, wrong resumes, conflicts, and duplicates before submission.
+> - **Local-First AI Router & Diagnostics:** Works 100% offline by default, or lets you connect Chrome Built-in AI, Local Ollama/LM Studio (`127.0.0.1`), or your own OpenAI / Gemini / Anthropic key with explicit data-transfer consent and transparent cost estimates.
 >
-> **Private & Safe by Design:**
-> - **100% Local Storage:** Your CV, profile, Answer Bank, jobs, contacts, and conversations stay in your browser (`chrome.storage.local` and IndexedDB).
-> - **Zero Credential Capture & Zero CAPTCHA Bypass:** Never reads passwords or session cookies, and never automates CAPTCHA/security challenges.
-> - **No Unattended Spam:** Applications pause before submit by default (`submitPolicy: 'review'`), and outreach drafts wait for explicit user approval.
+> **Minimal Permissions & Safe by Design:**
+> - **Zero Install-Time Host Permissions & Zero Content Scripts:** Every external API or ATS portal host permission is requested on demand per action.
+> - **100% Local Storage:** Profile, CV, Answer Bank, jobs, contacts, and receipts stay in browser storage (`chrome.storage.local` + IndexedDB); API keys are masked in Diagnostics and excluded from exports.
 
 ---
 
@@ -44,16 +43,15 @@
 
 | Permission / Host Pattern | Store Review Justification (Copy-Paste) |
 |---|---|
-| **`storage` & `unlimitedStorage`** | Persists the user's local CV text, structured candidate profile, Answer Bank facts, discovered jobs, application queue state, and cross-channel conversation metadata locally inside `chrome.storage.local` and IndexedDB without requiring a cloud account or risking storage eviction. |
-| **`sidePanel`** | Renders the compact Referral Scout companion panel beside LinkedIn and ATS job pages so users can check opportunity context, trigger autofill, or approve outreach drafts without losing their active tab. |
-| **`scripting` & `tabs`** | Required to open/focus user-initiated workflow tabs (LinkedIn profile read, LinkedIn job search, ChatGPT prompt tab, Gmail reply check, or external ATS portals) and inject the sandboxed autofill / closed-Shadow-DOM HUD scripts only when triggered by the user. |
-| **`alarms`** | Schedules periodic background queue lease recovery (`runner.ts`) and paced outreach checks when the MV3 service worker wakes up, avoiding continuous background polling. |
-| **`power`** | Requests temporary system wake lock via `chrome.power` strictly while a user-initiated batch application or scan is actively running, and releases it immediately upon pause or completion. |
-| **`contextMenus`** | Adds a toolbar right-click menu allowing users to switch their preferred launch surface between the full Workbench tab and the Side Panel. |
-| **`system.memory`** | Reads total and available physical memory to scale how many background pages Referral Scout processes concurrently, so the browser remains responsive on low-RAM devices. Readings are taken on demand, used only to set an in-memory concurrency limit, and are never stored, exported, or transmitted. |
-| **`notifications`** | Alerts the user only when an active workflow reaches a human-in-the-loop pause gate (e.g., login required, security check, or submission confirmation needed in Today / Needs You). |
-| **`host_permissions` (`linkedin.com`, `chatgpt.com`, `mail.google.com`)** | Core supported workflows: reading the signed-in user's profile, job listings, and contacts on LinkedIn (only when initiated by the user); running structured CV/JD reconciliation prompts through the user's own signed-in `chatgpt.com` session; and drafting/checking Gmail replies locally through the signed-in Gmail tab without requesting restricted Gmail REST API OAuth scopes. |
-| **`optional_host_permissions` (`api.openai.com`, `media.licdn.com`, `https://*/*`, `http://*/*`)** | Never granted at install. Requested strictly per-origin at runtime via browser permission prompt: `api.openai.com` only if the user enters their own OpenAI API key; `media.licdn.com` only if they opt to use their LinkedIn photo; and `https://*/*` / `http://*/*` strictly for the single employer/ATS origin where the user clicks **"Fill this application"**. |
+| **`storage` & `unlimitedStorage`** | Persists the user's local CV text/file, structured candidate profile, Answer Bank facts, discovered jobs, application queue state, and Reply Copilot contacts locally inside `chrome.storage.local` and IndexedDB without requiring a cloud account. |
+| **`sidePanel`** | Renders the compact Referral Scout companion panel beside active ATS application pages or Workbench workflows. |
+| **`scripting` & `tabs`** | Opens user-requested job/ATS tabs and injects sandboxed form-preparation helpers strictly on user action after runtime per-origin host permission approval. No static `content_scripts` run in the background. |
+| **`alarms`** | Schedules durable queue lease recovery (`runner.ts`) without persistent background polling. |
+| **`power`** | Requests temporary wake lock strictly while a user-initiated queue step or board sync runs. |
+| **`contextMenus`** | Adds a toolbar right-click menu to toggle between Side Panel and Workbench tab. |
+| **`system.memory`** | Reads available RAM transiently to bound background worker tab concurrency on low-RAM laptops; values are never stored or transmitted. |
+| **`notifications`** | Alerts the user when an active workflow pauses for missing fields, login walls, or explicit review. |
+| **`optional_host_permissions` (`api.openai.com`, `generativelanguage.googleapis.com`, `api.anthropic.com`, public ATS APIs, `127.0.0.1`/`localhost`, `mail.google.com`, `chatgpt.com`, `https://*/*`)** | Zero hosts are granted at install (`host_permissions` is empty). Each origin is requested strictly at runtime only when the user configures that AI provider, syncs that public ATS board, connects Gmail, or clicks prepare/fill on an explicit ATS domain. LinkedIn hosts and `http://*/*` wildcards are completely excluded. |
 
 ---
 
@@ -61,8 +59,8 @@
 
 ### Chrome Web Store Privacy Tab & Edge Partner Center Data Disclosures
 - **Does your extension collect or use user data?**
-  - **Yes (Local Processing Only):** All candidate profile, CV, job, contact, and conversation data is stored and processed **locally on the user's device** (`chrome.storage.local` + IndexedDB).
-  - **Optional Opt-In Ping (Off by Default):** Only if the user explicitly enables *"Allow one-time usage counting"* in Settings does the extension send a single anonymous install UUID (`uid`) and LinkedIn display name/handle to `https://referral-scout.vercel.app/api/ping`. No CV, email, phone, job, or message data is ever sent.
+  - **Local Processing:** All candidate profile, CV, job, contact, and conversation data stays **locally on the user's device** (`chrome.storage.local` + IndexedDB).
+  - **Optional Anonymous Install Counter (Off by Default):** Only if the user explicitly enables *"Allow anonymous install counting"* in Settings does the extension send an anonymous random install UUID (`uid`), extension version (`0.62.0`), and ISO timestamp (`at`) to `https://referral-scout.vercel.app/api/ping`. Zero names, LinkedIn handles, CVs, emails, jobs, or contacts are ever sent.
 - **Data Categories Checked (Handled Locally on User Initiation):**
   - **Personally identifiable information:** Local Candidate Profile (name, email, phone, address) entered or uploaded by the user solely for autofilling their own job applications.
   - **Website content:** Job descriptions and employer/ATS form fields read strictly when the user triggers discovery or autofill on that page.
@@ -117,7 +115,7 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.61.0-chrome-edge.zip` (882.8 kB) |
+| Package | Upload | `release/referral-scout-v0.62.0-chrome-edge.zip` (856.9 kB) |
 | Properties | Category | Productivity |
 | Properties | Privacy policy URL | **Must be a public URL.** `docs/privacy.md` is the source text; host it (e.g. under the existing `referral-scout.vercel.app` domain) and paste that link. Edge requires it because the extension handles personal data. |
 | Properties | Website | `https://referral-scout.vercel.app` |

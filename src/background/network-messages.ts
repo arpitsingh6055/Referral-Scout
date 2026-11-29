@@ -1,44 +1,30 @@
 import { pingUsage } from './usage';
 import { suggestSpecializationsFromProfile } from '../shared/seeker';
-import { sameJob } from '../shared/jobsearch';
-import { extractJson } from '../parsers/json';
-import { replyPrompt } from '../shared/referral';
 import { z } from 'zod';
 import {
   rememberMessage,
   draftConnectMessage,
   connectNowMessage,
   threadMessage,
-  contactForThread,
   type NetworkContact,
   inConversation,
-  wroteYourself,
-  historyLine,
-  type SavedItem,
   networkRequest,
-  networkProfileSchema,
-  profileUrl,
-  suggestedTarget,
   defaultSettings,
   type NetworkState,
   DAY,
   introduction,
   renderNote,
   directMessage,
-  unfinished,
 } from '../shared/network';
-import { trustedExtension, trustedSite } from '../validators/security';
-import { referralMessage, referralAsk, referralNote, humanizeJobTitle, humanizeCompanyName } from '../shared/referral';
-import { companyMatches, companyOf } from '../shared/targeting';
-import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } from '../shared/reply-copilot';
+import { trustedExtension } from '../validators/security';
+import { LINKEDIN_COMPLIANCE_NOTICE, LinkedInRestrictedError, isLinkedInUrl } from '../shared/linkedin-boundary';
+import { referralMessage, referralAsk, referralNote } from '../shared/referral';
 import { fitNote } from '../shared/network';
-import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
-import { ensureDefaultCampaignFromNetwork, importContacts, syncFromNetwork } from './bridge';
+import { getNetwork, updateNetwork, pauseNetwork } from './network';
+import { ensureDefaultCampaignFromNetwork, syncFromNetwork } from './bridge';
 import { enqueueJobs } from './campaign';
 import { processProfileWithChatGPT } from './workspace';
 import { transition } from '../shared/state-machines/application-task';
-import { networkCommand, networkTab } from './network-browser';
-import { acquire, release, renew } from './lease';
 import { all, remove } from '../storage/database';
 import {
   prepareDossier,
@@ -48,83 +34,28 @@ import {
   recoverDossier,
   apiConfig,
   askApi,
-  askChatGpt,
   saveApiConfig,
 } from './network-ai';
-import { validatedDossier, dossierUsable } from '../shared/dossier';
+import { validatedDossier } from '../shared/dossier';
 import { saveCvFile, CV_FILE_KEY } from './apply';
 import { clearAllLocalData } from './reset';
 import { activeCampaign, allTasks, changeCampaign, changeTask } from '../shared/persistence/campaign-store';
-import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
+import { clearProgressTask } from '../shared/progress-store';
 
 const authorization = z.object({ kind: z.literal('network.authorize'), id: z.uuid(), claim: z.boolean() });
 
-/** Progress is sent to open extension pages; the background operation remains authoritative. */
-function reportImportProgress(message: string, percent = 30, etaSeconds = 12): void {
-  try {
-    void chrome.runtime.sendMessage({ kind: 'ui.progress', scope: 'network-import', message }).catch(() => undefined);
-  } catch {
-    // No dashboard is open. The import still runs and its final result is returned to the caller.
-  }
-  void publishProgressTask({
-    id: 'linkedin_import',
-    status: 'running',
-    percent,
-    label: message,
-    detail: 'Reading LinkedIn profile in background tab',
-    ctaLabel: 'Open Profile',
-    targetRoute: 'profile',
-    targetSelector: '[data-hud-target="linkedin"]',
-    etaSeconds,
-  });
-}
-async function importProfile(): Promise<void> {
-  const signal = new AbortController().signal;
-  reportImportProgress('Opening your own LinkedIn profile in Referral Scout’s work tab…', 25, 16);
-  // linkedin.com/in/me/ always redirects to the signed-in person's own profile, so no menu has to be opened or guessed.
-  const tab = await networkTab('https://www.linkedin.com/in/me/', signal);
-  reportImportProgress('Checking which LinkedIn account is signed in…', 45, 12);
-  const { url: identity } = z
-    .object({ url: z.string().refine(v => profileUrl(v) === v) })
-    .parse(await networkCommand(tab, { action: 'identity' }, signal));
-  const current = await getNetwork();
-  if (current.profile && current.profile.url !== identity && (current.cv || current.contacts.length || current.dossier))
-    throw new Error(
-      'Different LinkedIn account detected. Export or clear this account’s saved outreach before switching; CVs are owner-scoped.',
-    );
-  reportImportProgress('Reading your LinkedIn profile details…', 72, 6);
-  const profile = networkProfileSchema.parse(await networkCommand(tab, { action: 'profile', url: identity }, signal));
-  reportImportProgress('Saving the verified profile on this device…', 92, 2);
-  await updateNetwork(s => ({
-    ...s,
-    profile,
-    profileCapturedAt: Date.now(),
-    ownerVerifiedAt: Date.now(),
-    dossier: '',
-    dossierSavedAt: 0,
-    contacts: s.contacts.map(p => {
-      if (p.messagedAt) return p;
-      const { invitationNote: oldNote, ...rest } = p;
-      void oldNote;
-      return { ...rest, message: '' };
-    }),
-    target: s.profile ? s.target : suggestedTarget(profile.headline, profile.rawText ?? ''),
-    location: s.profile ? s.location : profile.location.split(',').pop()?.trim() || 'India',
-    status: 'Your LinkedIn profile is saved. Next: say what you are looking for.',
-  }));
-}
 function statusView(s: NetworkState): NetworkState {
   // Polls are metadata only. Exact CV/profile text is read by the background
-  // when needed for a user-initiated ChatGPT job; never sent on each sidepanel poll.
-  // Only the qualification ids read from that text go to the panel, to pre-tick its checklist.
-  const suggestedSpecializations = s.profile
-    ? suggestSpecializationsFromProfile({
-        headline: s.profile.headline,
-        sections: s.profile.sections,
-        rawText: s.profile.rawText,
-        cvText: s.cv?.text,
-      })
-    : [];
+  // when needed for a user-initiated AI job; never sent on each sidepanel poll.
+  const suggestedSpecializations =
+    s.profile || s.cv?.text
+      ? suggestSpecializationsFromProfile({
+          headline: s.profile?.headline ?? '',
+          sections: s.profile?.sections,
+          rawText: s.profile?.rawText ?? '',
+          cvText: s.cv?.text,
+        })
+      : [];
   return {
     ...s,
     suggestedSpecializations,
@@ -156,503 +87,33 @@ export function registerNetworkMessages(): void {
   chrome.runtime.onMessage.addListener((input: unknown, sender, respond) => {
     const auth = authorization.safeParse(input);
     if (auth.success) {
-      if (!trustedSite(sender, chrome.runtime.id) || !profileUrl(sender.url ?? '')) {
-        respond({ allowed: false });
-        return false;
-      }
-      void (async () => {
-        let allowed = false;
-        await updateNetwork(s => {
-          const i = s.intent;
-          const senderProfile = profileUrl(sender.url ?? '');
-          allowed =
-            !!i &&
-            (i.manual ? true : s.active && i.revision === s.revision) &&
-            i.id === auth.data.id &&
-            i.tabId === sender.tab?.id &&
-            (i.url === senderProfile || profileUrl(i.url) === senderProfile) &&
-            Date.now() - i.at < 120000 &&
-            (auth.data.claim ? !i.claimed : i.claimed);
-          if (allowed && i && auth.data.claim) i.claimed = true;
-          return s;
-        });
-        return allowed;
-      })()
-        .then(allowed => respond({ allowed }))
-        .catch(() => respond({ allowed: false }));
-      return true;
+      respond({ allowed: false, error: LINKEDIN_COMPLIANCE_NOTICE });
+      return false;
     }
     const referral = referralMessage.safeParse(input);
     if (referral.success) {
-      // Sent by the two referral buttons on a LinkedIn job page.
-      if (!trustedSite(sender, chrome.runtime.id)) {
-        respond({ ok: false });
-        return false;
-      }
-      if (sender.tab?.id !== undefined) void chrome.sidePanel?.open?.({ tabId: sender.tab.id }).catch(() => undefined); // show progress where the person can see it
-      const { mode, job } = referral.data;
-      void (async () => queueReferral(job, mode))()
-        .then(respond)
-        .catch(() => respond({ ok: false, message: 'Something went wrong. Open Referral Scout for details.' }));
-      return true;
+      respond({ ok: false, message: LINKEDIN_COMPLIANCE_NOTICE });
+      return false;
     }
     const thread = threadMessage.safeParse(input);
     if (thread.success) {
-      // Sent from an open LinkedIn conversation. Contacts on the Referral Scout list get synced; any other open
-      // LinkedIn conversation can still use on-demand reply drafting without saving or tracking the stranger.
-      if (!trustedSite(sender, chrome.runtime.id)) {
-        respond({ ours: false });
-        return false;
-      }
-      const { action, id, name, messages, url, headline, goal, userContext, includeCv, tweak, useFallback } = thread.data;
-      void (async () => {
-        const state = await getNetwork(),
-          person = contactForThread(state.contacts, id, name, url ? (profileUrl(url) ?? undefined) : undefined);
-        if (person) {
-          const changed =
-            (['attention', 'connected', 'review'].includes(person.state) &&
-              (messages.some(m => !m.mine) || wroteYourself(messages, person.invitationNote))) ||
-            (!!id && person.messagingId !== id) ||
-            JSON.stringify(person.thread ?? []) !== JSON.stringify(messages);
-          if (changed)
-            await updateNetwork(s => {
-              const p = s.contacts.find(x => x.url === person.url);
-              if (!p) return s;
-              if (id) p.messagingId = id;
-              p.thread = messages;
-              // A message from them is a reply, whether or not it has been read or answered.
-              if (!p.outcome && messages.some(m => !m.mine)) {
-                p.outcome = 'replied';
-                p.outcomeAt = Date.now();
-              }
-              // They answered, or you wrote to them yourself: the extension stops sending and stops asking for attention.
-              if (messages.some(m => !m.mine) || wroteYourself(messages, p.invitationNote)) inConversation(p);
-              return s;
-            });
-        }
-        const directJob = person ? (state.referralJobs ?? []).find(j => j.url === person.referralJob) : undefined,
-          settings = state.settings;
-        const effectiveHeadline = person?.headline || headline || '';
-        const inferredCompany = person?.companyName || companyOf(effectiveHeadline) || directJob?.company || '';
-        const matchedJobs: MatchedCompanyJob[] = [];
-        const seenJobUrls = new Set<string>();
-        const pushMatch = (item: { title: string; company: string; url: string; fitNote?: string | undefined }) => {
-          if (!item.url || seenJobUrls.has(item.url)) return;
-          seenJobUrls.add(item.url);
-          const jid = jobIdOf(item.url);
-          matchedJobs.push({
-            title: humanizeJobTitle(item.title),
-            company: humanizeCompanyName(item.company),
-            url: item.url,
-            ...(jid ? { id: jid } : {}),
-            ...(item.fitNote ? { fitNote: item.fitNote } : {}),
-          });
-        };
-        if (directJob) pushMatch(directJob);
-        if (inferredCompany) {
-          for (const j of state.referralJobs ?? []) {
-            if (companyMatches(j.company, inferredCompany)) pushMatch(j);
-          }
-          for (const j of state.jobSearch?.found ?? []) {
-            if (companyMatches(j.company, inferredCompany)) pushMatch({ title: j.title, company: j.company, url: j.url, fitNote: j.why });
-          }
-          for (const item of state.saved ?? []) {
-            if (item.type === 'job' && item.company && companyMatches(item.company, inferredCompany)) {
-              pushMatch({ title: item.title, company: item.company, url: item.url });
-            }
-          }
-        }
-        const topMatched = matchedJobs.slice(0, 3);
-
-        let dossierHighlights: string | undefined;
-        let topStrength = '';
-        if (dossierUsable(state) && state.dossier) {
-          try {
-            const d = JSON.parse(state.dossier) as Record<string, unknown>;
-            const list = (k: string, max = 4) =>
-              Array.isArray(d[k])
-                ? d[k]
-                    .slice(0, max)
-                    .map((x: unknown) =>
-                      typeof x === 'string'
-                        ? x
-                        : x && typeof x === 'object' && 'detail' in x
-                          ? String((x as { detail: unknown }).detail)
-                          : '',
-                    )
-                    .filter(Boolean)
-                : [];
-            const strengths = list('targetRoleStrengths', 4);
-            const experience = list('experience', 4);
-            topStrength = (strengths[0] || experience[0] || '').slice(0, 64);
-            dossierHighlights = JSON.stringify({
-              summary: typeof d.summary === 'string' ? d.summary.slice(0, 300) : '',
-              strengths,
-              experience,
-              education: list('education', 3),
-              projects: list('projects', 3),
-              skills: list('skills', 8),
-            }).slice(0, 1800);
-          } catch {
-            dossierHighlights = state.dossier.slice(0, 1500);
-          }
-        }
-
-        const lastTouchAt = person ? person.messagedAt || person.requestedAt || 0 : 0;
-        const lastContactedDaysAgo = lastTouchAt > 0 ? Math.max(0, Math.floor((Date.now() - lastTouchAt) / DAY)) : undefined;
-        const analysis = analyzeThreadState(messages, {
-          hasMatchedJob: topMatched.length > 0,
-          lastContactedDaysAgo,
-          category: person?.category,
-        });
-        const first = (person?.name ?? name).split(/\s+/)[0] ?? name;
-        const contextChips: string[] = [];
-        if (topMatched[0]) {
-          contextChips.push(`Mention ${topMatched[0].title} at ${topMatched[0].company}`);
-          if (topMatched[0].id && !analysis.jobLinkSharedInChat) {
-            contextChips.push(`Include Job ID ${topMatched[0].id} & link`);
-          }
-        }
-        if (topStrength) {
-          contextChips.push(`Highlight: ${topStrength}`);
-        }
-
-        // What the conversation page shows about this person: Referral Scout history (if tracked) + live CV/headline/job context.
-        if (action === 'sync') {
-          if (!person) {
-            return {
-              ours: false,
-              canDraft: true,
-              info: {
-                first,
-                job: null,
-                history: '',
-                headline: effectiveHeadline,
-                hasCv: !!state.cv,
-                cvSharedInThread: analysis.cvSharedInChat,
-                matchedJobs: topMatched,
-                contextChips,
-                analysis,
-              },
-            };
-          }
-          return {
-            ours: true,
-            canDraft: true,
-            info: {
-              first,
-              job: directJob ? { title: directJob.title, company: directJob.company, url: directJob.url } : null,
-              history: historyLine({
-                ...person,
-                ...(messages.some(m => !m.mine) && !person.outcome ? { outcome: 'replied' as const } : {}),
-              }),
-              headline: effectiveHeadline,
-              hasCv: !!state.cv,
-              cvSharedInThread: analysis.cvSharedInChat,
-              matchedJobs: topMatched,
-              contextChips,
-              analysis,
-            },
-          };
-        }
-
-        if (useFallback) {
-          const text = fallbackReply({
-            firstName: first,
-            company: inferredCompany || undefined,
-            intent: goal || analysis.recommendedIntent || 'Ask for Referral',
-            job: topMatched[0],
-            cvSharedInChat: analysis.cvSharedInChat,
-            includeCv: includeCv ?? !analysis.cvSharedInChat,
-            tweak,
-          });
-          return { ok: true, text };
-        }
-
-        const me = state.profile?.name ?? 'the sender';
-        const profileHeadline =
-          state.profile?.headline && !/^verify\b|verification/i.test(state.profile.headline) ? state.profile.headline : '';
-        const aboutText = `${profileHeadline}${profileHeadline ? '. ' : ''}${(state.cv?.text || state.profile?.about || '').slice(0, 1500)}`;
-        const prompt = replyPrompt({
-          me,
-          about: aboutText,
-          ...(dossierHighlights ? { dossier: dossierHighlights } : {}),
-          roles: settings?.roles?.length ? settings.roles : state.target ? [state.target] : [],
-          hasCv: !!state.cv,
-          ...(state.cv?.name ? { cvName: state.cv.name } : {}),
-          cvSharedInThread: analysis.cvSharedInChat,
-          ...(includeCv !== undefined ? { includeCv } : {}),
-          isTrackedContact: !!person,
-          ...(goal ? { userGoal: goal } : {}),
-          ...(userContext ? { userContext } : {}),
-          ...(tweak ? { tweak } : {}),
-          person: {
-            name: person?.name ?? name,
-            headline: effectiveHeadline,
-            ...(inferredCompany ? { companyName: inferredCompany } : {}),
-            ...(person?.category ? { category: person.category } : {}),
-            ...(person?.reason ? { reason: person.reason } : {}),
-            ...(person?.invitationNote ? { invitationNote: person.invitationNote } : {}),
-          },
-          job: directJob
-            ? {
-                title: directJob.title,
-                company: directJob.company,
-                url: directJob.url,
-                ...(directJob.fitNote ? { fitNote: directJob.fitNote } : {}),
-              }
-            : undefined,
-          ...(topMatched.length ? { matchedJobs: topMatched } : {}),
-          ...(lastContactedDaysAgo !== undefined ? { lastContactedDaysAgo } : {}),
-          messages,
-        });
-        const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile?.url ?? '', '', {
-          startMs: 40_000,
-          totalMs: 120_000,
-          priority: thread.data.priority ?? 'interactive',
-        });
-        let answer: unknown;
-        try {
-          answer = extractJson(raw);
-        } catch {
-          answer = raw; // ChatGPT sometimes answers in plain prose instead of JSON
-        }
-        // ChatGPT does not always use the exact key we asked for; accept the text under any common key, or a bare string.
-        const pickReply = (a: unknown): string => {
-          if (typeof a === 'string') return a;
-          if (a && typeof a === 'object')
-            for (const k of ['reply', 'text', 'message', 'response', 'content', 'draft']) {
-              const v = (a as Record<string, unknown>)[k];
-              if (typeof v === 'string') return v;
-            }
-          return '';
-        };
-        const text = z.string().trim().min(5).parse(pickReply(answer).slice(0, 1500));
-        return { ok: true, text };
-      })()
-        .then(respond)
-        .catch((error: unknown) =>
-          respond(
-            action === 'draft'
-              ? {
-                  ok: false,
-                  error: `ChatGPT could not draft a reply: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`,
-                }
-              : { ours: false },
-          ),
-        );
-      return true;
+      respond({ ours: false, restricted: true, error: LINKEDIN_COMPLIANCE_NOTICE });
+      return false;
     }
     const remember = rememberMessage.safeParse(input);
     if (remember.success) {
-      // Sent by the Remember button on a LinkedIn page. Only the top frame of a real LinkedIn tab may use it.
-      if (!trustedSite(sender, chrome.runtime.id)) {
-        respond({ saved: null });
-        return false;
-      }
-      const { action, item } = remember.data;
-      void (async () => {
-        let result: SavedItem | null = null;
-        const before = (await getNetwork()).saved?.find(x => x.url === item.url);
-        if (action === 'get' && (!before || !item.relation || before.relation === item.relation)) return before ?? null; // nothing to write
-        await updateNetwork(s => {
-          const list = s.saved ?? [],
-            old = list.find(x => x.url === item.url);
-          if (action === 'remove') {
-            s.saved = list.filter(x => x.url !== item.url);
-            if (item.type === 'person') {
-              s.contacts = s.contacts.filter(
-                c => !(c.url === item.url && c.state === 'found' && c.reason.startsWith('Saved from LinkedIn')),
-              );
-            }
-            return s;
-          }
-          if (action === 'get') {
-            if (old && item.relation) {
-              if (old.relation === 'pending' && item.relation === 'connected') {
-                old.acceptedAt = Date.now();
-                s.status = `${old.title} accepted your connection request.${old.note ? ` Your note: ${old.note}` : ''}`;
-              }
-              old.relation = item.relation;
-            }
-            result = old ?? null;
-            return s;
-          }
-          const now = Date.now();
-          result = { ...old, ...item, note: item.note || old?.note || '', savedAt: old?.savedAt ?? now };
-          s.saved = [result, ...list.filter(x => x.url !== item.url)].slice(0, 5000);
-          if (item.type === 'person') {
-            const existing = s.contacts.find(c => c.url === item.url);
-            const reason = result.note ? `Saved from LinkedIn: ${result.note}` : 'Saved from LinkedIn profile';
-            if (existing) {
-              if (item.subtitle) existing.headline = item.subtitle;
-              if (item.company) existing.companyName = item.company;
-              if (existing.state === 'found') existing.reason = reason;
-            } else {
-              s.contacts.unshift({
-                url: item.url,
-                name: item.title,
-                headline: item.subtitle,
-                ...(item.company ? { companyName: item.company } : {}),
-                direct: item.relation === 'connected',
-                score: 85,
-                state: item.relation === 'connected' ? 'connected' : item.relation === 'pending' ? 'pending' : 'found',
-                reason,
-                addedAt: now,
-                requestedAt: item.relation === 'pending' ? now : 0,
-                checkedAt: now,
-                messagedAt: 0,
-                location: '',
-                about: '',
-                invitationNote: '',
-                message: '',
-              });
-            }
-          }
-          return s;
-        });
-        if (item.type === 'person' && action !== 'get') void importContacts().catch(() => undefined);
-        return result;
-      })()
-        .then(saved => respond({ saved }))
-        .catch(() => respond({ saved: null }));
-      return true;
+      respond({ saved: null, error: LINKEDIN_COMPLIANCE_NOTICE });
+      return false;
     }
     const draftConnect = draftConnectMessage.safeParse(input);
     if (draftConnect.success) {
-      if (!trustedSite(sender, chrome.runtime.id)) {
-        respond({ ok: false, error: 'Blocked.' });
-        return false;
-      }
-      const { item } = draftConnect.data;
-      void (async () => {
-        const s = await getNetwork();
-        if (!s.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
-        const contact: NetworkContact = {
-          url: item.url,
-          name: item.title,
-          headline: item.subtitle,
-          ...(item.company ? { companyName: item.company } : {}),
-          direct: false,
-          score: 85,
-          state: 'found',
-          reason: item.note ? `Saved from LinkedIn: ${item.note}` : 'Saved from LinkedIn profile',
-          addedAt: Date.now(),
-          requestedAt: 0,
-          checkedAt: 0,
-          messagedAt: 0,
-          location: '',
-          about: '',
-          invitationNote: '',
-          message: '',
-        };
-        try {
-          const aiNote = await prepareInvitation(s, contact, 200, AbortSignal.timeout(45_000));
-          return { ok: true, note: aiNote.slice(0, 200), source: 'chatgpt' as const };
-        } catch {
-          const fallback = renderNote(s.settings ?? defaultSettings, s.target, contact, s.profile.name).slice(0, 200);
-          return { ok: true, note: fallback, source: 'template' as const };
-        }
-      })()
-        .then(respond)
-        .catch(err => respond({ ok: false, error: err instanceof Error ? err.message : 'Could not draft an invitation note.' }));
-      return true;
+      respond({ ok: false, error: LINKEDIN_COMPLIANCE_NOTICE });
+      return false;
     }
     const connectNow = connectNowMessage.safeParse(input);
     if (connectNow.success) {
-      if (!trustedSite(sender, chrome.runtime.id) || sender.tab?.id === undefined) {
-        respond({ ok: false, error: 'Refresh this LinkedIn tab and try again.' });
-        return false;
-      }
-      const tabId = sender.tab.id;
-      const { item, body } = connectNow.data;
-      void (async () => {
-        const s0 = await getNetwork();
-        if (!s0.profile) throw new Error('Set up Referral Scout with your LinkedIn profile first.');
-        const intentId = crypto.randomUUID();
-        const now = Date.now();
-        await updateNetwork(s => {
-          const old = (s.saved ?? []).find(x => x.url === item.url);
-          const savedItem: SavedItem = {
-            ...old,
-            ...item,
-            note: item.note || old?.note || '',
-            savedAt: old?.savedAt ?? now,
-          };
-          s.saved = [savedItem, ...(s.saved ?? []).filter(x => x.url !== item.url)].slice(0, 5000);
-          s.intent = {
-            id: intentId,
-            tabId,
-            url: item.url,
-            kind: 'connect',
-            at: now,
-            body,
-            revision: s.revision,
-            claimed: false,
-            manual: true,
-          };
-          return s;
-        });
-        const result = z
-          .object({ state: z.enum(['pending', 'connected']), noteSent: z.boolean().optional() })
-          .parse(
-            await networkCommand(
-              tabId,
-              { action: 'connect', url: item.url, intentId, body, noteMode: body.trim() ? 'preferred' : 'none' },
-              AbortSignal.timeout(30_000),
-            ),
-          );
-        const sentAt = Date.now();
-        await updateNetwork(s => {
-          const savedItem = (s.saved ?? []).find(x => x.url === item.url);
-          if (savedItem) savedItem.relation = result.state;
-          const existing = s.contacts.find(c => c.url === item.url);
-          if (existing) {
-            existing.state = result.state;
-            if (result.state === 'pending') {
-              existing.requestedAt = sentAt;
-              existing.nextCheckAt = sentAt + 3 * DAY;
-            }
-            if (body) existing.invitationNote = body;
-            existing.reason = `Invitation confirmed Pending${result.noteSent === false && body ? ' (sent without a note: LinkedIn did not offer one)' : ''}.`;
-          } else {
-            s.contacts.unshift({
-              url: item.url,
-              name: item.title,
-              headline: item.subtitle,
-              ...(item.company ? { companyName: item.company } : {}),
-              direct: result.state === 'connected',
-              score: 85,
-              state: result.state,
-              reason: `Invitation confirmed Pending${result.noteSent === false && body ? ' (sent without a note: LinkedIn did not offer one)' : ''}.`,
-              addedAt: sentAt,
-              requestedAt: result.state === 'pending' ? sentAt : 0,
-              checkedAt: sentAt,
-              messagedAt: 0,
-              location: '',
-              about: '',
-              invitationNote: body,
-              message: '',
-            });
-          }
-          if (result.state === 'pending') {
-            s.actions.push({
-              at: sentAt,
-              kind: 'connect',
-              url: item.url,
-              confirmed: true,
-              idempotencyKey: `${s.profile!.url}|${item.url}|connect|${sentAt}`,
-            });
-          }
-          s.status = `Connection request sent to ${item.title}.`;
-          return s;
-        });
-        void importContacts().catch(() => undefined);
-        return { ok: true, state: result.state, noteSent: result.noteSent };
-      })()
-        .then(respond)
-        .catch(err => respond({ ok: false, error: err instanceof Error ? err.message : 'Could not send connection request.' }));
-      return true;
+      respond({ ok: false, error: LINKEDIN_COMPLIANCE_NOTICE });
+      return false;
     }
     if (!trustedExtension(sender, chrome.runtime.id)) return false;
     const parsed = networkRequest.safeParse(input);
@@ -683,41 +144,32 @@ export function registerNetworkMessages(): void {
       if (req.action === 'ownerData') return getNetwork();
       if (req.action === 'export') {
         const state = await getNetwork();
-        return { ...state, aiTaskMetadata: (await all('aiJobs')).filter(j => j.owner === state.profile?.url) };
+        return {
+          ...state,
+          aiTaskMetadata: (await all('aiJobs')).filter(j => !state.profile?.url || j.owner === state.profile.url),
+        };
       }
       if (req.action === 'diagnostics') {
         const state = statusView(await getNetwork());
         const jobs = (await all('aiJobs'))
-          .filter(j => j.owner === state.profile?.url)
+          .filter(j => !state.profile?.url || j.owner === state.profile.url)
           .map(j => ({ stage: j.stage, updatedAt: j.updatedAt, tab: j.tab, error: j.error, id: j.id }));
         return { ...state, diagnostics: jobs };
       }
       if (req.action === 'selfTest') {
-        const tabs = await chrome.tabs.query({ url: ['https://www.linkedin.com/*', 'https://linkedin.com/*'] });
-        const tab = tabs.find(t => t.active) ?? tabs[0];
-        if (!tab?.id) throw new Error('Open a LinkedIn people search or a profile in a tab first.');
-        const result = await networkCommand(tab.id, { action: 'selftest' }, new AbortController().signal);
-        return { ...statusView(await getNetwork()), selfTest: result };
+        throw new LinkedInRestrictedError('people-search-dom', LINKEDIN_COMPLIANCE_NOTICE);
       }
       if (req.action === 'pause') {
         await pauseNetwork();
         return statusView(await getNetwork());
       }
       const signal = new AbortController().signal;
-      // Only reading your own profile needs the LinkedIn tab to itself. Everything else (approving, editing, skipping,
-      // saving, a ChatGPT rewrite in its own window) runs alongside whatever outreach is doing and never waits for it.
-      let accepted = false;
-      const exclusive = req.action === 'import';
-      const owner = crypto.randomUUID();
-      if (exclusive) reportImportProgress('Checking that LinkedIn is available for a profile refresh…', 12, 18);
-      if (exclusive && !(await acquire(owner)))
-        throw new Error('Outreach is in the middle of a LinkedIn step. Your profile will be readable in a few seconds; try again.');
-      const timer = setInterval(() => {
-        if (exclusive) void renew(owner);
-      }, 20000);
       try {
         const current = await getNetwork();
-        if (req.action === 'consent') await updateNetwork(s => ({ ...s, usageConsent: true, usageConsentAt: Date.now() }));
+        if (req.action === 'consent') {
+          await updateNetwork(s => ({ ...s, usageConsent: true, usageConsentAt: Date.now() }));
+          void pingUsage().catch(() => undefined);
+        }
         if (req.action === 'revokeConsent')
           await updateNetwork(s => {
             const next = { ...s, usageConsent: false };
@@ -725,30 +177,7 @@ export function registerNetworkMessages(): void {
             return next;
           });
         if (req.action === 'import') {
-          if (current.active) throw new Error('Pause outreach before refreshing your profile.');
-          reportImportProgress('Preparing a safe profile refresh…', 18, 16);
-          // Profile reading is core functionality. Usage reporting is optional and must never gate access.
-          try {
-            await importProfile();
-            await clearAiJobs();
-            const me = (await getNetwork()).profile;
-            if (me && (await getNetwork()).usageConsent) await pingUsage(me.url, me.name);
-            await clearProgressTask('linkedin_import');
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : 'LinkedIn import could not complete.';
-            await publishProgressTask({
-              id: 'linkedin_import',
-              status: 'error',
-              percent: 100,
-              label: 'LinkedIn profile import paused',
-              detail: msg,
-              error: msg,
-              ctaLabel: 'Retry LinkedIn',
-              targetRoute: 'profile',
-              targetSelector: '[data-hud-target="linkedin"]',
-            });
-            throw err;
-          }
+          throw new LinkedInRestrictedError('profile-import-dom', LINKEDIN_COMPLIANCE_NOTICE);
         }
         if (req.action === 'save') {
           if (/\{(?!firstName\}|target\})[^}]*\}/.test(req.template))
@@ -799,7 +228,6 @@ export function registerNetworkMessages(): void {
         }
         if (req.action === 'saveCv') {
           if (current.active) throw new Error('Pause outreach before changing your CV.');
-          if (!current.profile) throw new Error('Read your own LinkedIn profile before adding a CV so text is linked to the right owner.');
           await clearAiJobs();
           if (req.file) await saveCvFile({ name: req.name, type: req.type || 'application/pdf', data: req.file });
           await updateNetwork(s => ({
@@ -823,15 +251,6 @@ export function registerNetworkMessages(): void {
             }),
             status: `CV saved (${req.text.length.toLocaleString()} characters${req.file ? '' : ', text only'}). ${req.file ? 'The file is kept on this device for application forms.' : 'Upload the file again to use it in application forms.'}`,
           }));
-          /*
-           * A new CV makes the structured AI review obsolete, and that review is the one task that uses ChatGPT's
-           * slow thinking mode. Re-running it automatically would spend the most expensive call there is, open a
-           * tab and take minutes, every time somebody tries another draft of their CV — so it is offered on the
-           * Candidate profile screen instead, and applications read the CV directly until then.
-           *
-           * With an API key it costs no ChatGPT tab, no plan quota and a few seconds, and the person has already
-           * chosen to pay per use, so there it is simply rebuilt. It can never fail the CV save.
-           */
           void (async () => {
             if (!(await apiConfig())) return;
             await processProfileWithChatGPT();
@@ -865,16 +284,16 @@ export function registerNetworkMessages(): void {
         }
         if (req.action === 'importDossier' || req.action === 'recoverAi') {
           if (current.active) throw new Error('Pause outreach before saving a dossier.');
-          if (!current.profile) throw new Error('Read your own LinkedIn profile first.');
-          const dossier = req.action === 'importDossier' ? validatedDossier(req.text) : await recoverDossier(current.profile.url);
+          const dossier =
+            req.action === 'importDossier' ? validatedDossier(req.text) : await recoverDossier(current.profile?.url ?? 'local-candidate');
           await updateNetwork(s => ({
             ...s,
             dossier,
             dossierSavedAt: Date.now(),
             status:
               req.action === 'importDossier'
-                ? 'Pasted ChatGPT reply validated and saved as your dossier.'
-                : 'Reply recovered from the ChatGPT conversation, validated and saved.',
+                ? 'Pasted AI reply validated and saved as your dossier.'
+                : 'Reply recovered from your AI conversation, validated and saved.',
           }));
         }
         if (req.action === 'resetAi') {
@@ -884,45 +303,34 @@ export function registerNetworkMessages(): void {
         }
         if (req.action === 'prepare') {
           const person = current.contacts.find(p => p.url === req.url);
-          if (!person || !current.profile) throw new Error('Read your LinkedIn profile first.');
-          if (person.direct) throw new Error('ChatGPT rewriting is for invitations and follow-ups. Edit this message directly instead.');
+          if (!person) throw new Error('That person is no longer on your list.');
+          const forDraft: NetworkState = current.profile
+            ? current
+            : {
+                ...current,
+                profile: {
+                  url: 'local-candidate',
+                  name: 'Candidate',
+                  headline: current.target || '',
+                  location: current.location || '',
+                  about: '',
+                },
+              };
           const message = person.acceptedAt
-            ? await prepareIntroduction(current, person, signal)
-            : await prepareInvitation(current, person, 200, signal);
+            ? await prepareIntroduction(forDraft, person, signal)
+            : await prepareInvitation(forDraft, person, 200, signal);
           await updateNetwork(s => {
             const p = s.contacts.find(x => x.url === person.url);
             if (p)
               if (p.acceptedAt) p.message = message;
               else p.invitationNote = message;
-            return { ...s, status: `Draft prepared for ${person.name}. No LinkedIn message was sent.` };
+            return { ...s, status: `Draft prepared for ${person.name}. Copy or send manually outside LinkedIn.` };
           });
         }
         if (req.action === 'start') {
-          const after = await getNetwork();
-          if (!after.profile) throw new Error('Read your own LinkedIn profile first.');
-          await updateNetwork(s => {
-            if (s.revision !== after.revision) throw new Error('Outreach was paused while processing; start again when ready.');
-            // v0.9.0 read a hidden "1st" label and wrongly set people aside as already connected; give them another look.
-            for (const p of s.contacts)
-              if (p.state === 'skipped' && /^Already connected before this campaign/.test(p.reason) && !p.requestedAt) {
-                p.state = 'shortlisted';
-                p.reason = 'Queued again after a wrong "already connected" reading.';
-              }
-            return {
-              ...s,
-              active: true,
-              scope: 'all' as const,
-              revision: s.revision + 1,
-              status:
-                s.settings?.outreachMode === 'automatic'
-                  ? 'Outreach started. Invitations are sent automatically within your limits.'
-                  : 'Outreach started. Finding people and drafting notes for you to approve.',
-            };
-          });
-          await chrome.alarms.create('network-tick', { periodInMinutes: 1 });
+          throw new LinkedInRestrictedError('connection-send-dom', LINKEDIN_COMPLIANCE_NOTICE);
         }
         if (req.action === 'approve') {
-          // Approving never blocks: the message joins a short send queue and outreach sends it in turn, a few seconds apart.
           await updateNetwork(s => {
             const waiting = s.contacts.filter(
               p => p.state === 'review' && p.approvalKind && !p.approved && (req.url === '*' || p.url === req.url),
@@ -930,18 +338,14 @@ export function registerNetworkMessages(): void {
             if (!waiting.length) throw new Error('There is no message waiting for approval here.');
             for (const p of waiting) {
               p.approved = true;
-              p.reason = 'Approved. It will be sent in turn, a few seconds after the previous one.';
+              p.reason = 'Approved for manual sending outside LinkedIn.';
             }
             s.status =
               waiting.length === 1
-                ? `Approved for ${waiting[0]!.name}. Sending shortly.`
-                : `${waiting.length} messages approved. They are sent one after another.`;
+                ? `Approved draft for ${waiting[0]!.name}. Copy or send outside LinkedIn.`
+                : `${waiting.length} drafts approved for manual sending outside LinkedIn.`;
             return s;
           });
-          void updateNetwork(s => {
-            delete s.paused;
-            return s;
-          }).then(() => networkTick());
         }
         if (req.action === 'unapprove')
           await updateNetwork(s => {
@@ -975,8 +379,9 @@ export function registerNetworkMessages(): void {
         if (req.action === 'editDraft' || req.action === 'templateDraft')
           await updateNetwork(s => {
             const p = s.contacts.find(x => x.url === req.url);
-            if (!p || !s.profile || ['pending', 'messaged', 'requesting', 'messaging'].includes(p.state))
+            if (!p || ['pending', 'messaged', 'requesting', 'messaging'].includes(p.state))
               throw new Error('This message can no longer be changed.');
+            const senderName = s.profile?.name || 'Candidate';
             const forMessage = !!p.acceptedAt || !!p.direct;
             const job = p.referralJob ? s.referralJobs?.find(j => j.url === p.referralJob) : undefined;
             const text =
@@ -984,79 +389,31 @@ export function registerNetworkMessages(): void {
                 ? req.text
                 : job
                   ? forMessage
-                    ? referralAsk(job, p, s.profile.name, !p.direct)
-                    : fitNote(referralNote(job, p, s.profile.name))
+                    ? referralAsk(job, p, senderName, !p.direct)
+                    : fitNote(referralNote(job, p, senderName))
                   : p.direct
-                    ? directMessage(s, p, s.profile.name)
+                    ? directMessage(s, p, senderName)
                     : forMessage
-                      ? introduction(s, p, s.profile.name)
-                      : renderNote(s.settings ?? defaultSettings, s.target, p, s.profile.name);
+                      ? introduction(s, p, senderName)
+                      : renderNote(s.settings ?? defaultSettings, s.target, p, senderName);
             if (!forMessage && text.length > 200)
-              throw new Error(`LinkedIn allows 200 characters in an invitation note; this is ${text.length}.`);
+              throw new Error(`Invitation note length is capped at 200 characters; this draft is ${text.length}.`);
             if (forMessage) p.message = text;
             else p.invitationNote = text;
             return s;
           });
-        if (req.action === 'askReferral')
-          await updateNetwork(s => {
-            const p = s.contacts.find(x => x.url === req.url);
-            if (!p || p.state !== 'found') throw new Error('This person is already queued or has been contacted.');
-            p.state = p.direct ? 'connected' : 'shortlisted';
-            p.auto = true;
-            if (!s.active) {
-              s.active = true;
-              s.revision++;
-              s.scope = 'referrals';
-            }
-            s.status = `${p.name} queued. ${p.direct ? 'A message' : 'An invitation'} goes out in turn.`;
-            return s;
-          });
-        const referralsOn = (s: NetworkState): void => {
-          if (!s.active) {
-            s.active = true;
-            s.revision++;
-            s.scope = 'referrals';
-          }
-        };
-        if (req.action === 'findJobs') {
-          if (!current.profile)
-            throw new Error('Read your LinkedIn profile first. Open Candidate profile, sign in to LinkedIn, then choose “Read profile”.');
-          if (current.jobSearch?.status === 'finding')
-            throw new Error('Your LinkedIn job search is already running. Check Activity or Jobs for progress.');
-          await updateNetwork(s => ({
-            ...s,
-            jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: Date.now() },
-            status: 'Starting your job search…',
-          }));
-          void publishProgressTask({
-            id: 'job_search',
-            status: 'running',
-            percent: 14,
-            label: 'Opening LinkedIn Jobs search…',
-            detail: 'Checking target roles against your CV in a background tab',
-            ctaLabel: 'View jobs →',
-            targetRoute: 'jobs',
-            etaSeconds: 30,
-          });
+        if (req.action === 'askReferral') {
+          throw new LinkedInRestrictedError('referral-discovery-dom', LINKEDIN_COMPLIANCE_NOTICE);
         }
-        if (req.action === 'resume')
-          await updateNetwork(s => {
-            // After a pause, exactly what was running comes back: sending only if it was on, with the same scope. Without a pause this is "Resume sending".
-            const back = s.paused ? s.resumeTo : undefined;
-            if (back) {
-              if (back.active && !s.active) {
-                s.active = true;
-                s.revision++;
-              }
-              if (back.scope) s.scope = back.scope;
-            } else referralsOn(s);
-            delete s.paused;
-            delete s.resumeTo;
-            s.failureStreak = 0;
-            const left = unfinished(s, s.active);
-            s.status = left.length ? `Resumed: ${left.join('; ')}.` : 'Resumed. Nothing was left unfinished.';
-            return s;
-          });
+        if (req.action === 'findJobs') {
+          throw new LinkedInRestrictedError(
+            'job-search-dom',
+            'LinkedIn job scraping is restricted in v0.62.0. Use Multi-Portal Discovery in Jobs instead.',
+          );
+        }
+        if (req.action === 'resume') {
+          throw new LinkedInRestrictedError('connection-send-dom', LINKEDIN_COMPLIANCE_NOTICE);
+        }
         if (req.action === 'cancelJobSearch') {
           await updateNetwork(s => {
             delete s.jobSearch;
@@ -1065,54 +422,12 @@ export function registerNetworkMessages(): void {
           });
           await clearProgressTask('job_search');
         }
-        if (req.action === 'pickJobs')
-          await updateNetwork(s => {
-            const search = s.jobSearch;
-            if (!search || search.status === 'finding') throw new Error('The job list is not ready yet.');
-            const chosen = search.found.filter(j => req.ids.includes(j.id));
-            if (!chosen.length) throw new Error('Tick at least one company.');
-            const list = s.referralJobs ?? (s.referralJobs = []);
-            for (const j of chosen.reverse()) {
-              // What the description ranking said about the fit travels with the job, so outreach can mention it.
-              const fitNote = j.prioritized ? (j.why || (j.matched?.length ? `matches ${j.matched.join(', ')}` : '')).slice(0, 160) : '';
-              if (!list.some(r => sameJob(r, j)))
-                // the same opening is never taken on twice
-                list.unshift({
-                  url: j.url,
-                  title: j.title,
-                  company: j.company,
-                  location: j.location,
-                  mode: 'referral',
-                  addedAt: Date.now(),
-                  cursor: 0,
-                  found: 0,
-                  perCompany: req.perCompany,
-                  ...(fitNote ? { fitNote } : {}),
-                });
-            }
-            s.referralJobs = list; // every job is kept
-            search.found = search.found.filter(j => !req.ids.includes(j.id)).map(j => ({ ...j, picked: false }));
-            search.status = 'working';
-            referralsOn(s);
-            s.status = `${chosen.length} ${chosen.length === 1 ? 'company' : 'companies'} chosen. Finding who can refer you, one company at a time.`;
-            return s;
-          });
-        if (req.action === 'referralDecision')
-          await updateNetwork(s => {
-            const job = s.referralJobs?.find(j => j.url === req.url);
-            if (!job) throw new Error('This job is no longer in Referrals.');
-            job.decision = req.widen ? 'widen' : 'known';
-            delete job.waiting;
-            if (!req.widen) {
-              job.finishedAt = Date.now();
-              queueBest(s, job);
-            }
-            referralsOn(s);
-            s.status = req.widen
-              ? `${job.company}: also looking for stronger referrers.`
-              : `${job.company}: asking only the people you already know.`;
-            return s;
-          });
+        if (req.action === 'pickJobs') {
+          throw new LinkedInRestrictedError('referral-discovery-dom', LINKEDIN_COMPLIANCE_NOTICE);
+        }
+        if (req.action === 'referralDecision') {
+          throw new LinkedInRestrictedError('referral-discovery-dom', LINKEDIN_COMPLIANCE_NOTICE);
+        }
         if (req.action === 'removeReferralJob')
           await updateNetwork(s => {
             s.referralJobs = (s.referralJobs ?? []).filter(j => j.url !== req.url);
@@ -1173,8 +488,9 @@ export function registerNetworkMessages(): void {
             status: `API key saved. ChatGPT questions now go to the OpenAI API (${req.model}); no ChatGPT page is opened.`,
           }));
         }
-        if (req.action === 'checkNow')
-          await updateNetwork(s => ({ ...s, checkRequested: true, status: 'Checking LinkedIn for accepted invitations and replies…' }));
+        if (req.action === 'checkNow') {
+          throw new LinkedInRestrictedError('connection-send-dom', LINKEDIN_COMPLIANCE_NOTICE);
+        }
         // Stop searching for jobs here and choose from what has been found so far.
         if (req.action === 'finishJobSearch') {
           await updateNetwork(s => {
@@ -1190,7 +506,7 @@ export function registerNetworkMessages(): void {
           });
           await clearProgressTask('job_search');
         }
-        // Stop looking for more people everywhere and reach out to those already found.
+        // Stop looking for more people everywhere; keep records already found without starting outreach.
         if (req.action === 'finishScans')
           await updateNetwork(s => {
             const open = (s.referralJobs ?? []).filter(j => j.finishedAt === undefined);
@@ -1198,21 +514,18 @@ export function registerNetworkMessages(): void {
             for (const j of open) {
               j.finishedAt = Date.now();
               delete j.waiting;
-              if (j.mode === 'referral') queueBest(s, j);
             }
-            referralsOn(s);
-            s.status = `Stopped searching at ${open.length} ${open.length === 1 ? 'company' : 'companies'}. Reaching out to the people already found.`;
+            s.status = `Stopped searches at ${open.length} ${open.length === 1 ? 'company' : 'companies'}. Existing records preserved.`;
             return s;
           });
-        // One company: stop searching it and go with who was found.
+        // One company: stop searching it and keep any people already saved.
         if (req.action === 'skipCompany')
           await updateNetwork(s => {
             const j = (s.referralJobs ?? []).find(j => j.url === req.url);
             if (!j || j.finishedAt !== undefined) throw new Error('That company is not being searched.');
             j.finishedAt = Date.now();
             delete j.waiting;
-            if (j.mode === 'referral') queueBest(s, j);
-            s.status = `${j.company}: search stopped. People already found are kept.`;
+            s.status = `${j.company}: search stopped. Saved records are kept.`;
             return s;
           });
         // One company: nobody else there is contacted. People already asked stay as they are.
@@ -1262,23 +575,8 @@ export function registerNetworkMessages(): void {
             delete s.undo;
             return s;
           });
-        // "Follow" on a follow-only profile: open it and follow, then take them out of Needs you.
         if (req.action === 'followNow') {
-          const target = current.contacts.find(x => x.url === req.url);
-          if (!target) throw new Error('That person is no longer on your list.');
-          const tab = await networkTab(target.url, signal);
-          await networkCommand(tab, { action: 'follow', url: target.url, intentId: crypto.randomUUID() }, signal);
-          await updateNetwork(s => {
-            const p = s.contacts.find(x => x.url === req.url);
-            if (p) {
-              p.followed = Date.now();
-              p.state = 'skipped';
-              delete p.followOnly;
-              p.reason = 'Followed on LinkedIn. Connecting is not available for this person; message them there if their profile is open.';
-            }
-            s.status = `Followed ${target.name}.`;
-            return s;
-          });
+          throw new LinkedInRestrictedError('connection-send-dom', LINKEDIN_COMPLIANCE_NOTICE);
         }
         // "Try again" on someone under Needs you: back into the queue, at the step they had reached.
         if (req.action === 'retry')
@@ -1366,11 +664,15 @@ export function registerNetworkMessages(): void {
           }
         }
         if (req.action === 'queueJobsForApply') {
+          const nonLinkedIn = req.urls.filter(u => !isLinkedInUrl(u));
+          if (!nonLinkedIn.length) {
+            throw new LinkedInRestrictedError('job-search-dom', LINKEDIN_COMPLIANCE_NOTICE);
+          }
           await syncFromNetwork().catch(() => undefined);
           const camp = await ensureDefaultCampaignFromNetwork().catch(() => null);
           const net = await getNetwork().catch(() => null);
           if (camp) {
-            const candidates = req.urls.map(url => {
+            const candidates = nonLinkedIn.map(url => {
               const refJob = (net?.referralJobs ?? []).find(r => r.url === url);
               const foundJob = net?.jobSearch?.found?.find(f => f.url === url);
               return {
@@ -1381,7 +683,7 @@ export function registerNetworkMessages(): void {
                 location: refJob?.location ?? foundJob?.location ?? '',
                 fit: foundJob?.fit ?? 75,
                 route: 'unknown' as const,
-                source: 'LinkedIn Jobs',
+                source: 'Job Discovery',
               };
             });
             await enqueueJobs(camp.id, candidates).catch(() => undefined);
@@ -1389,7 +691,7 @@ export function registerNetworkMessages(): void {
           await updateNetwork(s => ({
             ...s,
             applyQueue: [],
-            status: `${req.urls.length} ${req.urls.length === 1 ? 'job' : 'jobs'} added to the application queue.`,
+            status: `${nonLinkedIn.length} ${nonLinkedIn.length === 1 ? 'job' : 'jobs'} added to the application queue.`,
           }));
         }
         if (req.action === 'dequeueJobForApply') {
@@ -1406,30 +708,9 @@ export function registerNetworkMessages(): void {
             applyQueue: (s.applyQueue ?? []).filter(u => u !== req.url),
           }));
         }
-        accepted = true;
         return statusView(await getNetwork());
-      } finally {
-        clearInterval(timer);
-        if (exclusive) await release(owner);
-        if (
-          accepted &&
-          [
-            'start',
-            'askReferral',
-            'findJobs',
-            'pickJobs',
-            'referralDecision',
-            'resume',
-            'checkNow',
-            'finishJobSearch',
-            'finishScans',
-            'skipCompany',
-          ].includes(req.action)
-        )
-          void updateNetwork(s => {
-            delete s.paused;
-            return s;
-          }).then(() => networkTick());
+      } catch (err) {
+        throw err;
       }
     })()
       .then(data => respond({ ok: true, data }))

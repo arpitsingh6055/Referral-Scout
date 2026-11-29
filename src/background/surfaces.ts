@@ -7,12 +7,13 @@
  * background storage, and the user can change the toolbar default at any time.
  */
 
-import { publishActiveMission, publishProgressTask, readActiveMission, type MissionSurface } from '../shared/progress-store';
+import { LINKEDIN_COMPLIANCE_NOTICE, isLinkedInUrl } from '../shared/linkedin-boundary';
+import { publishActiveMission, readActiveMission, type MissionSurface } from '../shared/progress-store';
 import { applyControl } from '../shared/domain/campaign';
 import { activeCampaign, changeCampaign } from '../shared/persistence/campaign-store';
 import { read, write } from '../storage/state';
 import { trustedExtension, trustedSite } from '../validators/security';
-import { getNetwork, networkTick, pauseNetwork, updateNetwork } from './network';
+import { getNetwork, pauseNetwork } from './network';
 import { focusManagedTab, openManagedTab } from './network-browser';
 import { tick } from './runner';
 
@@ -77,107 +78,23 @@ export async function openPanel(tabId?: number): Promise<boolean> {
   return false;
 }
 
-const DEFAULT_LINKEDIN_URL = 'https://www.linkedin.com/jobs/';
-
-const safeLinkedInUrl = (raw?: string): string => {
-  if (!raw) return DEFAULT_LINKEDIN_URL;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol === 'https:' && (parsed.hostname === 'linkedin.com' || parsed.hostname.endsWith('.linkedin.com'))) {
-      return parsed.toString();
-    }
-  } catch {
-    // Fall back safely to LinkedIn Jobs.
+export async function openLinkedInWithSidePanel(targetUrl?: string): Promise<{ opened: boolean; error?: string }> {
+  if (targetUrl && isLinkedInUrl(targetUrl)) {
+    return { opened: false, error: LINKEDIN_COMPLIANCE_NOTICE };
   }
-  return DEFAULT_LINKEDIN_URL;
-};
-
-/**
- * Focuses (or opens) a LinkedIn tab in the user's normal browser window and programmatically opens the
- * Side Panel beside it so the user never has to hunt for the extension toolbar icon.
- */
-export async function openLinkedInWithSidePanel(targetUrl?: string): Promise<{ opened: boolean }> {
-  const url = safeLinkedInUrl(targetUrl);
-  const existingTabs = await chrome.tabs.query({ url: ['https://www.linkedin.com/*', 'https://linkedin.com/*'] }).catch(() => []);
-  const matching =
-    targetUrl && existingTabs.find(t => t.url === url) ? existingTabs.find(t => t.url === url) : !targetUrl ? existingTabs[0] : undefined;
-
-  let tabId = matching?.id;
-  let windowId = matching?.windowId;
-
-  if (tabId !== undefined) {
-    const handle = await openManagedTab({
-      url: '',
-      mode: 'foreground',
-      purpose: 'user_navigation',
-      reuseTabId: tabId,
-      ...(windowId !== undefined ? { windowId } : {}),
-    });
-    tabId = handle.tabId;
-    windowId = handle.windowId;
-  } else {
-    const handle = await openManagedTab({ url, mode: 'foreground', purpose: 'user_navigation' }).catch(() => undefined);
-    tabId = handle?.tabId;
-    windowId = handle?.windowId;
-  }
-
-  let opened = false;
-  if (chrome.sidePanel?.open) {
-    if (tabId !== undefined) {
-      opened = await chrome.sidePanel
-        .open({ tabId })
-        .then(() => true)
-        .catch(() => false);
-    }
-    if (!opened && windowId !== undefined) {
-      opened = await chrome.sidePanel
-        .open({ windowId })
-        .then(() => true)
-        .catch(() => false);
-    }
-  }
+  const opened = await openPanel();
+  if (!opened) await openWorkbench('jobs');
   return { opened };
 }
 
-/** Focuses an existing LinkedIn tab (or opens one) without touching the Side Panel gesture flow. */
+/** Focuses an existing user tab if permitted; LinkedIn navigation is disabled under Gate 1 compliance. */
 export async function focusLinkedInTab(
   targetUrl?: string,
   preferredTabId?: number,
 ): Promise<{ focused: boolean; tabId?: number; windowId?: number }> {
-  if (preferredTabId !== undefined) {
-    const focused = await focusManagedTab(preferredTabId, targetUrl ? safeLinkedInUrl(targetUrl) : undefined);
-    if (focused) {
-      const tab = await chrome.tabs.get(preferredTabId).catch(() => undefined);
-      return {
-        focused: true,
-        ...(tab?.id !== undefined ? { tabId: tab.id } : {}),
-        ...(tab?.windowId !== undefined ? { windowId: tab.windowId } : {}),
-      };
-    }
-  }
-  const url = safeLinkedInUrl(targetUrl);
-  const existingTabs = await chrome.tabs.query({ url: ['https://www.linkedin.com/*', 'https://linkedin.com/*'] }).catch(() => []);
-  const matching = targetUrl && existingTabs.find(t => t.url === url) ? existingTabs.find(t => t.url === url) : existingTabs[0];
-  if (matching?.id !== undefined) {
-    const handle = await openManagedTab({
-      url: targetUrl ? url : '',
-      mode: 'foreground',
-      purpose: 'user_navigation',
-      reuseTabId: matching.id,
-      ...(matching.windowId !== undefined ? { windowId: matching.windowId } : {}),
-    }).catch(() => undefined);
-    return {
-      focused: !!handle,
-      ...(handle?.tabId !== undefined ? { tabId: handle.tabId } : {}),
-      ...(handle?.windowId !== undefined ? { windowId: handle.windowId } : {}),
-    };
-  }
-  const handle = await openManagedTab({ url, mode: 'foreground', purpose: 'user_navigation' }).catch(() => undefined);
-  return {
-    focused: !!handle,
-    ...(handle?.tabId !== undefined ? { tabId: handle.tabId } : {}),
-    ...(handle?.windowId !== undefined ? { windowId: handle.windowId } : {}),
-  };
+  void targetUrl;
+  void preferredTabId;
+  return { focused: false };
 }
 
 const MENU_TAB = 'rs-open-tab';
@@ -255,19 +172,20 @@ export const isSidePanelOpen = (): boolean => openSidePanelPorts.size > 0;
 export async function summonActiveWorkspace(surfaceOverride?: MissionSurface, senderTabId?: number): Promise<{ opened: boolean }> {
   const mission = await readActiveMission();
   const targetSurface = surfaceOverride ?? mission.recommendedSurface;
-  if (targetSurface === 'workbench') {
+  if (targetSurface === 'workbench' || targetSurface === 'linkedin_tab' || isLinkedInUrl(mission.activeTabUrl)) {
     await openWorkbench(mission.activeRoute || 'overview');
     return { opened: true };
   }
   const targetTabId = senderTabId ?? mission.activeTabId;
   if (targetTabId !== undefined) {
-    const focused = await focusManagedTab(targetTabId, mission.activeTabUrl || DEFAULT_LINKEDIN_URL);
+    const focused = await focusManagedTab(targetTabId, mission.activeTabUrl || undefined);
     if (focused) {
       await openPanel(targetTabId);
       return { opened: true };
     }
   }
-  return openLinkedInWithSidePanel(mission.activeTabUrl || DEFAULT_LINKEDIN_URL);
+  await openWorkbench(mission.activeRoute || 'overview');
+  return { opened: true };
 }
 
 /** The side panel's "Open dashboard" button comes through here, so tab reuse works from both surfaces. */
@@ -361,58 +279,34 @@ export async function handleHudAction(
 ): Promise<{ ok: boolean; active?: boolean; opened?: boolean; needsToolbarClick?: boolean; message?: string; error?: string }> {
   switch (input.type) {
     case HUD_ACTIONS.SCAN_JOBS: {
-      const current = await getNetwork();
-      if (!current.profile) {
-        return { ok: false, error: 'Read your LinkedIn profile in Workbench first.' };
-      }
-      if (current.jobSearch?.status === 'finding') {
-        return { ok: true, message: 'Job search already running' };
-      }
-      await updateNetwork(s => ({
-        ...s,
-        jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: Date.now() },
-        status: 'Starting your job search…',
-      }));
-      void publishProgressTask({
-        id: 'job_search',
-        status: 'running',
-        percent: 16,
-        label: 'Scanning LinkedIn Jobs…',
-        detail: 'Scanning your target roles',
-        ctaLabel: 'View jobs →',
-        targetRoute: 'jobs',
-        etaSeconds: 30,
-      });
-      void networkTick();
-      return { ok: true, message: 'Scanning LinkedIn jobs…' };
+      await openWorkbench('jobs');
+      return {
+        ok: true,
+        message: 'Opened Multi-Portal Job Discovery in Workbench (LinkedIn scraping is disabled under v0.62.0 policy).',
+      };
     }
     case HUD_ACTIONS.FIND_REFERRERS: {
       await openWorkbench('referrals');
-      return { ok: true, message: 'Opened Referrers in Workbench' };
+      return { ok: true, message: 'Opened Referrals in Workbench' };
     }
     case HUD_ACTIONS.TOGGLE_ENGINE: {
       const [net, camp] = await Promise.all([getNetwork(), activeCampaign().catch(() => undefined)]);
-      const currentlyActive = !net.paused && (net.active || camp?.status === 'running');
+      const currentlyActive = !net.paused && camp?.status === 'running';
       if (currentlyActive) {
-        await pauseNetwork('Paused from LinkedIn Quick Controls.');
+        await pauseNetwork('Paused engine.');
         if (camp) {
           await changeCampaign(camp.id, c => (c ? applyControl(c, 'pause') : c));
         }
-        await publishActiveMission({ active: false, stageLabel: 'Engine Paused', liveSummary: 'Paused from LinkedIn' });
+        await publishActiveMission({ active: false, stageLabel: 'Engine Paused', liveSummary: 'Paused' });
         return { ok: true, active: false, message: 'Engine paused' };
       }
-      await updateNetwork(s => {
-        const next = { ...s, active: true };
-        delete next.paused;
-        return next;
-      });
       if (camp) {
         await changeCampaign(camp.id, c => (c ? applyControl(c, 'resume') : c));
+        await publishActiveMission({ active: true, stageLabel: 'Engine Running', liveSummary: 'Resumed ATS queue' });
+        void tick();
+        return { ok: true, active: true, message: 'ATS campaign resumed' };
       }
-      await publishActiveMission({ active: true, stageLabel: 'Engine Running', liveSummary: 'Resumed from LinkedIn' });
-      void networkTick();
-      void tick();
-      return { ok: true, active: true, message: 'Engine resumed' };
+      return { ok: false, error: 'Create or resume an ATS campaign in Workbench instead of LinkedIn outreach.' };
     }
     case HUD_ACTIONS.OPEN_WORKBENCH: {
       await openWorkbench(typeof input.route === 'string' && input.route ? input.route : 'jobs');

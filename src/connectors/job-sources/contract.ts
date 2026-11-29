@@ -12,7 +12,29 @@
 
 import type { ApplyType, Availability, Compensation, EmploymentType, Job, Seniority, WorkMode } from '../../shared/domain/job';
 
-export type SourceId = 'linkedin' | 'internshala' | 'naukri' | 'instahyre' | 'wellfound' | 'user-url';
+export type SourceId =
+  | 'linkedin'
+  | 'greenhouse'
+  | 'lever'
+  | 'ashby'
+  | 'smartrecruiters'
+  | 'workable'
+  | 'recruitee'
+  | 'personio'
+  | 'rippling'
+  | 'teamtailor'
+  | 'breezy'
+  | 'internshala'
+  | 'naukri'
+  | 'instahyre'
+  | 'wellfound'
+  | 'unstop'
+  | 'superset'
+  | 'cutshort'
+  | 'hirist'
+  | 'iimjobs'
+  | 'foundit'
+  | 'user-url';
 
 export interface SearchQuery {
   terms: string[];

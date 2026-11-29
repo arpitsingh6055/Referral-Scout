@@ -115,49 +115,22 @@ it('ignores a request that does not come from the extension itself', async () =>
   expect((await getNetwork()).paused).toBeFalsy();
 });
 
-it('Pause then Resume restores sending and its mode exactly, and says what continues', async () => {
+it('pauses active outreach safely and blocks resume / findJobs / referralDecision LinkedIn automation under Gate 1', async () => {
   await seed({ active: true, scope: 'all', contacts: [person('queued')], referralJobs: [job(1)] });
   expect(await ok({ action: 'pause' })).toMatchObject({ active: false, paused: true, resumeTo: { active: true, scope: 'all' } });
-  const resumed = await ok({ action: 'resume' });
-  expect(resumed).toMatchObject({ active: true, scope: 'all' });
-  expect(resumed.paused).toBeUndefined();
-  expect(resumed.resumeTo).toBeUndefined();
-  expect(resumed.status).toBe('Resumed: people searches at 1 company; 1 message or invitation to send.');
-  await vi.waitFor(() => expect(networkTick).toHaveBeenCalled());
-});
+  const resumed = (await send({ action: 'resume' })) as Reply;
+  expect(resumed.ok).toBe(false);
+  expect(resumed.error).toMatch(/disabled in Referral Scout v0\.62\.0/i);
 
-it('Resume after a pause during a search does not switch sending on', async () => {
-  await seed({ active: false, referralJobs: [job(1)] });
-  await ok({ action: 'pause' });
-  expect(await ok({ action: 'resume' })).toMatchObject({ active: false, status: 'Resumed: people searches at 1 company.' });
-});
-
-it('"Resume sending" without a pause turns on referral sending only', async () => {
-  await seed({ active: false, contacts: [person('a', { referralJob: job(1).url })], referralJobs: [job(1, { finishedAt: 1 })] });
-  expect(await ok({ action: 'resume' })).toMatchObject({ active: true, scope: 'referrals' });
-});
-
-it('starting a job search lifts a pause; a refused request does not', async () => {
-  await seed({ paused: true });
-  expect((await ok({ action: 'findJobs' })).jobSearch).toMatchObject({ status: 'finding', cursor: 0, found: [] });
-  await vi.waitFor(async () => expect((await getNetwork()).paused).toBeUndefined());
-  await updateNetwork(s => ({ ...s, profile: null as never, paused: true }));
-  expect(await send({ action: 'findJobs' })).toMatchObject({
-    ok: false,
-    error: 'Read your LinkedIn profile first. Open Candidate profile, sign in to LinkedIn, then choose “Read profile”.',
-  });
-  await new Promise(r => setTimeout(r, 30));
+  const searchAttempt = (await send({ action: 'findJobs' })) as Reply;
+  expect(searchAttempt.ok).toBe(false);
+  expect(searchAttempt.error).toMatch(/restricted in v0\.62\.0/i);
   expect((await getNetwork()).paused).toBe(true);
-});
 
-it('answers the per-company question either way and lets that company carry on', async () => {
-  await seed({ referralJobs: [job(1, { waiting: true, known: 2 }), job(2, { waiting: true, known: 1 })] });
-  const only = (await ok({ action: 'referralDecision', url: job(1).url, widen: false })).referralJobs![0]!;
-  expect(only.waiting).toBeFalsy();
-  expect(only.decision).toBe('known');
-  const wider = (await ok({ action: 'referralDecision', url: job(2).url, widen: true })).referralJobs![1]!;
-  expect(wider.waiting).toBeFalsy();
-  expect(wider.decision).toBe('widen');
+  const refAttempt = (await send({ action: 'referralDecision', url: job(1).url, widen: true })) as Reply;
+  expect(refAttempt.ok).toBe(false);
+  expect(refAttempt.error).toMatch(/disabled in Referral Scout v0\.62\.0/i);
+  expect(networkTick).not.toHaveBeenCalled();
 });
 
 it('records what came of a request, clears it again, and marks a job as applied', async () => {
@@ -242,8 +215,8 @@ it('lets the person leave any stage: stop a job search with what was found, stop
   });
   const stopped = await ok({ action: 'finishScans' });
   expect(stopped.referralJobs!.every(j => j.finishedAt! > 0 && !j.waiting)).toBe(true);
-  expect(stopped).toMatchObject({ active: true, scope: 'referrals' });
-  expect(stopped.status).toBe('Stopped searching at 2 companies. Reaching out to the people already found.');
+  expect(stopped.active).toBe(false);
+  expect(stopped.status).toBe('Stopped searches at 2 companies. Existing records preserved.');
 
   await seed({ referralJobs: [job(1), job(2)] });
   const one = await ok({ action: 'skipCompany', url: job(1).url });
@@ -266,14 +239,13 @@ it('"Stop asking here" takes unsent people out of the queue and leaves anyone al
   expect(after.status).toBe('Company 1: stopped. 2 people were taken out of the queue; anyone already asked is unchanged.');
 });
 
-it('"Check now" asks the engine for an immediate look', async () => {
+it('blocks Check now and LinkedIn network.thread messages under Gate 1 compliance boundary', async () => {
   await seed();
-  expect((await ok({ action: 'checkNow' })).checkRequested).toBe(true);
-  await vi.waitFor(() => expect(networkTick).toHaveBeenCalled());
-});
+  const checkReply = (await send({ action: 'checkNow' })) as Reply;
+  expect(checkReply.ok).toBe(false);
+  expect(checkReply.error).toMatch(/disabled in Referral Scout v0\.62\.0/i);
+  expect(networkTick).not.toHaveBeenCalled();
 
-it('keeps a conversation in step for someone who was asked, marks the reply, and drafts the next message without sending anything', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
   const page = {
     id: ID,
     frameId: 0,
@@ -281,125 +253,41 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
     url: 'https://www.linkedin.com/messaging/thread/2-abc==/',
     origin: 'https://www.linkedin.com',
   };
-  const talk = (action: string, extra = {}) =>
-    new Promise<Record<string, unknown>>(resolve => {
-      listener(
-        {
-          kind: 'network.thread',
-          action,
-          id: 'ACoAAB-123456',
-          name: 'Ananya Rao',
-          messages: [
-            { mine: true, text: 'Hi Ananya' },
-            { mine: false, text: 'Sure, share your CV' },
-          ],
-          ...extra,
-        },
-        page,
-        r => resolve(r as Record<string, unknown>),
-      );
-    });
-  await seed({
-    contacts: [
-      person('ananya', { name: 'Ananya Rao', state: 'messaged', messagedAt: 5 }),
-      person('stranger', { name: 'Someone Else', messagedAt: 0 }),
-    ],
+  const threadReply = await new Promise<Record<string, unknown>>(resolve => {
+    listener(
+      {
+        kind: 'network.thread',
+        action: 'sync',
+        id: 'ACoAAB-123456',
+        name: 'Ananya Rao',
+        messages: [{ mine: false, text: 'Sure, share your CV' }],
+      },
+      page,
+      r => resolve(r as Record<string, unknown>),
+    );
   });
-  expect(await talk('sync', { name: 'Not On The List' })).toMatchObject({
-    ours: false,
-    canDraft: true,
-    info: { first: 'Not', job: null, history: '', headline: '', hasCv: false, cvSharedInThread: false },
-  });
-  expect(await talk('sync')).toMatchObject({
-    ours: true,
-    canDraft: true,
-    info: {
-      first: 'Ananya',
-      job: null,
-      history: expect.stringMatching(/^messaged .* · replied$/),
-      headline: 'Recruiter at Acme',
-      hasCv: false,
-      cvSharedInThread: false,
-      analysis: { lastSender: 'them', didTheyAgree: true, didTheyAskForJobOrCv: true },
+  expect(threadReply).toMatchObject({ ours: false, restricted: true });
+});
+
+it('rejects LinkedIn pickJobs queue launch under Gate 1 without mutating saved referralJobs', async () => {
+  const found = [
+    {
+      id: '700001',
+      url: 'https://www.linkedin.com/jobs/view/700001/',
+      title: 'Ops Intern',
+      company: 'Company 1',
+      location: '',
+      insight: '',
+      term: 'x',
+      score: 5,
+      picked: true,
     },
-  });
-  const saved = (await getNetwork()).contacts[0]!;
-  expect(saved).toMatchObject({ messagingId: 'ACoAAB-123456', outcome: 'replied' });
-  expect(saved.thread).toHaveLength(2);
-  expect(JSON.stringify(await ok({ action: 'status' }))).not.toContain('Sure, share your CV'); // conversations never reach the side panel
-
-  vi.mocked(askChatGpt).mockResolvedValueOnce('{"reply":"Thank you, Ananya. I have attached my CV."}');
-  expect(await talk('draft')).toEqual({ ok: true, text: 'Thank you, Ananya. I have attached my CV.' });
-  expect(vi.mocked(askChatGpt).mock.calls.at(-1)![0]).toContain('Sure, share your CV');
-
-  // Drafting also works for any open LinkedIn chat not in Referral Scout, using matched jobs & user context without tracking the stranger.
-  vi.mocked(askChatGpt).mockResolvedValueOnce('{"reply":"Thanks! Who on your team handles PM hiring?"}');
-  expect(
-    await talk('draft', {
-      id: 'ACoAAB-stranger',
-      name: 'Riya Verma',
-      headline: 'Product Lead at Acme',
-      goal: 'Ask Who to Contact',
-      userContext: 'Ask about their growth team',
-      includeCv: false,
-    }),
-  ).toEqual({ ok: true, text: 'Thanks! Who on your team handles PM hiring?' });
-  const strangerPrompt = vi.mocked(askChatGpt).mock.calls.at(-1)![0];
-  expect(strangerPrompt).toContain('Selected intent: Ask Who to Contact');
-  expect(strangerPrompt).toContain('Ask about their growth team');
-  expect(strangerPrompt).toContain('Product Lead at Acme');
-  expect((await getNetwork()).contacts.some(c => c.name === 'Riya Verma')).toBe(false);
-
-  // Local fallback template works without calling ChatGPT.
-  const fb = await talk('draft', {
-    id: 'ACoAAB-stranger',
-    name: 'Riya Verma',
-    headline: 'Product Lead at Acme',
-    goal: 'Ask Who to Contact',
-    useFallback: true,
-  });
-  expect(fb.ok).toBe(true);
-  expect(String(fb.text)).toContain('Riya');
-  vi.mocked(askChatGpt).mockRejectedValueOnce(new Error('Sign in to ChatGPT.'));
-  expect(await talk('draft')).toMatchObject({ ok: false, error: 'ChatGPT could not draft a reply: Sign in to ChatGPT.' });
-  // ChatGPT does not always use the "reply" key, or may answer in plain prose; the draft must still work.
-  vi.mocked(askChatGpt).mockResolvedValueOnce('{"text":"Thanks Ananya, attaching my CV now."}');
-  expect(await talk('draft')).toEqual({ ok: true, text: 'Thanks Ananya, attaching my CV now.' });
-  vi.mocked(askChatGpt).mockResolvedValueOnce('Thanks a lot, Ananya — CV attached and link shared.');
-  expect(await talk('draft')).toEqual({ ok: true, text: 'Thanks a lot, Ananya — CV attached and link shared.' });
-});
-
-it('recognises a conversation exactly by profile address or by LinkedIn’s messaging id, and says which job the person was asked about', async () => {
-  const page = {
-    id: ID,
-    frameId: 0,
-    tab: { id: 4 },
-    url: 'https://www.linkedin.com/messaging/thread/2-abc==/',
-    origin: 'https://www.linkedin.com',
-  };
-  const talk = (extra: Record<string, unknown>) =>
-    new Promise<{ ours?: boolean; info?: { first: string; job: { title: string; company: string } | null; history: string } }>(resolve => {
-      listener({ kind: 'network.thread', action: 'sync', id: '', name: 'A Different Display Name', messages: [], ...extra }, page, r =>
-        resolve(r as never),
-      );
-    });
-  await seed({
-    referralJobs: [job(1)],
-    contacts: [
-      person('abhishek-purushottam-54128535a', {
-        name: 'Abhishek Purushottam',
-        state: 'pending',
-        requestedAt: Date.now(),
-        referralJob: job(1).url,
-      }),
-      person('by-id', { name: 'Someone', messagingId: 'ACoAAB-known-id', state: 'messaged', messagedAt: 5 }),
-    ],
-  });
-  const byAddress = await talk({ url: 'https://www.linkedin.com/in/abhishek-purushottam-54128535a/' });
-  expect(byAddress.info).toMatchObject({ first: 'Abhishek', job: { title: 'Ops Intern', company: 'Company 1' } });
-  expect(byAddress.info!.history).toMatch(/^invited /);
-  expect((await talk({ id: 'ACoAAB-known-id' })).ours).toBe(true);
-  expect((await talk({ id: 'ACoAAB-unknown' })).ours).toBe(false);
+  ];
+  await seed({ referralJobs: [job(1)], jobSearch: { status: 'choosing', cursor: 1, found, startedAt: 1 } });
+  const reply = (await send({ action: 'pickJobs', ids: ['700001'], perCompany: 3 })) as Reply;
+  expect(reply.ok).toBe(false);
+  expect(reply.error).toMatch(/disabled in Referral Scout v0\.62\.0/i);
+  expect((await getNetwork()).referralJobs).toHaveLength(1);
 });
 
 it('"Stop reaching out" turns sending off without pausing searches or emptying the queue', async () => {
@@ -432,18 +320,7 @@ it('marking what happened takes the person out of "Needs you" and stops anything
   expect(after.messagedAt).toBeGreaterThan(0);
 });
 
-it('a conversation you carried on yourself is recognised: no automatic follow-up, no "Needs you"; the invitation note alone does not count', async () => {
-  const page = {
-    id: ID,
-    frameId: 0,
-    tab: { id: 4 },
-    url: 'https://www.linkedin.com/messaging/thread/2-abc==/',
-    origin: 'https://www.linkedin.com',
-  };
-  const sync = (name: string, messages: { mine: boolean; text: string }[]) =>
-    new Promise(resolve => {
-      listener({ kind: 'network.thread', action: 'sync', id: `ACoAAB-${name.replace(/\s/g, '')}`, name, messages }, page, resolve);
-    });
+it('does not count invitation notes alone as an active conversation when checking history manually', async () => {
   const note = 'Hi Digjay, I came across the Product Analyst Intern opening at Voy and would love to connect.';
   await seed({
     contacts: [
@@ -457,34 +334,24 @@ it('a conversation you carried on yourself is recognised: no automatic follow-up
       }),
     ],
   });
-  await sync('Digjay Johri', [
-    { mine: true, text: note },
-    { mine: false, text: 'Share resume' },
-    { mine: true, text: 'Hi Digjay, thanks for connecting. Here is my CV.' },
-  ]);
-  await sync('Charu Garg', [{ mine: true, text: 'Hi Charu,  I would love to connect.' }]); // only the note that went with the invitation
+  const page = {
+    id: ID,
+    frameId: 0,
+    tab: { id: 4 },
+    url: 'https://www.linkedin.com/messaging/thread/2-abc==/',
+    origin: 'https://www.linkedin.com',
+  };
+  const reply = await new Promise<Record<string, unknown>>(resolve => {
+    listener(
+      { kind: 'network.thread', action: 'sync', id: 'ACoAAB-Digjay', name: 'Digjay Johri', messages: [{ mine: true, text: note }] },
+      page,
+      r => resolve(r as Record<string, unknown>),
+    );
+  });
+  expect(reply).toMatchObject({ ours: false, restricted: true });
   const [digjay, charu] = (await getNetwork()).contacts;
-  expect(digjay).toMatchObject({ state: 'messaged', outcome: 'replied' });
-  expect(charu).toMatchObject({ state: 'connected' }); // the planned follow-up still goes out
-  expect(charu!.outcome).toBeUndefined();
-});
-
-it('does not take on the same opening twice when companies are chosen', async () => {
-  const found = [
-    {
-      id: '700001',
-      url: 'https://www.linkedin.com/jobs/view/700001/',
-      title: 'Ops Intern',
-      company: 'Company 1',
-      location: '',
-      insight: '',
-      term: 'x',
-      score: 5,
-      picked: true,
-    },
-  ];
-  await seed({ referralJobs: [job(1)], jobSearch: { status: 'choosing', cursor: 1, found, startedAt: 1 } }); // job(1) is "Ops Intern" at "Company 1" under another address
-  expect((await ok({ action: 'pickJobs', ids: ['700001'], perCompany: 3 })).referralJobs).toHaveLength(1);
+  expect(digjay!.state).toBe('attention');
+  expect(charu!.state).toBe('connected');
 });
 
 it('a bulk stop can be undone within ten minutes, and never undoes someone contacted since', async () => {

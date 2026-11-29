@@ -13,45 +13,25 @@ const splitView = (id: string, title: string, line: string, about: string) =>
   );
 const read = (doc: Document, href: string) => pageItem(doc, href, {} as never);
 
-it('reads the job, company and location in the split job-search view (where the referral buttons were missing)', () => {
+it('returns null on LinkedIn split job-search views under v0.62.0 Gate 1 boundary', () => {
   const doc = splitView('4478433477', 'Product Management Intern', 'DeHaat • Gurugram, Haryana, India (On-site)', 'DeHaat');
-  expect(read(doc, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4478433477&keywords=product%20intern')).toMatchObject({
-    type: 'job',
-    url: 'https://www.linkedin.com/jobs/view/4478433477/',
-    title: 'Product Management Intern',
-    company: 'DeHaat',
-    subtitle: 'DeHaat',
-    location: 'Gurugram, Haryana, India (On-site)',
-  });
+  expect(read(doc, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4478433477&keywords=product%20intern')).toBeNull();
 });
 
-it('falls back to the About the company block when the line under the title is missing', () => {
+it('returns null even when About the company fallback markup exists on LinkedIn', () => {
   const doc = splitView('4483425029', 'Software engineer', '', 'Barclays');
   doc.querySelectorAll('p').forEach(p => {
     if (!p.textContent?.trim()) p.remove();
   });
-  expect(read(doc, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4483425029')).toMatchObject({
-    title: 'Software engineer',
-    company: 'Barclays',
-  });
+  expect(read(doc, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4483425029')).toBeNull();
 });
 
-it('reads the company page link and LinkedIn’s own suggested person, with the school-alum flag', () => {
+it('never scrapes LinkedIn suggested referrers or alum flags from job pages', () => {
   const doc = splitView('4478433477', 'Product Management Intern', 'DeHaat • Gurugram, Haryana, India (On-site)', 'DeHaat');
   doc.querySelector('main')!.insertAdjacentHTML(
     'beforeend',
     `<div componentkey="JobDetailsPeopleWhoCanHelpSlot_4478433477"><h2>People you can reach out to</h2>
-    <div><a href="https://www.linkedin.com/in/nikhil-singh-206689268/"><p>Nikhil Singh <span>• 2nd</span></p><p>Sales Manager | MBA @ IMT Ghaziabad | Dehaat | Ex Tata Group</p><p>School alum from Institute of Management Technology, Ghaziabad</p></a><button>Connect</button></div></div>`,
+    <div><a href="https://www.linkedin.com/in/nikhil-singh-206689268/"><p>Nikhil Singh <span>• 2nd</span></p><p>Sales Manager</p><p>School alum</p></a><button>Connect</button></div></div>`,
   );
-  const item = read(doc, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4478433477');
-  expect(item).toMatchObject({ companyUrl: 'https://www.linkedin.com/company/x/' });
-  expect(item!.suggested).toEqual([
-    {
-      url: 'https://www.linkedin.com/in/nikhil-singh-206689268/',
-      name: 'Nikhil Singh',
-      headline: 'Sales Manager | MBA @ IMT Ghaziabad | Dehaat | Ex Tata Group',
-      degree: 2,
-      alum: true,
-    },
-  ]);
+  expect(read(doc, 'https://www.linkedin.com/jobs/search-results/?currentJobId=4478433477')).toBeNull();
 });

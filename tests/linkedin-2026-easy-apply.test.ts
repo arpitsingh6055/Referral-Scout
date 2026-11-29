@@ -136,7 +136,7 @@ describe('LinkedIn Easy Apply, 2026 markup', () => {
     expect(document.querySelector<HTMLInputElement>('input[type="radio"]:checked')?.getAttribute('aria-label')).toBe('RESUME_ARPIT.pdf');
   });
 
-  it('finds "Mark this job as a top choice" now that it is a switch rather than a checkbox', async () => {
+  it('never toggles "Mark this job as a top choice" switch under Gate 1 compliance boundary', async () => {
     document.body.innerHTML = `
       <dialog data-testid="dialog" aria-labelledby="dialog-header" open>
         <h2 id="dialog-header">Apply to Lxme</h2>
@@ -146,15 +146,12 @@ describe('LinkedIn Easy Apply, 2026 markup', () => {
         <button type="button">Review</button>
       </dialog>`;
     const api = await load();
-    expect(api.scan({ linkedin: true }).topChoice).toEqual({ checked: false });
-    // The switch is flipped by LinkedIn's own code, which does not run here, so the press itself is what is checked.
+    expect(api.scan({ linkedin: true }).topChoice).toBeUndefined();
     const sw = document.querySelector<HTMLElement>('[role="switch"]')!;
     let pressed = 0;
     sw.addEventListener('click', () => (pressed += 1));
-    expect(api.markTopChoice()).toBe('checked');
-    expect(pressed).toBe(1);
-    sw.setAttribute('aria-checked', 'true');
-    expect(api.markTopChoice()).toBe('already');
+    expect(api.markTopChoice()).toBe('none');
+    expect(pressed).toBe(0);
   });
 
   it('treats a step with nothing to fill as one to move on from, not an empty form', async () => {

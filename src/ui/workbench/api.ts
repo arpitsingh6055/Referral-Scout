@@ -4,9 +4,11 @@
  */
 
 import type { CampaignRequest, CampaignView } from '../../background/campaign';
+import type { DiagnosticsReport } from '../../background/diagnostics';
 import type { WorkspaceRequest, WorkspaceView } from '../../background/workspace';
 import type { GmailRequest } from '../../background/gmail';
 import type { NetworkRequest, NetworkState } from '../../shared/network';
+import type { CopilotDraftOutput, ReplyScenario, ReplyTone } from '../../shared/reply-copilot';
 
 export type { CampaignView, WorkspaceView };
 export type Request = CampaignRequest | WorkspaceRequest;
@@ -15,6 +17,8 @@ interface Reply<T> {
   ok: boolean;
   view?: T;
   data?: T;
+  draft?: CopilotDraftOutput;
+  diagnostics?: DiagnosticsReport;
   /** What the action did, shown to the person so a click is never silent. */
   message?: string;
   error?: string;
@@ -60,7 +64,30 @@ export const sendGmail = async <T>(request: GmailRequest): Promise<T> => (await 
 export const view = (): Promise<CampaignView> => send({ kind: 'campaign', action: 'view' });
 export const workspace = (): Promise<WorkspaceView> => sendWorkspace({ kind: 'workspace', action: 'view' });
 
-/** Tests the user's signed-in ChatGPT website session from the dashboard's Connections settings. */
+export async function fetchDiagnostics(): Promise<DiagnosticsReport> {
+  const reply = await ask<WorkspaceView>({ kind: 'workspace', action: 'diagnostics' });
+  if (!reply.diagnostics) throw new Error('Diagnostics snapshot unavailable.');
+  return reply.diagnostics;
+}
+
+export async function draftWithCopilot(input: {
+  scenario: ReplyScenario;
+  tone: ReplyTone;
+  recipientName?: string;
+  recipientRole?: string;
+  company?: string;
+  roleTitle?: string;
+  jobUrl?: string;
+  conversationText?: string;
+  includeResumeNote?: boolean;
+  useAi?: boolean;
+}): Promise<{ draft: CopilotDraftOutput; view?: WorkspaceView }> {
+  const reply = await ask<WorkspaceView>({ kind: 'workspace', action: 'draftCopilot', ...input });
+  if (!reply.draft) throw new Error('Draft could not be generated.');
+  return { draft: reply.draft, ...(reply.view ? { view: reply.view } : {}) };
+}
+
+/** Tests the user's AI session or provider from the dashboard's Connections settings. */
 export async function testChatGpt(): Promise<void> {
   const reply = (await chrome.runtime.sendMessage({ kind: 'apply', action: 'testAi' }).catch(() => undefined)) as
     { ok?: boolean; error?: string } | undefined;

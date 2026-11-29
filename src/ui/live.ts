@@ -75,8 +75,8 @@ export function runStatus(s: NetworkState): { tone: 'ok' | 'warn' | 'idle'; pill
     return {
       tone: 'idle',
       pill: 'Ready',
-      title: 'Ready to find jobs',
-      sub: 'We search LinkedIn jobs for your role and similar titles. You choose the companies before anyone is contacted.',
+      title: 'Ready to prepare applications',
+      sub: 'Discover roles via Multi-Portal ATS Discovery in Workbench, or open an ATS / portal tab to fill.',
     };
   if (s.jobSearch?.status === 'finding') return { tone: 'ok', pill: 'Searching', title: 'Searching for jobs', sub: s.status };
   return {

@@ -2,11 +2,12 @@ import { openDatabase, compactStores } from '../storage/database';
 import { registerAiMessages, pruneAiJobs } from './network-ai';
 import { registerNetworkMessages } from './network-messages';
 import { registerApplyMessages } from './apply';
-import { networkTick, updateNetwork, pruneSkippedContacts } from './network';
+import { updateNetwork, pruneSkippedContacts } from './network';
 import { registerCampaignMessages, migrateAnswerBank } from './campaign';
 import { migrateV4ToV5 } from './migration-v5';
 import { migrateV5ToV6 } from './migration-v6';
 import { migrateV6ToV7 } from './migration-v7';
+import { migrateV7ToV8 } from './migration-v8';
 import { registerGmailMessages } from './gmail';
 import {
   applySurfaceBehaviour,
@@ -37,7 +38,7 @@ chrome.notifications?.onClicked.addListener(notificationId => {
   void openWorkbench('overview');
 });
 chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === 'network-tick') void networkTick();
+  if (alarm.name === 'network-tick') void chrome.alarms.clear('network-tick');
 });
 import { liveWorkerTabCount, reapOrphanWorkTabs, releaseIdleRenderers } from './network-browser';
 import { enableSessionPersistence, registerPressureRelief, snapshot } from './memory-governor';
@@ -94,61 +95,33 @@ async function start(): Promise<void> {
   );
   // One reading now, so the first batch decides on the real machine rather than on the fallback ceiling.
   await snapshot().catch(() => undefined);
-  // Updating must never resume the retired Gmail / AI campaign.
   await chrome.alarms.clear('campaign-tick');
   await chrome.alarms.clear('cv-progress');
+  await chrome.alarms.clear('network-tick');
   chrome.power.releaseKeepAwake();
-  if (!(await chrome.alarms.get('network-tick'))) await chrome.alarms.create('network-tick', { periodInMinutes: 1 });
-  // The application queue outlives this service worker. Anything the previous generation left mid-form is handed
-  // back before the runner claims anything new, so a restart can never leave two workers on one application.
   await recoverQueue().catch(() => undefined);
   await migrateAnswerBank().catch(() => undefined);
   await migrateV4ToV5().catch(() => undefined);
   await migrateV5ToV6().catch(() => undefined);
   await migrateV6ToV7().catch(() => undefined);
-  // LinkedIn/CV captures remain source evidence only. Candidate profile records are created only from an
-  // explicitly approved ChatGPT reconciliation draft.
+  await migrateV7ToV8().catch(() => undefined);
   await ensureRunnerAlarm();
 }
-// After an install or update, tabs that were already open keep running the old content script, or none at all: the
-// browser injects the content script only on a fresh navigation. Put the current content script into those tabs now
-// so LinkedIn and ChatGPT work right away, without the person refreshing every open tab after a reload or update.
-// Gmail is deliberately absent: `gmailTab()` finds or opens the tab and `ensureScript()` pings before injecting,
-// so Gmail pays nothing until the person actually uses an email flow.
-const CONTENT_HOSTS = ['https://www.linkedin.com/*', 'https://linkedin.com/*', 'https://chatgpt.com/*'];
+// After an install or update, ensure optional AI web session tabs (never LinkedIn) have the current runtime script
+// only when the user has already granted host permission to that origin.
+const CONTENT_HOSTS = ['https://chatgpt.com/*'];
 async function injectOpenTabs(): Promise<void> {
   const tabs = await chrome.tabs.query({ url: CONTENT_HOSTS }).catch(() => []);
   await Promise.all(
     tabs.map(async tab => {
-      if (tab.id === undefined || tab.discarded) return;
-      // A reload or update gives the tab a fresh isolated world, so this runs the new script once; a tab that
-      // somehow still has it is guarded by the content script itself. Tabs we cannot script are skipped.
+      if (tab.id === undefined || tab.discarded || !tab.url) return;
+      const origin = `${new URL(tab.url).origin}/*`;
+      const allowed = (await chrome.permissions?.contains?.({ origins: [origin] }).catch(() => false)) ?? false;
+      if (!allowed) return;
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['health.js'] }).catch(() => undefined);
     }),
   );
 }
-// Put the content script into one tab only if it is not already answering there. Blind re-injection would re-run
-// the content modules and register a second copy of their message listeners, so a ping guards it: an up-to-date tab
-// replies and is left alone; a tab without the script (opened before this extension loaded, then navigated in-app)
-// gets it. This is what makes the messaging card appear on in-app navigation without a manual refresh.
-async function ensureContentScript(tabId: number): Promise<void> {
-  try {
-    const pong = (await chrome.tabs.sendMessage(tabId, { kind: 'network.ping' })) as { ok?: boolean } | undefined;
-    if (pong?.ok) return;
-  } catch {
-    // No receiver in this tab: inject below.
-  }
-  await chrome.scripting.executeScript({ target: { tabId }, files: ['health.js'] }).catch(() => undefined);
-}
-// LinkedIn is a single-page app, so moving into Messaging (clicking the Message icon or a conversation) can change
-// the tab's URL without a page load. Ensure the content script is present whenever a tab reaches Messaging.
-const MESSAGING = /^https:\/\/(www\.)?linkedin\.com\/messaging(\/|$)/;
-chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
-  const url = info.url ?? tab.url ?? '';
-  if (MESSAGING.test(url)) void ensureContentScript(tabId);
-});
-// Installing or updating never pauses anything: a new install simply has nothing running, and an update carries on.
-// Earlier versions paused here on every reload, which left a "Resume" button on a panel that had never been started.
 chrome.runtime.onInstalled.addListener(() => {
   void injectOpenTabs();
   void initialize()
@@ -168,7 +141,7 @@ chrome.runtime.onStartup.addListener(() => {
   // Tab ids start again after a restart, so every in-flight worker from the last session is already invalid.
   abortAll();
   void initialize()
-    .then(() => Promise.all([networkTick(), tick()]))
+    .then(() => tick())
     .catch(console.error);
 });
 void initialize().catch(console.error);

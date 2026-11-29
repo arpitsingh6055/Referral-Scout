@@ -7,13 +7,13 @@ import { node, csv, optional, pad, request, button, act, field, choice, accordio
 /* ---------- screens ---------- */
 export function welcome(s?: NetworkState): HTMLElement {
   const hero = node('section', '', 'hero onboard-launch');
-  const hasProfile = !!s?.profile;
+  const hasCv = !!s?.cv?.text;
   const hasTarget = !!s?.targetSet;
   const steps = node('ol', '', 'steps');
   for (const [i, title, detail, done] of [
-    ['1', 'Read your LinkedIn profile', 'Use your existing LinkedIn sign-in. Referral Scout never asks for your password.', hasProfile],
-    ['2', 'Add your CV and review it', 'Optional, but helpful for matching and application forms.', false],
-    ['3', 'Choose your target role', 'Set the role, location and work type in the dashboard.', hasTarget],
+    ['1', 'Upload your CV / Resume', 'Stored privately in IndexedDB to power ATS autofill & matching.', hasCv],
+    ['2', 'Confirm Candidate & India Answer Bank', 'Enter name, email, CTC, notice period & UG/PG scores once.', !!s?.profile || hasCv],
+    ['3', 'Discover & Apply across ATS Portals', 'Use Greenhouse, Lever, Ashby, Workday, Naukri, Wellfound & more.', hasTarget],
   ] as const) {
     const li = node('li', '', `step${done ? ' is-done' : ''}`);
     const body = node('div');
@@ -23,40 +23,26 @@ export function welcome(s?: NetworkState): HTMLElement {
   }
   hero.append(
     node('div', 'RS', 'mark'),
-    node('p', 'Referral Scout', 'eyebrow'),
+    node('p', 'Referral Scout v0.62.0', 'eyebrow'),
     node(
       'h1',
-      hasProfile && hasTarget
+      hasCv && hasTarget
         ? 'Your workspace is ready.'
-        : hasProfile || hasTarget
+        : hasCv || hasTarget
           ? 'Finish setting up your workspace.'
-          : 'Start with your profile.',
+          : 'Start with your CV & goals.',
     ),
     node(
       'p',
-      hasProfile && hasTarget
-        ? 'Your profile and search goal are in place. Open the dashboard to review matches and manage your applications.'
-        : hasProfile
-          ? 'Your LinkedIn profile has been read. Open the dashboard to add your CV if useful, choose your target and manage everything in one place.'
-          : hasTarget
-            ? 'Your search goal is saved. Read your LinkedIn profile in the dashboard to personalise matching and prepare applications.'
-            : 'The side panel is your quick-launch space. The full dashboard guides you through LinkedIn, your CV, preferences and the job search.',
+      hasCv && hasTarget
+        ? 'Open any supported job or ATS page to prepare & fill your application, or manage multi-portal discovery in the Workbench.'
+        : 'The side panel helps prepare forms on supported career sites & portals. Open the full workbench to upload your CV, configure Answer Bank, or draft messages with Reply Copilot.',
       'lede',
     ),
     steps,
-    button('Open setup dashboard', async () => openDashboard('welcome'), 'btn primary block'),
-    button(
-      'Open LinkedIn sign-in',
-      async () => {
-        await chrome.tabs.create({ url: 'https://www.linkedin.com/login', active: true });
-      },
-      'btn block',
-    ),
-    node(
-      'p',
-      'Profile and CV data stay in this browser. Optional usage counting is off unless you choose to enable it in the dashboard.',
-      'fine',
-    ),
+    button('Open setup workbench →', async () => openDashboard('welcome'), 'btn primary block'),
+    button('Open Reply Copilot & People →', async () => openDashboard('people'), 'btn block'),
+    node('p', 'Profile and CV data stay in this browser. LinkedIn automation is disabled under v0.62.0 compliance.', 'fine'),
   );
   return hero;
 }
@@ -89,7 +75,7 @@ export function buildSetup(
   });
   const noteSlot = node('div'),
     followSlot = node('div');
-  const me = s.profile!.name,
+  const me = s.profile?.name || 'Candidate',
     sample = { name: 'Priya Sharma', companyName: 'Acme', category: 'recruiter' };
   const refresh = (): void => {
     const role = settings.roles[0] || s.target;

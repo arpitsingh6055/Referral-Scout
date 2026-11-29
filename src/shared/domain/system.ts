@@ -9,7 +9,7 @@
  */
 
 /* ---------- AI context ---------- */
-export type AiProvider = 'chatgpt-web' | 'openai-api' | 'none';
+export type AiProvider = 'chatgpt-web' | 'openai-api' | 'gemini-api' | 'anthropic-api' | 'local-openai' | 'chrome-builtin' | 'none';
 
 export interface AIContext {
   id: string;

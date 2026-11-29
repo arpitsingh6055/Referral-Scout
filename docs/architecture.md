@@ -1,18 +1,18 @@
-# Referral Scout — System Architecture (`v0.61.0`)
+# Referral Scout — System Architecture (`v0.62.0`)
 
-This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the `43`-file (`713`-test) Vitest suite.
+This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the `59`-file (`811`-test) Vitest suite.
 
 ---
 
 ## 1. Design Principles
 
-1. **Tab is a lease, never identity:** Browser `tabId` values vanish on restart and are reassigned to unrelated tabs. Every queued application is anchored by durable `applicationId` in IndexedDB with an expiring `WorkerLease` (`LEASE_MS = 90_000` in [`application-task.ts`](../src/shared/state-machines/application-task.ts)).
-2. **Engine isolation:** The **Application Queue Engine** (`runner.ts`, `campaign.ts`) and **LinkedIn Referral Engine** (`network.ts`, `bridge.ts`) operate independently. One paused form needing a PIN code never stalls referral outreach or other applications.
-3. **Human-in-the-loop before irreversible actions:**
-   - Default `submitPolicy: 'review'` leaves final application submission to the human.
-   - Default `outreachMode` holds LinkedIn/Gmail drafts for approval.
-   - Uncertain submissions (`attemptedAt` set without `confirmedAt`) transition to `uncertain` (`safeToRetry() === false`) and never auto-retry; only explicit confirmation returns an item (`uncertain -> submitted` or `uncertain -> queued`).
-4. **Local-first storage:** Zero Referral Scout backend database. External network interactions target the user's own signed-in sessions (`linkedin.com`, `chatgpt.com`, `mail.google.com`) or runtime-consented destinations (`api.openai.com`, `media.licdn.com`, individual ATS sites via `optional_host_permissions`).
+1. **Restricted Integration Boundary (`v0.62.0`):** Automated LinkedIn scraping, invites, DMs, Easy Apply automation, background tab monitoring, and anti-detection timing are blocked (`src/shared/linkedin-boundary.ts`). All career workspace features function independently via CV uploads, manual contact/URL entry, public ATS APIs, optional Gmail sync, and external ATS adapters.
+2. **Tab is a lease, never identity:** Browser `tabId` values vanish on restart and are reassigned to unrelated tabs. Every queued application is anchored by durable `applicationId` in IndexedDB with an expiring `WorkerLease` (`LEASE_MS = 90_000` in [`application-task.ts`](../src/shared/state-machines/application-task.ts)).
+3. **Human-in-the-loop & Validation before submission:**
+   - Pre-submission validator ([`apply-validation.ts`](../src/shared/apply-validation.ts)) checks missing required fields, email/phone syntax, resume attachment, unanswered screening prompts, Answer Bank conflicts, and duplicates before submission.
+   - Portal capability contracts ([`ats-registry.ts`](../src/shared/ats-registry.ts)) restrict automated submit strictly to user-authorized permitted ATS boards; complex/external portals default to preparation + manual submit.
+   - `isSafeToAutoRetrySubmission()` never retries after `uncertain`, `submitted`, already-applied, CAPTCHA, or security challenges.
+4. **Local-first AI & Storage:** Zero Referral Scout backend database. `manifest.json` declares zero install-time `host_permissions` and zero static `content_scripts`. All external AI calls route through `ai-router.ts` (default `'none'` offline rules; optional Built-in Prompt API, local loopback Ollama/LM Studio, or user-consented BYOK OpenAI/Gemini/Anthropic).
 
 ---
 
@@ -20,19 +20,19 @@ This document describes the live implemented architecture of **Referral Scout**,
 
 | Directory / Module | Responsibilities |
 | --- | --- |
-| [`manifest.json`](../manifest.json) | MV3 manifest (`permissions`: 9 narrow permissions; `host_permissions`: `linkedin.com`, `chatgpt.com`, `mail.google.com`; strict CSP `script-src 'self'; object-src 'none'; base-uri 'none'`) |
-| [`src/background/service-worker.ts`](../src/background/service-worker.ts) | MV3 entry point, message router registration, wake-lock lifecycle (`chrome.power`), notification click handlers |
-| [`src/background/runner.ts`](../src/background/runner.ts) | Application queue scheduler, worker poll loop, `recoverQueue()`, `staleNeedsYou()` self-healing, `reconcile()` |
-| [`src/background/campaign.ts`](../src/background/campaign.ts) | Campaign CRUD, `enqueueJobs()`, `resolveException()`, `confirmSubmission()`, `pinCompany` |
-| [`src/background/workspace.ts`](../src/background/workspace.ts) | Candidate profile/CV/Answer Bank backend handlers, `saveFact` bi-directional sync, `applyStudentDefaults`, `workspaceView()` |
-| [`src/background/profileStorage.ts`](../src/background/profileStorage.ts) | Atomic transaction + `chrome.storage.local` read-back verification (`rs_profile_snapshot_v1`) for approved AI drafts |
-| [`src/background/network.ts`](../src/background/network.ts) & [`bridge.ts`](../src/background/bridge.ts) | LinkedIn profile capture, job search (`findJobsStep`), referrer discovery, approval queue, IndexedDB bridge |
-| [`src/shared/normalizeChatGptProfile.ts`](../src/shared/normalizeChatGptProfile.ts) | Defensive schema V3 (`identity.*`) & flat legacy JSON normalizer + `mergeCandidateIdentity()` |
-| [`src/shared/domain/facts.ts`](../src/shared/domain/facts.ts) | 42-key canonical `CATALOGUE`, alias/anti-collision matching, scope rules, `detectCandidateMode()`, `buildStudentSmartDefaults()`, `factsFromProfileSnapshot()`, `essentialReadiness()` |
-| [`src/shared/scoring/allocator.ts`](../src/shared/scoring/allocator.ts) | Contact scoring (`scoreContact`), employer breakdowns (`rankCompanies`), depth-based weekly allocator (`allocate`) |
-| [`src/shared/progress-store.ts`](../src/shared/progress-store.ts) | Cross-context `chrome.storage.local` (`rs_live_progress_v1`) store + 6-stage `resolveMacroJourney()` state machine |
-| [`src/ui/workbench/`](../src/ui/workbench/) | Full-tab 12-screen dashboard (`overview`, `jobs`, `applications`, `needs-you`, `referrals`, `people`, `answers`, `profile`, `setup`, `settings`, `welcome`, `activity`), `GuidedReviewWorkspace`, `FloatingProgressHUD` |
-| [`src/ui/sidepanel.ts`](../src/ui/sidepanel.ts) & [`src/content/floating-hud.ts`](../src/content/floating-hud.ts) | Side Panel UI & Closed-Shadow-DOM host-page overlays (`health.js`, `apply.js`) |
+| [`manifest.json`](../manifest.json) | MV3 manifest (`v0.62.0`, 10 narrow permissions, **0 install-time `host_permissions`**, **0 static `content_scripts`**, strict CSP `script-src 'self' 'wasm-unsafe-eval'; object-src 'self'`) |
+| [`src/shared/linkedin-boundary.ts`](../src/shared/linkedin-boundary.ts) | Compile-time and runtime LinkedIn compliance boundary (`LinkedInRestrictedError`, `checkLinkedInBoundary`, `isLinkedInUrl`) |
+| [`src/shared/ats-registry.ts`](../src/shared/ats-registry.ts) | Integration Capability Registry declaring permissions, page types, field mappings, submission policies, and verification status across 16 adapters |
+| [`src/shared/apply-validation.ts`](../src/shared/apply-validation.ts) | Pre-submission blocker/warning validator & ambiguous-retry refusal (`validatePreSubmit`, `isSafeToAutoRetrySubmission`) |
+| [`src/shared/reply-copilot.ts`](../src/shared/reply-copilot.ts) | Independent 8-scenario × 5-tone drafting engine with local templates + optional AI prompt builder |
+| [`src/connectors/job-sources/multi-portal.ts`](../src/connectors/job-sources/multi-portal.ts) | Public JSON API discovery (Greenhouse, Lever, Ashby, SmartRecruiters, Workable), India & ATS URL classification, metadata/INR extraction, `deduplicateJobs()` |
+| [`src/shared/ai-router.ts`](../src/shared/ai-router.ts) & [`network-ai.ts`](../src/background/network-ai.ts) | 7-provider Local-First AI Router, cloud consent guard, cost estimator, key masking, loopback URL check, secret redaction |
+| [`src/background/migration-v8.ts`](../src/background/migration-v8.ts) & [`diagnostics.ts`](../src/background/diagnostics.ts) | Atomic backup, non-destructive `v7 -> v8` migration + rollback, and zero-leakage Diagnostics builder |
+| [`src/background/service-worker.ts`](../src/background/service-worker.ts) | MV3 entry point, startup `migrateV7ToV8()`, message router registration, wake-lock lifecycle, notification handlers |
+| [`src/background/runner.ts`](../src/background/runner.ts) & [`campaign.ts`](../src/background/campaign.ts) | Application queue scheduler, worker poll loop, `recoverQueue()`, `staleNeedsYou()` self-healing, exception resolution |
+| [`src/background/workspace.ts`](../src/background/workspace.ts) & [`profileStorage.ts`](../src/background/profileStorage.ts) | Candidate profile/CV/Answer Bank handlers, Multi-Portal sync, Reply Copilot backend, Diagnostics, and verified profile snapshot sync |
+| [`src/shared/domain/facts.ts`](../src/shared/domain/facts.ts) | Expanded India-ready `CATALOGUE` (fixed/variable/current/expected CTC, notice period, LWD, buyout, 10th/12th/UG/PG/backlogs), alias matching, smart defaults |
+| [`src/ui/workbench/`](../src/ui/workbench/) & [`src/ui/sidepanel.ts`](../src/ui/sidepanel.ts) | Full-tab Workbench (`overview`, `jobs`, `applications`, `needs-you`, `referrals`, `people`, `answers`, `profile`, `setup`, `settings`, `diagnostics`, `welcome`, `activity`) + Side Panel |
 
 ---
 

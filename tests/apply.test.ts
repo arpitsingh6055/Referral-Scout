@@ -298,7 +298,7 @@ describe('LinkedIn Easy Apply', () => {
     await import('../src/content/apply');
     return (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
   };
-  it('reads nothing from the job page itself and presses the job’s Easy Apply, not the search filter', async () => {
+  it('never clicks Easy Apply or job search filters under Gate 1 compliance boundary', async () => {
     document.body.innerHTML = `
       <header><input placeholder="Search" value="general management intern"></header>
       <main>
@@ -316,12 +316,10 @@ describe('LinkedIn Easy Apply', () => {
     document.querySelector('[aria-pressed]')!.addEventListener('click', () => (pressed = 'filter'));
     const snap = api.scan({ linkedin: true });
     expect(snap.form).toEqual([]);
-    expect(snap.easyApplyOpen).toBe(false);
-    expect(snap.job).toMatch(/run operations and growth/);
-    expect(api.openEasyApply(false)).toBe('opened');
+    expect(snap.easyApplyOpen).toBeFalsy();
+    expect(api.openEasyApply(false)).toBe('none');
+    expect(api.openEasyApply()).toBe('none');
     expect(pressed).toBe('');
-    expect(api.openEasyApply()).toBe('opened');
-    expect(pressed).toBe('job');
     expect(api.next().error).toBeTruthy();
   });
   it('reads only the Easy Apply window once it is open', async () => {
@@ -342,8 +340,8 @@ describe('LinkedIn Easy Apply', () => {
   });
 });
 
-describe('LinkedIn Easy Apply, November 2026 markup', () => {
-  it('presses "Easy Apply to this job", never the job card that also says Easy Apply, and reads the dialog', async () => {
+describe('LinkedIn Easy Apply, November 2026 markup (Gate 1 blocked)', () => {
+  it('refuses openEasyApply click even when LinkedIn 2026 button markup is present', async () => {
     Element.prototype.getClientRects = function () {
       return [{}] as unknown as DOMRectList;
     };
@@ -362,25 +360,11 @@ describe('LinkedIn Easy Apply, November 2026 markup', () => {
     let pressed = '';
     document.getElementById('real')!.addEventListener('click', () => {
       pressed = 'real';
-      const d = document.createElement('dialog');
-      d.setAttribute('open', '');
-      d.setAttribute('data-testid', 'dialog');
-      d.innerHTML = `<h2 id="dialog-header">Apply to Weekday (YC W21)</h2><p>1/5 pages</p><h3>Contact info</h3>
-        <label for="a">First name*</label><input id="a" required value="Arpit">
-        <label for="b">Mobile phone number*</label><input id="b" type="tel" required>
-        <label for="c">Email address*</label><select id="c" required><option>Select an option</option><option>sarpit4545@gmail.com</option></select>
-        <button aria-label="Dismiss">x</button><button aria-label="Continue to next step">Next</button>`;
-      document.body.append(d);
     });
     document.querySelector('[componentkey^="job-card"]')!.addEventListener('click', () => (pressed = 'card'));
-    expect(api.scan({ linkedin: true }).easyApplyOpen).toBe(false);
-    expect(api.openEasyApply()).toBe('opened');
-    expect(pressed).toBe('real');
-    const snap = api.scan({ linkedin: true });
-    expect(snap.form.map(f => f.label)).toEqual(['First name', 'Mobile phone number', 'Email address']);
-    expect(snap.step).toMatch(/1\/5 pages/);
-    expect(snap.hasNext).toBe(true);
-    expect(api.openEasyApply(false)).toBe('open');
+    expect(api.scan({ linkedin: true }).easyApplyOpen).toBeFalsy();
+    expect(api.openEasyApply()).toBe('none');
+    expect(pressed).toBe('');
   });
 });
 
@@ -504,17 +488,13 @@ describe('LinkedIn top choice', () => {
     vi.resetModules();
     await import('../src/content/apply');
     const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
-    let snap = api.scan({ linkedin: true });
-    expect(snap.topChoice).toEqual({ checked: false, remaining: 3 });
+    const snap = api.scan({ linkedin: true });
+    expect(snap.topChoice).toBeUndefined();
     expect(snap.hasSubmit).toBe(true);
     expect(snap.hasNext).toBe(false);
-    expect(tc.checked).toBe(false); // reading never ticks it
-    expect(api.markTopChoice()).toBe('checked');
-    expect(api.markTopChoice()).toBe('already');
-    snap = api.scan({ linkedin: true });
-    const msg = snap.form.find(f => f.kind === 'textarea')!;
-    expect(msg).toMatchObject({ required: true, maxLength: 400, minLength: 20 });
-    expect(snap.topChoice?.checked).toBe(true);
+    expect(tc.checked).toBe(false);
+    expect(api.markTopChoice()).toBe('none');
+    expect(tc.checked).toBe(false);
   });
 });
 
@@ -744,15 +724,15 @@ describe('the next Easy Apply job', () => {
         clicked.push(a.getAttribute('href')!);
       }),
     );
-    expect(api.openNextJob()).toBe('1000005');
-    expect(clicked).toEqual(['/jobs/search/?currentJobId=1000005']);
+    expect(api.openNextJob()).toBe('');
+    expect(clicked).toEqual([]);
     document.body.innerHTML = card('1000002', 'PM · Beta · Easy Apply') + card('1000003', 'Applied · Easy Apply');
     expect(api.openNextJob()).toBe('');
   });
 });
 
-describe('a job already applied to', () => {
-  it('reports it instead of hunting for an Easy Apply button, ignoring "Applied" on other job cards', async () => {
+describe('a job already applied to (Gate 1 Easy Apply disabled)', () => {
+  it('returns none on Easy Apply pages under Gate 1 instead of scanning LinkedIn job status DOM', async () => {
     Element.prototype.getClientRects = function () {
       return [{}] as unknown as DOMRectList;
     };
@@ -763,12 +743,12 @@ describe('a job already applied to', () => {
     vi.resetModules();
     await import('../src/content/apply');
     const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
-    expect(api.openEasyApply(false)).toBe('applied');
+    expect(api.openEasyApply(false)).toBe('none');
     document.querySelector('main')!.innerHTML = '<h1>Product Manager</h1><button aria-label="Easy Apply to this job">Easy Apply</button>';
-    expect(api.openEasyApply(false)).toBe('opened');
+    expect(api.openEasyApply(false)).toBe('none');
   });
 
-  it('reports closed when the job says Not currently accepting applications, ignoring other job cards', async () => {
+  it('returns none when closed LinkedIn job DOM is present under Gate 1', async () => {
     Element.prototype.getClientRects = function () {
       return [{}] as unknown as DOMRectList;
     };
@@ -779,7 +759,7 @@ describe('a job already applied to', () => {
     vi.resetModules();
     await import('../src/content/apply');
     const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
-    expect(api.openEasyApply(false)).toBe('closed');
+    expect(api.openEasyApply(false)).toBe('none');
   });
 });
 
@@ -1582,7 +1562,7 @@ describe('ATS pre-form navigation, SPA form waiter, and stale tab recovery', () 
     await import('../src/content/apply');
     const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
 
-    expect(api.openEasyApply(false)).toBe('open');
+    expect(api.openEasyApply(false)).toBe('none');
     const distilled = api.distillPageForAI();
     expect(distilled.pageIntent).toBe('FORM_STEP');
     expect(distilled.fields.map(f => f.label)).toEqual(expect.arrayContaining(['Email*', 'Phone country code*', 'Phone*']));

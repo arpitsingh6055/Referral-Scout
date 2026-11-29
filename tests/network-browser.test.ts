@@ -36,11 +36,11 @@ beforeEach(() => {
   vi.stubGlobal('chrome', { tabs, windows, scripting: { executeScript: vi.fn() } });
 });
 
-it('reuses the LinkedIn tab silently (active: false) without pulling its window in front of the user’s work', async () => {
-  const { networkTab } = await import('../src/background/network-browser');
-  await networkTab('https://www.linkedin.com/in/alex/', new AbortController().signal);
-  expect(tabs.update).toHaveBeenCalledWith(7, { url: 'https://www.linkedin.com/in/alex/', active: false });
-  expect(windows.update).not.toHaveBeenCalled();
+it('refuses LinkedIn tab monitoring under Gate 1 while opening permitted work tabs silently without stealing focus', async () => {
+  const { networkTab, openWorkTab } = await import('../src/background/network-browser');
+  await expect(networkTab('https://www.linkedin.com/in/alex/', new AbortController().signal)).rejects.toThrow(/compliance boundary/i);
+  await expect(openWorkTab('https://www.linkedin.com/jobs/search-results/', 'linkedin')).rejects.toThrow(/compliance boundary/i);
+  expect(tabs.update).not.toHaveBeenCalled();
 });
 
 it('opens its pages in a separate window that is not focused, so the person keeps their own window', async () => {
@@ -61,7 +61,7 @@ it('hands focus back to the person’s window when a new work window grabs it', 
   windows.create.mockResolvedValue({ id: 5, tabs: [{ id: 21 }] });
   windows.update.mockResolvedValue({});
   const { openWorkTab } = await import('../src/background/network-browser');
-  await openWorkTab('https://www.linkedin.com/jobs/search-results/');
+  await openWorkTab('https://boards.greenhouse.io/acme/jobs/1', 'ats');
   expect(windows.update).toHaveBeenCalledWith(1, { focused: true });
 });
 
@@ -128,13 +128,20 @@ it('reuses the empty tab for the next task instead of opening another', async ()
 });
 
 describe('reading several job pages at once', () => {
-  const urls = Array.from({ length: 10 }, (_, i) => `https://www.linkedin.com/jobs/view/${1000 + i}/`);
+  const urls = Array.from({ length: 10 }, (_, i) => `https://boards.greenhouse.io/acme/jobs/${1000 + i}/`);
   beforeEach(() => {
     let next = 100;
     windows.get.mockResolvedValue({ id: 3 });
     tabs.create.mockImplementation(async () => ({ id: next++ }));
     tabs.remove.mockResolvedValue(undefined);
-    tabs.query.mockResolvedValue([{ id: 7 }, { id: 100 }, { id: 101 }]); // the LinkedIn tab stays
+    tabs.query.mockResolvedValue([{ id: 7 }, { id: 100 }, { id: 101 }]);
+  });
+
+  it('rejects LinkedIn URLs under Gate 1 compliance boundary', async () => {
+    const { readPagesInParallel } = await import('../src/background/network-browser');
+    await expect(
+      readPagesInParallel(['https://www.linkedin.com/jobs/view/1/'], async () => 'ok', new AbortController().signal),
+    ).rejects.toThrow(/compliance boundary/i);
   });
 
   it('never exceeds the worker-tab ceiling, reads every page, and closes every tab it opened', async () => {

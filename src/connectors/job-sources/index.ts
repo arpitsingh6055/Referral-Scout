@@ -1,21 +1,15 @@
 /**
- * The source registry, and the adapters behind it.
+ * Gate 5 — Job Source Registry & Multi-Portal Discovery Adapters (v0.62.0).
  *
- * LinkedIn is the one that actually searches today: it wraps the existing discovery flow, which already knows how
- * to read job cards. The other four are declared with honest health states rather than left out. That matters for
- * two reasons — the sources screen can show the person exactly what is and is not connected, and the work of
- * adding a board later is writing one adapter rather than threading a new code path through the engine.
- *
- * Recognising a host for form-filling is not the same as discovering jobs from it. The application engine already
- * handles Naukri and Wellfound pages the person opens; that is why their adapters report `not-implemented` for
- * search instead of pretending to be connected.
+ * LinkedIn scraping is disabled under Gate 1 compliance. Discovery operates via public ATS endpoints
+ * (Greenhouse, Lever, Ashby, SmartRecruiters, Workable) and normalized manual/active-tab clipping across
+ * ATS platforms and Indian portals.
  */
 
-import { jobsSearchUrl } from '../../shared/jobsearch';
+import { LINKEDIN_COMPLIANCE_NOTICE, LinkedInRestrictedError } from '../../shared/linkedin-boundary';
 import { normalizeTitle, type Availability, type Job } from '../../shared/domain/job';
 import {
   hashText,
-  notImplemented,
   parseCompensation,
   parseEmploymentType,
   parsePosted,
@@ -30,8 +24,10 @@ import {
   type SourceAdapter,
   type SourceId,
 } from './contract';
+import { fetchPublicAtsBoard, normalizePortalCard, type PublicAtsBoardProvider, type PublicBoardTarget } from './multi-portal';
 
 export * from './contract';
+export * from './multi-portal';
 
 /** Shared normalisation: every adapter produces the same canonical record from whatever its board gave. */
 export function toJob(
@@ -106,67 +102,80 @@ function routeFor(card: RawJobCard, details: JobDetails | undefined): ApplyRoute
   return { type: 'unknown', url: target, effort: 'unknown' };
 }
 
-/* ---------- LinkedIn ---------- */
-/**
- * Wraps the discovery that already exists. The search itself runs in the content script against the person's own
- * signed-in session, so this adapter builds the query and reports health; the cards come back through the
- * existing flow rather than through a fetch from the background, which LinkedIn would refuse anyway.
- */
+/* ---------- LinkedIn (Disabled under v0.62.0 Compliance Boundary) ---------- */
 export const linkedinAdapter = (
-  collect: (url: string, query: SearchQuery, signal: AbortSignal) => Promise<RawJobCard[]>,
-  probe: () => Promise<Health>,
+  _collect?: (url: string, query: SearchQuery, signal: AbortSignal) => Promise<RawJobCard[]>,
+  _probe?: () => Promise<Health>,
 ): SourceAdapter => ({
   id: 'linkedin',
-  name: 'LinkedIn Jobs',
-  hosts: ['https://www.linkedin.com/*'],
-  async search(query, signal) {
-    const cards: RawJobCard[] = [];
-    const seen = new Set<string>();
-    for (const term of query.terms.slice(0, 6)) {
-      signal.throwIfAborted();
-      for (const card of await collect(jobsSearchUrl(term, query.location), query, signal)) {
-        if (seen.has(card.url)) continue;
-        seen.add(card.url);
-        cards.push(card);
-      }
-      if (query.limit && cards.length >= query.limit) break;
-    }
-    return query.limit ? cards.slice(0, query.limit) : cards;
+  name: 'LinkedIn Jobs (Disabled)',
+  hosts: [],
+  async search() {
+    throw new LinkedInRestrictedError('job-search-dom', LINKEDIN_COMPLIANCE_NOTICE);
   },
   async readDetails() {
-    // The job description is read from the page by the content script when the application opens it.
     return {};
   },
   normalise(card, details, now) {
-    return toJob('linkedin', 'LinkedIn Jobs', card, details, this.resolveApplyRoute(card, details), now);
+    return toJob('linkedin', 'LinkedIn Jobs', card, details, routeFor(card, details), now);
   },
-  async checkAvailability(card) {
-    // Nothing here can see the page, so the honest answer is unknown. Guessing "closed" would drop a live job.
-    void card;
+  async checkAvailability() {
     return { state: 'unknown' as Availability, observedAt: Date.now() };
   },
   resolveApplyRoute(card, details) {
-    if (/easy apply/i.test(`${card.snippet ?? ''} ${card.extra?.applyType ?? ''}`))
-      return { type: 'easy-apply', url: card.url, effort: 'low' };
     return routeFor(card, details);
   },
-  healthCheck: probe,
+  async healthCheck() {
+    return { state: 'unavailable', message: LINKEDIN_COMPLIANCE_NOTICE, lastCheckedAt: Date.now() };
+  },
 });
 
-/* ---------- sources declared but not yet searching ---------- */
-function placeholder(id: SourceId, name: string, hosts: string[]): SourceAdapter {
+/* ---------- Public ATS Board Discovery Adapters ---------- */
+function publicAtsAdapter(
+  id: PublicAtsBoardProvider,
+  name: string,
+  hosts: string[],
+  boards: PublicBoardTarget[] = [],
+  fetcher: typeof fetch = fetch,
+): SourceAdapter {
+  const providerBoards = boards.filter(b => b.provider === id);
   return {
     id,
     name,
     hosts,
-    async search() {
-      throw new Error(`${name} discovery is not connected yet.`);
+    async search(query, signal) {
+      if (!providerBoards.length) return [];
+      const cards: RawJobCard[] = [];
+      const termRegexes = query.terms.filter(Boolean).map(t => new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      for (const b of providerBoards) {
+        signal.throwIfAborted();
+        const res = await fetchPublicAtsBoard(b, signal, fetcher);
+        for (const job of res.jobs) {
+          const text = `${job.title} ${job.location} ${job.description ?? ''}`;
+          const termOk = !termRegexes.length || termRegexes.some(re => re.test(text));
+          const locOk =
+            !query.location.trim() || text.toLowerCase().includes(query.location.trim().toLowerCase()) || job.workMode === 'remote';
+          if (termOk && locOk) {
+            cards.push({
+              sourceJobId: job.sourceId,
+              title: job.title,
+              company: job.companyName,
+              location: job.location,
+              url: job.canonicalUrl,
+              ...(job.postedAt ? { postedAt: job.postedAt } : {}),
+              ...(job.description ? { extra: { description: job.description } } : {}),
+            });
+          }
+        }
+      }
+      return query.limit ? cards.slice(0, query.limit) : cards;
     },
-    async readDetails() {
-      return {};
+    async readDetails(card) {
+      return card.extra?.description ? { description: card.extra.description } : {};
     },
-    normalise(card, details, now) {
-      return toJob(id, name, card, details, routeFor(card, details), now);
+    normalise(card, details, now = Date.now()) {
+      const job = normalizePortalCard(id, name, card, details, now);
+      return { job, provenance: { source: id, sourceName: name, retrievedAt: now, url: card.url } };
     },
     async checkAvailability() {
       return { state: 'unknown' as Availability, observedAt: Date.now() };
@@ -175,21 +184,71 @@ function placeholder(id: SourceId, name: string, hosts: string[]): SourceAdapter
       return routeFor(card, details);
     },
     async healthCheck() {
-      return notImplemented(name);
+      return {
+        state: 'ready',
+        message: `${name} public job board API ready (${providerBoards.length} board${providerBoards.length === 1 ? '' : 's'} configured).`,
+        lastCheckedAt: Date.now(),
+      };
     },
   };
 }
 
-export const internshalaAdapter = (): SourceAdapter => placeholder('internshala', 'Internshala', ['https://internshala.com/*']);
-export const naukriAdapter = (): SourceAdapter => placeholder('naukri', 'Naukri', ['https://www.naukri.com/*']);
-export const instahyreAdapter = (): SourceAdapter => placeholder('instahyre', 'Instahyre', ['https://www.instahyre.com/*']);
-export const wellfoundAdapter = (): SourceAdapter => placeholder('wellfound', 'Wellfound', ['https://wellfound.com/*']);
+/* ---------- Supported ATS & India Portal Preparation / Clipping Adapters ---------- */
+function portalClipAdapter(id: SourceId, name: string, hosts: string[]): SourceAdapter {
+  return {
+    id,
+    name,
+    hosts,
+    async search() {
+      return [];
+    },
+    async readDetails() {
+      return {};
+    },
+    normalise(card, details, now = Date.now()) {
+      const job = normalizePortalCard(id, name, card, details, now);
+      return { job, provenance: { source: id, sourceName: name, retrievedAt: now, url: card.url, query: 'User-clipped / manual entry' } };
+    },
+    async checkAvailability() {
+      return { state: 'unknown' as Availability, observedAt: Date.now() };
+    },
+    resolveApplyRoute(card, details) {
+      return routeFor(card, details);
+    },
+    async healthCheck() {
+      return { state: 'ready', message: `${name}: user-initiated clipping & application preparation ready.`, lastCheckedAt: Date.now() };
+    },
+  };
+}
+
+export const greenhouseAdapter = (boards?: PublicBoardTarget[], fetcher?: typeof fetch): SourceAdapter =>
+  publicAtsAdapter('greenhouse', 'Greenhouse Boards', ['https://boards-api.greenhouse.io/*'], boards, fetcher);
+export const leverAdapter = (boards?: PublicBoardTarget[], fetcher?: typeof fetch): SourceAdapter =>
+  publicAtsAdapter('lever', 'Lever Postings', ['https://api.lever.co/*'], boards, fetcher);
+export const ashbyAdapter = (boards?: PublicBoardTarget[], fetcher?: typeof fetch): SourceAdapter =>
+  publicAtsAdapter('ashby', 'Ashby Job Boards', ['https://api.ashbyhq.com/*'], boards, fetcher);
+export const smartrecruitersAdapter = (boards?: PublicBoardTarget[], fetcher?: typeof fetch): SourceAdapter =>
+  publicAtsAdapter('smartrecruiters', 'SmartRecruiters', ['https://api.smartrecruiters.com/*'], boards, fetcher);
+export const workableAdapter = (boards?: PublicBoardTarget[], fetcher?: typeof fetch): SourceAdapter =>
+  publicAtsAdapter('workable', 'Workable', ['https://apply.workable.com/*'], boards, fetcher);
+
+export const internshalaAdapter = (): SourceAdapter => portalClipAdapter('internshala', 'Internshala', ['https://internshala.com/*']);
+export const naukriAdapter = (): SourceAdapter => portalClipAdapter('naukri', 'Naukri', ['https://www.naukri.com/*']);
+export const instahyreAdapter = (): SourceAdapter => portalClipAdapter('instahyre', 'Instahyre', ['https://www.instahyre.com/*']);
+export const wellfoundAdapter = (): SourceAdapter => portalClipAdapter('wellfound', 'Wellfound', ['https://wellfound.com/*']);
+export const unstopAdapter = (): SourceAdapter => portalClipAdapter('unstop', 'Unstop', ['https://unstop.com/*']);
+export const supersetAdapter = (): SourceAdapter => portalClipAdapter('superset', 'Superset', ['https://app.joinsuperset.com/*']);
+export const cutshortAdapter = (): SourceAdapter => portalClipAdapter('cutshort', 'Cutshort', ['https://cutshort.io/*']);
+export const hiristAdapter = (): SourceAdapter => portalClipAdapter('hirist', 'Hirist', ['https://www.hirist.tech/*']);
+export const iimjobsAdapter = (): SourceAdapter => portalClipAdapter('iimjobs', 'IIMJobs', ['https://www.iimjobs.com/*']);
+export const founditAdapter = (): SourceAdapter => portalClipAdapter('foundit', 'Foundit', ['https://www.foundit.in/*']);
+export const recruiteeAdapter = (): SourceAdapter => portalClipAdapter('recruitee', 'Recruitee', []);
+export const personioAdapter = (): SourceAdapter => portalClipAdapter('personio', 'Personio', []);
+export const ripplingAdapter = (): SourceAdapter => portalClipAdapter('rippling', 'Rippling', []);
+export const teamtailorAdapter = (): SourceAdapter => portalClipAdapter('teamtailor', 'Teamtailor', []);
+export const breezyAdapter = (): SourceAdapter => portalClipAdapter('breezy', 'Breezy HR', []);
 
 /* ---------- a job the person pasted in ---------- */
-/**
- * One URL the person supplied. It reads only that page, and its provenance says the person chose it — which is
- * what distinguishes it from a scrape and is why it needs no source-wide host permission.
- */
 export const userUrlAdapter = (): SourceAdapter => ({
   id: 'user-url',
   name: 'Job you added',
@@ -211,24 +270,46 @@ export const userUrlAdapter = (): SourceAdapter => ({
     return routeFor(card, details);
   },
   async healthCheck() {
-    return { state: 'ready', message: 'Paste a job link and it is added to the queue.', lastCheckedAt: Date.now() };
+    return {
+      state: 'ready',
+      message: 'Paste a job link or clip any open portal tab to add it to your pipeline.',
+      lastCheckedAt: Date.now(),
+    };
   },
 });
 
 export interface RegistryOptions {
-  collectLinkedin: (url: string, query: SearchQuery, signal: AbortSignal) => Promise<RawJobCard[]>;
-  linkedinHealth: () => Promise<Health>;
+  collectLinkedin?: (url: string, query: SearchQuery, signal: AbortSignal) => Promise<RawJobCard[]>;
+  linkedinHealth?: () => Promise<Health>;
+  publicBoards?: PublicBoardTarget[];
+  fetcher?: typeof fetch;
   enabled?: SourceId[];
 }
 
-export function registry(options: RegistryOptions): SourceAdapter[] {
+export function registry(options: RegistryOptions = {}): SourceAdapter[] {
   const all: SourceAdapter[] = [
-    linkedinAdapter(options.collectLinkedin, options.linkedinHealth),
-    internshalaAdapter(),
+    greenhouseAdapter(options.publicBoards, options.fetcher),
+    leverAdapter(options.publicBoards, options.fetcher),
+    ashbyAdapter(options.publicBoards, options.fetcher),
+    smartrecruitersAdapter(options.publicBoards, options.fetcher),
+    workableAdapter(options.publicBoards, options.fetcher),
+    recruiteeAdapter(),
+    personioAdapter(),
+    ripplingAdapter(),
+    teamtailorAdapter(),
+    breezyAdapter(),
     naukriAdapter(),
+    internshalaAdapter(),
     instahyreAdapter(),
     wellfoundAdapter(),
+    unstopAdapter(),
+    supersetAdapter(),
+    cutshortAdapter(),
+    hiristAdapter(),
+    iimjobsAdapter(),
+    founditAdapter(),
     userUrlAdapter(),
+    linkedinAdapter(options.collectLinkedin, options.linkedinHealth),
   ];
   return options.enabled ? all.filter(a => options.enabled!.includes(a.id)) : all;
 }

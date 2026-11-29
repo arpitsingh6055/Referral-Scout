@@ -27,17 +27,10 @@ const contact = (name: string, patch: Partial<NetworkContact> = {}): NetworkCont
     ...patch,
   }) as NetworkContact;
 
-it('reads an open conversation: who it is with, LinkedIn’s id for them, and who said what in order', () => {
+it('refuses to read LinkedIn messaging DOM threads under Gate 1 compliance boundary', () => {
   const doc = page(event('Hi Ananya, I am applying for the PM Intern role.', false) + event('Sure, share your CV', true));
-  expect(readThread(doc, '/messaging/thread/2-abc==/')).toEqual({
-    id: 'ACoAAB-cdEfGh1234567890abcdefghijklmnopq',
-    name: 'Ananya Rao',
-    messages: [
-      { mine: true, text: 'Hi Ananya, I am applying for the PM Intern role.' },
-      { mine: false, text: 'Sure, share your CV' },
-    ],
-  });
-  expect(readThread(doc, '/messaging/')).toBeNull(); // only when one conversation is open
+  expect(readThread(doc, '/messaging/thread/2-abc==/')).toBeNull();
+  expect(readThread(doc, '/messaging/')).toBeNull();
 });
 
 it('recognises whose conversation it is: by LinkedIn’s id once learned, otherwise by a name only one asked person has', () => {
@@ -81,18 +74,12 @@ it('gives ChatGPT the conversation, the job and the rules for the reply', () => 
     expect(prompt).toContain(part);
 });
 
-it('reads attachment-only messages and timestamps, and suppresses repeat CV claims once shared', () => {
-  const doc = page(
-    event('Hi Heema', false) +
-      `<li class="msg-s-message-list__event"><div class="msg-s-event-listitem"><div class="msg-s-event-listitem__attachment">Arpit_Singh_CV.pdf</div></div></li>` +
-      event('Got it, thanks!', true),
-  );
-  const parsed = readThread(doc, '/messaging/thread/2-abc==/');
-  expect(parsed?.messages).toEqual([
+it('suppresses repeat CV claims once shared using user-provided message history', () => {
+  const userProvidedMessages = [
     { mine: true, text: 'Hi Heema' },
     { mine: true, text: '[Sent attachment: Arpit_Singh_CV.pdf]' },
     { mine: false, text: 'Got it, thanks!' },
-  ]);
+  ];
 
   const prompt = replyPrompt({
     me: 'Arpit Singh',
@@ -107,7 +94,7 @@ it('reads attachment-only messages and timestamps, and suppresses repeat CV clai
       category: 'founder',
       invitationNote: 'Hi Heema, exploring PM roles.',
     },
-    messages: parsed!.messages,
+    messages: userProvidedMessages,
   });
   expect(prompt).toContain('CV ALREADY SHARED');
   expect(prompt).toContain('PGDM Marketing & PM focus');
@@ -115,17 +102,8 @@ it('reads attachment-only messages and timestamps, and suppresses repeat CV clai
   expect(prompt).toContain('"cvAlreadySharedInThread":true');
 });
 
-it('reads header headline and passes user direction & general-chat framing when not tracked', () => {
-  const doc = new DOMParser().parseFromString(
-    `<main><div class="msg-thread">
-      <a class="xyz msg-thread__link-to-profile" href="https://www.linkedin.com/in/ACoAAB-xyz"><h2 class="msg-entity-lockup__entity-title">Vikram Mehta</h2><div class="msg-entity-lockup__entity-info">Founder at FinStack</div></a>
-      <ul class="msg-s-message-list-content">${event('Hey Arpit, nice connecting!', true)}</ul>
-      <form class="msg-form"><div class="msg-form__contenteditable" contenteditable="true" role="textbox"><p><br></p></div></form>
-    </div></main>`,
-    'text/html',
-  );
-  const parsed = readThread(doc, '/messaging/thread/2-xyz==/');
-  expect(parsed?.headline).toBe('Founder at FinStack');
+it('passes user direction & general-chat framing cleanly using user-provided messages without reading DOM', () => {
+  const userProvidedMessages = [{ mine: false, text: 'Hey Arpit, nice connecting!' }];
 
   const prompt = replyPrompt({
     me: 'Arpit Singh',
@@ -136,8 +114,8 @@ it('reads header headline and passes user direction & general-chat framing when 
     userContext: 'Ask who handles fintech product internships',
     includeCv: false,
     tweak: 'shorter',
-    person: { name: 'Vikram Mehta', headline: parsed!.headline! },
-    messages: parsed!.messages,
+    person: { name: 'Vikram Mehta', headline: 'Founder at FinStack' },
+    messages: userProvidedMessages,
   });
   expect(prompt).toContain('USER DIRECTION');
   expect(prompt).toContain('Selected intent: Ask Who to Contact');

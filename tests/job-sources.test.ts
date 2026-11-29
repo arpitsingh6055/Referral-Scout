@@ -99,9 +99,9 @@ describe('normalisation', () => {
 });
 
 describe('apply routes', () => {
-  it('recognises Easy Apply as the low-effort route', () => {
+  it('does not promote LinkedIn Easy Apply snippets as automated routes under Gate 1', () => {
     const a = linkedinAdapter(async () => [], ready);
-    expect(a.resolveApplyRoute(card({ snippet: 'Easy Apply' }), undefined)).toMatchObject({ type: 'easy-apply', effort: 'low' });
+    expect(a.resolveApplyRoute(card({ snippet: 'Easy Apply' }), undefined).type).toBe('unknown');
   });
 
   it('recognises a known ATS host', () => {
@@ -117,27 +117,27 @@ describe('apply routes', () => {
   });
 });
 
-describe('the LinkedIn adapter', () => {
-  it('searches each planned term and drops repeats of one job', async () => {
-    const collect = vi.fn(async () => [card(), card({ url: 'https://www.linkedin.com/jobs/view/456' })]);
+describe('the LinkedIn adapter (Gate 1 disabled)', () => {
+  it('reports unavailable in healthCheck and blocks automated DOM searches', async () => {
+    const collect = vi.fn(async () => [card()]);
     const a = linkedinAdapter(collect, ready);
-    const found = await a.search({ terms: ['product intern', 'ops intern'], location: 'India' }, signal);
-    expect(collect).toHaveBeenCalledTimes(2);
-    expect(found).toHaveLength(2);
+    const health = await a.healthCheck();
+    expect(health.state).toBe('unavailable');
+    await expect(a.search({ terms: ['product intern'], location: 'India' }, signal)).rejects.toThrow(/comply with platform terms/i);
+    expect(collect).not.toHaveBeenCalled();
   });
 
-  it('respects a result limit so one board cannot swamp the pool', async () => {
-    const collect = async () => Array.from({ length: 10 }, (_, i) => card({ url: `https://www.linkedin.com/jobs/view/${i}` }));
-    const found = await linkedinAdapter(collect, ready).search({ ...query, limit: 4 }, signal);
-    expect(found).toHaveLength(4);
+  it('still normalises explicit archived/user-entered cards cleanly', async () => {
+    const found = linkedinAdapter().normalise(card(), undefined, NOW);
+    expect(found.job.title).toBe('Product Operations Intern');
   });
 });
 
-describe('sources that are not connected yet', () => {
-  it('reports its state honestly instead of pretending to search', async () => {
+describe('portal clipping and preparation sources', () => {
+  it('reports clipping & preparation readiness clearly for Naukri', async () => {
     const health = await naukriAdapter().healthCheck();
-    expect(health.state).toBe('not-implemented');
-    expect(health.message).toContain('not connected yet');
+    expect(health.state).toBe('ready');
+    expect(health.message).toContain('preparation ready');
   });
 
   it('still normalises a job the person opens from that site', () => {
@@ -153,9 +153,14 @@ describe('sources that are not connected yet', () => {
 
 describe('running sources together', () => {
   it('keeps going when one source fails, and reports which one', async () => {
-    const good = linkedinAdapter(async () => [card()], ready);
+    const good = {
+      ...naukriAdapter(),
+      id: 'greenhouse' as const,
+      name: 'Greenhouse Boards',
+      search: async () => [card({ url: 'https://boards.greenhouse.io/acme/jobs/1' })],
+    };
     const bad = {
-      ...linkedinAdapter(async () => [], ready),
+      ...naukriAdapter(),
       id: 'wellfound' as const,
       name: 'Wellfound',
       search: async () => {
@@ -163,7 +168,7 @@ describe('running sources together', () => {
       },
     };
     const runs = await searchAll([good, bad], query, signal);
-    expect(runs.find(r => r.source === 'linkedin')!.cards).toHaveLength(1);
+    expect(runs.find(r => r.source === 'greenhouse')!.cards).toHaveLength(1);
     const failed = runs.find(r => r.source === 'wellfound')!;
     expect(failed.health.state).toBe('unavailable');
     expect(failed.error).toContain('timed out');
@@ -172,7 +177,9 @@ describe('running sources together', () => {
   it('skips a source that is not ready without calling its search', async () => {
     const search = vi.fn(async () => [card()]);
     const offline = {
-      ...linkedinAdapter(search, async () => ({ state: 'needs-sign-in' as const, message: 'Sign in to LinkedIn.', lastCheckedAt: NOW })),
+      ...naukriAdapter(),
+      healthCheck: async () => ({ state: 'needs-sign-in' as const, message: 'Sign in required.', lastCheckedAt: NOW }),
+      search,
     };
     const runs = await searchAll([offline], query, signal);
     expect(search).not.toHaveBeenCalled();
@@ -180,7 +187,7 @@ describe('running sources together', () => {
   });
 
   it('builds a registry the campaign can filter down to chosen sources', () => {
-    const list = registry({ collectLinkedin: async () => [], linkedinHealth: ready, enabled: ['linkedin', 'naukri'] });
-    expect(list.map(a => a.id)).toEqual(['linkedin', 'naukri']);
+    const list = registry({ enabled: ['greenhouse', 'naukri'] });
+    expect(list.map(a => a.id)).toEqual(['greenhouse', 'naukri']);
   });
 });

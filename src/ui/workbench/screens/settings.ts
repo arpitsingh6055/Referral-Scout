@@ -1,6 +1,14 @@
-/** Settings — connections, launch behaviour, privacy and recoverable data controls. */
-import { exportData, sendGmail, testChatGpt } from '../api';
+/** Settings — Local-First AI Router, permissions, launch behaviour, sources, privacy & diagnostics. */
+import { exportData, sendGmail } from '../api';
 import { describeTier, snapshot } from '../../../background/memory-governor';
+import {
+  AI_PROVIDER_DESCRIPTORS,
+  estimateRequestCost,
+  validateApiKeyFormat,
+  validateLocalEndpointUrl,
+  type AiProviderId,
+} from '../../../shared/ai-router';
+import { LINKEDIN_COMPLIANCE_NOTICE } from '../../../shared/linkedin-boundary';
 import { ago, button, card, confirmModal, div, errorStateWithRetry, field, input, metric, pill, setFieldError, text } from '../dom';
 import type { Ctx } from '../shell';
 import { type AiTier, TIERS } from '../../../shared/ai-budget';
@@ -14,11 +22,12 @@ export function buildDiagnosticsSummary(ctx: Ctx): string {
     {
       version: manifestVersion,
       theme: ctx.theme,
+      linkedinBoundaryActive: true,
+      aiProvider: w?.aiRouter?.provider ?? 'none',
       connections: w
         ? {
-            linkedin: w.connections.linkedin,
             gmail: w.connections.gmail,
-            customApiKey: w.connections.ai,
+            aiConfigured: (w.aiRouter?.provider ?? 'none') !== 'none',
             cvUploaded: w.connections.cv || w.cv.hasText,
           }
         : null,
@@ -51,13 +60,6 @@ function connection(
   ]);
 }
 
-/**
- * One line saying how hard the extension is currently willing to work, and why.
- *
- * Someone on a 4 GB laptop deserves to know the product is deliberately slower for them rather than broken;
- * everyone else reads it once. The reading is asynchronous, so the node fills in when it arrives rather than
- * holding up the screen, and it keeps an honest placeholder if the memory API is not available here.
- */
 function performanceLine(): HTMLElement {
   const line = text('div', 'cell-muted', 'Reading this device’s memory…');
   void snapshot()
@@ -70,9 +72,10 @@ function performanceLine(): HTMLElement {
   return line;
 }
 
+let selectedProviderDraft: AiProviderId | null = null;
+
 export function settings(ctx: Ctx): HTMLElement {
   const w = ctx.workspace;
-  // A view saved before the plan selector existed, or one from an older build, still has to render.
   const aiTier: AiTier = w && TIERS[w.aiTier] ? w.aiTier : 'free';
   if (!w)
     return errorStateWithRetry('Could not load settings', 'Your local settings store did not respond. Retry to refresh.', () =>
@@ -80,345 +83,339 @@ export function settings(ctx: Ctx): HTMLElement {
     );
 
   const page = div('stack');
+  const router = w.aiRouter ?? {
+    provider: 'none' as AiProviderId,
+    model: 'deterministic',
+    maskedKey: '',
+    hasKey: false,
+    builtInAvailable: false,
+    builtInReason: 'Checking…',
+  };
+  const activeProvider: AiProviderId = selectedProviderDraft ?? router.provider;
+  const desc = AI_PROVIDER_DESCRIPTORS[activeProvider];
+
   const privacyChoice = input('', {
     type: 'checkbox',
-    'aria-label': 'Send anonymous usage counts',
+    'aria-label': 'Send anonymous install telemetry',
     ...(w.usageReporting ? { checked: true } : {}),
   });
 
-  /* Sign-in and profile actions live here, even though authentication itself happens on each provider's website. */
-  const linkedinActions = w.connections.linkedin
-    ? [
-        button(
-          ctx.busyAction === 'network:import' ? 'Reading…' : 'Refresh profile',
-          'btn btn-sm btn-primary',
-          () => ctx.runNetwork({ kind: 'network', action: 'import' }),
-          { disabled: ctx.busyAction === 'network:import', 'aria-busy': ctx.busyAction === 'network:import' },
-        ),
-        button('Open LinkedIn', 'btn btn-sm', () => ctx.openExternal('https://www.linkedin.com/')),
-      ]
-    : [
-        button('Open LinkedIn to sign in', 'btn btn-sm btn-primary', () => ctx.openExternal('https://www.linkedin.com/login')),
-        button(
-          ctx.busyAction === 'network:import' ? 'Reading…' : "I've signed in — read profile",
-          'btn btn-sm btn-primary',
-          () => ctx.runNetwork({ kind: 'network', action: 'import' }),
-          { disabled: ctx.busyAction === 'network:import', 'aria-busy': ctx.busyAction === 'network:import' },
-        ),
-      ];
+  /* ---------- Gate 6: Local-First AI Router & Explicit Consent UI ---------- */
+  const providerSelect = document.createElement('select');
+  providerSelect.className = 'input';
+  providerSelect.setAttribute('aria-label', 'AI provider');
+  for (const id of ['none', 'chrome-builtin', 'local-openai', 'openai-api', 'gemini-api', 'anthropic-api', 'chatgpt-web'] as const) {
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = AI_PROVIDER_DESCRIPTORS[id].label;
+    opt.selected = activeProvider === id;
+    providerSelect.append(opt);
+  }
+  providerSelect.addEventListener('change', () => {
+    selectedProviderDraft = providerSelect.value as AiProviderId;
+    ctx.redraw();
+  });
 
-  const apiKey = input('', { type: 'password', placeholder: 'Paste an OpenAI API key', autocomplete: 'off' });
-  const apiModel = input('', { placeholder: 'Model name exactly as shown in your OpenAI account' });
-  apiKey.addEventListener('input', () => setFieldError(apiKey));
-  apiModel.addEventListener('input', () => setFieldError(apiModel));
-  const apiControls = w.connections.ai
-    ? div('stack', [
-        text('p', 'field-help', 'A custom OpenAI API key is saved on this device. The key itself is never shown or included in exports.'),
-        div('inline', [
-          button('Test API key', 'btn btn-sm', () => ctx.runNetwork({ kind: 'network', action: 'testApi' })),
-          button('Remove API key', 'btn btn-sm btn-danger', async () => {
+  const modelInput = input(activeProvider === router.provider && router.model ? router.model : desc.defaultModel, {
+    placeholder: `Model name (e.g. ${desc.suggestedModels.join(', ')})`,
+    'aria-label': 'AI model name',
+  });
+  const keyInput = input('', {
+    type: 'password',
+    placeholder:
+      router.maskedKey && activeProvider === router.provider ? `Saved (${router.maskedKey}) — leave blank to keep` : 'Paste your API key',
+    autocomplete: 'off',
+    'aria-label': 'API key',
+  });
+  const localUrlInput = input(router.localBaseUrl || 'http://127.0.0.1:11434/v1', {
+    placeholder: 'http://127.0.0.1:11434/v1',
+    'aria-label': 'Local AI server URL',
+  });
+  const consentBox = input('', {
+    type: 'checkbox',
+    'aria-label': 'Consent to send active prompt context to selected AI provider',
+    ...(desc.isLocal || (activeProvider === router.provider && router.consentGrantedAt) ? { checked: true } : {}),
+  });
+
+  const sampleEst = estimateRequestCost(
+    activeProvider,
+    modelInput.value.trim() || desc.defaultModel,
+    'Sample 2,000-character CV & job check'.repeat(4),
+    350,
+  );
+
+  const aiControls = div('stack', [
+    div('form-grid', [
+      field('AI Provider', providerSelect),
+      activeProvider === 'none'
+        ? div('', [text('div', 'field-label', 'Mode'), text('div', 'cell-muted', '100% offline deterministic rules & templates')])
+        : field('Model', modelInput),
+    ]),
+    ...(desc.requiresKey ? [field('API Key (stored locally, never exported or logged)', keyInput)] : []),
+    ...(activeProvider === 'local-openai' ? [field('Local Loopback Server URL (Ollama / LM Studio)', localUrlInput)] : []),
+    div('note note-violet', [
+      text('p', '', desc.privacySummary),
+      text(
+        'p',
+        '',
+        sampleEst.isFreeLocal
+          ? `Estimated external API cost: Free / Local (${router.builtInAvailable && activeProvider === 'chrome-builtin' ? 'Browser built-in Prompt API detected' : activeProvider === 'local-openai' ? 'Loopback only' : 'Offline'}).`
+          : `Estimated per-request cost (~${sampleEst.inputTokens} input + 350 output tokens): ~\$${sampleEst.estimatedUsd} (~₹${sampleEst.estimatedInr}).`,
+      ),
+    ]),
+    ...(!desc.isLocal
+      ? [
+          div('setup-privacy-choice', [
+            consentBox,
+            text(
+              'span',
+              '',
+              `I explicitly consent to transferring the active form/job/resume prompt context to ${desc.label}. API keys and unrelated local records are never transferred.`,
+            ),
+          ]),
+        ]
+      : []),
+    div('inline', [
+      button('Save AI configuration', 'btn btn-sm btn-primary', async () => {
+        setFieldError(keyInput);
+        setFieldError(localUrlInput);
+        const model = modelInput.value.trim() || desc.defaultModel;
+        const apiKey = keyInput.value.trim();
+
+        if (!desc.isLocal && !consentBox.checked) {
+          return ctx.fail(`Confirm the data-transfer consent checkbox before saving ${desc.label}.`);
+        }
+        if (desc.requiresKey && !apiKey && !(activeProvider === router.provider && router.hasKey)) {
+          setFieldError(keyInput, 'Enter your API key.');
+          keyInput.focus();
+          return ctx.fail('Enter your API key.');
+        }
+        if (desc.requiresKey && apiKey) {
+          const check = validateApiKeyFormat(activeProvider, apiKey);
+          if (!check.ok) {
+            setFieldError(keyInput, check.error!);
+            keyInput.focus();
+            return ctx.fail(check.error!);
+          }
+        }
+        if (activeProvider === 'local-openai') {
+          const ep = validateLocalEndpointUrl(localUrlInput.value);
+          if (!ep.ok) {
+            setFieldError(localUrlInput, ep.error!);
+            localUrlInput.focus();
+            return ctx.fail(ep.error!);
+          }
+        }
+        if (desc.requiredOrigin && chrome.permissions?.request) {
+          const granted = await chrome.permissions.request({ origins: [desc.requiredOrigin] }).catch(() => false);
+          if (!granted) {
+            return ctx.fail(`Host permission for ${desc.requiredOrigin} was not granted, so configuration was not saved.`);
+          }
+        }
+        selectedProviderDraft = null;
+        await ctx.run({
+          kind: 'workspace',
+          action: 'saveAiProvider',
+          provider: activeProvider,
+          model,
+          ...(apiKey ? { apiKey } : {}),
+          ...(activeProvider === 'local-openai' ? { localBaseUrl: localUrlInput.value.trim() } : {}),
+          consentGranted: desc.isLocal || consentBox.checked,
+        });
+      }),
+      button('Test AI connection', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'testAiProvider' })),
+      router.hasKey || router.provider !== 'none'
+        ? button('Switch to Offline Only', 'btn btn-sm btn-danger', async () => {
             if (
               await confirmModal({
-                title: 'Remove OpenAI API key?',
-                description: 'Referral Scout will switch back to using your signed-in ChatGPT website session.',
-                confirmLabel: 'Remove API key',
+                title: 'Clear AI key and switch to Offline Only?',
+                description: 'Removes any stored API key from this device and uses deterministic local templates & Answer Bank rules.',
+                confirmLabel: 'Switch to Offline Only',
                 tone: 'danger',
               })
-            )
-              await ctx.runNetwork({ kind: 'network', action: 'clearApi' });
-          }),
-        ]),
-      ])
-    : div('stack', [
-        text(
-          'p',
-          'field-help',
-          'Optional. By default, AI-assisted tasks use your own signed-in ChatGPT website session; no API key is needed.',
-        ),
-        div('form-grid', [field('OpenAI API key', apiKey), field('Model', apiModel)]),
-        button('Save API key', 'btn btn-sm btn-primary', async () => {
-          setFieldError(apiKey);
-          setFieldError(apiModel);
-          if (apiKey.value.trim().length < 20) {
-            setFieldError(apiKey, 'Paste the complete OpenAI API key.');
-            apiKey.focus();
-            return ctx.fail('Paste the complete OpenAI API key.');
-          }
-          if (apiModel.value.trim().length < 2) {
-            setFieldError(apiModel, 'Enter the model name as listed in your OpenAI account.');
-            apiModel.focus();
-            return ctx.fail('Enter the model name exactly as listed in your OpenAI account.');
-          }
-          const permissions = chrome.permissions;
-          if (permissions?.request && !(await permissions.request({ origins: ['https://api.openai.com/*'] })))
-            return ctx.fail('Access to api.openai.com was not allowed, so the key was not saved.');
-          await ctx.runNetwork({ kind: 'network', action: 'saveApi', key: apiKey.value.trim(), model: apiModel.value.trim() });
-        }),
-      ]);
+            ) {
+              selectedProviderDraft = 'none';
+              await ctx.run({ kind: 'workspace', action: 'clearAiProvider' });
+            }
+          })
+        : null,
+    ]),
+  ]);
 
   page.append(
     div('grid split', [
-      card('Accounts and connections', {
-        sub: 'Sign in on the service itself. Referral Scout uses the session already open in this browser; it does not collect your passwords.',
+      card('Local-First AI Router & Connections', {
+        sub: 'Choose Offline Rules, Chrome Built-in AI, Local Ollama/LM Studio, or bring your own OpenAI / Gemini / Anthropic key.',
         body: [
-          /*
-           * Which plan the person is on decides how much Referral Scout may ask of ChatGPT before it starts
-           * waiting, so it is asked for plainly rather than guessed. The consequence of each choice is written
-           * next to it, because "Free" means nothing on its own.
-           */
           div('rule-row', [
             div('', [
-              text('div', 'rule-name', 'Your ChatGPT plan'),
+              text('div', 'rule-name', `Active AI mode: ${AI_PROVIDER_DESCRIPTORS[router.provider].label}`),
+              text(
+                'div',
+                'rule-note',
+                router.provider === 'none'
+                  ? 'Zero external AI calls. Offline Answer Bank & Reply Copilot templates active.'
+                  : `Model: ${router.model}${router.maskedKey ? ` · Saved key: ${router.maskedKey}` : ''}${router.consentGrantedAt ? ` · Consent recorded ${ago(router.consentGrantedAt)}` : ''}`,
+              ),
+            ]),
+            pill(router.provider === 'none' ? 'Offline' : 'Configured', router.provider === 'none' ? 'grey' : 'green'),
+          ]),
+          aiControls,
+          div('rule-row', [
+            div('', [
+              text('div', 'rule-name', 'AI pacing & quota control'),
               text('div', 'rule-note', `${TIERS[aiTier].blurb} ${w.aiBudgetLine ?? ''}`.trim()),
+              w.aiUsage
+                ? div('inline', [
+                    pill(`${w.aiUsage.used}/${w.aiUsage.allowed} this window`, w.aiUsage.remaining === 0 ? 'amber' : 'grey'),
+                    w.aiUsage.cooldownActive
+                      ? pill(`cooldown ${w.aiUsage.cooldownMinutes} min left`, 'amber')
+                      : pill(`${w.aiUsage.remaining} remaining`, 'green'),
+                  ])
+                : text('div', 'cell-muted', ''),
             ]),
             div('inline', [
               (() => {
                 const sel = document.createElement('select');
                 sel.className = 'input';
-                sel.setAttribute('aria-label', 'Your ChatGPT plan');
+                sel.setAttribute('aria-label', 'AI quota tier');
                 for (const tier of ['free', 'go', 'plus', 'api'] as const) {
                   const opt = document.createElement('option');
                   opt.value = tier;
-                  opt.textContent = `${TIERS[tier].label} · about ${TIERS[tier].perWindow} questions per 3 hours`;
+                  opt.textContent = `${TIERS[tier].label} · ${TIERS[tier].perWindow}/window`;
                   opt.selected = aiTier === tier;
                   sel.append(opt);
                 }
                 sel.addEventListener('change', () => {
-                  const tier = sel.value as 'free' | 'go' | 'plus' | 'api';
-                  void ctx.run({ kind: 'workspace', action: 'setAiTier', tier });
+                  void ctx.run({ kind: 'workspace', action: 'setAiTier', tier: sel.value as 'free' | 'go' | 'plus' | 'api' });
                 });
                 return sel;
               })(),
-            ]),
-          ]),
-          (() => {
-            const limitInput = input('', {
-              type: 'number',
-              min: '1',
-              max: '1000',
-              'aria-label': 'Background auto-AI limit',
-              value: String(w.aiUsage?.allowed ?? TIERS[aiTier].perWindow),
-            });
-            limitInput.style.width = '84px';
-            return div('rule-row', [
-              div('', [
-                text('div', 'rule-name', 'AI pacing & quota control'),
-                text(
-                  'div',
-                  'rule-note',
-                  `Applies only to automatic background tasks (job ranking, notes). Manual actions like Draft reply with ChatGPT and Profile review always run. Currently ${w.aiUsage?.used ?? 0} of ${w.aiUsage?.allowed ?? TIERS[aiTier].perWindow} used in this window${w.aiUsage?.cooldownActive ? ` · cooldown ${w.aiUsage.cooldownMinutes} min left` : ''}.`,
-                ),
-              ]),
-              div('inline', [
-                limitInput,
-                button('Save limit', 'btn btn-sm', () => {
-                  const raw = Number(limitInput.value);
-                  if (!Number.isFinite(raw) || raw < 1 || raw > 1000) {
-                    return ctx.fail('Enter a limit between 1 and 1000.');
-                  }
-                  void ctx.run({ kind: 'workspace', action: 'setCustomAiLimit', limit: Math.floor(raw) });
-                }),
-                button('Reset Cooldown / Counter', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'resetAiCooldown' })),
-              ]),
-            ]);
-          })(),
-          ...(w.perContactAllowed
-            ? [
-                div('rule-row', [
-                  div('', [
-                    text('div', 'rule-name', 'Rewrite every message for its recipient'),
-                    text(
-                      'div',
-                      'rule-note',
-                      'Off by default. Your search already has wording written once for these roles, and filling in a name costs nothing. Turning this on spends one ChatGPT question per person you reach out to.',
-                    ),
-                  ]),
-                  div('inline', [
-                    (() => {
-                      const box = input('', {
-                        type: 'checkbox',
-                        'aria-label': 'Rewrite every message for its recipient',
-                        ...(w.perContactOn ? { checked: true } : {}),
-                      });
-                      box.addEventListener('change', () => {
-                        void ctx.run({ kind: 'workspace', action: 'setPerContactAi', on: box.checked });
-                      });
-                      return box;
-                    })(),
-                  ]),
-                ]),
-              ]
-            : []),
-          connection(
-            'LinkedIn',
-            w.connections.linkedin ? 'Profile read' : 'Action needed',
-            w.connections.linkedin ? 'green' : 'amber',
-            w.connections.linkedin
-              ? `Your own LinkedIn profile was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. This is a saved profile record, not a live sign-in check; refresh it when you need current details.`
-              : 'Open LinkedIn, sign in, then choose Read profile. Profile reading does not require usage-reporting consent.',
-            linkedinActions,
-          ),
-          connection(
-            'ChatGPT website',
-            (w.chatgptMode ?? 'incognito') === 'incognito' ? 'Incognito (Temporary)' : 'Normal chat',
-            'green',
-            'Used for AI-assisted job search, ranking, and writing through your signed-in ChatGPT session. Incognito (Temporary chat) keeps automated searches out of your ChatGPT history.',
-            [
               (() => {
-                const sel = document.createElement('select');
-                sel.className = 'input';
-                sel.setAttribute('aria-label', 'ChatGPT mode');
-                for (const [val, label] of [
-                  ['incognito', 'Incognito (Temporary chat · default)'],
-                  ['normal', 'Normal chat history'],
-                ] as const) {
-                  const opt = document.createElement('option');
-                  opt.value = val;
-                  opt.textContent = label;
-                  opt.selected = (w.chatgptMode ?? 'incognito') === val;
-                  sel.append(opt);
-                }
-                sel.addEventListener('change', () => {
-                  const mode = sel.value === 'normal' ? 'normal' : 'incognito';
-                  void ctx.run({ kind: 'workspace', action: 'setChatGptMode', mode });
-                });
-                return sel;
-              })(),
-              button('Open ChatGPT', 'btn btn-sm', () =>
-                ctx.openExternal(
-                  (w.chatgptMode ?? 'incognito') === 'incognito' ? 'https://chatgpt.com/?temporary-chat=true' : 'https://chatgpt.com/',
-                ),
-              ),
-              button(
-                'Test ChatGPT',
-                'btn btn-sm',
-                async () => {
-                  try {
-                    await testChatGpt();
-                    ctx.inform('ChatGPT is working in this browser session.');
-                  } catch (error) {
-                    ctx.fail(error instanceof Error ? error.message : 'ChatGPT could not be reached.');
+                const limitInput = input(
+                  w.aiUsage?.customPerWindow ? String(w.aiUsage.customPerWindow) : String(w.aiUsage?.allowed ?? TIERS[aiTier].perWindow),
+                  {
+                    type: 'number',
+                    min: '1',
+                    max: '1000',
+                    style: 'width:84px',
+                    'aria-label': 'Background auto-AI limit',
+                  },
+                );
+                const saveLimit = button('Save limit', 'btn btn-sm', () => {
+                  const n = Number.parseInt(limitInput.value, 10);
+                  if (!Number.isFinite(n) || n < 1 || n > 1000) {
+                    setFieldError(limitInput, 'Enter 1–1000');
+                    return;
                   }
-                },
-                { 'data-busy-label': 'Testing…', 'data-progress': 'Sending a quick test prompt to your ChatGPT session…' },
-              ),
-            ],
-          ),
-          div('rule-row', [
-            div('', [
-              text('div', 'rule-name', 'OpenAI API key (optional)'),
-              text(
-                'div',
-                'rule-note',
-                'An alternative to the ChatGPT website. OpenAI bills API use to your account; the key is stored locally and excluded from backups.',
-              ),
+                  setFieldError(limitInput);
+                  void ctx.run({ kind: 'workspace', action: 'setCustomAiLimit', limit: n });
+                });
+                return div('inline', [limitInput, saveLimit]);
+              })(),
+              button('Reset Cooldown / Counter', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'resetAiCooldown' })),
             ]),
-            div('inline', [pill(w.connections.ai ? 'Saved' : 'Not configured', w.connections.ai ? 'green' : 'grey')]),
           ]),
-          (() => {
-            const advanced = document.createElement('details');
-            advanced.className = 'advanced-settings';
-            const summary = document.createElement('summary');
-            summary.textContent = w.connections.ai
-              ? 'Advanced: API connection settings'
-              : 'Advanced: use your own OpenAI API key (not required)';
-            advanced.append(summary, apiControls);
-            return advanced;
-          })(),
+          connection('LinkedIn Restricted Boundary (v0.62.0)', 'Boundary Active', 'green', LINKEDIN_COMPLIANCE_NOTICE, []),
           connection(
-            'Gmail',
-            w.connections.gmail ? 'Available' : 'Optional',
+            'Gmail (optional)',
+            w.connections.gmail ? 'Authorized' : 'Optional',
             w.connections.gmail ? 'green' : 'grey',
-            'Uses your signed-in Gmail tab to create drafts and look for relevant replies. Gmail is not needed for job search.',
+            'Requests permission for https://mail.google.com/* only when clicked, for user-initiated drafting & reply checking.',
             [
               button(
                 w.connections.gmail ? 'Re-check Gmail' : 'Connect Gmail',
                 'btn btn-sm',
                 async () => {
                   try {
+                    if (chrome.permissions?.request) {
+                      const ok = await chrome.permissions.request({ origins: ['https://mail.google.com/*'] }).catch(() => false);
+                      if (!ok) return ctx.fail('Access to mail.google.com was not granted.');
+                    }
                     await sendGmail({ kind: 'gmail', action: 'connect' });
                     await ctx.refresh();
-                    ctx.inform('Gmail was opened. Sign in there if needed, then return here.');
-                  } catch (error) {
-                    ctx.fail(error instanceof Error ? error.message : 'Gmail could not be reached. Open Gmail in a tab and try again.');
+                    ctx.inform('Gmail tab connected.');
+                  } catch (err) {
+                    ctx.fail(err instanceof Error ? err.message : 'Gmail could not be reached. Open Gmail in a tab and try again.');
                   }
                 },
-                { 'data-busy-label': 'Checking Gmail…', 'data-progress': 'Checking your Gmail tab connection…' },
+                { 'data-busy-label': 'Checking Gmail…' },
               ),
-            ],
+              w.connections.gmail
+                ? button(
+                    'Sync replies',
+                    'btn btn-sm',
+                    async () => {
+                      try {
+                        const report = await sendGmail<{ scanned: number; matched: number; events: number }>({
+                          kind: 'gmail',
+                          action: 'sync',
+                        });
+                        ctx.inform(`Scanned ${report.scanned} threads, matched ${report.matched}, recorded ${report.events}.`);
+                        await ctx.refresh();
+                      } catch (err) {
+                        ctx.fail(err instanceof Error ? err.message : 'Gmail sync failed.');
+                      }
+                    },
+                    { 'data-busy-label': 'Syncing…' },
+                  )
+                : null,
+            ].filter((x): x is HTMLButtonElement => !!x),
           ),
-          w.connections.gmail
-            ? div('inline', [
-                button(
-                  'Sync relevant replies',
-                  'btn',
-                  async () => {
-                    try {
-                      const report = await sendGmail<{ scanned: number; matched: number; events: number }>({
-                        kind: 'gmail',
-                        action: 'sync',
-                      });
-                      ctx.inform(`Read ${report.scanned} conversations, matched ${report.matched}, recorded ${report.events}.`);
-                      await ctx.refresh();
-                    } catch (error) {
-                      ctx.fail(error instanceof Error ? error.message : 'Gmail could not be read.');
-                    }
-                  },
-                  { 'data-busy-label': 'Syncing replies…', 'data-progress': 'Scanning Gmail conversations for relevant replies…' },
-                ),
-              ])
-            : null,
           connection(
-            'CV document',
-            w.connections.cv ? 'Saved' : 'Not added',
+            'CV / Resume Document',
+            w.connections.cv ? 'Saved locally' : 'Add in Profile',
             w.connections.cv ? 'green' : 'grey',
-            w.cvName
-              ? `${w.cvName} is saved in this browser.`
-              : 'Add a PDF or DOCX in your Candidate profile. This is optional for browsing jobs.',
+            w.cvName ? `${w.cvName} is stored locally in IndexedDB.` : 'Upload a PDF or DOCX in Profile to enable resume attachments.',
             [button('Manage CV', 'btn btn-sm', () => ctx.go('profile'))],
           ),
         ],
       }),
-      card('Background performance', {
-        sub: 'Referral Scout scales how many pages it opens in the background to the memory this device has free.',
-        body: [performanceLine()],
-      }),
-      card('Where Referral Scout opens', {
-        sub: 'The toolbar icon opens your chosen default. The other surface remains available from the icon menu.',
-        body: [
-          div('rule-row', [
-            div('', [
-              text('div', 'rule-name', 'Side panel'),
-              text('div', 'rule-note', 'Quick entry point beside LinkedIn. This is the first-run default.'),
+      div('stack', [
+        card('Background performance', {
+          sub: 'Referral Scout scales concurrency to available device memory.',
+          body: [performanceLine()],
+        }),
+        card('Where Referral Scout opens', {
+          sub: 'Choose the toolbar icon default surface.',
+          body: [
+            div('rule-row', [
+              div('', [
+                text('div', 'rule-name', 'Side panel'),
+                text('div', 'rule-note', 'Compact companion panel alongside job & ATS pages.'),
+              ]),
+              w.surface === 'panel'
+                ? pill('Default', 'green')
+                : button('Make default', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'surface', surface: 'panel' })),
             ]),
-            w.surface === 'panel'
-              ? pill('Default', 'green')
-              : button('Make default', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'surface', surface: 'panel' })),
-          ]),
-          div('rule-row', [
-            div('', [
-              text('div', 'rule-name', 'Full dashboard in a tab'),
-              text('div', 'rule-note', 'Best for reviewing profiles, queues, applications and detailed records.'),
+            div('rule-row', [
+              div('', [
+                text('div', 'rule-name', 'Full dashboard in a tab'),
+                text('div', 'rule-note', 'Best for profile review, Answer Bank, Reply Copilot & Diagnostics.'),
+              ]),
+              w.surface === 'tab'
+                ? pill('Default', 'green')
+                : button('Make default', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'surface', surface: 'tab' })),
             ]),
-            w.surface === 'tab'
-              ? pill('Default', 'green')
-              : button('Make default', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'surface', surface: 'tab' })),
-          ]),
-          div('inline', [button('Open side panel now', 'btn', () => ctx.openPanel())]),
-        ],
-      }),
+            div('inline', [
+              button('Open side panel now', 'btn btn-sm', () => ctx.openPanel()),
+              button('Open Diagnostics →', 'btn btn-sm btn-primary', () => ctx.go('diagnostics')),
+            ]),
+          ],
+        }),
+      ]),
     ]),
   );
 
   page.append(
-    card('Privacy and usage reporting', {
-      sub: 'Core features do not depend on usage reporting. Your choice can be changed at any time.',
+    card('Privacy and anonymous usage counting', {
+      sub: 'Core features never require telemetry. Changed anytime.',
       body: [
         div('note note-violet', [
           text(
             'p',
             '',
-            'Your profile, CV, jobs, contacts, messages and application records are stored locally in this browser. When you use AI features, the relevant context is sent to your own signed-in ChatGPT account, or to OpenAI if you configure an API key.',
+            'All profile, CV, job, contact, Answer Bank, and application history records stay in IndexedDB inside your browser. Zero LinkedIn profile handles or PII are ever sent in telemetry.',
           ),
         ]),
         div('setup-privacy-choice', [
@@ -426,7 +423,7 @@ export function settings(ctx: Ctx): HTMLElement {
           text(
             'span',
             '',
-            'Allow one-time usage counting. If enabled, Referral Scout sends a random install ID, your display name and LinkedIn profile handle to the developer. It does not include your CV, jobs, contacts or messages.',
+            'Allow anonymous install counting (sends only random install UUID, extension version v0.62.0, and timestamp — never your name, CV, contacts, or handles).',
           ),
         ]),
         button('Save privacy choice', 'btn', () =>
@@ -436,54 +433,46 @@ export function settings(ctx: Ctx): HTMLElement {
     }),
   );
 
-  /* sources */
-  const manualBoards = document.createElement('details');
-  manualBoards.className = 'advanced-settings';
-  const manualSummary = document.createElement('summary');
-  manualSummary.textContent = 'Other job boards (manual paste only — Internshala, Naukri, Instahyre, Wellfound)';
-  manualBoards.append(
-    manualSummary,
-    div(
-      'stack',
-      ['Internshala', 'Naukri', 'Instahyre', 'Wellfound'].map(name =>
-        div('rule-row', [
-          div('', [
-            text('div', 'rule-name', name),
-            text('div', 'rule-note', 'Open a job from this site and fill it with Referral Scout; automatic discovery is not connected.'),
-          ]),
-          pill('Manual paste', 'grey'),
-        ]),
-      ),
-    ),
-  );
   page.append(
-    card('Job sources', {
-      sub: 'A source that fails is reported and skipped; it never stops the others.',
+    card('Supported ATS & Portal Sources', {
+      sub: 'Public ATS APIs discover openings cleanly; non-public portals retain preparation & user-confirmed submission.',
       body: [
         div('rule-row', [
           div('', [
-            text('div', 'rule-name', 'LinkedIn Jobs'),
-            text('div', 'rule-note', 'Search and Easy Apply, through your own signed-in session.'),
+            text('div', 'rule-name', 'Greenhouse, Lever, Ashby, SmartRecruiters, Workable'),
+            text('div', 'rule-note', 'Public company job board JSON API discovery & ATS form preparation.'),
           ]),
-          pill('Available', 'green'),
+          pill('Public API + Form Prep', 'green'),
         ]),
         div('rule-row', [
           div('', [
-            text('div', 'rule-name', 'A job you paste in'),
-            text('div', 'rule-note', 'Reads only the page you chose, and records that you chose it.'),
+            text('div', 'rule-name', 'Workday, Zoho Recruit, Keka, Darwinbox, Oracle, iCIMS, Taleo'),
+            text('div', 'rule-note', 'Portal-specific ATS form detection, validation & Answer Bank autofill.'),
           ]),
-          pill('Available', 'green'),
+          pill('ATS Autofill', 'green'),
         ]),
-        manualBoards,
+        div('rule-row', [
+          div('', [
+            text('div', 'rule-name', 'Naukri, Instahyre, Wellfound, Internshala, Unstop, Superset, Cutshort, Hirist, IIMJobs, Foundit'),
+            text('div', 'rule-note', 'User-initiated URL clipping & form preparation with explicit user submit.'),
+          ]),
+          pill('Prep & Manual Submit', 'violet'),
+        ]),
+        div('rule-row', [
+          div('', [
+            text('div', 'rule-name', 'LinkedIn'),
+            text('div', 'rule-note', 'Restricted boundary enforced: no scraping, no autonomous outreach, no Easy Apply automation.'),
+          ]),
+          pill('Disabled', 'amber'),
+        ]),
       ],
     }),
   );
 
-  /* data */
   const counts = w.storage;
   page.append(
-    card('Your data', {
-      sub: 'Local-first storage with an export you can keep as a backup.',
+    card('Your data & diagnostics', {
+      sub: 'Local-first storage with JSON export and full diagnostics.',
       body: [
         div('grid metrics', [
           metric('briefcase', 'Jobs', counts.jobs),
@@ -492,10 +481,10 @@ export function settings(ctx: Ctx): HTMLElement {
           metric('activity', 'Events', counts.events),
         ]),
         div('inline', [
-          button('Copy diagnostics (no personal data)', 'btn', async () => {
-            const report = buildDiagnosticsSummary(ctx);
-            await navigator.clipboard?.writeText(report);
-            ctx.inform('Diagnostics copied (no personal data included).');
+          button('Open full Diagnostics screen', 'btn btn-primary', () => ctx.go('diagnostics')),
+          button('Copy diagnostics JSON', 'btn', async () => {
+            await navigator.clipboard?.writeText(buildDiagnosticsSummary(ctx));
+            ctx.inform('Diagnostics copied (no personal data or API keys included).');
           }),
           button(
             'Export a backup',
@@ -509,12 +498,12 @@ export function settings(ctx: Ctx): HTMLElement {
                 a.download = `referral-scout-backup-${new Date().toISOString().slice(0, 10)}.json`;
                 a.click();
                 setTimeout(() => URL.revokeObjectURL(url), 10_000);
-                ctx.inform('Backup downloaded.');
-              } catch (error) {
-                ctx.fail(error instanceof Error ? error.message : 'The backup could not be written.');
+                ctx.inform('Backup downloaded (API keys excluded).');
+              } catch (err) {
+                ctx.fail(err instanceof Error ? err.message : 'The backup could not be written.');
               }
             },
-            { 'data-busy-label': 'Exporting…', 'data-progress': 'Preparing your JSON backup file…' },
+            { 'data-busy-label': 'Exporting…' },
           ),
           button(
             ctx.busyAction === 'workspace:clear' ? 'Deleting…' : 'Delete everything',
@@ -524,7 +513,7 @@ export function settings(ctx: Ctx): HTMLElement {
                 await confirmModal({
                   title: 'Delete everything from this device?',
                   description:
-                    'This permanently removes your profile, CV, campaigns, jobs, contacts, Answer Bank, API key and activity history from local storage. Actions already taken on LinkedIn or Gmail are unaffected.',
+                    'This permanently removes your profile, CV, campaigns, jobs, contacts, Answer Bank, API keys and activity history from local IndexedDB storage.',
                   confirmLabel: 'Delete everything',
                   tone: 'danger',
                 })
@@ -535,33 +524,6 @@ export function settings(ctx: Ctx): HTMLElement {
             { disabled: ctx.busyAction === 'workspace:clear', 'aria-busy': ctx.busyAction === 'workspace:clear' },
           ),
         ]),
-        div('note note-violet', [
-          text('p', '', 'The backup records which version of Referral Scout wrote it. Your OpenAI API key is deliberately left out.'),
-        ]),
-        div('note note-amber', [
-          text(
-            'p',
-            '',
-            'Messages already sent, and anything held by LinkedIn or Google, remain with those services and cannot be withdrawn by this extension.',
-          ),
-        ]),
-      ],
-    }),
-  );
-
-  page.append(
-    card('What this product will not do', {
-      sub: 'The user remains responsible for review and approval at consequential steps.',
-      body: [
-        ...[
-          ['Never answers a security check', 'A CAPTCHA or verification step pauses that application and waits for you.'],
-          ['Never types a password or a one-time code', 'Sign-in is always yours.'],
-          ['Never retries an uncertain submission', 'If Submit was pressed and nothing confirmed it, you decide what happened.'],
-          ['Never invents a fact about you', 'Declarations and anything it cannot source become a question instead.'],
-          ['Never emails a guessed address', 'A pattern guess is drafted and held until you confirm it.'],
-        ].map(([name, note]) =>
-          div('rule-row', [div('', [text('div', 'rule-name', name!), text('div', 'rule-note', note!)]), pill('Control', 'green')]),
-        ),
       ],
     }),
   );
@@ -571,5 +533,5 @@ export function settings(ctx: Ctx): HTMLElement {
 
 export const settingsHeader = (): { title: string; sub: string } => ({
   title: 'Settings',
-  sub: 'Accounts, privacy, launch behaviour, sources and your data.',
+  sub: 'Local-first AI router, permissions, sources, privacy & diagnostics.',
 });

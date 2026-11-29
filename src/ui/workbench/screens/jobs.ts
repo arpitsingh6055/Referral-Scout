@@ -20,7 +20,9 @@ import {
   el,
   emptyState,
   externalLink,
+  field,
   icon,
+  input,
   metric,
   paginateControls,
   pill,
@@ -28,6 +30,8 @@ import {
   searchBar,
   text,
 } from '../dom';
+import type { PublicAtsBoardProvider } from '../../../connectors/job-sources/multi-portal';
+import { publicBoardEndpoint } from '../../../connectors/job-sources/multi-portal';
 import type { Ctx } from '../shell';
 import type { JobRow } from '../../../background/workspace';
 
@@ -441,9 +445,132 @@ export function jobs(ctx: Ctx): HTMLElement {
 
   page.append(div('grid split', [list, side]));
 
+  /* Gate 5: Multi-Portal Public ATS Board Discovery + Manual Job URL Clipper */
+  const savedBoards = [...(ctx.workspace?.publicBoards ?? [])];
+  const boardProviderSel = document.createElement('select');
+  boardProviderSel.className = 'input';
+  boardProviderSel.setAttribute('aria-label', 'Public ATS provider');
+  for (const [id, label] of [
+    ['greenhouse', 'Greenhouse (boards-api.greenhouse.io)'],
+    ['lever', 'Lever (api.lever.co)'],
+    ['ashby', 'Ashby (api.ashbyhq.com)'],
+    ['smartrecruiters', 'SmartRecruiters (api.smartrecruiters.com)'],
+    ['workable', 'Workable (apply.workable.com)'],
+  ] as const) {
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = label;
+    boardProviderSel.append(opt);
+  }
+  const boardTokenInput = input('', { placeholder: 'Company board token (e.g. razorpay, stripe, linear)' });
+  const boardCompanyInput = input('', { placeholder: 'Display company name (optional)' });
+
+  const impUrlInput = input('', { placeholder: 'https://... (Naukri, Internshala, Wellfound, Instahyre, Unstop, Workday, etc.)' });
+  const impTitleInput = input('', { placeholder: 'Job title (e.g. Software Engineer I)' });
+  const impCompanyInput = input('', { placeholder: 'Company name' });
+  const impLocationInput = input('', { placeholder: 'Location (optional)' });
+  const impCompInput = input('', { placeholder: 'CTC / Stipend (optional, e.g. 18 LPA)' });
+
+  page.append(
+    div('grid split', [
+      card('Multi-Portal ATS Board Discovery', {
+        sub: 'Fetch open roles directly from official public ATS endpoints (Greenhouse, Lever, Ashby, SmartRecruiters, Workable) with cross-source deduplication.',
+        body: [
+          div('form-grid', [
+            field('ATS Platform', boardProviderSel),
+            field('Board token / slug', boardTokenInput),
+            field('Company name', boardCompanyInput),
+          ]),
+          div('inline', [
+            button('Add board & sync jobs', 'btn btn-sm btn-primary', async () => {
+              const token = boardTokenInput.value.trim();
+              const provider = boardProviderSel.value as PublicAtsBoardProvider;
+              const nextBoards = token
+                ? [
+                    ...savedBoards.filter(b => !(b.provider === provider && b.boardToken.toLowerCase() === token.toLowerCase())),
+                    {
+                      provider,
+                      boardToken: token,
+                      ...(boardCompanyInput.value.trim() ? { companyName: boardCompanyInput.value.trim() } : {}),
+                    },
+                  ]
+                : savedBoards;
+              if (!nextBoards.length) {
+                return ctx.fail('Enter a company board token (slug) first.');
+              }
+              const origins = [...new Set(nextBoards.map(b => publicBoardEndpoint(b).origin))];
+              if (chrome.permissions?.request && !(await chrome.permissions.request({ origins }).catch(() => false))) {
+                return ctx.fail('Host permission for the selected public ATS API was not granted.');
+              }
+              boardTokenInput.value = '';
+              boardCompanyInput.value = '';
+              await ctx.run({ kind: 'workspace', action: 'discoverPublicBoards', boards: nextBoards });
+            }),
+            savedBoards.length
+              ? button(`Sync ${savedBoards.length} saved board${savedBoards.length === 1 ? '' : 's'}`, 'btn btn-sm', async () => {
+                  const origins = [...new Set(savedBoards.map(b => publicBoardEndpoint(b).origin))];
+                  if (chrome.permissions?.request && !(await chrome.permissions.request({ origins }).catch(() => false))) {
+                    return ctx.fail('Host permission for public ATS APIs was not granted.');
+                  }
+                  await ctx.run({ kind: 'workspace', action: 'discoverPublicBoards' });
+                })
+              : null,
+          ]),
+          savedBoards.length
+            ? div(
+                'inline',
+                savedBoards.map(b =>
+                  div('inline', [
+                    pill(`${b.provider}:${b.boardToken}`, 'violet'),
+                    button('×', 'btn btn-sm btn-ghost', () =>
+                      ctx.run({
+                        kind: 'workspace',
+                        action: 'savePublicBoards',
+                        boards: savedBoards.filter(x => !(x.provider === b.provider && x.boardToken === b.boardToken)),
+                      }),
+                    ),
+                  ]),
+                ),
+              )
+            : text('p', 'cell-muted', 'No public ATS boards saved yet. Add any company board slug above.'),
+        ],
+      }),
+      card('Add / Clip Job URL (India & Global Portals)', {
+        sub: 'Import any non-LinkedIn job link (Naukri, Internshala, Wellfound, Instahyre, Unstop, Superset, Cutshort, Hirist, IIMJobs, Foundit, Recruitee, Personio, Rippling, Teamtailor, Breezy).',
+        body: [
+          div('form-grid', [
+            field('Job URL', impUrlInput),
+            field('Job Title', impTitleInput),
+            field('Company', impCompanyInput),
+            field('Location', impLocationInput),
+            field('Compensation / Stipend', impCompInput),
+          ]),
+          button('Add & qualify job', 'btn btn-sm btn-primary', async () => {
+            if (!impUrlInput.value.trim() || !impTitleInput.value.trim() || !impCompanyInput.value.trim()) {
+              return ctx.fail('Enter Job URL, Job Title, and Company.');
+            }
+            await ctx.run({
+              kind: 'workspace',
+              action: 'importJobUrl',
+              url: impUrlInput.value.trim(),
+              title: impTitleInput.value.trim(),
+              company: impCompanyInput.value.trim(),
+              ...(impLocationInput.value.trim() ? { location: impLocationInput.value.trim() } : {}),
+              ...(impCompInput.value.trim() ? { compensationText: impCompInput.value.trim() } : {}),
+            });
+            impUrlInput.value = '';
+            impTitleInput.value = '';
+            impCompanyInput.value = '';
+            impLocationInput.value = '';
+            impCompInput.value = '';
+          }),
+        ],
+      }),
+    ]),
+  );
+
   if (
     ctx.workspace &&
-    !ctx.workspace.connections.linkedin &&
     !ctx.workspace.cv.hasText &&
     !ctx.workspace.profile.skills.length &&
     !ctx.workspace.profile.employment.some(e => e.technologies.length) &&
@@ -452,7 +579,7 @@ export function jobs(ctx: Ctx): HTMLElement {
     page.append(
       div('banner banner-note', [
         icon('info', 18),
-        'Your profile has limited structured skills evidence. Referral Scout will still use your LinkedIn/CV context for ChatGPT ranking when available; if ChatGPT cannot be reached, fit scores may remain unassessed rather than being invented.',
+        'Your profile has limited structured skills evidence. Upload your CV or add skills in Profile so discovered jobs are scored against your background.',
       ]),
     );
   return page;
@@ -462,20 +589,14 @@ export const jobsHeader = (ctx: Ctx): { title: string; sub: string; actions: HTM
   const shortlisted = (ctx.workspace?.jobs ?? []).filter(j => j.judgement === 'shortlisted').length;
   return {
     title: 'Jobs',
-    sub: 'LinkedIn Jobs discovery, ranked against your CV and LinkedIn background. Each result shows why it matches and what is uncertain.',
+    sub: 'Multi-Portal ATS discovery & manually clipped postings ranked against your CV and Answer Bank.',
     actions: [
-      button(
-        ctx.workspace?.jobSearch?.status === 'finding' ? 'Searching for jobs…' : 'Find jobs on LinkedIn',
-        'btn btn-primary',
-        () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }),
-        { disabled: ctx.workspace?.jobSearch?.status === 'finding' },
-      ),
       shortlisted
-        ? button(`Queue ${shortlisted} shortlisted`, 'btn', async () => {
+        ? button(`Queue ${shortlisted} shortlisted`, 'btn btn-primary', async () => {
             await ctx.run({ kind: 'workspace', action: 'enqueueShortlisted' });
             ctx.go('applications');
           })
-        : button('Open application queue', 'btn', () => ctx.go('applications')),
+        : button('Open application queue', 'btn btn-primary', () => ctx.go('applications')),
       button('Profile', 'btn', () => ctx.go('profile')),
     ],
   };

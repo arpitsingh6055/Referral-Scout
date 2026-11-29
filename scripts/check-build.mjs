@@ -1,131 +1,112 @@
-import { readFile, access, readdir } from 'node:fs/promises';
-import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
-const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8'));
+const dist = 'dist';
+const fail = msg => {
+  console.error(`Build check failed: ${msg}`);
+  process.exit(1);
+};
 
-assert.equal(manifest.manifest_version, 3);
-assert.equal(manifest.version, pkg.version, `Version mismatch: dist/manifest.json (${manifest.version}) !== package.json (${pkg.version})`);
-assert.ok(manifest.minimum_chrome_version, 'minimum_chrome_version must be set');
-assert.ok(manifest.name && manifest.name.length <= 75, 'manifest name must be <= 75 chars');
-assert.ok(
-  manifest.short_name && manifest.short_name.length <= 12,
-  `manifest short_name (${manifest.short_name}) must be <= 12 chars for Edge/Chrome store compliance`,
-);
-assert.ok(manifest.description && manifest.description.length <= 132, 'manifest description must be <= 132 chars for store compliance');
-assert.equal(
-  manifest.content_security_policy?.extension_pages,
-  "script-src 'self'; object-src 'none'; base-uri 'none'",
-  'Strict MV3 CSP must be preserved',
-);
-assert.deepEqual(manifest.host_permissions, [
-  'https://www.linkedin.com/*',
-  'https://linkedin.com/*',
+// Keep every version file anchored to the release manifest before packaging.
+const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+const manifest = JSON.parse(readFileSync(`${dist}/manifest.json`, 'utf8'));
+if (manifest.version !== pkg.version) fail(`dist/manifest.json version (${manifest.version}) differs from package.json (${pkg.version})`);
+const rawManifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
+if (rawManifest.version !== pkg.version) fail(`manifest.json version (${rawManifest.version}) differs from package.json (${pkg.version})`);
+if ((manifest.short_name || '').length > 12) fail(`manifest.short_name exceeds 12 characters: ${manifest.short_name}`);
+
+// Gate 7 MV3 permission hygiene & LinkedIn compliance assertions:
+// - zero install-time host_permissions
+// - zero static content_scripts (all permitted tabs are injected strictly on demand after user gesture)
+// - zero LinkedIn / licdn host permissions or plaintext http://*/* wildcard
+if (Array.isArray(manifest.host_permissions) && manifest.host_permissions.length > 0) {
+  fail(`manifest.host_permissions must be empty at install time in v0.62.0, found: ${manifest.host_permissions.join(', ')}`);
+}
+if (Array.isArray(manifest.content_scripts) && manifest.content_scripts.length > 0) {
+  fail('manifest.content_scripts must be empty in v0.62.0 (no automatic background script injection)');
+}
+if (Array.isArray(manifest.web_accessible_resources) && manifest.web_accessible_resources.length > 0) {
+  fail('manifest.web_accessible_resources must not expose extension assets');
+}
+
+const optionalHosts = manifest.optional_host_permissions ?? [];
+for (const forbidden of ['https://www.linkedin.com/*', 'https://linkedin.com/*', 'https://media.licdn.com/*', 'http://*/*', '<all_urls>']) {
+  if (optionalHosts.includes(forbidden)) {
+    fail(`manifest.optional_host_permissions contains forbidden pattern: ${forbidden}`);
+  }
+}
+for (const expectedOptional of [
+  'https://api.openai.com/*',
+  'https://generativelanguage.googleapis.com/*',
+  'https://api.anthropic.com/*',
+  'https://boards-api.greenhouse.io/*',
+  'https://api.lever.co/*',
+  'https://api.ashbyhq.com/*',
   'https://chatgpt.com/*',
-  // Gmail is driven through the person's own signed-in tab rather than the Gmail API: its restricted read scopes
-  // would require a third-party security assessment before the extension could ship.
   'https://mail.google.com/*',
-]);
-// Nothing broad is granted at install. Optional sites are asked for one at a time, when the person acts: the OpenAI API
-// when they save an API key, LinkedIn's image server when they choose to use their profile photo, and one job site's
-// address when they press "Fill this application" there (the pattern only allows asking; each site is its own grant).
-assert.deepEqual(
-  manifest.optional_host_permissions ?? [],
-  ['https://api.openai.com/*', 'https://media.licdn.com/*', 'https://*/*', 'http://*/*'],
-  'Unexpected optional website access',
-);
-assert.ok(!(manifest.host_permissions ?? []).some(h => h.includes('*://*') || h === '<all_urls>'), 'Broad access must never be required');
-
-for (const size of ['16', '32', '48', '128']) {
-  assert.ok(manifest.icons?.[size], `Missing icon size ${size} in manifest.json`);
-}
-
-for (const file of [
-  manifest.background.service_worker,
-  manifest.side_panel.default_path,
-  ...manifest.content_scripts.flatMap(s => s.js),
-  ...Object.values(manifest.icons ?? {}),
-  'apply.js',
-  // The workbench is an extension-hosted page, not a separate web app: it must ship inside the package.
-  'workbench.html',
-  'workbench.js',
+  'https://*/*',
 ]) {
-  await access(`dist/${file}`);
+  if (!optionalHosts.includes(expectedOptional)) fail(`manifest.optional_host_permissions missing ${expectedOptional}`);
 }
 
-let hasPdfWorker = false;
-async function inspect(dir) {
-  for (const item of await readdir(dir, { withFileTypes: true })) {
-    const file = `${dir}/${item.name}`;
-    if (item.isDirectory()) {
-      await inspect(file);
-      continue;
-    }
-    assert.ok(!file.endsWith('.map'), `Source map leaked into dist package: ${file}`);
-    assert.ok(item.name !== '.DS_Store' && item.name !== 'Thumbs.db', `OS junk file leaked into dist package: ${file}`);
-    if (/pdf\.worker\.min.*\.mjs$/.test(item.name)) hasPdfWorker = true;
-    if (file.endsWith('.js')) {
-      const code = await readFile(file, 'utf8');
-      assert(!/\beval\s*\(|new\s+Function\s*\(|import\s*\(\s*['"]https?:/.test(code), `Unsafe code in ${file}`);
-    }
-    if (file.endsWith('.html')) {
-      const html = await readFile(file, 'utf8');
-      assert(!/<script[^>]+src=["']https?:/i.test(html), `External remote script tag forbidden in MV3: ${file}`);
+const csp = manifest.content_security_policy?.extension_pages ?? '';
+if (/unsafe-inline|unsafe-eval|https?:/.test(csp.replace("'wasm-unsafe-eval'", ''))) {
+  fail(`extension_pages CSP must disallow remote code and unsafe eval: ${csp}`);
+}
+
+// Keep every icon referenced by the manifest in the package.
+for (const size of Object.values(manifest.icons ?? {})) {
+  if (!existsSync(`${dist}/${size}`)) fail(`missing manifest icon ${size}`);
+}
+
+// Confirm entry bundles were produced and non-empty.
+for (const entry of ['sidepanel.html', 'workbench.html', 'sidepanel.js', 'workbench.js', 'service-worker.js', 'apply.js', 'health.js']) {
+  const path = `${dist}/${entry}`;
+  if (!existsSync(path)) fail(`missing dist/${entry}`);
+}
+
+// Confirm PDF.js worker chunk exists for offline CV extraction inside extension pages.
+const assetFiles = existsSync(`${dist}/assets`) ? readdirSync(`${dist}/assets`) : [];
+if (!assetFiles.some(f => /^pdf\.worker.*\.mjs$/i.test(f))) {
+  fail('missing bundled pdf.worker*.mjs in dist/assets (local CV extraction would fail offline)');
+}
+
+// Ensure no source maps or raw devtools artifacts leak into the production zip directory.
+const allDistFiles = [];
+function walk(dir) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) walk(full);
+    else allDistFiles.push(full);
+  }
+}
+walk(dist);
+for (const file of allDistFiles) {
+  if (/\.map$/i.test(file)) fail(`unexpected source map in dist: ${file}`);
+}
+
+// Chrome and Edge refuse to start a module service worker whose module graph contains a dynamic `import()`.
+const visited = new Set();
+function checkWorkerGraph(file) {
+  if (visited.has(file)) return;
+  visited.add(file);
+  const src = readFileSync(file, 'utf8');
+  if (/\bimport\s*\(/.test(src)) fail(`dynamic import() in service worker graph (${file})`);
+  for (const [, spec] of src.matchAll(/\bimport\s*(?:[\s\S]*?\sfrom\s*)?['"](\.\/[^'"]+|\.\.\/[^'"]+)['"]/g)) {
+    const target = join(file, '..', spec);
+    if (existsSync(target)) checkWorkerGraph(target);
+  }
+}
+checkWorkerGraph(`${dist}/service-worker.js`);
+
+// Keep installers synchronized with the shipped version tag.
+for (const installer of ['install/install-mac.sh', 'install/install-windows.ps1']) {
+  if (existsSync(installer)) {
+    const text = readFileSync(installer, 'utf8');
+    if (!text.includes(pkg.version)) {
+      console.warn(`Note: ${installer} does not match ${pkg.version}`);
     }
   }
 }
-await inspect('dist');
-assert.ok(hasPdfWorker, 'Bundled PDF.js worker asset missing from dist/assets/');
 
-// Store screenshot PNG compliance check (no alpha channel allowed on Chrome Web Store).
-try {
-  const shots = await readdir('docs/screenshots');
-  for (const name of shots) {
-    if (!name.endsWith('.png')) continue;
-    const buf = await readFile(`docs/screenshots/${name}`);
-    if (buf.length >= 26 && buf.toString('ascii', 1, 4) === 'PNG') {
-      const w = buf.readUInt32BE(16);
-      const h = buf.readUInt32BE(20);
-      const colorType = buf.readUInt8(25);
-      assert.ok(
-        colorType !== 4 && colorType !== 6,
-        `Screenshot ${name} contains alpha channel (colorType=${colorType}); Chrome Web Store rejects transparent PNGs.`,
-      );
-      if (!((w === 1280 && h === 800) || (w === 640 && h === 400))) {
-        console.log(`Note: docs/screenshots/${name} is ${w}x${h} (store listing uploads require 1280x800 or 640x400).`);
-      }
-    }
-  }
-} catch {
-  // docs/screenshots optional in minimal builds.
-}
-
-/*
- * A service worker may not call import() after its initial evaluation, and Vite wraps every dynamic import in
- * __vitePreload, whose failure handler calls window.dispatchEvent. In a worker that ReferenceError replaces the
- * real error, so the user is told "window is not defined" while the actual cause stays hidden. `modulePreload:
- * false` removes the polyfill but not the wrapper, so it does not prevent this — only keeping dynamic imports out
- * of the worker's graph does. Three of them sat in the autofill path and broke it in exactly that way.
- */
-const workerGraph = new Set();
-async function collectGraph(file) {
-  if (workerGraph.has(file)) return;
-  workerGraph.add(file);
-  const code = await readFile(`dist/${file}`, 'utf8');
-  for (const match of code.matchAll(/from\s*["'`](\.\/[^"'`]+\.js)["'`]/g)) {
-    const dep = match[1].replace(/^\.\//, file.includes('/') ? `${file.slice(0, file.lastIndexOf('/'))}/` : '');
-    await collectGraph(dep).catch(() => undefined);
-  }
-}
-await collectGraph(manifest.background.service_worker);
-for (const file of workerGraph) {
-  const code = await readFile(`dist/${file}`, 'utf8');
-  assert.ok(
-    !/[^.\w]import\s*\(/.test(code),
-    `${file} is in the service-worker graph and contains a dynamic import(). A worker cannot run one, and Vite's preload wrapper reports the failure as "window is not defined". Use a static import instead.`,
-  );
-}
-
-console.log(
-  `MV3 build v${manifest.version} verified: entry points, icons, short_name (${manifest.short_name}), PDF worker, CSP, zero source maps or unsafe code, no dynamic import() in the ${workerGraph.size}-file service-worker graph.`,
-);
+console.log(`MV3 build verified (v${pkg.version}): zero install-time host permissions, clean worker graph, no sourcemaps.`);

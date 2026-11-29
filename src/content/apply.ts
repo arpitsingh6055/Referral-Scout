@@ -329,28 +329,6 @@ function easyApplyDialog(doc: Document): Element | null {
  * LinkedIn's "Mark this job as a top choice" control. It is no longer an `<input type="checkbox">`: as of 26 Nov 2026
  * it is a `[role="switch"]`, so both are read, and the caller works through this small wrapper rather than `.checked`.
  */
-interface ToggleControl {
-  el: HTMLElement;
-  readonly checked: boolean;
-  click(): void;
-}
-function toggleFor(el: HTMLElement): ToggleControl {
-  const box = el as HTMLInputElement;
-  return {
-    el,
-    get checked() {
-      return box.type === 'checkbox' ? box.checked : el.getAttribute('aria-checked') === 'true';
-    },
-    click: () => clickFull(el),
-  };
-}
-function topChoiceBox(root: ParentNode): ToggleControl | undefined {
-  const named = (el: Element): boolean => /top choice/i.test(clean(el.getAttribute('aria-label')) || labelOf(el));
-  const hit =
-    [...root.querySelectorAll<HTMLElement>('input[type="checkbox"]')].find(named) ??
-    [...root.querySelectorAll<HTMLElement>('[role="switch"], [role="checkbox"]')].find(el => visible(el) && named(el));
-  return hit ? toggleFor(hit) : undefined;
-}
 /**
  * "Add another entry" buttons of a list on the form: a role, a school, a project, a certification, a language, a link.
  * Only these are ever pressed by the extension besides Next; never a button that saves, submits or removes.
@@ -688,8 +666,8 @@ async function pickFromList(input: HTMLElement, value: string): Promise<boolean>
   return false;
 }
 const digits = (v: string): string => v.replace(/\D+/g, '');
-/** A pause that varies like a person moving between fields (sites score an instant, evenly spaced fill as a bot). */
-const human = (min: number, max: number) => sleep(min + Math.floor(Math.random() * (max - min)));
+/** Fixed deterministic settle tick for framework validation (never randomized anti-detection jitter). */
+const settleTick = (ms = 120) => sleep(ms);
 /** Reads a field back after the site's own scripts had a moment to react (React and masks may revert or reformat). */
 async function settled(el: HTMLInputElement | HTMLTextAreaElement, wanted: string): Promise<{ ok: boolean; note?: string }> {
   await sleep(300);
@@ -984,13 +962,12 @@ function create(): ApplyApi {
     scan(opts) {
       const doc = document;
       entries.clear();
-      const easy = opts?.linkedin ? easyApplyDialog(doc) : null;
-      if (opts?.linkedin && !easy) {
+      if (/(^|\.)(linkedin\.com|licdn\.com)$/i.test(location.hostname)) {
         lastRoot = null;
         return {
           url: location.href,
           title: doc.title,
-          job: window === window.top ? jobText(doc, doc.body) : '',
+          job: '',
           html: '',
           form: [],
           step: '',
@@ -999,9 +976,10 @@ function create(): ApplyApi {
           captcha: false,
           frames: [],
           empty: true,
-          easyApplyOpen: false,
         };
       }
+      const easy = null;
+      void opts;
       const root = easy ?? formRoot(doc);
       lastRoot = root;
       const form: FormField[] = [];
@@ -1224,23 +1202,15 @@ function create(): ApplyApi {
         empty: !form.length && !actions.length,
         ...(actions.length ? { actions } : {}),
         ...(pageControls.length ? { controls: pageControls } : {}),
-        ...(opts?.linkedin ? { easyApplyOpen: true } : {}),
-        ...(() => {
-          const box = topChoiceBox(root);
-          if (!box) return {};
-          const left = clean(root.textContent).match(/mark (\d+) more jobs? as (a )?top choice/i);
-          // LinkedIn's own "Job match is low / medium / high" on the job, so a top choice is not spent on a poor fit.
-          const match = clean(doc.body.textContent)
-            .match(/job match is (low|medium|high)/i)?.[1]
-            ?.toLowerCase() as 'low' | 'medium' | 'high' | undefined;
-          return {
-            topChoice: { checked: box.checked, ...(left ? { remaining: Number(left[1]) } : {}) },
-            ...(match ? { jobMatch: match } : {}),
-          };
-        })(),
       };
     },
     async fill(items, files) {
+      if (/(^|\.)(linkedin\.com|licdn\.com)$/i.test(location.hostname)) {
+        return [
+          ...items.map(item => ({ id: item.id, ok: false, note: 'LinkedIn automation is restricted in Referral Scout v0.62.0.' })),
+          ...files.map(file => ({ id: file.id, ok: false, note: 'LinkedIn automation is restricted in Referral Scout v0.62.0.' })),
+        ];
+      }
       const results: FillResult[] = [];
       const record: Previous[] = [];
       for (const item of items) {
@@ -1256,9 +1226,7 @@ function create(): ApplyApi {
         } catch (e) {
           results.push({ id: item.id, ok: false, note: e instanceof Error ? e.message.slice(0, 120) : 'Could not type here.' });
         }
-        // Long answers take a person longer to write; short ones are a quick move to the next box.
-        const len = (Array.isArray(item.value) ? item.value.join(' ') : item.value).length;
-        await human(len > 200 ? 600 : 150, len > 200 ? 1200 : 600);
+        await settleTick(120);
       }
       for (const f of files) {
         const entry = entries.get(f.id);
@@ -1268,7 +1236,7 @@ function create(): ApplyApi {
           continue;
         }
         record.push({ id: f.id, values: [snapshot(input)] });
-        await human(800, 1500);
+        await settleTick(150);
         try {
           const dt = new DataTransfer();
           dt.items.add(fromBase64(f.data, f.name, f.type));
@@ -1463,16 +1431,10 @@ function create(): ApplyApi {
       return false;
     },
     markTopChoice() {
-      const root = easyApplyDialog(document) ?? document;
-      const box = topChoiceBox(root);
-      if (!box) return 'none';
-      if (box.checked) return 'already';
-      box.click();
-      // A native checkbox flips at once. A `[role="switch"]` is flipped by the site's own code on a later tick, so
-      // its state cannot be read back here; both callers re-read the step afterwards and correct this if it missed.
-      return box.checked || box.el.getAttribute('role') === 'switch' ? 'checked' : 'none';
+      return 'none' as const;
     },
     externalApply(click = true) {
+      if (/(^|\.)(linkedin\.com|licdn\.com)$/i.test(location.hostname)) return '';
       const cards = '[componentkey^="job-card-component-ref-"], [data-job-id], .job-card-container, .jobs-search-results-list';
       const links = [...document.querySelectorAll<HTMLElement>('a[href], button')].filter(b => visible(b) && !b.closest(cards));
       const name = (b: HTMLElement) => clean(b.getAttribute('aria-label')) || clean(b.textContent);
@@ -1651,6 +1613,7 @@ function create(): ApplyApi {
       return hasAuthContainer && all.length <= 4;
     },
     press(id) {
+      if (/(^|\.)(linkedin\.com|licdn\.com)$/i.test(location.hostname)) return false;
       if (!addable.has(id)) return false;
       const b = document.querySelector<HTMLElement>(`[data-rs-id="${esc(id)}"]`);
       // Checked again at the moment of pressing: still an "add an entry" button, still enabled, never a submit.
@@ -1661,6 +1624,9 @@ function create(): ApplyApi {
       return true;
     },
     click(id, final = false) {
+      if (/(^|\.)(linkedin\.com|licdn\.com)$/i.test(location.hostname)) {
+        return { error: 'LinkedIn automation is restricted in Referral Scout v0.62.0.' };
+      }
       if (!clickable.has(id)) return { error: 'That button is no longer on the page.' };
       const b = document.querySelector<HTMLElement>(`[data-rs-id="${esc(id)}"]`);
       if (!b || !visible(b) || (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true')
@@ -1680,44 +1646,10 @@ function create(): ApplyApi {
       return { clicked: label };
     },
     openNextJob() {
-      const current = new URL(location.href).searchParams.get('currentJobId') ?? /\/jobs\/view\/(\d+)/.exec(location.pathname)?.[1] ?? '';
-      const card = nextJobCard(document, current);
-      if (!card) return '';
-      const link = card.el.querySelector<HTMLElement>('a[href*="/jobs/view/"], a[href*="currentJobId="]') ?? card.el;
-      link.scrollIntoView({ block: 'center' });
-      link.click();
-      return card.id;
+      return '';
     },
-    openEasyApply(click = true) {
-      if (easyApplyDialog(document)) return 'open';
-      // Only real buttons and links count. LinkedIn's job cards in the results list are clickable boxes that also say
-      // "Easy Apply" (pressing one only re-selects the job), and the "Easy Apply" search filter is a toggle.
-      const controls = [...document.querySelectorAll<HTMLElement>('button, a')].filter(
-        b =>
-          visible(b) &&
-          !b.hasAttribute('aria-pressed') &&
-          !b.closest('[componentkey^="job-card-component-ref-"], [data-job-id], .job-card-container, .jobs-search-results-list') &&
-          !b.closest('[role="radiogroup"], [aria-label*="filter" i], .search-reusables__filter-list'),
-      );
-      const label = (b: HTMLElement) => clean(b.getAttribute('aria-label'));
-      const own = (b: HTMLElement) => clean(b.textContent);
-      const easy =
-        controls.find(b => /^easy apply to\b/i.test(label(b))) ?? controls.find(b => /^easy apply$/i.test(own(b)) && !b.closest('form'));
-      if (easy) {
-        if (click) easy.click();
-        return 'opened';
-      }
-      if (controls.some(b => /^apply( now)?$|^apply (on|to) (company|this)/i.test(label(b) || own(b)))) return 'external';
-      // Already applied: LinkedIn replaces the button with "Applied 2 hours ago" / "Application submitted".
-      // Only the job's own details count, not the results list (whose cards can say "Applied" for other jobs).
-      const main = (document.querySelector('main') ?? document.body).cloneNode(true) as Element;
-      main
-        .querySelectorAll('[componentkey^="job-card-component-ref-"], [data-job-id], .jobs-search-results-list, script, style')
-        .forEach(e => e.remove());
-      // No word boundaries: textContent runs lines together ("Product ManagerApplied 2 days ago").
-      const mainText = clean(main.textContent).slice(0, 6000);
-      if (/(?:not currently|no longer)\s+accepting\s+applications/i.test(mainText)) return 'closed';
-      return /applied \d+\s*\w+ ago|applied on \w+|application submitted|\byou applied/i.test(mainText) ? 'applied' : 'none';
+    openEasyApply() {
+      return 'none' as const;
     },
     distillPageForAI() {
       const root = formRoot(document);
@@ -1967,34 +1899,6 @@ function create(): ApplyApi {
       });
     },
   };
-}
-/** The job cards of a LinkedIn results list with their job ids, in page order. */
-function jobCards(doc: Document): { el: HTMLElement; id: string; text: string }[] {
-  const cards = [...doc.querySelectorAll<HTMLElement>('[componentkey^="job-card-component-ref-"], [data-job-id]')];
-  const seen = new Set<string>();
-  const out: { el: HTMLElement; id: string; text: string }[] = [];
-  for (const el of cards) {
-    const id =
-      /(\d{5,})/.exec(el.getAttribute('componentkey') ?? '')?.[1] ??
-      /^\d+$/.exec(el.getAttribute('data-job-id') ?? '')?.[0] ??
-      /currentJobId=(\d+)|\/jobs\/view\/(\d+)/
-        .exec(el.querySelector('a[href]')?.getAttribute('href') ?? '')
-        ?.slice(1)
-        .find(Boolean) ??
-      '';
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    out.push({ el, id, text: clean(el.textContent) });
-  }
-  return out;
-}
-/** Picks the next card to open: Easy Apply, not marked Applied, and after the job now shown when there is one. */
-function nextJobCard(doc: Document, currentId: string): { el: HTMLElement; id: string } | null {
-  const cards = jobCards(doc);
-  const at = cards.findIndex(c => c.id === currentId);
-  const open = (c: { text: string; id: string }) =>
-    c.id !== currentId && /easy apply/i.test(c.text) && !/applied/i.test(c.text.replace(/easy apply/gi, '')); // card text runs words together
-  return [...cards.slice(at + 1), ...cards.slice(0, Math.max(at, 0))].find(open) ?? null;
 }
 if (!scope.__referralScoutApply || scope.__referralScoutApply.version !== VERSION) scope.__referralScoutApply = create();
 

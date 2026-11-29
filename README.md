@@ -4,12 +4,12 @@
 
 # Referral Scout
 
-**Local-first Chrome & Edge assistant for CV-ranked job discovery, company prioritization, warm referrer outreach, and human-in-the-loop application autofill.**
+**Local-first Chrome & Edge assistant for multi-portal job discovery, ATS application preparation, India-ready Answer Bank, local-first AI assistance, and Reply Copilot.**
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5b5bd6)](manifest.json)
-[![Version](https://img.shields.io/badge/Version-0.58.2-10b981)](CHANGELOG.md)
-[![Vitest](https://img.shields.io/badge/Vitest-44%20suites%20%E2%80%A2%20738%20tests-0ea5e9)](#verification--packaging)
-[![CSP Strict](https://img.shields.io/badge/Security-Local--First%20%7C%20Strict%20CSP-6366f1)](SECURITY.md)
+[![Version](https://img.shields.io/badge/Version-0.62.0-10b981)](CHANGELOG.md)
+[![Vitest](https://img.shields.io/badge/Vitest-59%20suites%20%E2%80%A2%20811%20tests-0ea5e9)](#verification--packaging)
+[![CSP Strict](https://img.shields.io/badge/Security-Local--First%20%7C%20Zero%20Install%20Host%20Perms-6366f1)](SECURITY.md)
 
 **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc)** · **[Architecture](docs/architecture.md)** · **[Development Guide](docs/development.md)** · **[Privacy Policy](docs/privacy.md)** · **[Chrome & Edge Store Packet](docs/store-submission-chrome-edge.md)**
 
@@ -25,14 +25,15 @@
 
 ---
 
-## Key Capabilities
+## Key Capabilities (v0.62.0)
 
-- **Smart CV & LinkedIn Reconciliation:** Parses PDF/DOCX resumes locally, compares your CV against your signed-in LinkedIn profile through ChatGPT, surfaces Before/After conflict diffs with 1-click **"Looks Good — Save All"** confirmation, and hydrates your Candidate Profile and Answer Bank atomically (`profileStorage.ts`).
-- **3-Tier Student-Friendly Answer Bank & Just-in-Time Learning:** Organizes questions into **Tier 1 Core Essentials** (1-click pill presets for authorization, availability, start date, relocation), **Tier 2 Role Preferences**, and a collapsible **Tier 3 Auto-Learned Accordion**. Detects **Student / Intern** profiles automatically to offer 1-click safe smart defaults (`Immediate`, `N/A (Student)` CTC).
-- **6-Stage Floating Progress HUD:** Cross-context persistent bottom HUD (`chrome.storage.local` + Closed-Shadow-DOM host overlays) that guides you cleanly across setup, CV review, campaign creation, LinkedIn job search, **Needs You** approvals, and active queue progress.
-- **Opportunity-Centred Workspace & Today's Priorities:** Unified 6-tab **Opportunity Workspace** (`Overview`, `Application`, `People`, `Conversations`, `Timeline`, `Outcome`) per vacancy with pre-flight application readiness checks, multi-role contact collision prevention, and a ranked **Today's Priorities** action feed.
-- **Company Ranking, Cross-Channel Conversations & Pin Priority:** Discovers LinkedIn roles, qualifies eligibility against your real profile, ranks target companies transparently (`rankCompanies()`), tracks LinkedIn + Gmail replies per opportunity, and supports 1-click **Pin company** boosts.
-- **Human-in-the-Loop Application Queue & Referrer Outreach:** Runs a lease-backed queue across LinkedIn Easy Apply and **27 ATS platforms** (Greenhouse, Lever, Workday, Ashby, Workable, Recruitee, Teamtailor, Naukri, Instahyre, Wellfound, Zoho Recruit, Keka, Darwinbox, and more). Automatically pauses in **Needs You** for logins, CAPTCHAs, unfamiliar questions, uncertain submissions, or final review—while healthy applications continue.
+- **LinkedIn Restricted Boundary (Compliance First):** Zero LinkedIn DOM scraping, zero automated invites/DMs/follows, zero Easy Apply automation, and zero background LinkedIn tab monitoring. Existing historical records in IndexedDB remain intact, readable, and exportable.
+- **CV-First Local Profile & Offline Parsing:** Parses PDF/DOCX resumes completely offline (`pdfjs-dist`), manages education, employment, projects, and skills cleanly in IndexedDB, and syncs approved facts atomically.
+- **India-Ready 3-Tier Answer Bank:** Supports Current/Expected/Fixed/Variable CTC, Notice Period, Last Working Day, Buyout Availability, 10th/12th/UG/PG CGPA, active backlogs, graduation year, Student Smart-Defaults, and auto-learned ATS answers.
+- **Multi-Portal Job Discovery & Cross-Source Deduplication:** Discovers jobs cleanly from public ATS board APIs (**Greenhouse, Lever, Ashby, SmartRecruiters, Workable**) and normalizes user-clipped/imported jobs from **Naukri, Instahyre, Wellfound, Internshala, Unstop, Superset, Cutshort, Hirist, IIMJobs, Foundit, Recruitee, Personio, Rippling, Teamtailor, Breezy**.
+- **Independent Reply Copilot:** Offline deterministic drafting across 8 scenarios × 5 tones with optional AI refinement using only user-supplied context — zero platform scraping required.
+- **Pre-Submission Validator & Portal Capability Registry:** Checks missing required fields, email/phone format, resume attachment, screening questions, Answer Bank conflicts, and duplicates before submission across 16 portal adapters.
+- **Local-First AI Router & Diagnostics:** Works 100% offline (`none`) by default; optionally supports Chrome Built-in AI, Local Ollama/LM Studio (`127.0.0.1`), or BYOK OpenAI / Gemini / Anthropic with explicit data consent, cost estimates, secret redaction, and full Diagnostics (`#diagnostics`).
 
 ---
 
@@ -40,14 +41,11 @@
 
 ```mermaid
 flowchart LR
-  S1["1. Connect LinkedIn & Upload CV<br/>(Local PDF/DOCX + /in/me)"] --> S2["2. Guided AI Profile Review<br/>(Before/After diffs + 1-click Save All)"]
-  S2 --> S3["3. Answer Bank & Target Campaign<br/>(Tier-1 Presets + Student Smart-Defaults)"]
-  S3 --> S4["4. Discover Jobs & Rank Companies<br/>(CV Fit Scoring + Pin Company Boost)"]
-  S4 --> S5A["5a. Application Queue<br/>(Easy Apply & 27 ATS Portals)"]
-  S4 --> S5B["5b. Referrer Outreach<br/>(Allocator + Draft Approval + Gmail)"]
-  S5A -->|"Unknown field, login, CAPTCHA or review"| NY["Needs You Inbox & HUD Jump<br/>(Answer once -> Synced everywhere)"]
-  NY -->|"Self-healing queue resume"| S5A
-  S5B -->|"Acceptances & replies"| OUT["Outcome Tracking"]
+  S1["1. Upload CV / Resume<br/>(Local PDF/DOCX — Zero LinkedIn Required)"] --> S2["2. Answer Bank & Profile Review<br/>(India CTC, Notice, Grades + Presets)"]
+  S2 --> S3["3. Multi-Portal Discovery<br/>(Greenhouse, Lever, Ashby, India URLs)"]
+  S3 --> S4["4. Pre-Submit Validation & Prep<br/>(Field Checks + Duplicate Guard)"]
+  S3 --> S5["5. Independent Reply Copilot<br/>(8 Scenarios x 5 Tones + Manual CRM)"]
+  S4 -->|"Manual user submit on complex portals"| NY["Needs You & Receipts<br/>(Zero blind retries on ambiguous states)"]
 ```
 
 ---
@@ -94,7 +92,7 @@ flowchart TB
 
 ```text
 .
-├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.61.0)
+├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.62.0)
 ├── package.json                  # Dependencies, scripts (check, test, build, package)
 ├── install/                      # Unpacked installer scripts (macOS & Windows)
 ├── public/icons/                 # Extension icons (16, 32, 48, 128 PNG)
@@ -102,15 +100,16 @@ flowchart TB
 │   ├── check-build.mjs           # Automated MV3 bundle, CSP, version & asset validator
 │   └── package-extension.mjs     # Builds deterministic store-ready referral-scout.zip
 ├── src/
-│   ├── background/               # Service worker, runner, campaign, workspace, network, gmail
-│   ├── connectors/job-sources/   # Source adapter contract & normalizers
-│   ├── content/                  # Host-page scripts (apply.ts, network.ts, shadow-DOM HUD)
-│   ├── shared/                   # Domain models, state machines, allocator, progress-store
-│   └── ui/                       # Workbench (12 screens) & Side Panel components
-├── tests/                        # 55 Vitest test files (866 unit & integration tests)
+│   ├── background/               # Service worker, runner, campaign, workspace, diagnostics, v8 migration, gmail
+│   ├── connectors/job-sources/   # Multi-portal public ATS API & URL clip adapters + dedup
+│   ├── content/                  # On-demand ATS application & Gmail scripts
+│   ├── shared/                   # Domain models, LinkedIn boundary, ATS registry, validator, Reply Copilot, AI router
+│   └── ui/                       # Workbench (incl. Diagnostics) & Side Panel components
+├── tests/                        # 59 Vitest test files (811 unit & integration tests)
 └── docs/
     ├── architecture.md           # Deep technical architecture & schemas
-    ├── development.md            # Dev setup, testing, selectors & release checklist
+    ├── v0.62-test-report.md      # Verification counts, build & honest live-QA split
+    ├── v0.62-data-migration.md   # Non-destructive v7 -> v8 migration & rollback report
     ├── privacy.md                # Store-compliant privacy policy
     ├── store-submission-chrome-edge.md  # Chrome Web Store & Edge Add-ons review packet
     └── screenshots/              # Store preview screenshots
@@ -143,7 +142,7 @@ Load the generated `dist/` folder in `chrome://extensions` or `edge://extensions
 ```bash
 pnpm format:check   # Prettier style check (src, tests, scripts)
 pnpm typecheck      # Strict TypeScript check
-pnpm test           # 55 suites, 866 tests (Vitest + JSDOM + fake-indexeddb)
+pnpm test           # 59 suites, 811 tests (Vitest + JSDOM + fake-indexeddb)
 pnpm check          # Full CI gate: format + vitest + tsc + vite builds + check-build.mjs
 pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 ```
@@ -152,9 +151,9 @@ pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 
 ## Privacy & Safety Guarantees
 
-- **Zero External Account Required:** CVs, profile data, jobs, contacts, and application logs stay locally in your browser.
-- **No Credential Capture:** Operates inside your own signed-in tabs; passwords and session cookies are never collected or stored.
-- **Opt-In Usage Counting Off by Default:** Never enabled automatically; even when opted in manually in Settings, transmits only an anonymous install UUID, display name, and LinkedIn handle (never CVs, emails, jobs, or messages).
+- **Zero External Account & Zero Install Host Permissions:** CVs, profile data, jobs, contacts, and application logs stay locally in your browser.
+- **No Credential Capture & LinkedIn Boundary:** Never automates LinkedIn scraping/outreach/Easy Apply, never collects passwords or cookies, and redacts API keys across exports and diagnostics.
+- **Opt-In Usage Counting Off by Default:** Never enabled automatically; even when opted in manually in Settings, transmits **only** an anonymous random install UUID (`uid`), extension version, and timestamp (never your name, CV, email, or handles).
 
 See [PRIVACY POLICY](docs/privacy.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [CHANGELOG.md](CHANGELOG.md).
 

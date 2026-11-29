@@ -1,38 +1,32 @@
+import { read } from '../storage/state';
+
 /**
- * Optional usage reporting. It runs only after the person explicitly opts in. It records one stable per-install uid,
- * display name and LinkedIn handle per account so the developer can count users. Profile/CV contents, jobs, contacts
- * and messages are not part of this usage record.
+ * One optional usage counter for anonymous adoption metrics. Off unless opted in during setup/settings.
+ * v0.62.0: Sends ONLY a random local install UUID and extension version — never name or LinkedIn profile handle.
  */
-import { read, write } from '../storage/state';
-
-// The deployed usage endpoint (Vercel Blob backend; see the usage README on the main branch).
 export const USAGE_ENDPOINT = 'https://referral-scout.vercel.app/api/ping';
+const USAGE_KEY = 'network.usage.v1';
 
-const slugOf = (url: string): string => /\/in\/([^/?#]+)/.exec(url)?.[1] ?? '';
-
-/** A stable id for this install, generated once and kept. */
-async function installId(): Promise<string> {
-  let id = await read<string>('usage-uid');
-  if (!id) {
-    id = crypto.randomUUID();
-    await write('usage-uid', id);
-  }
-  return id;
+interface UsageState {
+  consent: boolean;
+  uid: string;
+  sentAt: number;
 }
 
-/** Records this account once as { uid, name, id }. Safe to call repeatedly; it sends at most once per handle and never throws. */
-export async function pingUsage(profileUrl: string, name = ''): Promise<void> {
-  const handle = slugOf(profileUrl);
-  if (!USAGE_ENDPOINT || !handle) return;
-  if ((await read<string>('usage-pinged')) === handle) return;
+const uid = (): string => crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export async function pingUsage(_unusedFirst?: string, _unusedSecond?: string): Promise<void> {
+  if (!USAGE_ENDPOINT) return;
+  const u = await read<UsageState>(USAGE_KEY);
+  if (!u?.consent || u.sentAt) return;
+  const version = (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getManifest?.().version ?? '0.62.0';
   try {
     await fetch(USAGE_ENDPOINT, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ uid: await installId(), name, id: handle }),
+      body: JSON.stringify({ uid: u.uid || uid(), version, at: new Date().toISOString() }),
     });
-    await write('usage-pinged', handle);
   } catch {
-    /* offline or blocked: try again next scan. Usage recording never interferes with the extension. */
+    // Never interrupt setup or surface an error for an optional counter.
   }
 }

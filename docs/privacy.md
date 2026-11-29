@@ -1,10 +1,10 @@
-# Referral Scout Privacy Policy (v0.61.0)
+# Referral Scout Privacy Policy (v0.62.0)
 
-**Effective Date:** 25 November 2026  
+**Effective Date:** 30 November 2026  
 **Product:** Referral Scout (Chrome & Edge Manifest V3 Browser Extension)  
 **Published Policy URL:** https://referral-scout.vercel.app/privacy
 
-Referral Scout is built on a **local-first, user-controlled architecture**. There is no proprietary Referral Scout cloud account, database, or ad-tracking SDK. Your personal profile, CV files, job search targets, contacts, and application history remain in browser storage on your device unless you explicitly initiate an action using your own third-party sessions (LinkedIn, ChatGPT/OpenAI, Gmail, or a target employer's application portal).
+Referral Scout is built on a **local-first, user-controlled architecture**. There is no proprietary Referral Scout cloud account, database, or ad-tracking SDK. Your personal profile, CV files, job search targets, contacts, and application history remain in browser storage on your device unless you explicitly initiate an action using your own selected AI provider, public ATS board endpoint, Gmail session, or target employer application portal.
 
 ---
 
@@ -12,29 +12,30 @@ Referral Scout is built on a **local-first, user-controlled architecture**. Ther
 
 Referral Scout stores the following records locally inside your browser (`chrome.storage.local` and extension-owned IndexedDB stores):
 
-- **Candidate Profile & Documents:** Uploaded PDF/DOCX CV files and extracted text, plus your structured identity (name, email, phone, location, LinkedIn/portfolio URLs), education history, work experience, projects, and skills.
-- **Answer Bank & Learned Application Responses:** Reusable factual answers (such as work authorization by country, notice period, start date, compensation expectations, and responses remembered when you answer an application prompt). Sensitive diversity/EEO disclosures (gender, disability, veteran, ethnicity) and legal signatures are never inferred from your CV.
-- **Job Discovery, Opportunity Workspaces & Campaign Records:** Target roles, locations, discovered job listings, fit assessments, shortlisted roles, company priority pins, pre-flight readiness checks, opportunity notes/outcomes, and queued/submitted application states.
-- **Referral Outreach & Cross-Channel Conversations:** Publicly visible profile details of target referrers read from LinkedIn pages you visit/scan, draft outreach notes awaiting your approval, invitation/follow-up timestamps, and locally matched LinkedIn/Gmail conversation thread metadata (`conversations` and `outreach` IndexedDB stores).
+- **Candidate Profile & Documents:** Uploaded PDF/DOCX CV files and extracted text, plus your structured identity (name, email, phone, location, portfolio URLs), education history, work experience, projects, and skills.
+- **Answer Bank & Learned Application Responses:** Reusable factual answers (such as work authorization by country, current/expected/fixed/variable CTC, notice period, last working day, buyout availability, 10th/12th/UG/PG scores, backlogs, graduation year, and responses remembered when you answer an application prompt). Sensitive diversity/EEO disclosures and legal signatures are never inferred from your CV.
+- **Job Discovery, Opportunity Workspaces & Campaign Records:** Target roles, locations, discovered public-board/clipped job listings, fit assessments, shortlisted roles, company priority pins, pre-flight readiness checks, opportunity notes/outcomes, and queued/submitted application states.
+- **Contacts, Reply Copilot & Outreach Logs:** Manually entered contact details, historical records preserved across upgrades, Reply Copilot drafts, follow-up reminders, and user-initiated Gmail conversation thread metadata (`conversations` and `outreach` IndexedDB stores). Referral Scout `v0.62.0` performs zero background scraping or DOM automation on LinkedIn.
 
 **Device Memory Readings (Not Stored):**  
-Referral Scout reads your device's total and available physical memory through the browser's `system.memory` permission so it can scale how many pages it opens in the background — one at a time on a low-memory laptop, up to three on a machine with memory to spare — and keep your browser responsive. These readings are used only to set an in-memory concurrency limit for the current session. They are never written to storage, never included in a data export, and never transmitted anywhere.
+Referral Scout reads your device's total and available physical memory through the browser's `system.memory` permission so it can scale concurrency and keep your browser responsive. These readings are never written to storage, never included in a data export, and never transmitted anywhere.
 
 **Retention & Deletion Controls:**  
-You retain full control of your data. In **Workbench → Settings**, you can export a local JSON backup (`Export data`, which deliberately excludes any optional OpenAI API key), delete your saved CV (`Delete CV`), suppress individual contacts permanently, or wipe all local extension data at once (`Delete everything`). Uninstalling the extension removes browser-managed storage.
+You retain full control of your data. In **Workbench → Settings** or **Diagnostics**, you can inspect stored permissions and counts, export a local JSON backup (`Export data`, which deliberately excludes API keys and scrubs secrets), delete your saved CV (`Delete CV`), suppress individual contacts permanently, or wipe all local extension data at once (`Delete everything`).
 
 ---
 
 ## 2. Website Sessions & External Transfers You Initiate
 
-Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT passwords, authentication cookies, or OAuth refresh tokens. Instead, it operates only through tabs/windows inside your own browser session when you trigger a feature:
+Referral Scout never collects or stores your LinkedIn, Google/Gmail, or AI provider passwords or authentication cookies, and requests **zero install-time host permissions**. External requests occur only after explicit user action and runtime origin permission grants:
 
-- **LinkedIn (`linkedin.com`):** Only after you sign in yourself and start profile reading, job discovery, or referral outreach, Referral Scout reads the visible page elements needed for that task. By default, invitation/message drafts wait for your approval.
-- **AI Assistance (`chatgpt.com` or Optional OpenAI API Key):**
-  - By default, AI tasks (CV-to-LinkedIn profile reconciliation, job ranking, form field mapping) send only the relevant task prompt and text context through your own signed-in ChatGPT web tab. Raw binary PDF/DOCX attachments are never sent in prompts.
-  - If you optionally configure your own OpenAI API key in Settings (`https://api.openai.com/*`), task prompts are sent directly from your browser to OpenAI under your API billing account.
-- **Gmail (`mail.google.com`):** Connecting Gmail is optional and not required for job search or LinkedIn workflows. When enabled, Referral Scout interacts strictly with your signed-in Gmail tab to draft messages and check reply status without requesting restricted Gmail API scopes.
-- **Employer & ATS Application Portals:** When you click **Fill this application** on an external careers page, your browser prompts you to grant access for that specific site origin (`optional_host_permissions`), fills fields with your saved profile/answers, attaches your CV when requested, and pauses before final submission under the default Review policy.
+- **LinkedIn Restricted Boundary (v0.62.0):** Automated LinkedIn scraping, messaging, invitations, Easy Apply automation, and background tab monitoring are disabled. Users retain their previously saved IndexedDB records and can enter contacts, notes, or exported CV/resume files directly inside the Workbench.
+- **Local-First AI Router (User-Selected):**
+  - **Offline Templates & Rules Only / Chrome Built-in AI (`LanguageModel`):** Zero data leaves your device.
+  - **Local Loopback AI Server (`http://127.0.0.1` / `localhost`):** Sends prompts only to your local Ollama / LM Studio server.
+  - **Cloud BYOK APIs (`openai-api`, `gemini-api`, `anthropic-api`) or Optional ChatGPT Web Session (`chatgpt.com`):** Requires explicit in-product data-transfer consent and per-origin host permission before sending active task prompt text directly to the chosen provider under your own account/billing. API keys stay strictly in browser storage and are masked in UI/Diagnostics and excluded from exports.
+- **Public ATS Boards & Employer Portals:** Public job-board discovery (`boards-api.greenhouse.io`, `api.lever.co`, `api.ashbyhq.com`, `api.smartrecruiters.com`, `apply.workable.com`) and per-origin ATS autofill request origin permission dynamically on user click. Complex/external portals retain preparation and pause for explicit manual submission.
+- **Gmail (`mail.google.com`, Optional):** Requested on-demand when clicking **Connect Gmail** strictly for user-initiated drafting and reply checks in your own browser tab.
 
 ---
 
@@ -42,12 +43,12 @@ Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT 
 
 Optional one-time usage reporting is **disabled by default** and is never required to use any extension feature.
 
-- If you explicitly opt in (**Settings → Allow one-time usage counting**), the extension transmits a single event to `https://referral-scout.vercel.app/api/ping` containing:
-  - A randomly generated per-install identifier (`uid`)
-  - Your LinkedIn display name (`name`)
-  - Your LinkedIn public handle (`id`)
-- **Excluded data:** Usage reporting never includes your CV file or text, email address, phone number, jobs, contacts, outreach drafts, or application history.
-- You may disable this setting at any time in Settings to prevent any future transmission.
+- If you explicitly opt in (**Settings → Allow anonymous install counting**), the extension transmits a single event to `https://referral-scout.vercel.app/api/ping` containing **only**:
+  - A randomly generated per-install UUID (`uid`)
+  - Extension version (`0.62.0`)
+  - ISO timestamp (`at`)
+- **Zero PII / Zero Handles:** Usage reporting **never** includes your name, LinkedIn handle, CV, email address, phone number, jobs, contacts, outreach drafts, or application history.
+- You may disable this setting at any time in Settings.
 
 ---
 

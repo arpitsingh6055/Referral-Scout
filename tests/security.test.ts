@@ -51,9 +51,11 @@ describe('content scripts the background answers', () => {
   const site = (url: string, over: Partial<chrome.runtime.MessageSender> = {}): chrome.runtime.MessageSender =>
     ({ id: ID, frameId: 0, tab: { id: 7 }, url, origin: new URL(url).origin, ...over }) as chrome.runtime.MessageSender;
 
-  it('answers the sites the product drives', () => {
-    for (const url of ['https://www.linkedin.com/in/x/', 'https://mail.google.com/mail/u/0/', 'https://chatgpt.com/'])
+  it('answers permitted external companion sites and refuses LinkedIn under Gate 1', () => {
+    for (const url of ['https://mail.google.com/mail/u/0/', 'https://gemini.google.com/app', 'https://chatgpt.com/'])
       expect(trustedSite(site(url), ID), url).toBe(true);
+    expect(trustedSite(site('https://www.linkedin.com/in/x/'), ID)).toBe(false);
+    expect(trustedSite(site('https://linkedin.com/jobs/'), ID)).toBe(false);
   });
 
   it('refuses any other site, however it is dressed up', () => {

@@ -35,7 +35,7 @@ import {
   activeCampaign,
 } from '../shared/persistence/campaign-store';
 import { read, write } from '../storage/state';
-import { trustedSite } from '../validators/security';
+import { trustedExtension, trustedSite } from '../validators/security';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
 
 const GMAIL_URL = 'https://mail.google.com/mail/u/0/';
@@ -53,6 +53,10 @@ interface SendIntent {
 
 /* ---------- talking to the tab ---------- */
 async function gmailTab(): Promise<number> {
+  const granted = await chrome.permissions?.contains?.({ origins: ['https://mail.google.com/*'] }).catch(() => true);
+  if (granted === false) {
+    throw new Error('Gmail access has not been granted yet. Open Settings and click "Connect Gmail" to authorize mail.google.com.');
+  }
   const open = await chrome.tabs.query({ url: 'https://mail.google.com/*' }).catch(() => []);
   const existing = open.find(t => t.id !== undefined && !t.discarded);
   if (existing?.id !== undefined) return existing.id;
@@ -113,7 +117,11 @@ export async function gmailIdentity(force = false): Promise<string> {
   return address;
 }
 
-export const gmailConnected = async (): Promise<boolean> => !!(await read<string>(IDENTITY_KEY));
+export const gmailConnected = async (): Promise<boolean> => {
+  const granted = await chrome.permissions?.contains?.({ origins: ['https://mail.google.com/*'] }).catch(() => true);
+  if (granted === false) return false;
+  return !!(await read<string>(IDENTITY_KEY));
+};
 
 /* ---------- the send gate ---------- */
 async function issueIntent(to: string, outreachId: string): Promise<string> {
@@ -418,6 +426,7 @@ export function registerGmailMessages(): void {
       return true;
     }
     if (!input || typeof input !== 'object' || (input as { kind?: unknown }).kind !== 'gmail') return false;
+    if (!trustedExtension(sender, chrome.runtime.id)) return false;
     const parsed = gmailRequest.safeParse(input);
     if (!parsed.success) {
       respond({ ok: false, error: 'That request was not understood.' });

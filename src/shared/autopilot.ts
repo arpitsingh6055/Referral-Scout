@@ -5,6 +5,7 @@
  */
 
 import type { Campaign } from './domain/campaign';
+import { isLinkedInHost, isLinkedInUrl } from './linkedin-boundary';
 import type { ApplyRoute, ApplicationTask } from './state-machines/application-task';
 
 export const HARD_DAILY_CAP = 25;
@@ -15,9 +16,9 @@ export const MAX_GAP_MS = 120_000;
 
 /**
  * Reliable routes for unattended Autopilot submission based on measured ATS form structure:
- * - LinkedIn Easy Apply (standardized multi-step modal)
  * - Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Breezy, Teamtailor, Recruitee
- * Complex portals (Workday, iCIMS, Taleo, Oracle, unknown employer sites) require human review at submit.
+ * Complex portals (Workday, iCIMS, Taleo, Oracle, Keka, Darwinbox, Zoho, unknown employer sites)
+ * require human review at submit. LinkedIn Easy Apply is blocked under v0.62.0 compliance.
  */
 export const RELIABLE_AUTOPILOT_ATS = new Set([
   'greenhouse.io',
@@ -31,7 +32,7 @@ export const RELIABLE_AUTOPILOT_ATS = new Set([
 ]);
 
 export function isReliableAutopilotRoute(route: ApplyRoute, atsHost?: string, url?: string): boolean {
-  if (route === 'easy-apply') return true;
+  if (isLinkedInUrl(url) || isLinkedInHost(atsHost)) return false;
   if (route !== 'external') return false;
   const host = (atsHost || extractHost(url) || '').toLowerCase().replace(/^www\./, '');
   if (!host) return false;
@@ -188,4 +189,4 @@ export function nextRandomGapMs(rand = Math.random()): number {
 }
 
 export const AUTOPILOT_RISK_DISCLOSURE =
-  'Automating job applications on LinkedIn or employer portals can violate site terms and lead to account restrictions. You are in control: Autopilot pauses on any uncertainty, enforces a strict daily cap, and you own the decision to enable it.';
+  'Automating job applications on employer portals may be subject to portal terms of service. LinkedIn Easy Apply automation is disabled in v0.62.0. You remain in control: Autopilot only runs on verified ATS portals, pauses on any uncertainty or validation issue, enforces a strict daily cap, and requires explicit opt-in.';

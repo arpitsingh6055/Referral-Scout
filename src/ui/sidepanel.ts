@@ -130,7 +130,7 @@ function render(s: NetworkState): void {
   flags.uid = 0;
   preserveViewportState(page, () => {
     page.replaceChildren();
-    if (!s.profile || (!s.targetSet && !s.contacts.length && !(s.referralJobs ?? []).length && !s.jobSearch)) {
+    if (!(s.profile || s.cv?.text) || (!s.targetSet && !s.contacts.length && !(s.referralJobs ?? []).length && !s.jobSearch)) {
       ui.tab = 'home';
       ui.open.clear();
       ui.done = null;
@@ -267,7 +267,7 @@ function render(s: NetworkState): void {
     target.append(targetText, change);
     // The greeting carried the least information on the screen and had the largest type, two cards below the
     // controls it was introducing. It stays, small and above, and the heading is now what the person is here for.
-    const firstName = s.profile.name.split(/\s+/)[0] ?? '';
+    const firstName = (s.profile?.name ?? '').split(/\s+/)[0] ?? '';
     if (firstName) hello.append(node('p', `Hi ${firstName}`, 'view-greeting'));
     hello.append(node('h1', 'Your search', 'view-title'), target);
 

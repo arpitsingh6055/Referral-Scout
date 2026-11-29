@@ -300,3 +300,236 @@ export function fallbackReply(input: {
       return `${warmer ? `Glad to connect, ${firstName}! ` : ''}I'm applying for ${rolePhrase}${jobRef ? ` (${jobRef})` : ''} — would you be open to referring me or pointing me to the right person?${cvClause}`;
   }
 }
+
+/* ---------- Gate 4: Independent Multi-Scenario x Multi-Tone Reply Copilot ---------- */
+export const REPLY_SCENARIOS = [
+  'recruiter-outreach',
+  'referral-request',
+  'alumni-intro',
+  'hiring-manager',
+  'interview-followup',
+  'status-inquiry',
+  'thank-you',
+  'salary-discussion',
+] as const;
+
+export type ReplyScenario = (typeof REPLY_SCENARIOS)[number];
+
+export const REPLY_TONES = ['professional', 'friendly', 'concise', 'confident', 'referral-oriented'] as const;
+
+export type ReplyTone = (typeof REPLY_TONES)[number];
+
+export const SCENARIO_LABELS: Record<ReplyScenario, string> = {
+  'recruiter-outreach': 'Recruiter outreach',
+  'referral-request': 'Referral request',
+  'alumni-intro': 'Alumni introduction',
+  'hiring-manager': 'Hiring manager communication',
+  'interview-followup': 'Interview follow-up',
+  'status-inquiry': 'Application status inquiry',
+  'thank-you': 'Thank-you message',
+  'salary-discussion': 'Salary / compensation discussion',
+};
+
+export const TONE_LABELS: Record<ReplyTone, string> = {
+  professional: 'Professional',
+  friendly: 'Friendly',
+  concise: 'Concise',
+  confident: 'Confident',
+  'referral-oriented': 'Referral-oriented',
+};
+
+export interface CopilotDraftInput {
+  scenario: ReplyScenario;
+  tone: ReplyTone;
+  recipientName?: string;
+  recipientRole?: string;
+  company?: string;
+  roleTitle?: string;
+  jobUrl?: string;
+  senderName?: string;
+  senderSummary?: string;
+  conversationText?: string;
+  currentCtc?: string;
+  expectedCtc?: string;
+  noticePeriod?: string;
+  includeResumeNote?: boolean;
+}
+
+export interface CopilotDraftOutput {
+  scenario: ReplyScenario;
+  tone: ReplyTone;
+  subject: string;
+  body: string;
+  tips: string[];
+}
+
+function greetingFor(firstName: string, tone: ReplyTone): string {
+  const name = firstName || 'there';
+  switch (tone) {
+    case 'friendly':
+      return `Hi ${name}, hope your week is going well!`;
+    case 'concise':
+      return `Hi ${name},`;
+    case 'confident':
+      return `Hello ${name},`;
+    case 'referral-oriented':
+      return `Hi ${name},`;
+    case 'professional':
+    default:
+      return `Hi ${name},`;
+  }
+}
+
+function closingFor(senderName: string, tone: ReplyTone): string {
+  const me = senderName || 'Best regards';
+  switch (tone) {
+    case 'friendly':
+      return senderName ? `Warm regards,\n${senderName}` : 'Thanks so much!';
+    case 'concise':
+      return me;
+    case 'confident':
+      return senderName ? `Best regards,\n${senderName}` : 'Best regards,';
+    case 'referral-oriented':
+      return senderName ? `Appreciate your help,\n${senderName}` : 'Appreciate your help,';
+    case 'professional':
+    default:
+      return senderName ? `Best regards,\n${senderName}` : 'Best regards,';
+  }
+}
+
+/**
+ * Generates an independent, copy-ready outreach/reply draft strictly from user-provided context
+ * without reading or interacting with LinkedIn DOM state.
+ */
+export function draftCopilotReply(input: CopilotDraftInput): CopilotDraftOutput {
+  const first = (input.recipientName ?? '').trim().split(/\s+/)[0] || '';
+  const co = (input.company ?? '').trim() || 'your team';
+  const role = (input.roleTitle ?? '').trim() || 'the open role';
+  const me = (input.senderName ?? '').trim();
+  const summary = (input.senderSummary ?? '').trim();
+  const convo = (input.conversationText ?? '').trim();
+  const jobRef = (input.jobUrl ?? '').trim();
+  const cvLine = input.includeResumeNote ? 'I have also attached/linked my resume for quick review.' : '';
+  const open = greetingFor(first, input.tone);
+  const close = closingFor(me, input.tone);
+  const lastThemLine = convo
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean)
+    .slice(-1)[0];
+
+  let subject = `${role} — ${co}`;
+  let core = '';
+  const tips: string[] = [];
+
+  if (lastThemLine && lastThemLine.length <= 160 && /\?/.test(lastThemLine)) {
+    tips.push(`Reply addresses their question: "${lastThemLine.slice(0, 90)}"`);
+  }
+
+  switch (input.scenario) {
+    case 'recruiter-outreach':
+      subject = `Interest in ${role} at ${co}${me ? ` — ${me}` : ''}`;
+      core =
+        input.tone === 'concise'
+          ? `I saw ${co} is hiring for ${role}${jobRef ? ` (${jobRef})` : ''}. ${summary || 'My background aligns closely with the core requirements.'} ${cvLine}`
+          : input.tone === 'confident'
+            ? `I noticed ${co} is hiring for ${role}${jobRef ? ` (${jobRef})` : ''}, and my experience in ${summary || 'building production systems'} matches what your team needs. Would you be open to a quick 10-minute chat this week? ${cvLine}`
+            : input.tone === 'referral-oriented'
+              ? `I am preparing to apply for ${role} at ${co}${jobRef ? ` (${jobRef})` : ''}. Before submitting blindly, could you share whether this req is actively interviewing and what profile stands out most? ${cvLine}`
+              : `I am reaching out regarding the ${role} opening at ${co}${jobRef ? ` (${jobRef})` : ''}. ${summary ? `My background covers ${summary}. ` : ''}${cvLine} Would appreciate any guidance on the hiring process or team fit.`;
+      break;
+
+    case 'referral-request':
+      subject = `Referral request: ${role} at ${co}`;
+      core =
+        input.tone === 'concise'
+          ? `I am applying for ${role} at ${co}${jobRef ? ` (${jobRef})` : ''}. ${summary || ''} Would you be open to submitting an employee referral if my profile looks like a fit? ${cvLine}`
+          : input.tone === 'confident'
+            ? `I am applying for ${role} at ${co}${jobRef ? ` (${jobRef})` : ''} where I bring relevant hands-on experience (${summary || 'matching the core JD'}). Would you be comfortable putting in a quick referral so my application reaches the hiring team? ${cvLine}`
+            : `I hope you are doing well at ${co}. I came across the ${role} opening${jobRef ? ` (${jobRef})` : ''} and believe my background (${summary || 'listed in my resume'}) is a strong match. If you feel comfortable doing so, a referral would mean a lot. ${cvLine}`;
+      tips.push('Include direct job ID or URL so the referrer can submit in < 60 seconds.');
+      break;
+
+    case 'alumni-intro':
+      subject = `Fellow alumnus reaching out — ${role} at ${co}`;
+      core =
+        input.tone === 'concise'
+          ? `As a fellow alumnus, I would love to learn briefly about your experience on the ${co} team. I am exploring ${role} opportunities and ${summary ? `bring ${summary}` : 'would value a 2-minute pointer'}.`
+          : `As a fellow graduate, it is great seeing your journey at ${co}. I am currently exploring ${role} roles${summary ? ` with a focus on ${summary}` : ''}. If you have a few minutes this week, I would greatly appreciate your perspective on ${co}'s team and application process.${input.tone === 'referral-oriented' ? ` If you think there is a strong fit, I would also welcome advice on referrals.` : ''}`;
+      break;
+
+    case 'hiring-manager':
+      subject = `${role} at ${co} — quick question from a candidate`;
+      core =
+        input.tone === 'concise'
+          ? `I just applied for ${role} on your team at ${co}${jobRef ? ` (${jobRef})` : ''}. ${summary || 'My recent work aligns directly with the problem space.'} Happy to share work samples if helpful.`
+          : `I noticed your team at ${co} is hiring for ${role}${jobRef ? ` (${jobRef})` : ''}. Having worked on ${summary || 'similar technical deliverables'}, I am particularly excited about this scope and wanted to introduce myself directly. ${cvLine}`;
+      break;
+
+    case 'interview-followup':
+      subject = `Following up on my ${role} interview at ${co}`;
+      core =
+        input.tone === 'concise'
+          ? `Just checking in warmly after our conversation regarding ${role} at ${co}. Happy to provide any additional details while the team finalizes next steps.`
+          : `Thank you again for the conversation about the ${role} position at ${co}. Speaking with the team strengthened my interest in contributing${summary ? ` with ${summary}` : ''}. Please let me know if there is any update on the timeline or extra information I can share.`;
+      break;
+
+    case 'status-inquiry':
+      subject = `Application update check: ${role} at ${co}`;
+      core =
+        input.tone === 'concise'
+          ? `Following up respectfully on my application for ${role} at ${co}${jobRef ? ` (${jobRef})` : ''}. Could you share if the role is still open or in review?`
+          : `I applied for the ${role} role at ${co}${jobRef ? ` (${jobRef})` : ''} recently and remain very interested in the team.${summary ? ` Briefly, my experience includes ${summary}.` : ''} Whenever convenient, I would appreciate knowing the current status or expected timeline.${input.tone === 'referral-oriented' ? ' Happy to provide an internal referral code or updated CV if needed.' : ''}`;
+      break;
+
+    case 'thank-you':
+      subject = `Thank you — ${role} at ${co}`;
+      core =
+        input.tone === 'friendly'
+          ? `Thank you so much for taking the time to connect and share helpful insights about ${co}! Really appreciate your generosity and look forward to staying in touch.`
+          : `Thank you for your time and thoughtful perspective regarding ${co}${input.roleTitle ? ` and the ${role} role` : ''}. Your insights were genuinely helpful, and I appreciate the guidance.`;
+      break;
+
+    case 'salary-discussion': {
+      subject = `Compensation & availability — ${role} at ${co}`;
+      const parts: string[] = [];
+      if (input.currentCtc) parts.push(`current CTC: ${input.currentCtc}`);
+      if (input.expectedCtc) parts.push(`expected CTC: ${input.expectedCtc}`);
+      if (input.noticePeriod) parts.push(`notice period: ${input.noticePeriod}`);
+      const detailsClause = parts.length
+        ? `Regarding the details requested (${parts.join('; ')}), I am `
+        : 'Regarding compensation expectations, I am ';
+      core =
+        input.tone === 'confident'
+          ? `Thank you for moving forward on ${role} at ${co}. ${detailsClause}looking for total compensation aligned with market benchmarks for this scope and impact, and remain open to discussing fixed, variable, and equity structure in detail.`
+          : `Thank you for sharing details on the ${role} role at ${co}. ${detailsClause}flexible within the budgeted band for this level and happy to align once we review the full role scope and compensation breakdown.`;
+      tips.push('Mention fixed vs variable vs joining timeline clearly to avoid back-and-forth.');
+      break;
+    }
+  }
+
+  const body = `${open}\n\n${core.replace(/\s+/g, ' ').trim()}\n\n${close}`.trim();
+  return {
+    scenario: input.scenario,
+    tone: input.tone,
+    subject,
+    body,
+    tips,
+  };
+}
+
+export function buildCopilotAiPrompt(input: CopilotDraftInput): string {
+  return [
+    `Draft a ${TONE_LABELS[input.tone].toLowerCase()} message for scenario: ${SCENARIO_LABELS[input.scenario]}.`,
+    `Recipient: ${input.recipientName || 'Unknown'} (${input.recipientRole || 'Contact'}) at ${input.company || 'Company'}.`,
+    `Role: ${input.roleTitle || 'Target role'}${input.jobUrl ? ` (${input.jobUrl})` : ''}.`,
+    `Sender: ${input.senderName || 'Candidate'}. Summary: ${input.senderSummary || 'N/A'}.`,
+    input.noticePeriod || input.expectedCtc
+      ? `Comp/Notice details: Current CTC=${input.currentCtc || 'N/A'}, Expected=${input.expectedCtc || 'N/A'}, Notice=${input.noticePeriod || 'N/A'}.`
+      : '',
+    input.conversationText ? `User-pasted conversation context:\n${input.conversationText.slice(0, 2000)}` : '',
+    'Requirements: concise (3-5 sentences), zero buzzword clichés, factual, ready to copy and send manually.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}

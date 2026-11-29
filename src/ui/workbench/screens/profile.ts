@@ -42,7 +42,7 @@ let editing: string | null = null;
 const sourceLabel: Record<string, string> = {
   user: 'You entered this',
   cv: 'Read from your CV',
-  profile: 'From your LinkedIn profile',
+  profile: 'From your profile',
   model: 'Suggested',
 };
 
@@ -660,15 +660,7 @@ export function profile(ctx: Ctx): HTMLElement {
         : div('note note-amber', [
             text('p', '', 'No CV saved yet. Add a PDF or DOCX to improve job matching and application autofill. This is optional.'),
           ]),
-      w.connections.linkedin
-        ? div('inline', [el('label', { class: 'btn', for: 'profile-cv-file' }, [w.cvName ? 'Replace CV' : 'Upload CV']), cvFile])
-        : div('note note-violet', [
-            text(
-              'p',
-              '',
-              'Read your own LinkedIn profile first so the CV is associated with the right candidate. You can skip the CV entirely and add it later.',
-            ),
-          ]),
+      div('inline', [el('label', { class: 'btn btn-primary', for: 'profile-cv-file' }, [w.cvName ? 'Replace CV' : 'Upload CV']), cvFile]),
       w.cv.hasText
         ? div('note note-violet', [
             text(

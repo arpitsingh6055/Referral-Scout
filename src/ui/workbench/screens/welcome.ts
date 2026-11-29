@@ -1,7 +1,8 @@
-/** First-run workspace: a guided setup, not a wall of settings. */
-import { ago, button, card, div, el, field, icon, input, pill, setFieldError, text, withActionFeedback } from '../dom';
+/** First-run workspace: non-LinkedIn-dependent guided setup (CV + Manual Profile + Target Role). */
+import { button, card, div, el, field, icon, input, pill, setFieldError, text, withActionFeedback } from '../dom';
 import { send, sendGmail, sendNetwork, sendWorkspace } from '../api';
 import { defaultSettings } from '../../../shared/network';
+import { LINKEDIN_COMPLIANCE_NOTICE } from '../../../shared/linkedin-boundary';
 import { uploadCvForWorkbench } from '../cv-upload';
 import { guidedReviewWorkspace } from '../components/guided-review';
 import type { Ctx } from '../shell';
@@ -28,10 +29,15 @@ export function welcome(ctx: Ctx): HTMLElement {
       }),
     ]);
 
-  const linkedInReady = w.connections.linkedin;
+  const identityReady = !!(w.profile.identity.fullName?.trim() || w.profile.identity.email?.trim());
   const cvReady = w.cv.hasText;
+
+  const fullNameInput = input(w.profile.identity.fullName ?? '', { placeholder: 'Your full name' });
+  const emailInput = input(w.profile.identity.email ?? '', { placeholder: 'you@example.com', type: 'email' });
+  const phoneInput = input(w.profile.identity.phone ?? '', { placeholder: '+91 98765 43210' });
+
   const target = input(ctx.view.campaign?.targetRoles.join(', ') ?? w.profile.preferences.targetRoleFamilies.join(', '), {
-    placeholder: 'Product Management Intern',
+    placeholder: 'Software Engineer, Product Analyst Intern',
   });
   const locations = input(ctx.view.campaign?.location ?? w.profile.preferences.locations[0] ?? '', {
     placeholder: 'India, Bengaluru, or Remote',
@@ -51,83 +57,21 @@ export function welcome(ctx: Ctx): HTMLElement {
   ])
     employment.append(el('option', { value, selected: value === savedEmployment }, [label]));
 
-  const currentChatGptMode = w.chatgptMode ?? 'incognito';
-  const chatGptModeSelect = el('select', { class: 'input', 'aria-label': 'ChatGPT mode' }) as HTMLSelectElement;
-  for (const [value, label] of [
-    ['incognito', 'Incognito / Temporary chat (default — keeps searches out of history)'],
-    ['normal', 'Normal chat (saves searches in your ChatGPT history)'],
-  ]) {
-    chatGptModeSelect.append(el('option', { value, selected: value === currentChatGptMode }, [label]));
-  }
-  chatGptModeSelect.addEventListener('change', () => {
-    const mode = chatGptModeSelect.value === 'normal' ? 'normal' : 'incognito';
-    void ctx.run({ kind: 'workspace', action: 'setChatGptMode', mode });
-  });
-
   const steps = div('setup-steps', [
-    step('1', 'Connect LinkedIn and read your profile', 'Use your existing LinkedIn session. You can do this now or later.', linkedInReady),
-    step('2', 'Add your CV', 'After LinkedIn is read, add a CV or continue with the profile details you enter yourself.', cvReady),
-    step('3', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
+    step(
+      '1',
+      'Upload your CV / Resume',
+      'Stored locally in IndexedDB to power autofill & job scoring — zero LinkedIn dependency.',
+      cvReady,
+    ),
+    step('2', 'Confirm basic contact details', 'Add your name, email and phone once for Answer Bank & ATS forms.', identityReady),
+    step(
+      '3',
+      'Set your target role & search',
+      'Choose roles, location and work mode; discover jobs via public ATS boards or portal links.',
+      !!ctx.view.campaign,
+    ),
   ]);
-
-  const profileCard = card('1. Your LinkedIn profile', {
-    sub: linkedInReady
-      ? `${w.profile.identity.fullName || 'Your profile'} was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. Refresh it whenever your LinkedIn details change.`
-      : 'Sign in to LinkedIn in this browser, then let Referral Scout read your own profile.',
-    body: [
-      div('inline', [
-        pill(linkedInReady ? 'Profile read' : 'Not connected yet', linkedInReady ? 'green' : 'amber'),
-        linkedInReady ? text('span', 'cell-muted', 'Read from your signed-in LinkedIn session') : null,
-      ]),
-      div(
-        'inline',
-        linkedInReady
-          ? [
-              button(
-                ctx.busyAction === 'network:import' ? 'Reading profile…' : 'Refresh LinkedIn profile',
-                'btn btn-primary',
-                () => ctx.runNetwork({ kind: 'network', action: 'import' }),
-                {
-                  disabled: ctx.busyAction === 'network:import',
-                  'aria-busy': ctx.busyAction === 'network:import',
-                  'data-busy-label': 'Reading profile…',
-                  'data-progress': 'Reading your LinkedIn profile…',
-                },
-              ),
-              button('Open LinkedIn', 'btn', () => ctx.openExternal('https://www.linkedin.com/')),
-            ]
-          : [
-              button('Open LinkedIn to sign in', 'btn btn-primary', () => ctx.openExternal('https://www.linkedin.com/login')),
-              button(
-                ctx.busyAction === 'network:import' ? 'Reading profile…' : "I've signed in — read profile",
-                'btn btn-primary',
-                () => ctx.runNetwork({ kind: 'network', action: 'import' }),
-                {
-                  disabled: ctx.busyAction === 'network:import',
-                  'aria-busy': ctx.busyAction === 'network:import',
-                  'data-busy-label': 'Reading profile…',
-                  'data-progress': 'Reading your LinkedIn profile…',
-                },
-              ),
-            ],
-      ),
-      text(
-        'p',
-        'field-help',
-        linkedInReady
-          ? 'Your profile is read from the LinkedIn session in this browser. Refresh it after you update LinkedIn.'
-          : "First sign in on LinkedIn, then return here and choose “I've signed in — read profile”. Referral Scout never asks for or stores your password.",
-      ),
-      ctx.busyAction === 'network:import'
-        ? text(
-            'p',
-            'field-help',
-            'This can take a little while. Referral Scout is reading your own profile in a separate work tab; you can keep this dashboard open.',
-          )
-        : null,
-    ],
-  });
-  profileCard.dataset.hudTarget = 'linkedin';
 
   const cvFile = el('input', { type: 'file', accept: cvAccept, class: 'setup-file', 'aria-label': 'Choose CV file' });
   cvFile.id = 'welcome-cv-file';
@@ -146,56 +90,65 @@ export function welcome(ctx: Ctx): HTMLElement {
         cvFile.value = '';
       });
   });
-  const cvCard = card('2. Your CV & AI Review', {
-    sub: 'The file is stored in this browser and organized step-by-step before anything enters your profile.',
+
+  const cvCard = card('1. Upload your CV / Resume & Guided Review', {
+    sub: 'Stored privately in this browser. Used directly for form attachments and skill matching without requiring any LinkedIn sign-in.',
     body: [
       div('inline', [
-        pill(cvReady ? 'CV saved' : 'Optional for now', cvReady ? 'green' : 'grey'),
+        pill(cvReady ? 'CV saved locally' : 'Recommended first', cvReady ? 'green' : 'amber'),
         w.cvName ? text('span', 'cell-muted', w.cvName) : null,
       ]),
-      linkedInReady
-        ? div('inline', [
-            el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [cvReady ? 'Replace CV' : 'Upload CV']),
-            cvFile,
-          ])
-        : text(
-            'p',
-            'field-help',
-            'Read your LinkedIn profile first to associate the CV with the right candidate. You can skip the CV and add it later.',
-          ),
-      linkedInReady
-        ? guidedReviewWorkspace(ctx, {
-            variant: 'welcome',
-            cvInputId: 'welcome-cv-file',
-            ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
-            ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
-            ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
-            onApprovedNext: () => {
-              target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-              target.focus();
-            },
-          })
-        : null,
-      text('p', 'field-help', 'Whenever your CV and LinkedIn differ, your CV wins by default. Nothing is saved until you confirm.'),
-    ],
-  });
-  cvCard.dataset.hudTarget = 'cv-upload';
-  cvFile.id = 'welcome-cv-file';
-
-  const campaignCard = card('3. What are you looking for?', {
-    sub: 'One clear target is enough to start. Add more role variations later from Mission settings.',
-    body: [
-      div('form-grid', [
-        field('Target role', target),
-        field('Location', locations),
-        field('Employment type', employment),
-        field('ChatGPT mode for searches & drafts', chatGptModeSelect),
+      div('inline', [
+        el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [
+          cvReady ? 'Replace CV' : 'Upload PDF / DOCX CV',
+        ]),
+        cvFile,
       ]),
+      guidedReviewWorkspace(ctx, {
+        variant: 'welcome',
+        cvInputId: 'welcome-cv-file',
+        ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
+        ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
+        ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
+        onApprovedNext: () => {
+          target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+          target.focus();
+        },
+      }),
       text(
         'p',
         'field-help',
-        'Incognito (Temporary chat) is on by default so job-search and ranking prompts do not clutter your ChatGPT conversation list.',
+        'Works offline as soon as your PDF/DOCX is uploaded; optional AI extraction runs only via your configured AI provider.',
       ),
+    ],
+  });
+  cvCard.dataset.hudTarget = 'cv-upload';
+
+  const identityCard = card('2. Candidate Contact Essentials', {
+    sub: 'Enter your contact basics directly — stored locally in Answer Bank.',
+    body: [
+      div('form-grid', [field('Full name', fullNameInput), field('Email address', emailInput), field('Phone number', phoneInput)]),
+      div('inline', [
+        button('Save contact details', 'btn btn-sm btn-primary', async () => {
+          await ctx.run({
+            kind: 'workspace',
+            action: 'identity',
+            identity: {
+              fullName: fullNameInput.value.trim(),
+              email: emailInput.value.trim(),
+              phone: phoneInput.value.trim(),
+            },
+          });
+        }),
+        button('Open full Profile & Answer Bank →', 'btn btn-sm', () => ctx.go('answers')),
+      ]),
+    ],
+  });
+
+  const campaignCard = card('3. What roles are you targeting?', {
+    sub: 'One clear target is enough to start matching roles across Greenhouse, Lever, Ashby, Workday, Naukri, Instahyre, Wellfound & direct career sites.',
+    body: [
+      div('form-grid', [field('Target role(s)', target), field('Location', locations), field('Employment type', employment)]),
       div('inline', [
         button(ctx.view.campaign ? 'Update campaign' : 'Create my campaign', 'btn btn-primary btn-lg', async () => {
           const roles = target.value
@@ -207,12 +160,12 @@ export function welcome(ctx: Ctx): HTMLElement {
           if (!roles.length) {
             setFieldError(target, 'Enter at least one role, such as “Product Management Intern”.');
             target.focus();
-            return ctx.fail('Enter at least one role, such as “Product Management Intern”.');
+            return ctx.fail('Enter at least one role.');
           }
           if (!locations.value.trim()) {
             setFieldError(locations, 'Add a location, or enter “Remote”.');
             locations.focus();
-            return ctx.fail('Add a location, or enter “Remote” when that is what you want.');
+            return ctx.fail('Add a location, or enter “Remote”.');
           }
           const preferredEmployment =
             employment.value === 'any' ? ['internship', 'full-time', 'part-time', 'contract'] : [employment.value];
@@ -226,24 +179,15 @@ export function welcome(ctx: Ctx): HTMLElement {
               location: locations.value.trim(),
               employmentType: employment.value,
             });
-            const warnings: string[] = [];
-            try {
-              await sendWorkspace({
-                kind: 'workspace',
-                action: 'preferences',
-                targetRoleFamilies: roles,
-                locations: [locations.value.trim()],
-                employmentTypes: preferredEmployment,
-              });
-            } catch {
-              warnings.push(
-                'Candidate profile search preferences could not be synchronised. Review Candidate profile before using matching.',
-              );
-            }
-            // Keep the established side-panel referral workflow aligned with the campaign created in the dashboard.
-            // Preserve the user's existing outreach template and limits; only the role/location preferences are changed.
-            try {
-              const previous = await sendNetwork({ kind: 'network', action: 'status' });
+            await sendWorkspace({
+              kind: 'workspace',
+              action: 'preferences',
+              targetRoleFamilies: roles,
+              locations: [locations.value.trim()],
+              employmentTypes: preferredEmployment,
+            }).catch(() => undefined);
+            const previous = await sendNetwork({ kind: 'network', action: 'status' }).catch(() => null);
+            if (previous) {
               await sendNetwork({
                 kind: 'network',
                 action: 'save',
@@ -251,154 +195,123 @@ export function welcome(ctx: Ctx): HTMLElement {
                 location: locations.value.trim(),
                 template: previous.template,
                 settings: { ...(previous.settings ?? defaultSettings), roles, employmentType: legacyEmployment },
-              });
-            } catch {
-              warnings.push('Referral preferences could not be synchronised. Check Campaign settings before starting outreach.');
+              }).catch(() => undefined);
             }
-            await sendWorkspace({
-              kind: 'workspace',
-              action: 'setChatGptMode',
-              mode: chatGptModeSelect.value === 'normal' ? 'normal' : 'incognito',
-            }).catch(() => undefined);
             await ctx.refresh();
-            ctx.go('overview');
-            ctx.inform(
-              warnings.length
-                ? `Your campaign was created, with follow-up needed: ${warnings.join(' ')}`
-                : 'Your campaign and profile preferences are saved.',
-            );
-          } catch (error) {
-            ctx.fail(error instanceof Error ? error.message : 'Your campaign could not be saved. Please try again.');
+            ctx.go('jobs');
+            ctx.inform('Campaign saved. Add public ATS boards or clip job URLs to begin.');
+          } catch (err) {
+            ctx.fail(err instanceof Error ? err.message : 'Your campaign could not be saved.');
           }
         }),
-        text('span', 'field-help', 'You can edit or pause the campaign at any time.'),
       ]),
     ],
   });
   campaignCard.dataset.hudTarget = 'campaign-goal';
 
-  const chatCard = card('Optional connections', {
-    sub: 'Only connect the services you plan to use. You can skip both and come back later.',
+  const connectionsCard = card('Optional integrations (AI & Gmail)', {
+    sub: 'Referral Scout works 100% offline with zero AI keys. Connect AI or Gmail later in Settings.',
     body: [
       div('rule-row', [
         div('', [
-          text('div', 'rule-name', 'ChatGPT'),
-          text('div', 'rule-note', 'Used for AI-assisted writing and application answers. Sign in with your own account in this browser.'),
+          text('div', 'rule-name', `AI Provider: ${w.aiRouter?.provider ?? 'none'}`),
+          text(
+            'div',
+            'rule-note',
+            'Configure Local Ollama, Chrome Built-in AI, Gemini, OpenAI, or Claude in Settings with explicit consent.',
+          ),
         ]),
-        div('inline', [button('Open ChatGPT', 'btn btn-sm', () => ctx.openExternal('https://chatgpt.com/'))]),
+        button('Configure AI →', 'btn btn-sm', () => ctx.go('settings')),
       ]),
       div('rule-row', [
         div('', [
-          text('div', 'rule-name', 'Gmail'),
-          text('div', 'rule-note', 'Optional. Connect to create drafts and track relevant replies.'),
+          text('div', 'rule-name', 'Gmail (optional)'),
+          text('div', 'rule-note', 'Optional reply tracking & manual draft staging.'),
         ]),
         div(
           'inline',
           [
-            pill(w.connections.gmail ? 'Connected' : 'Optional', w.connections.gmail ? 'green' : 'grey'),
+            pill(w.connections.gmail ? 'Authorized' : 'Optional', w.connections.gmail ? 'green' : 'grey'),
             w.connections.gmail
               ? null
               : button('Connect Gmail', 'btn btn-sm', async () => {
                   try {
+                    if (
+                      chrome.permissions?.request &&
+                      !(await chrome.permissions.request({ origins: ['https://mail.google.com/*'] }).catch(() => false))
+                    ) {
+                      return ctx.fail('Access to mail.google.com was not granted.');
+                    }
                     await sendGmail({ kind: 'gmail', action: 'connect' });
-                    await sendWorkspace({
-                      kind: 'workspace',
-                      action: 'setChatGptMode',
-                      mode: chatGptModeSelect.value === 'normal' ? 'normal' : 'incognito',
-                    }).catch(() => undefined);
                     await ctx.refresh();
-                  } catch (error) {
-                    ctx.fail(error instanceof Error ? error.message : 'Gmail could not be connected.');
+                  } catch (err) {
+                    ctx.fail(err instanceof Error ? err.message : 'Gmail could not be connected.');
                   }
                 }),
-          ].filter(Boolean) as HTMLElement[],
+          ].filter((x): x is HTMLElement => !!x),
         ),
       ]),
-      div('note note-violet', [
-        text(
-          'p',
-          '',
-          'If ChatGPT is not connected, Referral Scout can still use your saved templates and fill standard fields from your verified profile. Gmail is never required to search jobs.',
-        ),
-      ]),
+      div('note note-amber', [text('p', '', LINKEDIN_COMPLIANCE_NOTICE)]),
     ],
   });
 
   const usageChoice = input('', { type: 'checkbox', ...(w.usageReporting ? { checked: true } : {}) });
-  const privacyCard = card('Your data, your choice', {
-    sub: 'Profile, CV, jobs, contacts, messages and application records are stored locally in this browser.',
+  const privacyCard = card('Privacy & anonymous usage counting', {
+    sub: 'All user data stays in local IndexedDB on your device.',
     body: [
-      div('note', [
-        text(
-          'p',
-          '',
-          'When you use AI features, the relevant profile/CV context is sent to your own signed-in ChatGPT account, or to OpenAI if you configure an API key. Usage counting is a separate, optional setting below.',
-        ),
-      ]),
       div('setup-privacy-choice', [
         usageChoice,
-        text(
-          'span',
-          '',
-          'Allow one-time usage counting: sends a random install ID, your display name and LinkedIn profile handle to the developer. No CV, jobs, contacts or messages are included.',
-        ),
+        text('span', '', 'Allow anonymous install counting (random ID, version v0.62.0, timestamp — zero PII or LinkedIn handles).'),
       ]),
-      button('Save privacy choice', 'btn', async () => {
-        await ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' });
-      }),
+      button('Save privacy choice', 'btn', () =>
+        ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' }),
+      ),
     ],
   });
 
-  const next = card('What happens after setup?', {
-    sub: 'You stay in control of the decisions that matter.',
+  const next = card('How v0.62.0 keeps you in control', {
+    sub: 'Automation helps you prepare and move faster while preserving account safety.',
     body: [
       div('next-flow', [
         div('', [
           icon('search', 18),
-          text('div', 'rule-name', 'Find relevant jobs'),
-          text('p', 'rule-note', 'Search and rank roles against your profile.'),
+          text('div', 'rule-name', 'Discover across portals'),
+          text('p', 'rule-note', 'Sync public Greenhouse/Lever/Ashby boards or clip URLs.'),
         ]),
         div('', [
           icon('check', 18),
-          text('div', 'rule-name', 'Choose opportunities'),
-          text('p', 'rule-note', 'Shortlist the companies and applications worth pursuing.'),
+          text('div', 'rule-name', 'Validate before Submit'),
+          text('p', 'rule-note', 'Checks required fields, formats, CV attachment & duplicates.'),
         ]),
         div('', [
           icon('users', 18),
-          text('div', 'rule-name', 'Prepare referrals'),
-          text('p', 'rule-note', 'Review messages before any outreach is sent.'),
+          text('div', 'rule-name', 'Reply Copilot'),
+          text('p', 'rule-note', 'Draft recruiter, referral & salary replies locally from your notes.'),
         ]),
       ]),
-      text('p', 'field-help', 'No application is submitted and no message is sent without the approval required by your settings.'),
+      text('p', 'field-help', 'No external submission runs without explicit review where required by portal policy.'),
     ],
   });
 
   return div('stack onboarding-page', [
     div('onboarding-hero', [
-      div('onboarding-kicker', ['YOUR JOB SEARCH WORKSPACE']),
-      text('h2', 'onboarding-title', 'A more organised way to find your next role.'),
+      div('onboarding-kicker', ['REFERRAL SCOUT v0.62.0 · LOCAL-FIRST CAREER ASSISTANT']),
+      text('h2', 'onboarding-title', 'Prepare applications faster across portals — no LinkedIn login required.'),
       text(
         'p',
         'onboarding-intro',
-        'Follow three quick steps once. Referral Scout finds relevant jobs, prepares applications and lines up referrers for you.',
+        'Upload your CV once, fill India-ready Answer Bank fields, discover roles cleanly, and draft outreach messages locally.',
       ),
       steps,
     ]),
     div('grid split-wide onboarding-columns', [
-      div('stack', [profileCard, cvCard, campaignCard]),
-      div('stack', [
-        next,
-        (() => {
-          const more = el('details', { class: 'advanced-settings card' });
-          more.append(el('summary', {}, ['Optional: ChatGPT, Gmail & data preferences']), div('stack', [chatCard, privacyCard]));
-          return more;
-        })(),
-      ]),
+      div('stack', [cvCard, identityCard, campaignCard]),
+      div('stack', [next, connectionsCard, privacyCard]),
     ]),
   ]);
 }
 
 export const welcomeHeader = (): { title: string; sub: string } => ({
   title: 'Set up Referral Scout',
-  sub: 'A short guided setup. You can skip optional connections and finish the rest whenever you are ready.',
+  sub: 'Start directly with your CV, India-ready Answer Bank, and target roles.',
 });
