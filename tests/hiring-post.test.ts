@@ -7,6 +7,7 @@
  * congratulation posts, which are the two most common shapes in a job seeker's feed and both quote role titles.
  */
 import { describe, expect, it } from 'vitest';
+import { postText } from '../src/content/hiring-post';
 import {
   extractChannel,
   extractDuration,
@@ -175,5 +176,31 @@ describe('the pitch', () => {
     expect(context).toMatch(/never invent/i);
     expect(context).toContain('Backend Engineer');
     expect(context).toMatch(/12 LPA/i);
+  });
+});
+
+describe('postText', () => {
+  /** JSDOM has no innerText, so stand one in: the point under test is the line handling, not layout. */
+  const rootWith = (text: string): HTMLElement => {
+    const el = document.createElement('div');
+    Object.defineProperty(el, 'innerText', { value: text, configurable: true });
+    return el;
+  };
+
+  it('keeps the line structure the parser reads fields from', () => {
+    const text = postText(rootWith("WE'RE HIRING | Data Intern\nRole: Data Intern\nCompany: Acme\nDuration: 6 months"));
+    expect(text.split('\n')).toEqual(["WE'RE HIRING | Data Intern", 'Role: Data Intern', 'Company: Acme', 'Duration: 6 months']);
+    expect(parseHiringPost({ text, authorName: 'A B' })?.role).toBe('Data Intern');
+  });
+
+  it('drops action-bar chrome without touching the post body', () => {
+    const text = postText(rootWith('We are hiring a Backend Intern\nDM me to apply\nLike\nComment\nRepost\nSend\n12 comments'));
+    expect(text).toBe('We are hiring a Backend Intern\nDM me to apply');
+  });
+
+  it('does not strip a body line that merely starts with a chrome word', () => {
+    const text = postText(rootWith('We are hiring\nComment your email below\nSend me a DM'));
+    expect(text).toContain('Comment your email below');
+    expect(text).toContain('Send me a DM');
   });
 });

@@ -35,11 +35,26 @@ function postRoot(menu: Element): HTMLElement | null {
   return null;
 }
 
-/** Everything the person can read in the post, with the action-bar chrome left out. */
-function postText(root: HTMLElement): string {
-  const clone = root.cloneNode(true) as HTMLElement;
-  for (const el of clone.querySelectorAll('button, [role="button"], referral-scout-hiring')) el.remove();
-  return (clone.innerText || clone.textContent || '').trim();
+/**
+ * Everything the person can read in the post, with the action-bar chrome left out.
+ *
+ * This reads the LIVE node, never a clone. `innerText` is layout-dependent, so a detached clone returns nothing
+ * and the fallback to `textContent` concatenates the whole post into a single line. Measured on the real feed:
+ * live roots gave 24-29 lines, their clones gave 1. The parser is line-aware -- `Role:` and `Company:` are read
+ * per line -- so a one-line post yields junk like `role: "ML /"` and drops every highlight. Button text is
+ * dropped by line instead, which is what cloning was for.
+ */
+const CHROME_LINE =
+  /^(?:like|comment|repost|send|follow|following|connect|message|see more|…see more|see translation|show more|load more comments|most relevant|top comments?|\d+(?:[.,]\d+)?[km]?\s*(?:comments?|reposts?|impressions?|likes?)|activate to view larger image.*|feed post number \d+)$/i;
+
+export function postText(root: HTMLElement): string {
+  const raw = root.innerText || root.textContent || '';
+  return raw
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line.length > 0 && !CHROME_LINE.test(line))
+    .join('\n')
+    .trim();
 }
 
 function postPermalink(root: HTMLElement): string {
@@ -189,14 +204,32 @@ export function startHiringPostCapture(): void {
       scan();
     }, 400);
   };
-  // Scoped to the feed's container rather than the body, and childList only: attribute noise on a feed is
-  // constant and watching it would wake this on every hover.
-  const container = document.querySelector(POST_MENU)?.closest('main') ?? document.querySelector('main') ?? document.body;
+  // childList only: attribute noise on a feed is constant and watching it would wake this on every hover.
+  // The container is the body rather than `main`, because `main` does not exist yet at document_idle on a cold
+  // load and LinkedIn swaps it out on in-app navigation -- either way an observer bound to it goes deaf.
   const observer = new MutationObserver(debounced);
-  observer.observe(container, { childList: true, subtree: true });
+  observer.observe(document.body, { childList: true, subtree: true });
   teardown.push(
     () => observer.disconnect(),
     () => (pending ? clearTimeout(pending) : undefined),
+  );
+
+  // LinkedIn is a single-page app: a click through to the feed changes the URL without reloading the script,
+  // and `scan()` bails while the tab is hidden, so both need an explicit nudge.
+  let href = location.href;
+  const onNavigate = (): void => {
+    if (location.href === href) return;
+    href = location.href;
+    debounced();
+  };
+  addEventListener('popstate', onNavigate);
+  const onVisible = (): void => {
+    if (!document.hidden) debounced();
+  };
+  document.addEventListener('visibilitychange', onVisible);
+  teardown.push(
+    () => removeEventListener('popstate', onNavigate),
+    () => document.removeEventListener('visibilitychange', onVisible),
   );
 
   addEventListener('pagehide', () => {
