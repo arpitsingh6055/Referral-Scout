@@ -171,7 +171,7 @@ function feedPostsCard(ctx: Ctx): HTMLElement | null {
     ]);
   });
   return card('Captured Feed Hiring Posts', {
-    sub: 'Posts captured from your LinkedIn feed via Pitch & Save — including author instructions and tailored outreach pitches.',
+    sub: 'Hiring posts saved from your LinkedIn feed — with author caveats, tailored pitches, and follow-up status.',
     body: rows,
   });
 }

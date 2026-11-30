@@ -7,9 +7,12 @@
  * congratulation posts, which are the two most common shapes in a job seeker's feed and both quote role titles.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { consider, mountHiringPostUi, postText } from '../src/content/hiring-post';
+import { consider, extractPostParts, mountHiringPostUi, postText } from '../src/content/hiring-post';
 import {
+  applyEmailMailto,
+  assessHiringFit,
   extractChannel,
+  extractCompany,
   extractDuration,
   extractLocation,
   extractRole,
@@ -20,6 +23,7 @@ import {
   isHiringPost,
   parseHiringPost,
   summariseHiringPost,
+  type FeedUserContext,
 } from '../src/parsers/hiring-post';
 import { hiringPostOpener, hiringPostContext } from '../src/shared/referral';
 import { emptyNetwork } from '../src/shared/network';
@@ -303,13 +307,179 @@ describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces',
 
     const stripText = mounted.spotlightRoot.textContent ?? '';
     expect(stripText).toContain('RS');
-    expect(stripText).toContain('Hiring Post');
-    expect(stripText).toContain('Brightloom');
-    expect(stripText).toContain('Pitch & Save →');
+    expect(stripText).toContain('Content Intern at Brightloom');
+    expect(stripText).toContain('DM to Apply');
+    expect(stripText).toContain('Prepare DM & Save →');
 
     // Re-running consider on the same card must not inject a second bar.
     expect(consider(menu)).toBeNull();
     expect(card.querySelectorAll('referral-scout-spotlight')).toHaveLength(1);
+  });
+
+  it('rejects non-hiring research/commentary posts even when author bio says "Hiring for..." and body contains "at least"', () => {
+    const card = document.createElement('article');
+    const socialRow = document.createElement('div');
+    const likeLine = document.createElement('span');
+    likeLine.textContent = 'Abhishek Gupta and Avi Shrivastava like this';
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-label', 'Open control menu for post by Josh Smith');
+    socialRow.append(likeLine, menu);
+
+    const authorHeader = document.createElement('div');
+    const authorLink = document.createElement('a');
+    authorLink.href = 'https://www.linkedin.com/in/josh-smith/';
+    authorLink.textContent = 'Josh Smith';
+    const bio = document.createElement('div');
+    bio.textContent = 'Founder @ Corellia Talent | Hiring for startups and scaleups backed by YC...';
+    const ts = document.createElement('span');
+    ts.textContent = '6h •';
+    authorHeader.append(authorLink, bio, ts);
+
+    const body = document.createElement('div');
+    const rawCardText = [
+      'Abhishek Gupta and Avi Shrivastava like this',
+      'Josh Smith',
+      '• 2nd',
+      'Founder @ Corellia Talent | Hiring for startups and scaleups backed by YC...',
+      'Visit my website',
+      '6h •',
+      'I traced 823 ICPC World Finals medallists from 1999 to 2025 to see where they work now.',
+      'Google employs the most: 64 medallists. But across Google’s whole headcount, that’s 0.19 per thousand staff.',
+      'pinely, a trading firm with 138 people, has at least 5. That’s 36 per thousand, nearly 200 times denser.',
+      'Who should I do next? IMO? IOI?',
+      'Full breakdown in the graphic. Source: ICPC World Finals results and LinkedIn headcounts, Nov 2026.',
+      '#ICPC #CompetitiveProgramming #TechRecruiting #FoundingTeam #Startups',
+    ].join('\n');
+    body.textContent = rawCardText.split('6h •\n')[1]!;
+
+    const actionBar = document.createElement('div');
+    const commentBtn = document.createElement('button');
+    commentBtn.setAttribute('aria-label', 'Comment');
+    actionBar.append(commentBtn);
+
+    card.append(socialRow, authorHeader, body, actionBar);
+    Object.defineProperty(card, 'innerText', { value: rawCardText, configurable: true });
+    document.body.append(card);
+
+    const parts = extractPostParts(card, 'Josh Smith');
+    expect(parts.bodyText).not.toContain('Hiring for startups');
+    expect(parts.authorHeadline).toContain('Corellia Talent');
+    expect(extractCompany(parts.bodyText)).toBe('');
+    expect(parseHiringPost({ text: parts.bodyText, authorHeadline: parts.authorHeadline })).toBeNull();
+    expect(consider(menu)).toBeNull();
+    expect(card.querySelector('referral-scout-spotlight')).toBeNull();
+  });
+
+  it('places Spotlight strictly below social/author header (before body) and personalizes fit, direct links & inline Applied/Remind', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({
+      saved: { type: 'post', url: 'https://www.linkedin.com/feed/update/urn:li:activity:71234567890/' },
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    const userContext: FeedUserContext = {
+      name: 'Arpit Singh',
+      firstName: 'Arpit',
+      about: "PGDM '28 @ IMT Ghaziabad · Strategy & AI",
+      targetRoles: ['Strategy & Consulting', 'Product Management'],
+      skills: ['strategy', 'consulting', 'genai', 'agentic ai'],
+      fresherHint: true,
+    };
+
+    const card = document.createElement('article');
+    card.getBoundingClientRect = () => ({ height: 640 }) as DOMRect;
+    const socialRow = document.createElement('div');
+    socialRow.textContent = 'Priya likes this';
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-label', 'Open control menu for post by Riya Kapoor');
+    socialRow.append(menu);
+
+    const authorHeader = document.createElement('div');
+    const authorLink = document.createElement('a');
+    authorLink.href = 'https://www.linkedin.com/in/riya-kapoor/';
+    authorLink.textContent = 'Riya Kapoor';
+    const ts = document.createElement('span');
+    ts.textContent = '2h •';
+    authorHeader.append(authorLink, ts);
+
+    const body = document.createElement('div');
+    body.setAttribute('data-testid', 'expandable-text-box');
+    body.textContent = ACCENTURE_POST;
+
+    const actionBar = document.createElement('div');
+    const commentBtn = document.createElement('button');
+    commentBtn.setAttribute('aria-label', 'Comment');
+    actionBar.append(commentBtn);
+
+    card.append(socialRow, authorHeader, body, actionBar);
+    Object.defineProperty(card, 'innerText', {
+      value: `Priya likes this\nRiya Kapoor\nManager at Accenture\n2h •\n${ACCENTURE_POST}`,
+      configurable: true,
+    });
+    document.body.append(card);
+
+    const handle = consider(menu, userContext)!;
+    expect(handle).not.toBeNull();
+    // Crucial: NEVER injected above the author's name under "likes this" — placed right before the body block!
+    expect(authorHeader.nextElementSibling).toBe(handle.spotlightHost);
+    expect(handle.spotlightHost.nextElementSibling).toBe(body);
+
+    const stripText = handle.spotlightRoot.textContent ?? '';
+    expect(stripText).toContain('Strategy & Consulting at Accenture');
+    expect(stripText).toContain('Matches consulting');
+    expect(stripText).toContain('⚠ Author rule:');
+    expect(stripText).toContain('Prepare DM & Save →');
+
+    // Bottom mirror is synchronized for long posts.
+    const bottomBtn = handle.bottomRoot!.querySelector<HTMLButtonElement>('button.btn')!;
+    bottomBtn.click();
+
+    await vi.waitFor(() => {
+      expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Hide Pitch');
+      expect(bottomBtn.textContent).toContain('Saved & Ready ✓');
+    });
+
+    // Personalized pitch uses real user name/about + direct "Message Riya" link + Mark Applied + Remind 3d.
+    const pitchValue = handle.spotlightRoot.querySelector<HTMLTextAreaElement>('textarea.draft')!.value;
+    expect(pitchValue).toContain('IMT Ghaziabad');
+    const directMsgLink = handle.spotlightRoot.querySelector<HTMLAnchorElement>('a.ghost-link')!;
+    expect(directMsgLink.textContent).toContain('Message Riya');
+
+    const markAppliedBtn = [...handle.spotlightRoot.querySelectorAll('button')].find(b => b.textContent === 'Mark Applied')!;
+    markAppliedBtn.click();
+    await vi.waitFor(() => expect(markAppliedBtn.textContent).toBe('Applied ✓'));
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'network.remember', action: 'save', status: 'applied' }));
+  });
+
+  it('builds 1-click mailto links and flags experience mismatches for fresher candidates', () => {
+    const seniorPost = parseHiringPost({
+      text: `We're hiring a Senior Product Manager at Razorpay.
+Requires 5+ years of experience in B2B fintech.
+Send your CV to talent@razorpay.com.`,
+    })!;
+    const fit = assessHiringFit(seniorPost, 'Requires 5+ years of experience in B2B fintech.', {
+      name: 'Arpit',
+      firstName: 'Arpit',
+      about: 'MBA student',
+      targetRoles: ['Product Manager'],
+      skills: ['product'],
+      fresherHint: true,
+    });
+    expect(fit.level).toBe('caution');
+    expect(fit.experienceWarning).toMatch(/Asks 5\+ yrs/i);
+
+    const uri = applyEmailMailto(seniorPost, 'Hi team, sharing my CV.', {
+      name: 'Arpit Singh',
+      firstName: 'Arpit',
+      about: '',
+      targetRoles: [],
+      skills: [],
+      fresherHint: true,
+    });
+    expect(uri).toContain('mailto:talent@razorpay.com');
+    expect(uri).toContain(encodeURIComponent('Senior Product Manager'));
+    expect(uri).toContain(encodeURIComponent('Arpit Singh'));
   });
 
   it('mounts both Top Spotlight Bar & Indigo Bottom Mirror on long posts, syncs save state, copies pitch, displays warnings, and dismisses cleanly', async () => {
@@ -336,15 +506,15 @@ describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces',
     expect(handle.bottomHost).not.toBeNull();
     expect(actionBar.contains(handle.bottomHost)).toBe(true);
     expect(handle.spotlightRoot.textContent).toContain('⚠ Author rule:');
-    expect(handle.bottomRoot?.textContent).toContain('Pitch & Save →');
+    expect(handle.bottomRoot?.textContent).toContain('Prepare DM & Save →');
 
     // Trigger via the bottom mirror CTA and verify both top & bottom sync cleanly.
     const bottomBtn = handle.bottomRoot!.querySelector<HTMLButtonElement>('button.btn')!;
     bottomBtn.click();
 
     await vi.waitFor(() => {
-      expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Saved & Draft Ready ✓');
-      expect(bottomBtn.textContent).toContain('Saved & Draft Ready ✓');
+      expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Hide Pitch');
+      expect(bottomBtn.textContent).toContain('Saved & Ready ✓');
     });
 
     expect(sendMessage).toHaveBeenCalledWith(

@@ -2,23 +2,31 @@
  * In-feed Hiring Post Opportunity Spotlight Bar & Bottom Action Mirror (`src/content/hiring-post.ts`).
  *
  * LinkedIn's 2026 feed hashes class names and `componentkey` values, so detection anchors on accessible labels
- * (`Open control menu for post by <Author>` at the header, `Comment` in the footer action bar).
+ * (`Open control menu for post by <Author>` at the card top, `Comment` in the footer action bar) and separates the
+ * social/author header (including the author's own profile headline!) from the actual post commentary before running
+ * detection. A recruiter's tagline like "Founder | Hiring for startups..." must NEVER trigger on non-hiring posts.
  *
  * Visual & UX architecture:
- * - Top-of-Post Opportunity Spotlight Bar (F-pattern eye anchor): injected directly under the post author header
- *   using closed Shadow DOM so opportunities are recognizable within 0.5s with Role, Company, Apply Channel,
- *   author rules/warnings, an unmistakable Referral Scout Indigo primary CTA (`Pitch & Save →`), and Dismiss (`×`).
- * - Sticky Bottom Action Mirror (long posts height > 420px or > 420 chars): synchronized high-contrast Indigo
- *   pill (`RS • Pitch & Save →`) in the footer action bar so users scrolling to the bottom still have 1-tap access.
- * - Inline Confirmation & Draft Preview Drawer: expands inside the Spotlight Bar right after click to show saved
- *   confirmation, warning reminders, editable tailored pitch, 1-click Copy, and Open Panel/Workbench launch.
- *
- * Memory & DOM discipline: WeakSet per processed post root, IntersectionObserver near viewport only, debounced
- * childList-only MutationObserver, event isolation (`stopPropagation`), and full teardown on `pagehide`.
+ * - Mounted directly between the Author Header and the Post Body (never above the author's name under "likes this").
+ * - Surfaces real relevance to THIS candidate (target/skill fit, fresher experience warnings, author rules, 1st-degree
+ *   status, and already-saved/applied memory across reloads).
+ * - Channel-native primary action (`Prepare DM & Save →`, `Draft Email & Save →`, `Save & Open Link →`, etc.) +
+ *   inline Action Drawer with user-personalized pitch, 1-click Copy, direct Message/Email/Form launch, Mark Applied,
+ *   and 3-day follow-up reminder without leaving LinkedIn.
  */
 import { send } from './dom';
 import { hiringPostOpener } from '../shared/referral';
-import { formatSpotlightSummary, parseHiringPost, summariseHiringPost, type HiringPost } from '../parsers/hiring-post';
+import {
+  applyEmailMailto,
+  assessHiringFit,
+  commentDraft,
+  formatSpotlightSummary,
+  parseHiringPost,
+  summariseHiringPost,
+  type FeedUserContext,
+  type HiringFitAssessment,
+  type HiringPost,
+} from '../parsers/hiring-post';
 
 const POST_MENU = '[aria-label^="Open control menu for post by"]';
 const COMMENT_BTN = '[aria-label="Comment"]';
@@ -62,14 +70,96 @@ function postRoot(menu: Element): HTMLElement | null {
 const CHROME_LINE =
   /^(?:like|comment|repost|send|follow|following|connect|message|see more|…see more|see translation|show more|load more comments|most relevant|top comments?|\d+(?:[.,]\d+)?[km]?\s*(?:comments?|reposts?|impressions?|likes?)|activate to view larger image.*|feed post number \d+)$/i;
 
-export function postText(root: HTMLElement): string {
-  const raw = root.innerText || root.textContent || '';
+const SOCIAL_CONTEXT_LINE =
+  /\b(?:likes?\s+this|celebrates?\s+this|loves?\s+this|supports?\s+this|finds?\s+this\s+insightful|reposted\s+this)\.?$/i;
+
+const TIMESTAMP_LINE = /^(?:\d+\s*(?:m|min|mins|h|hr|hrs|d|w|wk|wks|mo|mos|yr|yrs)|just now)(?:\s*[•·].*)?$/i;
+
+const HEADER_CUED_LINE = /^(?:[•·]\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))|visit my website|follow|pinned)$/i;
+
+const BODY_SELECTORS =
+  '[data-testid="expandable-text-box"], .feed-shared-update-v2__description, .update-components-text, .feed-shared-text';
+
+function pickAuthorHeadline(headerLines: string[], authorName: string): string {
+  const authorLow = authorName.trim().toLowerCase();
+  for (const line of headerLines) {
+    const low = line.toLowerCase();
+    if (authorLow && low.startsWith(authorLow) && line.length <= authorLow.length + 12) continue;
+    if (SOCIAL_CONTEXT_LINE.test(line) || HEADER_CUED_LINE.test(line) || TIMESTAMP_LINE.test(line)) continue;
+    if (line.length >= 6) return line;
+  }
+  return '';
+}
+
+function cleanLinesFromText(raw: string): string[] {
   return raw
     .split('\n')
     .map(line => line.trim())
-    .filter(line => line.length > 0 && !CHROME_LINE.test(line))
-    .join('\n')
-    .trim();
+    .filter(line => line.length > 0 && !CHROME_LINE.test(line));
+}
+
+/**
+ * Separates a LinkedIn feed card into `{ bodyText, authorHeadline }`.
+ *
+ * Keeping the author's profile tagline ("Founder | Hiring for startups...") out of `bodyText` is what stops
+ * commentary/research posts by recruiters from masquerading as active job openings. Bare test blocks with no
+ * header/timestamp boundary are returned untouched.
+ */
+export function extractPostParts(root: HTMLElement, authorName = ''): { bodyText: string; authorHeadline: string } {
+  const menu = root.querySelector(POST_MENU);
+  const bodyEl = [...root.querySelectorAll<HTMLElement>(BODY_SELECTORS)].find(
+    el => (!menu || !el.contains(menu)) && !el.querySelector(COMMENT_BTN),
+  );
+
+  const rawAll = root.innerText || root.textContent || '';
+  const allLines = cleanLinesFromText(rawAll);
+
+  if (bodyEl) {
+    const bodyRaw = bodyEl.innerText || bodyEl.textContent || '';
+    const bodyLines = cleanLinesFromText(bodyRaw);
+    const bodyText = bodyLines.join('\n').trim();
+    if (bodyText) {
+      const firstBody = bodyLines[0];
+      const cutAt = firstBody ? allLines.indexOf(firstBody) : -1;
+      const headerLines = cutAt > 0 ? allLines.slice(0, cutAt) : allLines.slice(0, 6);
+      return { bodyText, authorHeadline: pickAuthorHeadline(headerLines, authorName) };
+    }
+  }
+
+  // Fallback for hashed 2026 cards: detect the header -> body boundary via LinkedIn's timestamp line ("6h •", "2d • Edited").
+  const scanLimit = Math.min(allLines.length, 14);
+  let tsIdx = -1;
+  for (let i = 1; i < scanLimit; i++) {
+    if (TIMESTAMP_LINE.test(allLines[i]!)) {
+      tsIdx = i;
+      break;
+    }
+  }
+  if (tsIdx > 0) {
+    const headerLines = allLines.slice(0, tsIdx);
+    const looksLikeLinkedInHeader = headerLines.some(
+      l =>
+        SOCIAL_CONTEXT_LINE.test(l) ||
+        HEADER_CUED_LINE.test(l) ||
+        /\s*[|@•·]\s*/.test(l) ||
+        (!!authorName && l.toLowerCase().includes(authorName.toLowerCase())),
+    );
+    if (looksLikeLinkedInHeader && tsIdx + 1 < allLines.length) {
+      return {
+        bodyText: allLines
+          .slice(tsIdx + 1)
+          .join('\n')
+          .trim(),
+        authorHeadline: pickAuthorHeadline(headerLines, authorName),
+      };
+    }
+  }
+
+  return { bodyText: allLines.join('\n').trim(), authorHeadline: '' };
+}
+
+export function postText(root: HTMLElement): string {
+  return extractPostParts(root).bodyText;
 }
 
 function stableHash(value: string): string {
@@ -114,7 +204,7 @@ function applyShadowStyles(shadow: ShadowRoot, css: string): void {
   shadow.append(style);
 }
 
-/** Finds the post header container below `menu` so the Spotlight Strip lands cleanly above body text. */
+/** Finds the post header container below `menu` so fallback insertion never lands inside header controls. */
 function findHeaderBlock(root: HTMLElement, menu: Element): HTMLElement | null {
   const commentBtn = root.querySelector(COMMENT_BTN);
   let cur: HTMLElement | null = menu.parentElement;
@@ -128,40 +218,126 @@ function findHeaderBlock(root: HTMLElement, menu: Element): HTMLElement | null {
   return lastSafe;
 }
 
-const isLongPost = (root: HTMLElement, rawText: string): boolean => {
+/**
+ * Places the Spotlight Bar strictly between the Author Header (name/bio/timestamp) and the Post Body.
+ * Never interrupts `"X likes this"` above the author's face.
+ */
+function findBodyMountPoint(
+  root: HTMLElement,
+  menu: Element | null | undefined,
+  bodyText: string,
+): { node: HTMLElement; position: InsertPosition } | null {
+  const commentBtn = root.querySelector(COMMENT_BTN);
+  const authorLink = root.querySelector('a[href*="/in/"]');
+  const isSafeBodyBlock = (el: HTMLElement): boolean =>
+    el !== root && (!menu || !el.contains(menu)) && (!authorLink || !el.contains(authorLink)) && (!commentBtn || !el.contains(commentBtn));
+
+  // 1. Prefer explicit LinkedIn commentary node if present.
+  let bodyNode: HTMLElement | null = [...root.querySelectorAll<HTMLElement>(BODY_SELECTORS)].find(el => isSafeBodyBlock(el)) ?? null;
+
+  // 2. Otherwise locate the first block inside `root` whose text begins with the isolated bodyText.
+  if (!bodyNode && bodyText) {
+    const snippet = bodyText.split('\n')[0]?.slice(0, 28).trim().toLowerCase() ?? '';
+    if (snippet.length >= 10) {
+      const candidates = [...root.querySelectorAll<HTMLElement>('div, p, span')];
+      for (let i = candidates.length - 1; i >= 0; i--) {
+        const el = candidates[i]!;
+        if (!isSafeBodyBlock(el)) continue;
+        const txt = (el.innerText || el.textContent || '').trim().toLowerCase();
+        if (txt.startsWith(snippet)) {
+          bodyNode = el;
+          break;
+        }
+      }
+    }
+  }
+
+  if (bodyNode) {
+    let cur: HTMLElement = bodyNode;
+    while (cur.parentElement && cur.parentElement !== root && isSafeBodyBlock(cur.parentElement)) {
+      cur = cur.parentElement;
+    }
+    return { node: cur, position: 'beforebegin' };
+  }
+
+  // 3. Fallback: walk after the author header container holding `authorLink` (preferred) or `menu`.
+  if (authorLink) {
+    let cur: HTMLElement | null = authorLink.parentElement;
+    let safeAuthorHeader: HTMLElement | null = null;
+    while (cur && cur !== root) {
+      if (commentBtn && cur.contains(commentBtn)) break;
+      safeAuthorHeader = cur;
+      if (cur.parentElement === root) return { node: cur, position: 'afterend' };
+      cur = cur.parentElement;
+    }
+    if (safeAuthorHeader) return { node: safeAuthorHeader, position: 'afterend' };
+  }
+
+  const headerAnchor = menu ? findHeaderBlock(root, menu) : null;
+  return headerAnchor ? { node: headerAnchor, position: 'afterend' } : null;
+}
+
+const isLongPost = (root: HTMLElement, bodyText: string): boolean => {
   const height = root.getBoundingClientRect?.().height ?? 0;
-  return height > LONG_POST_HEIGHT_PX || rawText.length > LONG_POST_TEXT_CHARS;
+  return height > LONG_POST_HEIGHT_PX || bodyText.length > LONG_POST_TEXT_CHARS;
+};
+
+let cachedUserContextPromise: Promise<FeedUserContext | null> | null = null;
+
+function getFeedUserContext(): Promise<FeedUserContext | null> {
+  if (cachedUserContextPromise) return cachedUserContextPromise;
+  cachedUserContextPromise = send<{ ok?: boolean; context?: FeedUserContext }>({ kind: 'network.feedContext' })
+    .then(reply => (reply?.ok && reply.context ? reply.context : null))
+    .catch(() => null);
+  return cachedUserContextPromise;
+}
+
+const channelCtaText = (channel: HiringPost['channel']): string => {
+  if (channel === 'dm') return 'Prepare DM & Save →';
+  if (channel === 'email') return 'Draft Email & Save →';
+  if (channel === 'link') return 'Save & Open Link →';
+  if (channel === 'comment') return 'Draft Comment & Save →';
+  return 'Save Opportunity →';
 };
 
 const SPOTLIGHT_CSS = `
-:host{display:block;margin:8px 12px 6px;${FONT};color:#1e1b4b}
+:host{display:block;margin:6px 12px 8px;${FONT};color:#1e1b4b}
 *{box-sizing:border-box}
 .strip{background:linear-gradient(135deg,#eef2ff 0%,#f5f3ff 100%);border:1px solid #c7d2fe;border-left:3.5px solid #4f46e5;border-radius:10px;padding:9px 11px;box-shadow:0 2px 8px rgba(79,70,229,.09);transition:border-color .15s ease,box-shadow .15s ease}
+.strip.is-lowmatch{background:#f8fafc;border-color:#cbd5e1;border-left-color:#94a3b8;box-shadow:none}
 .strip.is-saved{border-color:#a7f3d0;border-left-color:#0b7a52;background:linear-gradient(135deg,#ecfdf5 0%,#f0fdf4 100%);box-shadow:0 2px 8px rgba(11,122,82,.08)}
 .strip.is-error{border-color:#fecaca;border-left-color:#b42318;background:#fef2f2}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .left{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 220px}
 .badge-rs{width:24px;height:24px;border-radius:6px;background:#4f46e5;color:#fff;font-weight:800;font-size:11px;letter-spacing:-.02em;display:grid;place-items:center;flex:0 0 auto;box-shadow:0 1px 3px rgba(79,70,229,.35)}
+.strip.is-lowmatch .badge-rs{background:#64748b;box-shadow:none}
 .strip.is-saved .badge-rs{background:#0b7a52;box-shadow:0 1px 3px rgba(11,122,82,.3)}
 .info{min-width:0;flex:1}
 .headline-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.kicker{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#4f46e5}
-.strip.is-saved .kicker{color:#0b7a52}
 .headline{font-size:12.5px;font-weight:700;color:#1e1b4b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
-.channel-pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe}
+.strip.is-lowmatch .headline{color:#334155}
+.pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700}
+.channel-pill{background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe}
 .strip.is-saved .channel-pill{background:#d1fae5;color:#065f46;border-color:#a7f3d0}
+.fit-pill{background:#dcfce7;color:#166534;border:1px solid #86efac}
+.fit-caution{background:#fef3c7;color:#92400e;border:1px solid #f59e0b}
+.fit-muted{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
 .meta{font-size:11.5px;color:#4338ca;margin-top:2px;font-weight:500}
+.strip.is-lowmatch .meta{color:#64748b}
 .warning-chip{margin-top:6px;padding:5px 8px;border-radius:7px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:11.5px;font-weight:600;line-height:1.35}
 .actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
 .cta{border:0;border-radius:9999px;background:#4f46e5;color:#fff;font-weight:700;font-size:12px;line-height:1;padding:8px 13px;cursor:pointer;box-shadow:0 2px 6px rgba(79,70,229,.28);transition:background-color .15s ease,transform .1s ease}
+.strip.is-lowmatch .cta{background:#475569;box-shadow:none}
 .cta:hover:not(:disabled){background:#4338ca;transform:translateY(-1px)}
+.strip.is-lowmatch .cta:hover:not(:disabled){background:#334155}
 .cta:active:not(:disabled){transform:translateY(0)}
-.cta:focus-visible,.ghost:focus-visible,.dismiss:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
+.cta:focus-visible,.ghost:focus-visible,.ghost-link:focus-visible,.dismiss:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
 .cta:disabled{opacity:.72;cursor:wait}
 .strip.is-saved .cta{background:#0b7a52;box-shadow:0 2px 6px rgba(11,122,82,.25)}
 .strip.is-saved .cta:hover:not(:disabled){background:#096543}
-.ghost{border:1px solid #c7d2fe;border-radius:9999px;background:#fff;color:#3730a3;font-weight:600;font-size:11.5px;padding:6px 10px;cursor:pointer}
-.ghost:hover{background:#eef2ff}
+.ghost,.ghost-link{display:inline-flex;align-items:center;gap:4px;border:1px solid #c7d2fe;border-radius:9999px;background:#fff;color:#3730a3;font-weight:600;font-size:11.5px;padding:6px 10px;cursor:pointer;text-decoration:none;font-family:inherit}
+.ghost:hover,.ghost-link:hover{background:#eef2ff}
+.ghost.is-done{background:#dcfce7;border-color:#86efac;color:#166534}
 .dismiss{border:0;background:transparent;color:#64748b;width:24px;height:24px;border-radius:6px;font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center}
 .dismiss:hover{background:rgba(99,102,241,.12);color:#1e1b4b}
 .drawer{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed #c7d2fe}
@@ -170,6 +346,7 @@ const SPOTLIGHT_CSS = `
 .drawer-status{font-size:11.5px;font-weight:600;color:#065f46;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .strip.is-error .drawer-status{color:#991b1b}
 .draft{width:100%;font:500 12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;background:#fff;color:#0f172a;resize:vertical;min-height:54px}
+.comment-box{margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.78);border:1px solid #cbd5e1;font-size:11.5px;color:#334155;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .drawer-bar{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
 `;
 
@@ -197,22 +374,33 @@ export function mountHiringPostUi(
   post: HiringPost,
   context: HiringPostContext,
   menu?: Element | null,
+  userContext?: FeedUserContext | null,
 ): HiringPostMountHandle {
+  const { bodyText } = extractPostParts(root, context.author);
   const firstName = context.author.split(/\s+/)[0] || context.author || 'there';
-  const defaultPitch = hiringPostOpener({
-    me: '',
+  const generatedPitch = hiringPostOpener({
+    me: userContext?.name ?? '',
+    about: userContext?.about ?? '',
     authorFirstName: firstName,
     post: { role: post.role, company: post.company, highlights: post.highlights, channel: post.channel },
   });
-  const summary = formatSpotlightSummary(post, context.author);
-  const longPost = isLongPost(root, postText(root));
 
-  let state: 'idle' | 'saving' | 'saved' | 'error' = 'idle';
-  let pitchDraft = defaultPitch;
+  const savedEntry = userContext?.savedPosts?.[context.permalink];
+  const contactRel = context.profile ? userContext?.contactsByUrl?.[context.profile]?.state : undefined;
+  const fit: HiringFitAssessment = assessHiringFit(post, bodyText, userContext);
+  const summary = formatSpotlightSummary(post, context.author);
+  const longPost = isLongPost(root, bodyText);
+  const idleCtaLabel = channelCtaText(post.channel);
+
+  let state: 'idle' | 'saving' | 'saved' | 'error' = savedEntry ? 'saved' : 'idle';
+  let appliedDone = savedEntry?.status === 'applied';
+  let reminderDone = savedEntry?.remindAt !== undefined;
+  let drawerOpen = false;
+  let pitchDraft = savedEntry?.pitch || generatedPitch;
   let lastCopied = false;
   let openHint = '';
 
-  /* ---------- Spotlight Bar (Top of Post F-Pattern Anchor) ---------- */
+  /* ---------- Spotlight Bar (Author Header -> Body Boundary) ---------- */
   const spotlightHost = document.createElement(SPOTLIGHT_TAG);
   const spotlightRoot = spotlightHost.attachShadow({ mode: 'closed' });
   applyShadowStyles(spotlightRoot, SPOTLIGHT_CSS);
@@ -235,22 +423,40 @@ export function mountHiringPostUi(
 
   const headlineRow = document.createElement('div');
   headlineRow.className = 'headline-row';
-  const kicker = document.createElement('span');
-  kicker.className = 'kicker';
-  kicker.textContent = 'Hiring Post';
   const headline = document.createElement('span');
   headline.className = 'headline';
   headline.textContent = summary.headline;
-  const methodPill = document.createElement('span');
-  methodPill.className = 'channel-pill';
-  methodPill.textContent = summary.actionLabel;
-  headlineRow.append(kicker, headline, methodPill);
+  headlineRow.append(headline);
+
+  if (summary.actionLabel) {
+    const methodPill = document.createElement('span');
+    methodPill.className = 'pill channel-pill';
+    methodPill.textContent = summary.actionLabel;
+    headlineRow.append(methodPill);
+  }
+
+  if (fit.badgeLabel && !fit.experienceWarning) {
+    const fitPill = document.createElement('span');
+    fitPill.className = fit.level === 'strong' || fit.level === 'good' ? 'pill fit-pill' : 'pill fit-muted';
+    fitPill.textContent = fit.level === 'strong' || fit.level === 'good' ? `✓ ${fit.badgeLabel}` : fit.badgeLabel;
+    headlineRow.append(fitPill);
+  }
+
+  if (contactRel === 'connected') {
+    const connPill = document.createElement('span');
+    connPill.className = 'pill fit-pill';
+    connPill.textContent = '1st · Connected';
+    headlineRow.append(connPill);
+  }
   info.append(headlineRow);
 
-  if (summary.meta) {
+  const metaItems = [summary.meta, contactRel === 'connected' ? `You are already connected with ${firstName} — DM directly` : ''].filter(
+    Boolean,
+  );
+  if (metaItems.length) {
     const meta = document.createElement('div');
     meta.className = 'meta';
-    meta.textContent = summary.meta;
+    meta.textContent = metaItems.join(' · ');
     info.append(meta);
   }
   left.append(monogram, info);
@@ -260,7 +466,7 @@ export function mountHiringPostUi(
   const topCta = document.createElement('button');
   topCta.type = 'button';
   topCta.className = 'cta';
-  topCta.textContent = 'Pitch & Save →';
+  topCta.textContent = idleCtaLabel;
 
   const openPanelBtn = document.createElement('button');
   openPanelBtn.type = 'button';
@@ -278,14 +484,20 @@ export function mountHiringPostUi(
   topRow.append(left, actions);
   strip.append(topRow);
 
-  if (post.warning) {
+  const alertMessage = [
+    fit.experienceWarning ? `Eligibility check: ${fit.experienceWarning}` : '',
+    post.warning ? `Author rule: ${post.warning}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  if (alertMessage) {
     const warn = document.createElement('div');
     warn.className = 'warning-chip';
-    warn.textContent = `⚠ Author rule: ${post.warning}`;
+    warn.textContent = `⚠ ${alertMessage}`;
     strip.append(warn);
   }
 
-  /* Inline post-click confirmation + pitch editor drawer */
+  /* Inline Action Drawer */
   const drawer = document.createElement('div');
   drawer.className = 'drawer';
   const drawerStatus = document.createElement('div');
@@ -316,8 +528,89 @@ export function mountHiringPostUi(
         .catch(() => false);
       copyBtn.textContent = ok ? 'Copied ✓' : 'Copy manually above';
       window.setTimeout(() => {
-        if (state === 'saved') copyBtn.textContent = 'Copy pitch';
+        copyBtn.textContent = 'Copy pitch';
       }, 2000);
+    })();
+  });
+
+  const buildItemPayload = () => ({
+    type: 'post' as const,
+    url: context.permalink,
+    title: post.role || `Hiring post${post.company ? ` at ${post.company}` : context.author ? ` by ${context.author}` : ''}`,
+    subtitle: summariseHiringPost(post),
+    ...(post.company ? { company: post.company } : {}),
+    ...(context.author ? { author: context.author } : {}),
+    ...(context.profile ? { authorProfile: context.profile } : {}),
+    applyChannel: post.channel,
+    applyMethodLabel: post.applyMethodLabel,
+    ...(post.warning ? { warning: post.warning.slice(0, 300) } : {}),
+    pitch: pitchDraft.slice(0, 600),
+    ...(post.email ? { email: post.email } : {}),
+    ...(post.applyUrl ? { applyUrl: post.applyUrl } : {}),
+    note: [context.author, context.profile, post.email, post.applyUrl].filter(Boolean).join(' · ').slice(0, 300),
+  });
+
+  let directChannelLink: HTMLAnchorElement | null = null;
+  if (post.email) {
+    directChannelLink = document.createElement('a');
+    directChannelLink.className = 'ghost-link';
+    directChannelLink.href = applyEmailMailto(post, pitchDraft, userContext);
+    directChannelLink.textContent = `Compose Email ↗`;
+  } else if (post.applyUrl) {
+    directChannelLink = document.createElement('a');
+    directChannelLink.className = 'ghost-link';
+    directChannelLink.href = post.applyUrl;
+    directChannelLink.target = '_blank';
+    directChannelLink.rel = 'noopener noreferrer';
+    directChannelLink.textContent = 'Open Apply Form ↗';
+  } else if (context.profile) {
+    directChannelLink = document.createElement('a');
+    directChannelLink.className = 'ghost-link';
+    directChannelLink.href = context.profile;
+    directChannelLink.target = '_blank';
+    directChannelLink.rel = 'noopener noreferrer';
+    directChannelLink.textContent = `Message ${firstName} ↗`;
+  }
+
+  const markAppliedBtn = document.createElement('button');
+  markAppliedBtn.type = 'button';
+  markAppliedBtn.className = 'ghost';
+  markAppliedBtn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    void (async () => {
+      const res = await send<{ saved?: unknown }>({
+        kind: 'network.remember',
+        action: 'save',
+        item: buildItemPayload(),
+        status: 'applied',
+      }).catch(() => null);
+      if (res?.saved) {
+        appliedDone = true;
+        state = 'saved';
+        syncUi();
+      }
+    })();
+  });
+
+  const remindBtn = document.createElement('button');
+  remindBtn.type = 'button';
+  remindBtn.className = 'ghost';
+  remindBtn.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    void (async () => {
+      const res = await send<{ saved?: unknown }>({
+        kind: 'network.remember',
+        action: 'save',
+        item: buildItemPayload(),
+        remindDays: 3,
+      }).catch(() => null);
+      if (res?.saved) {
+        reminderDone = true;
+        state = 'saved';
+        syncUi();
+      }
     })();
   });
 
@@ -326,14 +619,38 @@ export function mountHiringPostUi(
   const workbenchBtn = document.createElement('button');
   workbenchBtn.type = 'button';
   workbenchBtn.className = 'ghost';
-  workbenchBtn.textContent = 'Open in Jobs Workbench →';
+  workbenchBtn.textContent = 'Jobs Workbench →';
   workbenchBtn.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
     void send({ type: 'HUD_ACTION_OPEN_WORKBENCH', route: 'jobs' }).catch(() => undefined);
   });
-  drawerBar.append(copyBtn, workbenchBtn);
-  drawer.append(drawerStatus, pitchBox, drawerBar);
+
+  drawerBar.append(copyBtn);
+  if (directChannelLink) drawerBar.append(directChannelLink);
+  drawerBar.append(markAppliedBtn, remindBtn, workbenchBtn);
+
+  drawer.append(drawerStatus, pitchBox);
+  if (post.channel === 'comment') {
+    const commentBox = document.createElement('div');
+    commentBox.className = 'comment-box';
+    const commentSample = commentDraft(post, userContext);
+    const commentSpan = document.createElement('span');
+    commentSpan.textContent = `Comment idea: "${commentSample}"`;
+    const copyCommentBtn = document.createElement('button');
+    copyCommentBtn.type = 'button';
+    copyCommentBtn.className = 'ghost';
+    copyCommentBtn.textContent = 'Copy comment';
+    copyCommentBtn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      void navigator.clipboard?.writeText(commentSample).catch(() => undefined);
+      copyCommentBtn.textContent = 'Copied ✓';
+    });
+    commentBox.append(commentSpan, copyCommentBtn);
+    drawer.append(commentBox);
+  }
+  drawer.append(drawerBar);
   strip.append(drawer);
   spotlightRoot.append(strip);
 
@@ -355,7 +672,7 @@ export function mountHiringPostUi(
     dot.className = 'rs-dot';
     dot.textContent = 'RS';
     const labelSpan = document.createElement('span');
-    labelSpan.textContent = 'Pitch & Save →';
+    labelSpan.textContent = idleCtaLabel;
     bottomBtn.append(dot, labelSpan);
 
     const tip = document.createElement('div');
@@ -365,17 +682,19 @@ export function mountHiringPostUi(
     tipTitle.textContent = summariseHiringPost(post) || summary.headline;
     const tipMeta = document.createElement('div');
     tipMeta.className = 'tip-meta';
-    tipMeta.textContent = summary.actionLabel;
+    tipMeta.textContent = [summary.actionLabel, fit.badgeLabel].filter(Boolean).join(' · ') || 'Open Opportunity';
     tip.append(tipTitle, tipMeta);
-    if (post.warning) {
+    if (alertMessage) {
       const tipWarn = document.createElement('div');
       tipWarn.className = 'tip-warn';
-      tipWarn.textContent = `⚠ ${post.warning}`;
+      tipWarn.textContent = `⚠ ${alertMessage}`;
       tip.append(tipWarn);
     }
     const tipSub = document.createElement('div');
     tipSub.className = 'tip-sub';
-    tipSub.textContent = 'Saves to Jobs & Saved and copies an opener tailored to this post.';
+    tipSub.textContent = userContext?.name
+      ? `Saves & copies pitch tailored to ${userContext.firstName || userContext.name}.`
+      : 'Saves to Jobs & Saved and copies a tailored opener.';
     tip.append(tipSub);
 
     const toggleTip = (on: boolean) => () => {
@@ -393,25 +712,37 @@ export function mountHiringPostUi(
     const busy = state === 'saving';
     topCta.disabled = busy;
     topCta.setAttribute('aria-busy', String(busy));
-    strip.className = state === 'saved' ? 'strip is-saved' : state === 'error' ? 'strip is-error' : 'strip';
+    const lowMatch = fit.level === 'caution' && !fit.experienceWarning && state === 'idle';
+    strip.className =
+      state === 'saved' ? 'strip is-saved' : state === 'error' ? 'strip is-error' : lowMatch ? 'strip is-lowmatch' : 'strip';
+
+    if (post.email && directChannelLink) {
+      directChannelLink.href = applyEmailMailto(post, pitchDraft, userContext);
+    }
+
+    markAppliedBtn.className = appliedDone ? 'ghost is-done' : 'ghost';
+    markAppliedBtn.textContent = appliedDone ? 'Applied ✓' : 'Mark Applied';
+    remindBtn.className = reminderDone ? 'ghost is-done' : 'ghost';
+    remindBtn.textContent = reminderDone ? 'Reminder 3d ✓' : 'Remind 3d';
 
     if (state === 'idle') {
-      topCta.textContent = 'Pitch & Save →';
+      topCta.textContent = idleCtaLabel;
       openPanelBtn.style.display = 'none';
       drawer.className = 'drawer';
     } else if (state === 'saving') {
       topCta.textContent = 'Saving…';
     } else if (state === 'saved') {
-      topCta.textContent = 'Saved & Draft Ready ✓';
+      topCta.textContent = appliedDone ? (drawerOpen ? 'Applied · Hide' : 'Applied ✓') : drawerOpen ? 'Hide Pitch' : 'Saved · Pitch ✓';
       openPanelBtn.style.display = 'inline-flex';
-      drawer.className = 'drawer is-open';
+      drawer.className = drawerOpen ? 'drawer is-open' : 'drawer';
+      const tailContext = userContext?.name ? ` · tailored to ${userContext.firstName || userContext.name}` : '';
       drawerStatus.textContent = openHint
         ? openHint
         : lastCopied
-          ? 'Saved to Jobs & Saved ✓ — Pitch copied to clipboard (ready to paste in DM).'
-          : 'Saved to Jobs & Saved ✓ — Copy or edit your pitch below.';
+          ? `Saved & pitch copied${tailContext} — paste in your ${post.channel === 'email' ? 'email' : 'DM'} below.`
+          : `Saved to Jobs & Saved${tailContext} — edit, copy, or launch directly below.`;
     } else {
-      topCta.textContent = 'Retry Pitch & Save';
+      topCta.textContent = 'Retry Save';
       openPanelBtn.style.display = 'inline-flex';
       drawer.className = 'drawer is-open';
       drawerStatus.textContent = 'Could not save to Referral Scout — refresh this tab and retry, or copy the pitch below.';
@@ -427,10 +758,12 @@ export function mountHiringPostUi(
           state === 'saving'
             ? 'Saving…'
             : state === 'saved'
-              ? 'Saved & Draft Ready ✓'
+              ? appliedDone
+                ? 'Applied ✓'
+                : 'Saved & Ready ✓'
               : state === 'error'
                 ? 'Retry Save'
-                : 'Pitch & Save →';
+                : idleCtaLabel;
       }
     }
   }
@@ -438,33 +771,18 @@ export function mountHiringPostUi(
   async function triggerPitchAndSave(): Promise<void> {
     if (state === 'saving') return;
     if (state === 'saved') {
-      drawer.classList.toggle('is-open');
+      drawerOpen = !drawerOpen;
+      syncUi();
       return;
     }
     state = 'saving';
     openHint = '';
     syncUi();
 
-    const title = post.role || `Hiring post${post.company ? ` at ${post.company}` : context.author ? ` by ${context.author}` : ''}`;
     const res = await send<{ saved?: unknown }>({
       kind: 'network.remember',
       action: 'save',
-      item: {
-        type: 'post',
-        url: context.permalink,
-        title,
-        subtitle: summariseHiringPost(post),
-        ...(post.company ? { company: post.company } : {}),
-        ...(context.author ? { author: context.author } : {}),
-        ...(context.profile ? { authorProfile: context.profile } : {}),
-        applyChannel: post.channel,
-        applyMethodLabel: post.applyMethodLabel,
-        ...(post.warning ? { warning: post.warning.slice(0, 300) } : {}),
-        pitch: pitchDraft.slice(0, 600),
-        ...(post.email ? { email: post.email } : {}),
-        ...(post.applyUrl ? { applyUrl: post.applyUrl } : {}),
-        note: [context.author, context.profile, post.email, post.applyUrl].filter(Boolean).join(' · ').slice(0, 300),
-      },
+      item: buildItemPayload(),
     }).catch(() => null);
 
     lastCopied = await navigator.clipboard
@@ -472,6 +790,7 @@ export function mountHiringPostUi(
       .then(() => true)
       .catch(() => false);
     state = res?.saved ? 'saved' : 'error';
+    drawerOpen = true;
     syncUi();
   }
 
@@ -514,10 +833,10 @@ export function mountHiringPostUi(
     });
   }
 
-  /* Mount Spotlight cleanly under post header, keeping LinkedIn native controls untouched. */
+  /* Mount Spotlight right between the author header and the post body, never above social context/author card. */
   if (!root.querySelector(SPOTLIGHT_TAG)) {
-    const headerAnchor = menu ? findHeaderBlock(root, menu) : null;
-    if (headerAnchor) headerAnchor.insertAdjacentElement('afterend', spotlightHost);
+    const mount = findBodyMountPoint(root, menu, bodyText);
+    if (mount) mount.node.insertAdjacentElement(mount.position, spotlightHost);
     else root.prepend(spotlightHost);
   }
   if (bottomHost && actionBar && !actionBar.querySelector(BOTTOM_TAG)) {
@@ -528,18 +847,24 @@ export function mountHiringPostUi(
   return { spotlightHost, bottomHost, spotlightRoot, bottomRoot, triggerPitchAndSave, dismiss };
 }
 
-export function consider(menu: Element): HiringPostMountHandle | null {
+export function consider(menu: Element, userContext?: FeedUserContext | null): HiringPostMountHandle | null {
   const root = postRoot(menu);
   if (!root || seen.has(root)) return null;
   seen.add(root);
   if (root.querySelector(SPOTLIGHT_TAG)) return null;
 
-  const text = postText(root);
   const author = authorOf(menu);
-  const post = parseHiringPost({ text, authorName: author });
+  const { bodyText, authorHeadline } = extractPostParts(root, author);
+  const post = parseHiringPost({ text: bodyText, authorName: author, authorHeadline });
   if (!post) return null;
 
-  return mountHiringPostUi(root, post, { author, permalink: postPermalink(root, text), profile: authorProfile(root) }, menu);
+  return mountHiringPostUi(
+    root,
+    post,
+    { author, permalink: postPermalink(root, bodyText), profile: authorProfile(root) },
+    menu,
+    userContext,
+  );
 }
 
 /** Only parse posts that are near the viewport; a 200-post scroll should never parse 200 posts at once. */
@@ -550,11 +875,14 @@ function scan(): void {
     const root = postRoot(menu);
     if (!root || seen.has(root)) continue;
     if (watcher) watcher.observe(root);
-    else consider(menu);
+    else {
+      void getFeedUserContext().then(ctx => consider(menu, ctx));
+    }
   }
 }
 
 export function startHiringPostCapture(): void {
+  void getFeedUserContext();
   if (typeof IntersectionObserver === 'function') {
     watcher = new IntersectionObserver(
       entries => {
@@ -562,7 +890,9 @@ export function startHiringPostCapture(): void {
           if (!entry.isIntersecting) continue;
           watcher?.unobserve(entry.target);
           const menu = entry.target.querySelector(POST_MENU);
-          if (menu) consider(menu);
+          if (menu) {
+            void getFeedUserContext().then(ctx => consider(menu, ctx));
+          }
         }
       },
       { rootMargin: '200px' },
@@ -589,6 +919,7 @@ export function startHiringPostCapture(): void {
   const onNavigate = (): void => {
     if (location.href === href) return;
     href = location.href;
+    cachedUserContextPromise = null;
     debounced();
   };
   addEventListener('popstate', onNavigate);

@@ -99,6 +99,11 @@ export const rememberMessage = z.object({
   kind: z.literal('network.remember'),
   action: z.enum(['get', 'save', 'remove']),
   item: savedItemSchema,
+  status: z.enum(jobStatuses).optional(),
+  remindDays: z.number().min(0).max(365).nullable().optional(),
+});
+export const feedContextMessage = z.object({
+  kind: z.literal('network.feedContext'),
 });
 export const draftConnectMessage = z.object({
   kind: z.literal('network.draftConnect'),

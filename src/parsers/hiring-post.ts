@@ -70,6 +70,10 @@ const NOT_HIRING: RegExp[] = [
   /\b(?:laid\s+off|layoffs?)\b/i,
   /\b(?:open\s+to\s+work|looking\s+for\s+(?:a\s+)?(?:new\s+)?(?:job|role|opportunit))/i,
   /\bi\s+am\s+(?:currently\s+)?(?:seeking|searching\s+for)\b/i,
+  // Data research, infographics, industry commentary and hiring-advice posts (never active job openings).
+  /\b(?:full\s+breakdown\s+in\s+(?:the\s+)?(?:graphic|chart|image|carousel)|who\s+should\s+i\s+(?:do|analy[sz]e|check)\s+next|traced\s+\d+\s+.{0,40}\s+to\s+see\s+where\s+they\s+work)\b/i,
+  /\b(?:employs\s+the\s+most|per\s+thousand\s+staff|headcount\s+data|talent\s+density|market\s+map)\b/i,
+  /\b(?:why\s+hiring|how\s+we\s+hire|hiring\s+trends|lessons\s+from\s+hiring|unpopular\s+opinion)\b/i,
 ];
 
 /** Phrases that say how to apply. Having one raises confidence a lot: it means the post expects a response. */
@@ -109,13 +113,16 @@ export function hiringConfidence(raw: string): number {
   if (text.length < 20) return 0;
   if (NOT_HIRING.some(r => r.test(text))) return 0;
   const hasCta = CTA_DM.test(text) || CTA_COMMENT.test(text) || CTA_EMAIL.test(text) || CTA_APPLY_LINK.test(text);
+  const hasRole = new RegExp(`\\b${ROLE_NOUN}\\b`, 'i').test(text) || /\b(?:role|position|vacancy|opening)\s*:/i.test(text);
+  // Require either an explicit apply CTA or a named role so vague recruiting commentary ("Hiring for startups...") stays out.
+  if (!hasCta && !hasRole) return 0;
   let signals = HIRING_SIGNALS.filter(r => r.test(text)).length;
   if (!signals && !(hasCta && /#hiring\b/i.test(raw))) return 0;
   if (!signals) signals = 1;
   let score = 0.5 + Math.min(signals - 1, 2) * 0.1;
   if (hasCta) score += 0.2;
   if (EMAIL_RE.test(text)) score += 0.1;
-  if (new RegExp(`\\b${ROLE_NOUN}\\b`, 'i').test(text)) score += 0.1;
+  if (hasRole) score += 0.1;
   if (/\b(?:stipend|ctc|lpa|salary)\b/i.test(text)) score += 0.1;
   return Math.min(1, Number(score.toFixed(2)));
 }
@@ -179,8 +186,71 @@ const GENERIC_HASHTAGS = new Set([
   'automation',
   'enterpriseai',
   'techjobs',
+  'techrecruiting',
+  'foundingteam',
+  'startups',
+  'startup',
+  'competitiveprogramming',
+  'icpc',
+  'remotejobs',
+  'wfh',
+  'engineeringjobs',
   'ai',
   'genai',
+]);
+
+const NON_COMPANY = new Set([
+  'our',
+  'the',
+  'us',
+  'me',
+  'you',
+  'your',
+  'my',
+  'this',
+  'that',
+  'their',
+  'his',
+  'her',
+  'a',
+  'an',
+  'either',
+  'anyone',
+  'someone',
+  'relevant',
+  'updated',
+  'exciting',
+  'least',
+  'most',
+  'best',
+  'worst',
+  'times',
+  'scale',
+  'all',
+  'home',
+  'work',
+  'startups',
+  'startup',
+  'scaleups',
+  'company',
+  'team',
+  'role',
+  'roles',
+  'india',
+  'bangalore',
+  'bengaluru',
+  'mumbai',
+  'delhi',
+  'gurgaon',
+  'gurugram',
+  'noida',
+  'pune',
+  'hyderabad',
+  'chennai',
+  'remote',
+  'hybrid',
+  'yc',
+  'linkedin',
 ]);
 
 function splitCamelCaseTag(tag: string): string {
@@ -226,33 +296,27 @@ function capWords(value: string): string {
 
 export function extractCompany(raw: string, fallback = ''): string {
   const byLabel = labelled(raw, ['company', 'organisation', 'organization', 'startup', 'firm']);
-  if (byLabel) return byLabel;
-  // Per line, so "at Yoga Bar" cannot run into the "Role:" line underneath it.
-  const re = new RegExp(`\\b(?:at|@|with|join)\\s+((?:${TITLE_WORD}\\s*){1,4})`, 'i');
-  let value = '';
+  if (byLabel && !NON_COMPANY.has(byLabel.toLowerCase())) return byLabel;
+  // Require Capitalized tokens after at/@/join so lowercase idioms ("at least 5", "at scale") can never match as a company.
+  const re = /(?:^|\s)(?:[Aa][Tt]|[Jj]oin|@)\s+([A-Z][A-Za-z0-9&'.]{1,28}(?:\s+[A-Z][A-Za-z0-9&'.]{1,24}){0,2})/;
   for (const line of raw.split(/\r?\n/)) {
-    const hit = re.exec(tidy(line));
+    const cleanLine = line.replace(DECORATION, ' ').replace(/[|•·▪►▶→*#]+/g, ' ');
+    const hit = re.exec(cleanLine);
     const found = capWords(tidy(hit?.[1] ?? ''));
-    if (found) {
-      value = found;
-      break;
+    const first = found.split(/\s+/)[0]?.toLowerCase() ?? '';
+    if (found && /^[A-Z]/.test(found) && !NON_COMPANY.has(found.toLowerCase()) && !NON_COMPANY.has(first)) {
+      return found;
     }
   }
-  // "at the..." / "with your..." / "with anyone..." say nothing; check "<Company> Careers" and company hashtags before falling back.
-  if (
-    value &&
-    !/^(?:our|the|us|me|you|a|an|my|this|that|their|his|her|your|either|anyone|someone|relevant|updated|exciting)\b/i.test(value)
-  ) {
-    return value;
-  }
   const careersMatch = /\b([A-Z][A-Za-z0-9&.]{1,28})\s+Careers(?:\s+portal)?\b/.exec(raw);
-  if (careersMatch?.[1] && !/^(?:the|our|my|your)$/i.test(careersMatch[1])) return careersMatch[1];
+  if (careersMatch?.[1] && !NON_COMPANY.has(careersMatch[1].toLowerCase())) return careersMatch[1];
   const tags = raw.match(/#([A-Z][A-Za-z0-9]{1,30})/g) ?? [];
   for (const t of tags) {
     const cleanTag = t.slice(1);
     if (
       !GENERIC_HASHTAGS.has(cleanTag.toLowerCase()) &&
-      !/(?:jobs|hiring|careers|consulting|ai|transformation|automation)$/i.test(cleanTag)
+      !NON_COMPANY.has(cleanTag.toLowerCase()) &&
+      !/(?:jobs|hiring|careers|consulting|ai|transformation|automation|recruiting|programming|team|startups?)$/i.test(cleanTag)
     ) {
       return splitCamelCaseTag(cleanTag);
     }
@@ -402,13 +466,129 @@ export function formatSpotlightSummary(
   meta: string;
   actionLabel: string;
 } {
-  const companyPart = post.company || (authorName ? `${authorName}'s team` : '');
-  const rolePart = post.role || 'Hiring Opportunity';
-  const headline = companyPart ? `${companyPart} — ${rolePart}` : rolePart;
+  let headline: string;
+  if (post.role && post.company) headline = `${post.role} at ${post.company}`;
+  else if (post.role) headline = authorName ? `${post.role} · ${authorName}` : post.role;
+  else if (post.company) headline = `${post.company} · Open Roles`;
+  else headline = authorName ? `Role via ${authorName}` : 'Open Hiring Role';
+
   const metaParts = [post.location, post.duration, post.stipend].filter(Boolean);
   return {
     headline,
     meta: metaParts.join(' · '),
-    actionLabel: post.applyMethodLabel,
+    actionLabel: post.applyMethodLabel === 'Hiring Post' ? '' : post.applyMethodLabel,
   };
+}
+
+export interface FeedUserContext {
+  name: string;
+  firstName: string;
+  about: string;
+  targetRoles: string[];
+  skills: string[];
+  fresherHint: boolean;
+  savedPosts?: Record<string, { status?: string; savedAt: number; remindAt?: number; pitch?: string }>;
+  contactsByUrl?: Record<string, { state: string }>;
+}
+
+export interface HiringFitAssessment {
+  level: 'strong' | 'good' | 'neutral' | 'caution';
+  matchedTerms: string[];
+  experienceWarning: string;
+  badgeLabel: string;
+}
+
+const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const MIN_YEARS_RE =
+  /\b(\d{1,2})\s*(?:\+|plus|or more|[-–to]+\s*\d{1,2})?\s*(?:years?|yrs?)\s*(?:of\s+)?(?:relevant\s+)?(?:experience|exp)\b|\bminimum\s+(\d{1,2})\s*(?:years?|yrs?)\b/i;
+
+const DOMAIN_BUCKETS: [RegExp, string[]][] = [
+  [/product|\bpm\b/i, ['product', 'roadmap', 'user research']],
+  [
+    /software|engineer|developer|sde|backend|frontend|full ?stack/i,
+    ['software', 'engineering', 'developer', 'typescript', 'react', 'node'],
+  ],
+  [/data|analytic|scientist|\bml\b|\bai\b/i, ['data', 'analytics', 'ai', 'genai', 'agentic ai', 'automation', 'python']],
+  [/consult|strategy|transformation/i, ['consulting', 'strategy', 'transformation', 'business']],
+  [/market|growth|brand|content/i, ['marketing', 'growth', 'brand', 'content']],
+  [/financ|banking|invest|analyst/i, ['finance', 'valuation', 'investment', 'analyst']],
+  [/design|\bux\b|\bui\b/i, ['design', 'ux', 'ui', 'figma']],
+  [/operations|supply|ops\b/i, ['operations', 'supply chain', 'process']],
+];
+
+/** Evaluates whether a detected feed hiring post is actually relevant and eligible for this candidate. */
+export function assessHiringFit(post: HiringPost, rawText: string, user?: FeedUserContext | null): HiringFitAssessment {
+  const haystack = `${post.role} ${post.company} ${rawText}`.toLowerCase();
+
+  let experienceWarning = '';
+  const yrMatch = MIN_YEARS_RE.exec(rawText);
+  const minYears = Number(yrMatch?.[1] ?? yrMatch?.[2] ?? 0);
+  if (user?.fresherHint && minYears >= 2) {
+    experienceWarning = `Asks ${minYears}+ yrs exp — check eligibility`;
+  }
+
+  const candidateTerms: string[] = [];
+  const seen = new Set<string>();
+  const addTerm = (raw: string) => {
+    const clean = raw.trim();
+    const key = clean.toLowerCase();
+    if (key.length < 2 || seen.has(key)) return;
+    seen.add(key);
+    candidateTerms.push(clean);
+  };
+
+  for (const role of user?.targetRoles ?? []) {
+    for (const [re, words] of DOMAIN_BUCKETS) {
+      if (re.test(role)) words.forEach(addTerm);
+    }
+    for (const word of role.split(/[^A-Za-z0-9.+#-]+/)) {
+      if (word.length >= 3 && !/^(?:intern|internship|associate|manager|role|lead|junior|senior)$/i.test(word)) addTerm(word);
+    }
+  }
+  for (const skill of user?.skills ?? []) addTerm(skill);
+
+  const matchedTerms: string[] = [];
+  for (const term of candidateTerms) {
+    const re = new RegExp(`(?:^|[^a-z0-9])${escapeRe(term.toLowerCase())}(?:$|[^a-z0-9])`, 'i');
+    if (re.test(haystack)) matchedTerms.push(term);
+    if (matchedTerms.length >= 4) break;
+  }
+
+  if (experienceWarning) {
+    return { level: 'caution', matchedTerms, experienceWarning, badgeLabel: experienceWarning };
+  }
+  if (matchedTerms.length >= 2) {
+    return {
+      level: 'strong',
+      matchedTerms,
+      experienceWarning: '',
+      badgeLabel: `Matches ${matchedTerms.slice(0, 2).join(', ')}`,
+    };
+  }
+  if (matchedTerms.length === 1) {
+    return { level: 'good', matchedTerms, experienceWarning: '', badgeLabel: `Matches ${matchedTerms[0]}` };
+  }
+  if ((user?.targetRoles?.length ?? 0) > 0 && post.role) {
+    return { level: 'caution', matchedTerms: [], experienceWarning: '', badgeLabel: 'Outside your target roles' };
+  }
+  return { level: 'neutral', matchedTerms: [], experienceWarning: '', badgeLabel: '' };
+}
+
+/** Ready-to-paste comment when the author asked candidates to reply in the post comments. */
+export function commentDraft(post: HiringPost, user?: FeedUserContext | null): string {
+  const focus = post.role ? `the ${post.role} role` : 'this opportunity';
+  const bg = user?.about ? ` Background: ${user.about}.` : '';
+  return `Interested in ${focus}!${bg} Happy to share my CV cleanly via DM.`;
+}
+
+/** Direct mailto URI with prefilled Subject + Body so "Email CV" posts are 1-click ready. */
+export function applyEmailMailto(post: HiringPost, pitch: string, user?: FeedUserContext | null): string {
+  if (!post.email) return '';
+  const rolePart = post.role || 'Open Role';
+  const companyPart = post.company ? ` at ${post.company}` : '';
+  const who = user?.name ? ` - ${user.name}` : '';
+  const subject = encodeURIComponent(`Application for ${rolePart}${companyPart}${who}`);
+  const body = encodeURIComponent(pitch);
+  return `mailto:${post.email}?subject=${subject}&body=${body}`;
 }

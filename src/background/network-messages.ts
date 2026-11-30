@@ -5,6 +5,7 @@ import { extractJson } from '../parsers/json';
 import { replyPrompt } from '../shared/referral';
 import { z } from 'zod';
 import {
+  feedContextMessage,
   rememberMessage,
   draftConnectMessage,
   connectNowMessage,
@@ -34,6 +35,7 @@ import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } fr
 import { fitNote } from '../shared/network';
 import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
 import { ensureDefaultCampaignFromNetwork, importContacts, syncFromNetwork } from './bridge';
+import type { FeedUserContext } from '../parsers/hiring-post';
 import { enqueueJobs } from './campaign';
 import { processProfileWithChatGPT } from './workspace';
 import { transition } from '../shared/state-machines/application-task';
@@ -450,7 +452,7 @@ export function registerNetworkMessages(): void {
         respond({ saved: null });
         return false;
       }
-      const { action, item } = remember.data;
+      const { action, item, status, remindDays } = remember.data;
       void (async () => {
         let result: SavedItem | null = null;
         const before = (await getNetwork()).saved?.find(x => x.url === item.url);
@@ -480,6 +482,16 @@ export function registerNetworkMessages(): void {
           }
           const now = Date.now();
           result = { ...old, ...item, note: item.note || old?.note || '', savedAt: old?.savedAt ?? now };
+          if (item.type === 'post') {
+            if (status !== undefined) {
+              result.status = status;
+              result.statusAt = now;
+            }
+            if (remindDays !== undefined) {
+              if (remindDays === null) delete result.remindAt;
+              else result.remindAt = now + remindDays * DAY;
+            }
+          }
           s.saved = [result, ...list.filter(x => x.url !== item.url)].slice(0, 5000);
           if (item.type === 'person') {
             const existing = s.contacts.find(c => c.url === item.url);
@@ -516,6 +528,97 @@ export function registerNetworkMessages(): void {
       })()
         .then(saved => respond({ saved }))
         .catch(() => respond({ saved: null }));
+      return true;
+    }
+    const feedCtxReq = feedContextMessage.safeParse(input);
+    if (feedCtxReq.success) {
+      if (!trustedSite(sender, chrome.runtime.id)) {
+        respond({ ok: false });
+        return false;
+      }
+      void (async (): Promise<FeedUserContext> => {
+        const [s, camp] = await Promise.all([getNetwork(), activeCampaign().catch(() => null)]);
+        const rawName = (s.profile?.name ?? '').trim();
+        const firstName = rawName.split(/\s+/)[0] ?? '';
+        const headline = s.profile?.headline && !/^verify\b|verification/i.test(s.profile.headline) ? s.profile.headline.trim() : '';
+        const targetRoles = [
+          ...new Set(
+            [...(camp?.targetRoles ?? []), ...(s.settings?.roles ?? []), ...(s.target ? [s.target] : [])]
+              .map(r => r.trim())
+              .filter(Boolean),
+          ),
+        ];
+        const profileBlob = `${headline}\n${s.profile?.about ?? ''}\n${(s.cv?.text ?? '').slice(0, 2500)}`.toLowerCase();
+        const fresherHint =
+          /\b(?:student|fresher|intern|pgdm|mba|b\.?tech|m\.?tech|undergrad|pursuing|incoming|class of 202\d|'2[6-9])\b/i.test(
+            `${headline} ${s.profile?.about ?? ''} ${targetRoles.join(' ')}`,
+          );
+        const knownSkillList = [
+          'strategy',
+          'consulting',
+          'product',
+          'genai',
+          'agentic ai',
+          'ai',
+          'automation',
+          'analytics',
+          'sql',
+          'python',
+          'react',
+          'typescript',
+          'javascript',
+          'node.js',
+          'java',
+          'aws',
+          'figma',
+          'marketing',
+          'growth',
+          'finance',
+          'valuation',
+          'operations',
+          'supply chain',
+          'process mining',
+        ];
+        const skills = [
+          ...new Set([
+            ...suggestSpecializationsFromProfile({
+              headline,
+              sections: s.profile?.sections,
+              rawText: s.profile?.rawText,
+              cvText: s.cv?.text,
+            }),
+            ...knownSkillList.filter(k => profileBlob.includes(k)),
+          ]),
+        ].slice(0, 30);
+
+        const savedPosts: NonNullable<FeedUserContext['savedPosts']> = {};
+        for (const item of s.saved ?? []) {
+          if (item.type === 'post') {
+            savedPosts[item.url] = {
+              ...(item.status ? { status: item.status } : {}),
+              savedAt: item.savedAt,
+              ...(item.remindAt !== undefined ? { remindAt: item.remindAt } : {}),
+              ...(item.pitch ? { pitch: item.pitch } : {}),
+            };
+          }
+        }
+        const contactsByUrl: NonNullable<FeedUserContext['contactsByUrl']> = {};
+        for (const c of s.contacts) {
+          contactsByUrl[c.url] = { state: c.state };
+        }
+        return {
+          name: rawName,
+          firstName,
+          about: headline.slice(0, 120),
+          targetRoles,
+          skills,
+          fresherHint,
+          savedPosts,
+          contactsByUrl,
+        };
+      })()
+        .then(context => respond({ ok: true, context }))
+        .catch(() => respond({ ok: false }));
       return true;
     }
     const draftConnect = draftConnectMessage.safeParse(input);

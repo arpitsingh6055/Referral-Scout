@@ -192,7 +192,7 @@ export function buildSaved(s: NetworkState): HTMLElement {
       node('b', 'Nothing remembered yet'),
       node(
         'span',
-        'Click “Pitch & Save →” on any detected feed hiring post or “Remember” on a profile or job. Add notes, copy tailored pitches, and set follow-up reminders here.',
+        'Save real hiring posts directly from your LinkedIn feed or “Remember” a profile/job. Copy tailored pitches, respect author caveats, and track follow-ups here.',
       ),
     );
     panel.append(e);

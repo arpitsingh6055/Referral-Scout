@@ -464,13 +464,13 @@ function render(s: NetworkState): void {
       );
     const dueCount = dueReminders(s).length,
       staleCount = staleRequests(s).length,
-      feedPosts = (s.saved ?? []).filter(i => i.type === 'post');
+      feedPosts = (s.saved ?? []).filter(i => i.type === 'post' && (!i.status || i.status === 'saved'));
     if (feedPosts.length)
       todo(
         'info',
-        `${feedPosts.length} captured feed hiring ${feedPosts.length === 1 ? 'post is' : 'posts are'} ready with draft pitches.`,
+        `${feedPosts.length} saved feed hiring ${feedPosts.length === 1 ? 'post awaits' : 'posts await'} your outreach.`,
         button(
-          'Open pitches',
+          'Open saved',
           async () => {
             setTab('saved', true);
           },
