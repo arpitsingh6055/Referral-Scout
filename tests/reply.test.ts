@@ -374,3 +374,28 @@ it('still ignores candidates that sit inside a genuinely excluded scope', () => 
   // The conversations-list bubble is the excluded node itself, so nothing in it may stand in for a recipient.
   expect(readThread(doc, '/feed/', true)).toBeNull();
 });
+
+/*
+ * LinkedIn puts a presence indicator ("Status is offline") in its own link next to the recipient. Admitting the
+ * overlay into recipient scope also admitted that node, and it surfaced as the card's subtitle:
+ * "Status is offline HR Generalist | Recruitment…". It is noise at any position, not just as a suffix.
+ */
+it('keeps LinkedIn’s presence indicator out of the recipient name and the headline', () => {
+  const doc = new DOMParser().parseFromString(
+    `<body><aside class="msg-overlay-container">
+       <div class="msg-convo-wrapper msg-overlay-conversation-bubble" role="dialog" aria-label="Messaging">
+         <header class="msg-overlay-bubble-header"><h2 class="msg-overlay-bubble-header__title">New message</h2></header>
+         <a href="https://www.linkedin.com/in/prerona/"><span>Status is offline</span></a>
+         <a href="https://www.linkedin.com/in/prerona/"><span>Prerona Dutta</span></a>
+         <div class="msg-entity-lockup__entity-info">Status is offline HR Generalist | Recruitment, Operations</div>
+         <form class="msg-form"><div class="msg-form__contenteditable" contenteditable="true" role="textbox" aria-label="Write a message…"></div></form>
+       </div>
+     </aside></body>`,
+    'text/html',
+  );
+  const thread = readThread(doc, '/in/prerona/', true);
+  expect(thread).not.toBeNull();
+  expect(thread!.name).toBe('Prerona Dutta');
+  expect(thread!.headline ?? '').not.toMatch(/status is/i);
+  expect(thread!.headline ?? '').toContain('HR Generalist');
+});

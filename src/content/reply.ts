@@ -49,6 +49,15 @@ const DEGREE_ONLY = /^[·•]?\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?$/i;
  * message bubble in the history, the excluded `.msg-s-event-listitem` is below the thread, not above it.
  */
 const MESSAGING_SURFACE = '.msg-overlay-conversation-bubble, .msg-convo-wrapper, .msg-thread, [role="dialog"], dialog';
+/*
+ * LinkedIn renders a presence indicator as its own link ("Status is offline") right beside the recipient inside
+ * the compose window. cleanName only stripped it as a suffix, and recipientHeadline only rejected a string that
+ * was entirely generic, so once the scope fix below admitted that node the headline came out as
+ * "Status is offline HR Generalist | …". It is noise wherever it sits.
+ */
+const PRESENCE_NOISE = /\bstatus\s+is\s+(?:offline|online|reachable|away)\b/gi;
+const stripPresence = (s: string): string => s.replace(PRESENCE_NOISE, ' ').replace(/\s+/g, ' ').trim();
+
 const isRecipientScope = (el: Element): boolean => {
   const excluded = el.closest(EXCLUDED_SCOPE);
   if (!excluded) return true;
@@ -111,7 +120,7 @@ function cleanName(raw: string): string {
     .replace(/^remove\s+/i, '')
     .replace(/\s+remove\s+.+$/i, '')
     .replace(/[×✕✖]+/g, '')
-    .replace(/\s*status\s+is\s+(?:offline|online|reachable)\s*$/i, '')
+    .replace(PRESENCE_NOISE, ' ')
     .replace(DEGREE_SUFFIX, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -240,7 +249,7 @@ function recipientHeadline(scope: ParentNode, name: string): string {
     '.msg-entity-lockup__entity-info, .msg-entity-lockup__subtitle, .artdeco-entity-lockup__subtitle, .msg-overlay-bubble-header__subtitle',
   )) {
     if (!isRecipientScope(el)) continue;
-    const t = textOf(el);
+    const t = stripPresence(textOf(el));
     if (t && !DEGREE_ONLY.test(t) && cleanName(t) !== name && !GENERIC_THREAD_TITLE.test(t)) return t;
   }
 
