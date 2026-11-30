@@ -36,7 +36,25 @@ const GENERIC_THREAD_TITLE =
 const DEGREE_SUFFIX = /\s*[·•]\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?\s*$/i;
 const DEGREE_ONLY = /^[·•]?\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?$/i;
 
-const isRecipientScope = (el: Element): boolean => !el.closest(EXCLUDED_SCOPE);
+/*
+ * A messaging surface always beats the generic exclusions.
+ *
+ * EXCLUDED_SCOPE lists `aside` to skip the profile page's right-hand sidebar. But LinkedIn mounts the entire
+ * messaging overlay inside `<aside class="msg-overlay-container">`, so that one word silently discarded every
+ * recipient candidate in a compose window — the pill, the profile link, the avatar alt, the entity title — and
+ * readThread could never find a name, so the copilot never rendered on "New message". Verified against the live
+ * DOM: with the old predicate nothing matched; with this one the profile link yields the recipient.
+ *
+ * The surface has to be a proper descendant of the excluded node, so a real exclusion still bites: inside a
+ * message bubble in the history, the excluded `.msg-s-event-listitem` is below the thread, not above it.
+ */
+const MESSAGING_SURFACE = '.msg-overlay-conversation-bubble, .msg-convo-wrapper, .msg-thread, [role="dialog"], dialog';
+const isRecipientScope = (el: Element): boolean => {
+  const excluded = el.closest(EXCLUDED_SCOPE);
+  if (!excluded) return true;
+  const surface = el.closest(MESSAGING_SURFACE);
+  return !!surface && surface !== excluded && excluded.contains(surface);
+};
 
 function isVisible(e: Element): boolean {
   const s = getComputedStyle(e);

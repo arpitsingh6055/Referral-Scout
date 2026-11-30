@@ -335,3 +335,42 @@ it('handles split name/degree nodes, icon-only pill buttons, plaintext-only edit
     messages: [],
   });
 });
+
+/*
+ * Regression for the "New message" compose window, captured from the live DOM on 30 November 2026.
+ *
+ * LinkedIn mounts the whole messaging overlay inside `<aside class="msg-overlay-container">`. EXCLUDED_SCOPE
+ * lists `aside` to skip the profile page's right-hand sidebar, and that one word discarded every recipient
+ * candidate inside a compose window, so no name could be read and the copilot never appeared. The markup below
+ * is the real structure: generic "New message" header, recipient pill, entity lockup, empty composer, no history.
+ */
+it('reads the recipient from a New message compose window mounted inside LinkedIn’s overlay aside', () => {
+  const doc = new DOMParser().parseFromString(
+    `<body><main>profile page</main>
+     <aside class="msg-overlay-container msg-overlay-container-reflow">
+       <div class="msg-convo-wrapper msg-overlay-conversation-bubble msg-overlay-conversation-bubble--default-inactive" role="dialog" aria-label="Messaging">
+         <header class="msg-overlay-bubble-header"><h2 class="msg-overlay-bubble-header__title">New message</h2></header>
+         <div class="msg-connections-typeahead__recipient-pill artdeco-pill"><span>Jim Kim</span></div>
+         <a href="https://www.linkedin.com/in/jimkim1983/"><img alt="Jim Kim Profile"/><span>Jim Kim</span></a>
+         <div class="msg-entity-lockup__entity-info">Personal Finance | Product, Program | Zeta, PayPal</div>
+         <form class="msg-form"><div class="msg-form__contenteditable" contenteditable="true" role="textbox" aria-label="Write a message…"></div></form>
+       </div>
+     </aside></body>`,
+    'text/html',
+  );
+  const thread = readThread(doc, '/in/jimkim1983/', true);
+  expect(thread).not.toBeNull();
+  expect(thread!.name).toBe('Jim Kim');
+  expect(thread!.messages).toEqual([]);
+});
+
+it('still ignores candidates that sit inside a genuinely excluded scope', () => {
+  const doc = new DOMParser().parseFromString(
+    `<body><aside class="msg-overlay-container">
+       <div class="msg-overlay-list-bubble" role="dialog"><a href="https://www.linkedin.com/in/someone-else/">Someone Else</a></div>
+     </aside></body>`,
+    'text/html',
+  );
+  // The conversations-list bubble is the excluded node itself, so nothing in it may stand in for a recipient.
+  expect(readThread(doc, '/feed/', true)).toBeNull();
+});
