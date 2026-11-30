@@ -9,7 +9,7 @@
  * person's; the box is `.msg-form__contenteditable`. Chat windows on other pages use the same message markup inside
  * LinkedIn's messaging shadow root; their header has not been checked live.
  */
-import { insert, queryAll, readEditor, visible, send } from './dom';
+import { insert, readEditor, send } from './dom';
 import { friendlyError } from '../shared/errors';
 import { REPLY_INTENTS, type MatchedCompanyJob, type ReplyTweak, type ThreadAnalysis } from '../shared/reply-copilot';
 
@@ -28,9 +28,9 @@ export interface OpenThread {
 const textOf = (e: Element | null | undefined): string => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const inPath = (href: string): string => /\/in\/([^/?#]+)/.exec(href)?.[1] ?? '';
 
-const EDITOR_SELECTOR = '.msg-form__contenteditable, [role="textbox"][contenteditable="true"]';
+const COMPOSER_SELECTOR = '.msg-form__contenteditable, [contenteditable]:not([contenteditable="false"]), textarea';
 const EXCLUDED_SCOPE =
-  '.msg-conversations-container, .msg-conversations-container__conversations-list, .msg-s-event-listitem, .msg-s-message-list, nav, aside';
+  '.msg-conversations-container, .msg-conversations-container__conversations-list, .msg-overlay-list-bubble, .msg-s-event-listitem, .msg-s-message-list, nav, aside';
 const GENERIC_THREAD_TITLE =
   /^(?:new\s+message|new\s+conversation|messaging|messages?|write\s+a\s+message|compose|type\s+a\s+name(?:\s+or\s+multiple\s+names)?|to|connect|linkedin(?:\s+member)?|profile(?:\s+photo)?|photo|avatar)$/i;
 const DEGREE_SUFFIX = /\s*[·•]\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?\s*$/i;
@@ -38,12 +38,50 @@ const DEGREE_ONLY = /^[·•]?\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?$/i;
 
 const isRecipientScope = (el: Element): boolean => !el.closest(EXCLUDED_SCOPE);
 
+function isVisible(e: Element): boolean {
+  const s = getComputedStyle(e);
+  if (s.display === 'none' || s.visibility === 'hidden') return false;
+  if (e.getClientRects().length > 0) return true;
+  return s.display === 'contents' && [...e.children].some(isVisible);
+}
+
+const IGNORED_SHADOW_HOSTS = /^(?:GRAMMARLY-|REFERRAL-SCOUT-)/i;
+
+function deepQueryAll<T extends Element = Element>(root: ParentNode, selector: string, out: T[] = [], seen = new Set<Element>()): T[] {
+  const hostEl = root as Partial<Element>;
+  if (hostEl.shadowRoot && (!hostEl.tagName || !IGNORED_SHADOW_HOSTS.test(hostEl.tagName))) {
+    deepQueryAll(hostEl.shadowRoot, selector, out, seen);
+  }
+  for (const el of root.querySelectorAll<T>(selector)) {
+    if (!seen.has(el)) {
+      seen.add(el);
+      out.push(el);
+    }
+  }
+  for (const el of root.querySelectorAll('*')) {
+    if (el.shadowRoot && !IGNORED_SHADOW_HOSTS.test(el.tagName)) deepQueryAll(el.shadowRoot, selector, out, seen);
+  }
+  return out;
+}
+
+function isMessageInput(el: HTMLElement): boolean {
+  if (
+    el.hasAttribute('aria-autocomplete') ||
+    el.closest('[aria-hidden="true"], [hidden], .comments-comment-box, .feed-shared-update-v2, grammarly-extension')
+  ) {
+    return false;
+  }
+  const role = (el.getAttribute('role') ?? '').toLowerCase();
+  if (role === 'combobox' || role === 'searchbox') return false;
+  const hint = `${el.getAttribute('aria-label') ?? ''} ${el.getAttribute('placeholder') ?? ''} ${el.getAttribute('data-placeholder') ?? ''}`;
+  if (/type a name|multiple names|search|comment|share your thoughts|start a post/i.test(hint)) return false;
+  if (el.tagName === 'TEXTAREA')
+    return /message|write/i.test(hint) || !!el.closest('.msg-form, .msg-overlay-conversation-bubble, [class*="msg-"]');
+  return true;
+}
+
 function editorIn(scope: ParentNode): HTMLElement | null {
-  return (
-    [...scope.querySelectorAll<HTMLElement>(EDITOR_SELECTOR)].find(
-      e => !e.hasAttribute('aria-autocomplete') && !e.closest('[aria-hidden="true"], [hidden]'),
-    ) ?? null
-  );
+  return deepQueryAll<HTMLElement>(scope, COMPOSER_SELECTOR).find(isMessageInput) ?? null;
 }
 
 function cleanName(raw: string): string {
@@ -102,7 +140,7 @@ function threadContainer(scope: ParentNode, chatWindow: boolean): ParentNode {
 
 function recipientName(scope: ParentNode, links: HTMLAnchorElement[]): string {
   const tryElements = (selector: string): string => {
-    for (const el of scope.querySelectorAll(selector)) {
+    for (const el of deepQueryAll(scope, selector)) {
       if (!isRecipientScope(el)) continue;
       const n = cleanName(textOf(el));
       if (n) return n;
@@ -122,8 +160,9 @@ function recipientName(scope: ParentNode, links: HTMLAnchorElement[]): string {
     if (n) return n;
   }
 
-  // 2. Compose "To" recipient pills / dismiss buttons ("Remove Jim Kim").
-  for (const pill of scope.querySelectorAll(
+  // 2. Compose "To" recipient pills / dismiss buttons ("Remove Jim Kim" or chip with "×").
+  for (const pill of deepQueryAll(
+    scope,
     '.artdeco-pill, .msg-connections-typeahead__recipient-pill, [class*="typeahead"] [class*="pill"], [class*="recipient"] [class*="pill"]',
   )) {
     if (!isRecipientScope(pill)) continue;
@@ -134,27 +173,42 @@ function recipientName(scope: ParentNode, links: HTMLAnchorElement[]): string {
     const n = inner || cleanName(textOf(pill));
     if (n) return n;
   }
-  for (const btn of scope.querySelectorAll('button[aria-label], [role="button"][aria-label]')) {
-    if (!isRecipientScope(btn) || btn.closest('.msg-form')) continue;
+  for (const btn of deepQueryAll(scope, 'button, [role="button"]')) {
+    if (!isRecipientScope(btn) || btn.closest('.msg-form, header, .msg-overlay-bubble-header')) continue;
     const aria = (btn.getAttribute('aria-label') ?? '').trim();
-    if (!/^remove\s+/i.test(aria) || /(?:attachment|file|photo|image|gif|video|media|preview)/i.test(aria)) continue;
-    const n = cleanName(aria);
-    if (n) return n;
+    if (/^(?:attachment|file|photo|image|gif|video|media|preview)/i.test(aria)) continue;
+    if (/^remove\s+\S/i.test(aria) && !/(?:attachment|file|photo|image|gif|video|media|preview)/i.test(aria)) {
+      const n = cleanName(aria);
+      if (n) return n;
+    }
+    const glyph = textOf(btn);
+    if ((/^(?:remove|dismiss|delete)$/i.test(aria) || /^[×✕✖]$/.test(glyph)) && btn.parentElement) {
+      const box = btn.parentElement;
+      const boxText = textOf(box);
+      if (box.children.length <= 4 && boxText.length <= 100 && !editorIn(box)) {
+        const n = cleanName(boxText);
+        if (n) return n;
+      }
+    }
   }
 
-  // 3. Empty-thread profile card ("Jim Kim · 1st") or avatar alt text in the compose body.
-  const degreeMatch = [...scope.querySelectorAll('p, div, span, a, strong, h1, h2, h3')]
+  // 3. Empty-thread profile card ("Jim Kim · 1st" or adjacent "Jim Kim" + "· 1st") or avatar alt text.
+  const degreeNodes = deepQueryAll(scope, 'p, div, span, a, strong, h1, h2, h3')
     .filter(el => isRecipientScope(el) && !el.closest('.msg-form, header, .msg-overlay-bubble-header'))
     .reverse();
-  for (const el of degreeMatch) {
+  for (const el of degreeNodes) {
     const t = textOf(el);
     const m = /^(.{2,100}?)\s*[·•]\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?$/i.exec(t);
     if (m) {
       const n = cleanName(m[1]!);
       if (n) return n;
     }
+    if (DEGREE_ONLY.test(t) && el.previousElementSibling && isRecipientScope(el.previousElementSibling)) {
+      const n = cleanName(textOf(el.previousElementSibling));
+      if (n) return n;
+    }
   }
-  for (const img of scope.querySelectorAll<HTMLImageElement>('img[alt]')) {
+  for (const img of deepQueryAll<HTMLImageElement>(scope, 'img[alt]')) {
     if (!isRecipientScope(img) || img.closest('.msg-form, header, .msg-overlay-bubble-header')) continue;
     const n = cleanName(img.alt);
     if (n) return n;
@@ -163,7 +217,8 @@ function recipientName(scope: ParentNode, links: HTMLAnchorElement[]): string {
 }
 
 function recipientHeadline(scope: ParentNode, name: string): string {
-  for (const el of scope.querySelectorAll(
+  for (const el of deepQueryAll(
+    scope,
     '.msg-entity-lockup__entity-info, .msg-entity-lockup__subtitle, .artdeco-entity-lockup__subtitle, .msg-overlay-bubble-header__subtitle',
   )) {
     if (!isRecipientScope(el)) continue;
@@ -172,7 +227,7 @@ function recipientHeadline(scope: ParentNode, name: string): string {
   }
 
   // Fallback for obfuscated-class empty-thread cards: find "Jim Kim · 1st" or name node and read the next line.
-  const markers = [...scope.querySelectorAll('p, div, span, a, strong, h1, h2, h3')].filter(
+  const markers = deepQueryAll(scope, 'p, div, span, a, strong, h1, h2, h3').filter(
     el => isRecipientScope(el) && !el.closest('.msg-form, header, .msg-overlay-bubble-header, .artdeco-pill, [class*="pill"]'),
   );
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -180,12 +235,15 @@ function recipientHeadline(scope: ParentNode, name: string): string {
   const exactName = new RegExp(`^${escaped}$`, 'i');
   const reversed = [...markers].reverse();
   const anchor = reversed.find(el => withDegree.test(textOf(el))) ?? reversed.find(el => exactName.test(textOf(el)));
-  for (let card = anchor?.parentElement ?? null, depth = 0; card && card !== scope && depth < 3; card = card.parentElement, depth++) {
+  for (let card = anchor?.parentElement ?? null, depth = 0; card && depth < 3; card = card.parentElement, depth++) {
     for (const candidate of card.querySelectorAll('p, div, span')) {
       if (
         candidate === anchor ||
         candidate.contains(anchor!) ||
         anchor!.contains(candidate) ||
+        !(anchor!.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+        candidate.matches('[contenteditable], button, input, textarea') ||
+        candidate.querySelector('button, input, textarea, [contenteditable]') ||
         !isRecipientScope(candidate) ||
         candidate.closest('.msg-form, header, .msg-overlay-bubble-header, .artdeco-pill, [class*="pill"]')
       )
@@ -202,7 +260,7 @@ function recipientHeadline(scope: ParentNode, name: string): string {
 export function readThread(scope: ParentNode, path: string, chatWindow = false): OpenThread | null {
   const activeScope = threadContainer(scope, chatWindow);
   const hasComposer = !!editorIn(activeScope);
-  if (!chatWindow && !path.startsWith('/messaging/thread/')) return null;
+  if (!chatWindow && !path.startsWith('/messaging/thread/') && !path.startsWith('/messaging/compose')) return null;
   const validProfileLink = (a: HTMLAnchorElement): boolean => {
     if (!isRecipientScope(a)) return false;
     const href = a.getAttribute('href') ?? '';
@@ -210,32 +268,31 @@ export function readThread(scope: ParentNode, path: string, chatWindow = false):
     return !!slug && slug.toLowerCase() !== 'me' && !/\/edit\/intro/.test(href);
   };
   // On the full page prioritize the conversation's own header link so top-bar/sidebar links never leak in.
-  const headerLinks = [
-    ...activeScope.querySelectorAll<HTMLAnchorElement>(
-      chatWindow
-        ? 'a.msg-thread__link-to-profile, header a[href*="/in/"], .msg-overlay-bubble-header a[href*="/in/"]'
-        : 'a.msg-thread__link-to-profile',
-    ),
-  ].filter(validProfileLink);
+  const headerLinks = deepQueryAll<HTMLAnchorElement>(
+    activeScope,
+    chatWindow
+      ? 'a.msg-thread__link-to-profile, header a[href*="/in/"], .msg-overlay-bubble-header a[href*="/in/"]'
+      : 'a.msg-thread__link-to-profile',
+  ).filter(validProfileLink);
   const links =
     headerLinks.length > 0
       ? headerLinks
       : chatWindow || hasComposer
-        ? [...activeScope.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')].filter(validProfileLink)
+        ? deepQueryAll<HTMLAnchorElement>(activeScope, 'a[href*="/in/"]').filter(validProfileLink)
         : [];
   const slugs = links.map(a => inPath(a.getAttribute('href') ?? '')).filter(Boolean);
   const name = recipientName(activeScope, links);
   if (!name) return null;
   // An encoded member id starts with "ACoA"; anything else is the person's own profile name.
-  const queryRecipient = !chatWindow ? (/[?&]recipient=(ACoA[^&#]+)/i.exec(path)?.[1] ?? '') : '';
-  const id = slugs.find(s => /^ACoA/.test(s)) ?? queryRecipient;
+  const recipientParam = /[?&]recipient=(ACoA[^&#]+)/i.exec(path)?.[1] ?? /fsd_profile(?:%3A|:)(ACoA[^&#%]+)/i.exec(path)?.[1] ?? '';
+  const id = (slugs.find(s => /^ACoA/.test(s)) ?? recipientParam).slice(0, 120);
   const pageSlug = chatWindow ? inPath(path) : '';
   const own = slugs.find(s => !/^ACoA/.test(s)) ?? (matchesOpenProfile(name, pageSlug) ? pageSlug : undefined);
   if (!id && !own && !hasComposer) return null;
   const headline = recipientHeadline(activeScope, name);
   const messages: ThreadMessage[] = [];
   let currentDay = '';
-  for (const el of scope.querySelectorAll('.msg-s-message-list__time-heading, .msg-s-event-listitem')) {
+  for (const el of deepQueryAll(scope, '.msg-s-message-list__time-heading, .msg-s-event-listitem')) {
     if (el.classList.contains('msg-s-message-list__time-heading')) {
       const day = textOf(el);
       if (day) currentDay = day;
@@ -270,25 +327,91 @@ function isMessagingDialog(d: HTMLElement): boolean {
   const aria = d.getAttribute('aria-label') ?? '';
   if (/add a note|invite|post/i.test(aria)) return false;
   if (d.getRootNode() instanceof ShadowRoot || /messaging|new message/i.test(aria)) return true;
-  return !!d.querySelector(
-    '.msg-form__contenteditable, .msg-overlay-bubble-header, .msg-s-event-listitem, a.msg-thread__link-to-profile, [aria-label*="Write a message" i]',
+  return (
+    !!editorIn(d) ||
+    !!deepQueryAll(d, '.msg-overlay-bubble-header, .msg-s-event-listitem, a.msg-thread__link-to-profile, [aria-label*="Write a message" i]')
+      .length
   );
 }
 
-function chatWindows(): HTMLElement[] {
-  const bubbles = queryAll('.msg-overlay-conversation-bubble').filter(
-    b => visible(b) && !b.classList.contains('msg-overlay-conversation-bubble--is-minimized'),
+function overlayForEditor(ed: HTMLElement): HTMLElement | null {
+  const hint = `${ed.getAttribute('aria-label') ?? ''} ${ed.getAttribute('placeholder') ?? ''} ${ed.getAttribute('data-placeholder') ?? ''}`;
+  const inMsgScope =
+    /\bmessage\b/i.test(hint) ||
+    ed.getRootNode() instanceof ShadowRoot ||
+    ed.ownerDocument !== document ||
+    !!ed.closest('.msg-form, .msg-overlay-conversation-bubble, [class*="msg-" i], [data-view-name*="msg" i], [data-testid*="msg" i]');
+
+  let best: HTMLElement | null = null;
+  for (let cur = ed.parentElement, depth = 0; cur && depth < 12; cur = cur.parentElement, depth++) {
+    if (cur.matches('body, html, main, [role="main"], .scaffold-layout, .msg-thread, .msg-convo-wrapper')) break;
+    if (cur.classList.contains('msg-overlay-list-bubble') || cur.classList.contains('msg-overlay-conversation-bubble--is-minimized')) {
+      return null;
+    }
+    if (cur.querySelector('.msg-overlay-list-bubble')) break;
+    const rect = cur.getBoundingClientRect();
+    if (rect.width > 760 && rect.height > window.innerHeight * 0.9) break;
+    if (cur.matches('.msg-overlay-conversation-bubble, [role="dialog"], dialog')) {
+      return isVisible(cur) ? cur : best;
+    }
+    if (!isVisible(cur)) continue;
+    const head = textOf(cur).slice(0, 320);
+    const hasComposeText = /new\s+message|write\s+a\s+message/i.test(head);
+    const hasRecipientControl = !!cur.querySelector('a[href*="/in/"], button[aria-label], .artdeco-pill, [class*="pill"]');
+    if (hasComposeText || (inMsgScope && hasRecipientControl)) {
+      best = cur;
+    }
+  }
+  return best;
+}
+
+function chatWindowsIn(root: Document): HTMLElement[] {
+  const scan = (sel: string): HTMLElement[] => deepQueryAll<HTMLElement>(root, sel);
+  const bubbles = scan('.msg-overlay-conversation-bubble').filter(
+    b => isVisible(b) && !b.classList.contains('msg-overlay-conversation-bubble--is-minimized'),
   );
-  const dialogs = queryAll('[role="dialog"]').filter(
+  const dialogs = scan('[role="dialog"], dialog').filter(
     d =>
-      visible(d) &&
+      isVisible(d) &&
       d.id !== 'referral-scout-reply' &&
       !d.classList.contains('msg-overlay-conversation-bubble--is-minimized') &&
+      !d.classList.contains('msg-overlay-list-bubble') &&
       !bubbles.some(b => d.contains(b) || b.contains(d)) &&
       isMessagingDialog(d) &&
-      (!!editorIn(d) || !!d.querySelector('.msg-s-event-listitem, .msg-entity-lockup__entity-title, a.msg-thread__link-to-profile')),
+      (!!editorIn(d) || !!deepQueryAll(d, '.msg-s-event-listitem, .msg-entity-lockup__entity-title, a.msg-thread__link-to-profile').length),
   );
-  return [...bubbles, ...dialogs.filter(d => !dialogs.some(other => other !== d && d.contains(other)))];
+  const explicit = [...bubbles, ...dialogs.filter(d => !dialogs.some(other => other !== d && d.contains(other)))];
+  const inferred: HTMLElement[] = [];
+  for (const ed of scan(COMPOSER_SELECTOR)) {
+    if (!isVisible(ed) || !isMessageInput(ed)) continue;
+    if (explicit.some(w => w.contains(ed)) || inferred.some(w => w.contains(ed))) continue;
+    if (ed.closest('.msg-thread, .msg-convo-wrapper')) continue;
+    const box = overlayForEditor(ed);
+    if (box && !explicit.some(w => box.contains(w) || w.contains(box))) inferred.push(box);
+  }
+  return [...explicit, ...inferred];
+}
+
+function accessibleFrames(): Document[] {
+  const docs: Document[] = [];
+  const seen = new Set<Document>([document]);
+  const walk = (parent: ParentNode): void => {
+    for (const frame of deepQueryAll<HTMLIFrameElement>(parent, 'iframe')) {
+      let doc: Document | null = null;
+      try {
+        doc = frame.contentDocument;
+      } catch {
+        doc = null;
+      }
+      if (doc && !seen.has(doc)) {
+        seen.add(doc);
+        docs.push(doc);
+        walk(doc);
+      }
+    }
+  };
+  walk(document);
+  return docs;
 }
 
 /** The conversation in front of the person: the open thread on the messaging page, otherwise the chat window in use. */
@@ -296,24 +419,48 @@ function current(): { thread: OpenThread; scope: ParentNode; overlay: boolean } 
   const pagePath = `${location.pathname}${location.search}`;
   const page = readThread(document, pagePath);
   if (page) return { thread: page, scope: document, overlay: false };
-  for (const frame of Array.from(document.querySelectorAll('iframe'))) {
-    let doc: Document | null = null;
+
+  const frames = accessibleFrames();
+  for (const doc of frames) {
+    let framePath = '';
     try {
-      doc = frame.contentDocument;
+      framePath = `${doc.location?.pathname ?? ''}${doc.location?.search ?? ''}`;
     } catch {
-      doc = null;
+      framePath = '';
     }
-    const inFrame = doc ? readThread(doc, pagePath) : null;
-    if (inFrame && doc) return { thread: inFrame, scope: doc, overlay: false };
+    const inFrame = readThread(doc, framePath || pagePath);
+    if (inFrame) return { thread: inFrame, scope: doc, overlay: framePath.startsWith('/messaging/compose') };
   }
-  const windows = chatWindows();
-  const active = windows.find(b =>
-    b.contains(b.getRootNode() instanceof ShadowRoot ? (b.getRootNode() as ShadowRoot).activeElement : document.activeElement),
-  );
-  const ordered = active ? [active, ...windows.filter(w => w !== active).reverse()] : [...windows].reverse();
-  for (const chosen of ordered) {
-    const thread = readThread(chosen, pagePath, true);
-    if (thread) return { thread, scope: chosen, overlay: true };
+
+  const pickWindow = (doc: Document, pathHint: string): { thread: OpenThread; scope: ParentNode; overlay: boolean } | null => {
+    const windows = chatWindowsIn(doc);
+    const active = windows.find(b =>
+      b.contains(b.getRootNode() instanceof ShadowRoot ? (b.getRootNode() as ShadowRoot).activeElement : doc.activeElement),
+    );
+    const ordered = active ? [active, ...windows.filter(w => w !== active).reverse()] : [...windows].reverse();
+    for (const chosen of ordered) {
+      const thread = readThread(chosen, pathHint, true);
+      if (thread) return { thread, scope: chosen, overlay: true };
+    }
+    return null;
+  };
+
+  const mainWindow = pickWindow(document, pagePath);
+  if (mainWindow) return mainWindow;
+
+  for (const doc of frames) {
+    let framePath = '';
+    try {
+      framePath = `${doc.location?.pathname ?? ''}${doc.location?.search ?? ''}`;
+    } catch {
+      framePath = '';
+    }
+    const frameWindow = pickWindow(doc, framePath || pagePath);
+    if (frameWindow) return frameWindow;
+    if (editorIn(doc) && (/\/messaging/i.test(framePath) || /new message|messaging/i.test(doc.title || textOf(doc.body).slice(0, 120)))) {
+      const asCompose = readThread(doc, framePath || pagePath, true);
+      if (asCompose) return { thread: asCompose, scope: doc, overlay: true };
+    }
   }
   return null;
 }
@@ -512,8 +659,10 @@ const placeCard = (): void => {
     setHostPosition(`left:${left}px;top:${top}px;right:auto;bottom:auto`);
     return;
   }
-  if (isOverlayMode) setHostPosition('left:20px;bottom:20px;right:auto;top:auto');
-  else setHostPosition('right:20px;bottom:64px;left:auto;top:auto');
+  if (isOverlayMode) {
+    const bottom = document.querySelector('referral-scout-remember') ? 64 : 20;
+    setHostPosition(`left:20px;bottom:${bottom}px;right:auto;top:auto`);
+  } else setHostPosition('right:20px;bottom:64px;left:auto;top:auto');
 };
 
 head.addEventListener('dblclick', e => {
@@ -650,8 +799,13 @@ mini.addEventListener('click', () => {
   paint();
 });
 
+let lookSeq = 0;
+let attachObservers: () => void = () => undefined;
+
 async function look(): Promise<void> {
   if (!host.isConnected) (document.body ?? document.documentElement).append(host);
+  attachObservers();
+  const seq = ++lookSeq;
   const open = current();
   if (!open) {
     if (hasSynced) saveUiFor(shownFor);
@@ -664,13 +818,19 @@ async function look(): Promise<void> {
   const { thread } = open,
     key = thread.id || thread.url || thread.name,
     now = `${key}|${open.overlay ? 'O' : 'P'}|${thread.messages.length}|${thread.messages.at(-1)?.text ?? ''}|${thread.headline ?? ''}`;
-  if (now === signature) return;
+  if (now === signature && active) return;
   signature = now;
   let reply: { ours?: boolean; canDraft?: boolean; info?: Info } | undefined;
   try {
     reply = (await send({ kind: 'network.thread', action: 'sync', ...thread })) as typeof reply;
   } catch {
     reply = undefined;
+  }
+  if (seq !== lookSeq) return;
+  if (!reply || (!reply.ours && !reply.canDraft)) {
+    signature = '';
+    active = false;
+    return paint();
   }
   const switched = key !== shownFor;
   if (switched) {
@@ -848,15 +1008,24 @@ if (!installed.__referralScoutReply && location.hostname.endsWith('linkedin.com'
     soon();
   };
   window.addEventListener('popstate', onNav);
-  const watch = (body: HTMLElement): void => new MutationObserver(onNav).observe(body, { childList: true, subtree: true });
-  if (document.body) watch(document.body);
-  else
-    window.addEventListener(
-      'DOMContentLoaded',
-      () => {
-        if (document.body) watch(document.body);
-      },
-      { once: true },
-    );
+  const observedRoots = new WeakSet<Node>();
+  const watchNode = (n: Node | null | undefined): void => {
+    if (!n || observedRoots.has(n)) return;
+    observedRoots.add(n);
+    new MutationObserver(onNav).observe(n, { childList: true, subtree: true });
+  };
+  const watchTree = (rootNode: ParentNode): void => {
+    if (rootNode instanceof Document) watchNode(rootNode.body);
+    else watchNode(rootNode);
+    for (const el of rootNode.querySelectorAll('*')) {
+      if (el.shadowRoot) watchTree(el.shadowRoot);
+    }
+  };
+  attachObservers = (): void => {
+    watchTree(document);
+    for (const doc of accessibleFrames()) watchTree(doc);
+  };
+  if (document.body) attachObservers();
+  else window.addEventListener('DOMContentLoaded', attachObservers, { once: true });
   void look();
 }

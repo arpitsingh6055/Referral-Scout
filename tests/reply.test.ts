@@ -315,3 +315,23 @@ it('handles /messaging/thread/new/ compose without leaking sidebar threads and r
   ]);
   expect(readThread(blankOverlay, '/in/jimkim1983/', true)).toBeNull();
 });
+
+it('handles split name/degree nodes, icon-only pill buttons, plaintext-only editors, nested shadow roots, and profileUrn params', () => {
+  const host = document.createElement('div');
+  const shadow = host.attachShadow({ mode: 'open' });
+  shadow.append(
+    makeEl('div', {}, [
+      makeEl('header', {}, [makeEl('h2', {}, ['New message'])]),
+      makeEl('div', {}, [makeEl('span', {}, ['Jim Kim']), makeEl('button', { type: 'button' }, ['×'])]),
+      makeEl('div', {}, [makeEl('span', {}, ['Jim Kim']), makeEl('span', {}, ['· 1st']), makeEl('p', {}, ['VP Product at Zeta'])]),
+      makeEl('div', { contenteditable: 'plaintext-only', 'aria-label': 'Write a message…' }),
+    ]),
+  );
+
+  expect(readThread(host, '/messaging/compose/?profileUrn=urn%3Ali%3Afsd_profile%3AACoAAAuC999&interop=msgOverlay', true)).toEqual({
+    id: 'ACoAAAuC999',
+    name: 'Jim Kim',
+    headline: 'VP Product at Zeta',
+    messages: [],
+  });
+});

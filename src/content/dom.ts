@@ -14,7 +14,12 @@ export function send<T = any>(message: unknown): Promise<T> {
     return Promise.reject(e instanceof Error ? e : new Error(String(e)));
   }
 }
-export const visible = (e: Element): boolean => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+export const visible = (e: Element): boolean => {
+  const s = getComputedStyle(e);
+  if (s.display === 'none' || s.visibility === 'hidden') return false;
+  if (e.getClientRects().length > 0) return true;
+  return s.display === 'contents' && [...e.children].some(visible);
+};
 export function find(variants: readonly string[], root: ParentNode = document): HTMLElement | null {
   for (const q of variants) {
     const e = [...root.querySelectorAll<HTMLElement>(q)].find(visible);
@@ -22,11 +27,27 @@ export function find(variants: readonly string[], root: ParentNode = document): 
   }
   return null;
 }
-/** LinkedIn draws its messaging window, and some dialogs, inside an open shadow root that document.querySelector cannot see. */
+function collectShadowRoots(root: ParentNode, found: ParentNode[], seen: Set<ParentNode>): void {
+  for (const el of root.querySelectorAll('*')) {
+    const sr = el.shadowRoot;
+    if (sr && !seen.has(sr)) {
+      seen.add(sr);
+      found.push(sr);
+      collectShadowRoots(sr, found, seen);
+    }
+  }
+}
+/** LinkedIn draws its messaging window, and some dialogs, inside open shadow roots that document.querySelector cannot see. */
 export function roots(): ParentNode[] {
   const found: ParentNode[] = [document];
-  for (const host of document.querySelectorAll("#interop-outlet, [data-testid='interop-shadowdom']"))
-    if (host.shadowRoot) found.push(host.shadowRoot);
+  const seen = new Set<ParentNode>(found);
+  for (const host of document.querySelectorAll("#interop-outlet, [data-testid='interop-shadowdom']")) {
+    if (host.shadowRoot && !seen.has(host.shadowRoot)) {
+      seen.add(host.shadowRoot);
+      found.push(host.shadowRoot);
+    }
+  }
+  collectShadowRoots(document, found, seen);
   return found;
 }
 export function queryAll<T extends HTMLElement = HTMLElement>(selector: string): T[] {
