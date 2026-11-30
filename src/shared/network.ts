@@ -44,13 +44,21 @@ export const savedItemSchema = z
     company: z.string().max(200).optional(),
     relation: z.enum(['connected', 'pending', 'not-connected', 'follow-only', 'unknown']).optional(),
     note: z.string().max(300).default(''),
+    author: z.string().max(160).optional(),
+    authorProfile: z.string().max(300).optional(),
+    applyChannel: z.enum(['dm', 'email', 'link', 'comment', 'unknown']).optional(),
+    applyMethodLabel: z.string().max(60).optional(),
+    warning: z.string().max(300).optional(),
+    pitch: z.string().max(600).optional(),
+    email: z.string().max(200).optional(),
+    applyUrl: z.string().max(400).optional(),
   })
   .refine(i =>
     i.type === 'person'
       ? profileUrl(i.url) === i.url
       : i.type === 'post'
         ? // A hiring post lives in the feed, not on the jobs board, so it has its own address shapes.
-          /^https:\/\/www\.linkedin\.com\/(?:feed\/update\/urn:li:(?:activity|share|ugcPost):\d+\/?|posts\/[\w-]+)/.test(i.url)
+          /^https:\/\/(?:www\.)?linkedin\.com\/(?:feed\/update\/urn:li:[^?#]+|posts\/[\w-]+|feed\/\?rsPost=[\w-]+)/.test(i.url)
         : /^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(i.url),
   );
 export const jobStatuses = ['saved', 'applied', 'interviewing', 'offer', 'rejected'] as const;

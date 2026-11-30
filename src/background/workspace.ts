@@ -56,6 +56,7 @@ import type { Contact } from '../shared/domain/outreach';
 import { gmailConnected } from './gmail';
 import { defaultSurface, setDefaultSurface, type Surface } from './surfaces';
 import { getNetwork } from './network';
+import type { SavedItem } from '../shared/network';
 import { applyProfile, cvFile, PROFILE_KEY } from './apply';
 import { emptyApplyProfile } from '../shared/apply';
 import { write } from '../storage/state';
@@ -171,6 +172,7 @@ export interface WorkspaceView {
   persona?: { mode: CandidatePersona; reason: string; gradEnd?: string };
   essentialReadiness?: ReturnType<typeof essentialReadiness>;
   learnedAnswers?: { label: string; value: string }[];
+  feedPosts?: SavedItem[];
   jobs: JobRow[];
   jobSearch?: {
     status: 'finding' | 'choosing' | 'working';
@@ -304,6 +306,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     persona,
     essentialReadiness: readiness,
     learnedAnswers,
+    feedPosts: (network?.saved ?? []).filter(i => i.type === 'post'),
     ...(network?.jobSearch
       ? {
           jobSearch: {

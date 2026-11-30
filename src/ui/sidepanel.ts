@@ -172,7 +172,7 @@ function render(s: NetworkState): void {
       ['setup', 'Outreach settings', `Your messages, qualification signals and outreach limits.${version ? ` Version ${version}.` : ''}`],
       ['referrals', 'Jobs', 'The companies you chose and who can refer you at each.'],
       ['people', 'People', 'Everyone queued, invited or contacted.'],
-      ['saved', 'Saved', 'Jobs and people you remembered on LinkedIn.'],
+      ['saved', 'Saved', 'Feed hiring posts, jobs and people you remembered on LinkedIn.'],
       ['activity', 'Activity', 'Everything the extension did for you.'],
     ] as const) {
       const head = node('div', '', 'view-head');
@@ -463,7 +463,20 @@ function render(s: NetworkState): void {
         ),
       );
     const dueCount = dueReminders(s).length,
-      staleCount = staleRequests(s).length;
+      staleCount = staleRequests(s).length,
+      feedPosts = (s.saved ?? []).filter(i => i.type === 'post');
+    if (feedPosts.length)
+      todo(
+        'info',
+        `${feedPosts.length} captured feed hiring ${feedPosts.length === 1 ? 'post is' : 'posts are'} ready with draft pitches.`,
+        button(
+          'Open pitches',
+          async () => {
+            setTab('saved', true);
+          },
+          'btn sm primary',
+        ),
+      );
     if (dueCount)
       todo(
         'warn',

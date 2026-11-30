@@ -6,20 +6,33 @@
  * rejection cases below matter at least as much as the extraction ones — especially "I just joined" and
  * congratulation posts, which are the two most common shapes in a job seeker's feed and both quote role titles.
  */
-import { describe, expect, it } from 'vitest';
-import { postText } from '../src/content/hiring-post';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { consider, mountHiringPostUi, postText } from '../src/content/hiring-post';
 import {
   extractChannel,
   extractDuration,
   extractLocation,
   extractRole,
   extractStipend,
+  extractWarning,
+  formatSpotlightSummary,
   hiringConfidence,
   isHiringPost,
   parseHiringPost,
   summariseHiringPost,
 } from '../src/parsers/hiring-post';
 import { hiringPostOpener, hiringPostContext } from '../src/shared/referral';
+import { emptyNetwork } from '../src/shared/network';
+import { newCampaign } from '../src/shared/domain/campaign';
+import { emptyProfile } from '../src/shared/domain/profile';
+import { jobs as workbenchJobs } from '../src/ui/workbench/screens/jobs';
+import type { Ctx } from '../src/ui/workbench/shell';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  document.body.innerHTML = '';
+});
 
 const YOGA_BAR = `🚀 We're hiring! International Marketing Intern at Yoga Bar
 
@@ -202,5 +215,249 @@ describe('postText', () => {
     const text = postText(rootWith('We are hiring\nComment your email below\nSend me a DM'));
     expect(text).toContain('Comment your email below');
     expect(text).toContain('Send me a DM');
+  });
+});
+
+const ACCENTURE_POST = `The work sits at the exciting intersection of Business Strategy, Process Reinvention and Emerging Technology.
+If your experience aligns with either of these areas, please DM me directly with your updated CV, mentioning your area of interest.
+
+IMPORTANT: Do not send a referral request for if you have already applied on the Accenture Careers portal or through anyone for any role or if you are currently in your final year of college
+
+Feel free to share this post with anyone in your network who may be interested.
+Happy to review relevant profiles for referral!
+#Hiring #Accenture #StrategyAndConsulting #ManagementConsulting #ProcessReinvention`;
+
+describe('company hashtag & author warning extraction', () => {
+  it('extracts company from Careers/hashtag cues, DM-with-CV label, and IMPORTANT author rules', () => {
+    const post = parseHiringPost({ text: ACCENTURE_POST, authorName: 'Riya Kapoor' })!;
+    expect(post).not.toBeNull();
+    expect(post.company).toBe('Accenture');
+    expect(post.channel).toBe('dm');
+    expect(post.applyMethodLabel).toBe('DM with CV');
+    expect(post.warning).toMatch(/Do not send a referral request/i);
+    expect(extractWarning(ACCENTURE_POST)).toContain('Accenture Careers portal');
+
+    const spot = formatSpotlightSummary(post, 'Riya Kapoor');
+    expect(spot.headline).toContain('Accenture');
+    expect(spot.actionLabel).toBe('DM with CV');
+  });
+});
+
+describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces', () => {
+  function makeFeedCard(options: { long?: boolean; text: string }) {
+    const card = document.createElement('article');
+    if (options.long) {
+      card.getBoundingClientRect = () => ({ height: 620 }) as DOMRect;
+    } else {
+      card.getBoundingClientRect = () => ({ height: 240 }) as DOMRect;
+    }
+
+    const header = document.createElement('div');
+    header.className = 'post-header';
+    const authorLink = document.createElement('a');
+    authorLink.href = 'https://www.linkedin.com/in/riya-kapoor/';
+    authorLink.textContent = 'Riya Kapoor';
+    const postLink = document.createElement('a');
+    postLink.href = 'https://www.linkedin.com/feed/update/urn:li:activity:71234567890/';
+    postLink.textContent = '1h';
+    const menu = document.createElement('button');
+    menu.setAttribute('aria-label', 'Open control menu for post by Riya Kapoor');
+    header.append(authorLink, postLink, menu);
+
+    const body = document.createElement('div');
+    body.className = 'post-body';
+    body.textContent = options.text;
+
+    const footer = document.createElement('div');
+    const actionBar = document.createElement('div');
+    const likeBtn = document.createElement('button');
+    likeBtn.setAttribute('aria-label', 'Like');
+    const commentBtn = document.createElement('button');
+    commentBtn.setAttribute('aria-label', 'Comment');
+    actionBar.append(likeBtn, commentBtn);
+    footer.append(actionBar);
+
+    card.append(header, body, footer);
+    Object.defineProperty(card, 'innerText', {
+      value: options.text,
+      configurable: true,
+    });
+    document.body.append(card);
+    return { card, header, body, footer, menu, actionBar };
+  }
+
+  it('injects the Top Spotlight Bar right after the author header (above body), deduplicates via WeakSet, and omits bottom mirror on short posts', () => {
+    const shortText = "We're hiring a Content Intern at Brightloom! DM me to apply.";
+    const { card, header, body, actionBar, menu } = makeFeedCard({ long: false, text: shortText });
+    const mounted = consider(menu)!;
+    expect(mounted).not.toBeNull();
+
+    // Top spotlight strip sits directly after the author header (before post body), never buried at the bottom only.
+    expect(header.nextElementSibling).toBe(mounted.spotlightHost);
+    expect(mounted.spotlightHost.nextElementSibling).toBe(body);
+    // Closed Shadow DOM prevents third-party page scripts from peeking inside.
+    expect(mounted.spotlightHost.shadowRoot).toBeNull();
+    // Short post does not duplicate into footer action bar.
+    expect(mounted.bottomHost).toBeNull();
+    expect(actionBar.querySelector('referral-scout-hiring')).toBeNull();
+
+    const stripText = mounted.spotlightRoot.textContent ?? '';
+    expect(stripText).toContain('RS');
+    expect(stripText).toContain('Hiring Post');
+    expect(stripText).toContain('Brightloom');
+    expect(stripText).toContain('Pitch & Save →');
+
+    // Re-running consider on the same card must not inject a second bar.
+    expect(consider(menu)).toBeNull();
+    expect(card.querySelectorAll('referral-scout-spotlight')).toHaveLength(1);
+  });
+
+  it('mounts both Top Spotlight Bar & Indigo Bottom Mirror on long posts, syncs save state, copies pitch, displays warnings, and dismisses cleanly', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({
+      saved: { type: 'post', url: 'https://www.linkedin.com/feed/update/urn:li:activity:71234567890/' },
+    });
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    const { card, menu, actionBar } = makeFeedCard({ long: true, text: ACCENTURE_POST });
+    const post = parseHiringPost({ text: ACCENTURE_POST, authorName: 'Riya Kapoor' })!;
+    const handle = mountHiringPostUi(
+      card,
+      post,
+      {
+        author: 'Riya Kapoor',
+        permalink: 'https://www.linkedin.com/feed/update/urn:li:activity:71234567890/',
+        profile: 'https://www.linkedin.com/in/riya-kapoor/',
+      },
+      menu,
+    );
+
+    expect(handle.bottomHost).not.toBeNull();
+    expect(actionBar.contains(handle.bottomHost)).toBe(true);
+    expect(handle.spotlightRoot.textContent).toContain('⚠ Author rule:');
+    expect(handle.bottomRoot?.textContent).toContain('Pitch & Save →');
+
+    // Trigger via the bottom mirror CTA and verify both top & bottom sync cleanly.
+    const bottomBtn = handle.bottomRoot!.querySelector<HTMLButtonElement>('button.btn')!;
+    bottomBtn.click();
+
+    await vi.waitFor(() => {
+      expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Saved & Draft Ready ✓');
+      expect(bottomBtn.textContent).toContain('Saved & Draft Ready ✓');
+    });
+
+    expect(sendMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'network.remember',
+        action: 'save',
+        item: expect.objectContaining({
+          type: 'post',
+          company: 'Accenture',
+          applyMethodLabel: 'DM with CV',
+          warning: expect.stringMatching(/Do not send a referral request/i),
+        }),
+      }),
+    );
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(handle.spotlightRoot.querySelector('.drawer.is-open')).not.toBeNull();
+
+    // Dismiss removes both top Spotlight Bar and bottom mirror.
+    handle.spotlightRoot.querySelector<HTMLButtonElement>('button.dismiss')!.click();
+    expect(document.contains(handle.spotlightHost)).toBe(false);
+    expect(document.contains(handle.bottomHost!)).toBe(false);
+  });
+
+  it('surfaces captured feed hiring posts with warnings and 1-click pitch copy in Side Panel Saved tab and Workbench Jobs screen', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    const savedPost = {
+      type: 'post' as const,
+      url: 'https://www.linkedin.com/feed/update/urn:li:activity:71234567890/',
+      title: 'Strategy & Consulting',
+      subtitle: 'Strategy & Consulting · Accenture',
+      company: 'Accenture',
+      author: 'Riya Kapoor',
+      authorProfile: 'https://www.linkedin.com/in/riya-kapoor/',
+      applyChannel: 'dm' as const,
+      applyMethodLabel: 'DM with CV',
+      warning: 'Do not send a referral request if you have already applied on the Accenture Careers portal.',
+      pitch: 'Hi Riya, saw your post about Strategy & Consulting at Accenture. Happy to DM my updated CV.',
+      note: 'Riya Kapoor',
+      savedAt: 1_760_000_000_000,
+    };
+
+    vi.stubGlobal('chrome', {
+      runtime: { sendMessage: vi.fn() },
+      tabs: { onActivated: { addListener: vi.fn() }, onUpdated: { addListener: vi.fn() } },
+    });
+    document.body.innerHTML = '<div id="app"></div>';
+    const { buildSaved } = await import('../src/ui/jobs');
+    const sidepanelEl = buildSaved({ ...emptyNetwork(), saved: [savedPost] });
+    expect(sidepanelEl.textContent).toContain('Feed hiring posts (1)');
+    expect(sidepanelEl.textContent).toContain('Feed · DM with CV');
+    expect(sidepanelEl.textContent).toContain('⚠ Author rule: Do not send a referral request');
+    const spCopyBtn = [...sidepanelEl.querySelectorAll('button')].find(b => b.textContent === 'Copy pitch')!;
+    spCopyBtn.click();
+    expect(writeText).toHaveBeenCalledWith(savedPost.pitch);
+
+    const inform = vi.fn();
+    const fakeCtx: Ctx = {
+      view: {
+        campaign: newCampaign({ name: 'Consulting Search', targetRoles: ['Consulting'], location: 'India' }),
+        counts: { total: 0, queued: 0, active: 0, needsYou: 0, uncertain: 0, submitted: 0, failed: 0 },
+        inboxCounts: { total: 0, open: 0, high: 0 },
+        jobs: [],
+        queue: [],
+        inbox: [],
+        contacts: [],
+        events: [],
+        receipts: [],
+      } as never,
+      workspace: {
+        profile: emptyProfile(),
+        conflicts: [],
+        facts: [],
+        factSections: [],
+        completeness: { complete: 0, total: 1, missing: [] },
+        jobs: [],
+        feedPosts: [savedPost],
+        contacts: [],
+        connections: { linkedin: true, ai: false, gmail: false, cv: true },
+        surface: 'panel',
+        cv: { hasText: true, imported: false },
+        usageReporting: false,
+        aiReviewStale: false,
+        aiReviewMissing: false,
+        aiTier: 'free',
+        aiBudgetLine: '',
+        perContactAllowed: false,
+        perContactOn: false,
+        outreachAutomatic: false,
+        storage: { jobs: 0, applications: 0, contacts: 0, events: 0, facts: 0 },
+      },
+      openExternal: vi.fn(),
+      theme: 'light',
+      setTheme: vi.fn(),
+      busyAction: '',
+      go: vi.fn(),
+      run: vi.fn().mockResolvedValue(undefined),
+      runNetwork: vi.fn().mockResolvedValue(undefined),
+      refresh: vi.fn().mockResolvedValue(undefined),
+      redraw: vi.fn(),
+      openPanel: vi.fn(),
+      inform,
+      fail: vi.fn(),
+    };
+
+    const wbEl = workbenchJobs(fakeCtx);
+    expect(wbEl.textContent).toContain('Captured Feed Hiring Posts');
+    expect(wbEl.textContent).toContain('Accenture');
+    expect(wbEl.textContent).toContain('DM with CV');
+    expect(wbEl.textContent).toContain('Author rule: Do not send a referral request');
+    const wbCopyBtn = [...wbEl.querySelectorAll('button')].find(b => b.textContent === 'Copy pitch')!;
+    wbCopyBtn.click();
+    await vi.waitFor(() => expect(inform).toHaveBeenCalledWith('Pitch copied for Strategy & Consulting.'));
   });
 });

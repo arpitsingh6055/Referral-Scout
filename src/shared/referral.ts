@@ -506,6 +506,7 @@ export function hiringPostContext(post: {
   stipend: string;
   location: string;
   channel: string;
+  warning?: string;
   highlights: string[];
 }): string {
   return [
@@ -516,6 +517,7 @@ export function hiringPostContext(post: {
     ...(post.stipend ? [`- Stipend: ${post.stipend}`] : []),
     ...(post.location ? [`- Location: ${post.location}`] : []),
     `- How they asked people to apply: ${post.channel}`,
+    ...(post.warning ? [`- IMPORTANT candidate rule from author: ${post.warning}`] : []),
     ...(post.highlights.length ? [`- Lines from the post: ${JSON.stringify(post.highlights)}`] : []),
   ].join('\n');
 }

@@ -33,7 +33,12 @@ export function savedCard(item: SavedItem, due: boolean): HTMLElement {
   card.append(info);
   const badges = node('div', '', 'meta');
   const relation: Record<string, string> = { pending: 'Request pending', connected: 'Connected', 'not-connected': 'Not connected' };
-  if (item.type === 'job' && item.status && item.status !== 'saved')
+  if (item.type === 'post') {
+    badges.append(node('span', `Feed · ${item.applyMethodLabel || 'Hiring Post'}`, 'badge review'));
+    if (item.company) badges.append(node('span', item.company, 'chip'));
+    if (item.author) badges.append(node('span', `by ${item.author}`, 'chip'));
+  }
+  if ((item.type === 'job' || item.type === 'post') && item.status && item.status !== 'saved')
     badges.append(
       node(
         'span',
@@ -48,6 +53,12 @@ export function savedCard(item: SavedItem, due: boolean): HTMLElement {
     badges.append(node('span', due ? 'Reminder due' : `Reminder ${dayLabel(item.remindAt)}`, due ? 'badge attention' : 'chip'));
   badges.append(node('span', `Saved ${dayLabel(item.savedAt)}`, 'chip'));
   card.append(badges);
+  if (item.warning) {
+    const warn = node('div', `⚠ Author rule: ${item.warning}`, 'reason');
+    warn.style.cssText =
+      'background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:8px;padding:7px 9px;font-weight:600;margin:6px 0';
+    card.append(warn);
+  }
   if (item.note) card.append(node('p', item.note, 'reason'));
   const update = (patch: object, done: string) => act({ kind: 'network', action: 'updateSaved', url: item.url, ...patch }, done);
   const controls = node('div', '', 'saved-controls');
@@ -66,7 +77,7 @@ export function savedCard(item: SavedItem, due: boolean): HTMLElement {
     });
     controls.append(wrap);
   };
-  if (item.type === 'job')
+  if (item.type === 'job' || item.type === 'post')
     pick(
       'Progress',
       jobStatuses.map(st => [st, jobLabels[st]] as [string, string]),
@@ -106,6 +117,27 @@ export function savedCard(item: SavedItem, due: boolean): HTMLElement {
     button('Save note', () => update({ note: noteEdit.value }, 'Note saved.'), 'btn sm'),
   );
   const actions = node('div', '', 'person-actions');
+  if (item.type === 'post') {
+    if (item.pitch) {
+      const pitchBox = node('textarea', '', 'draft');
+      pitchBox.value = item.pitch;
+      pitchBox.rows = 3;
+      pitchBox.setAttribute('aria-label', `Draft pitch for ${item.title}`);
+      card.append(pitchBox);
+      actions.append(
+        button(
+          'Copy pitch',
+          async () => {
+            await navigator.clipboard?.writeText(pitchBox.value).catch(() => undefined);
+          },
+          'btn sm primary',
+        ),
+      );
+    }
+    if (item.email) actions.append(link(`Email ${item.email}`, `mailto:${item.email}`, 'btn sm'));
+    else if (item.applyUrl) actions.append(link('Open apply link', item.applyUrl, 'btn sm'));
+    else if (item.authorProfile) actions.append(link(`Message ${item.author || 'Author'}`, item.authorProfile, 'btn sm'));
+  }
   if (due) actions.append(button('Done', () => update({ remindDays: null }, 'Reminder cleared.'), 'btn sm primary'));
   actions.append(
     button(
@@ -160,13 +192,14 @@ export function buildSaved(s: NetworkState): HTMLElement {
       node('b', 'Nothing remembered yet'),
       node(
         'span',
-        'Open any LinkedIn profile or job and press "Remember" at the bottom left of the page. Add a note, set a reminder, and track jobs you applied to here.',
+        'Click “Pitch & Save →” on any detected feed hiring post or “Remember” on a profile or job. Add notes, copy tailored pitches, and set follow-up reminders here.',
       ),
     );
     panel.append(e);
     return panel;
   }
   for (const [type, heading] of [
+    ['post', 'Feed hiring posts'],
     ['job', 'Jobs'],
     ['person', 'People'],
   ] as const) {

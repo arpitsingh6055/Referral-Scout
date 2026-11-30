@@ -24,10 +24,14 @@ export interface HiringPost {
   stipend: string;
   location: string;
   channel: ApplyChannel;
+  /** Concise scannable label describing how to act (e.g. "DM with CV", "Email CV", "Referral Link"). */
+  applyMethodLabel: string;
   /** Present when the post asks for an email application. */
   email: string;
   /** Present when the post points at a form or careers page. */
   applyUrl: string;
+  /** Critical candidate eligibility caveat or author rule (e.g. "Do not send a referral request if already applied"). */
+  warning: string;
   /** Short lines worth quoting back in the pitch, most specific first. */
   highlights: string[];
   /** 0–1. How confident the detector is that this is a hiring post at all. */
@@ -50,6 +54,8 @@ const HIRING_SIGNALS: RegExp[] = [
   /\bjoin\s+(?:our|my|the)\s+team\b/i,
   /\b(?:openings?|vacanc(?:y|ies))\s+(?:at|for|in)\b/i,
   /\bwe\s+have\s+an?\s+opening\b/i,
+  /\b(?:happy|glad|open)\s+to\s+(?:review|refer)\b[^.!?\n]{0,40}\b(?:profiles?|resumes?|cvs?|candidates?|referrals?)\b/i,
+  /\b(?:offering|open\s+for)\s+(?:job\s+)?referrals?\b/i,
 ];
 
 /*
@@ -102,10 +108,12 @@ export function hiringConfidence(raw: string): number {
   const text = tidy(raw);
   if (text.length < 20) return 0;
   if (NOT_HIRING.some(r => r.test(text))) return 0;
-  const signals = HIRING_SIGNALS.filter(r => r.test(text)).length;
-  if (!signals) return 0;
+  const hasCta = CTA_DM.test(text) || CTA_COMMENT.test(text) || CTA_EMAIL.test(text) || CTA_APPLY_LINK.test(text);
+  let signals = HIRING_SIGNALS.filter(r => r.test(text)).length;
+  if (!signals && !(hasCta && /#hiring\b/i.test(raw))) return 0;
+  if (!signals) signals = 1;
   let score = 0.5 + Math.min(signals - 1, 2) * 0.1;
-  if (CTA_DM.test(text) || CTA_COMMENT.test(text) || CTA_EMAIL.test(text) || CTA_APPLY_LINK.test(text)) score += 0.2;
+  if (hasCta) score += 0.2;
   if (EMAIL_RE.test(text)) score += 0.1;
   if (new RegExp(`\\b${ROLE_NOUN}\\b`, 'i').test(text)) score += 0.1;
   if (/\b(?:stipend|ctc|lpa|salary)\b/i.test(text)) score += 0.1;
@@ -137,6 +145,52 @@ function labelled(raw: string, labels: string[]): string {
 
 const TITLE_WORD = `[A-Za-z][A-Za-z0-9&/+.-]*`;
 
+const GENERIC_HASHTAGS = new Set([
+  'hiring',
+  'hiringnow',
+  'nowhiring',
+  'job',
+  'jobs',
+  'jobopening',
+  'jobopenings',
+  'career',
+  'careers',
+  'opportunity',
+  'opportunities',
+  'internship',
+  'internships',
+  'intern',
+  'fresher',
+  'freshers',
+  'recruitment',
+  'recruiting',
+  'referrals',
+  'referral',
+  'opentowork',
+  'jobsearch',
+  'consultingjobs',
+  'strategyandconsulting',
+  'managementconsulting',
+  'processreinvention',
+  'processexcellence',
+  'agenticai',
+  'generativeai',
+  'businesstransformation',
+  'automation',
+  'enterpriseai',
+  'techjobs',
+  'ai',
+  'genai',
+]);
+
+function splitCamelCaseTag(tag: string): string {
+  return tag
+    .replace(/^#/, '')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/\bAnd\b/g, '&')
+    .trim();
+}
+
 /** The advertised role. A labelled line wins; otherwise the phrase after "hiring" or "looking for". */
 export function extractRole(raw: string): string {
   const text = tidy(raw);
@@ -151,7 +205,10 @@ export function extractRole(raw: string): string {
     const found = capWords(tidy(re.exec(text)?.[1] ?? ''));
     if (found) return found;
   }
-  return '';
+  const roleTag = raw
+    .match(/#[A-Za-z0-9]+/g)
+    ?.find(tag => /(?:consulting|engineering|productmanagement|analytics|marketing|design|finance|operations|strategy)/i.test(tag));
+  return roleTag ? splitCamelCaseTag(roleTag) : '';
 }
 
 /** Trims a captured phrase to something that reads like a job title rather than half a sentence. */
@@ -181,8 +238,26 @@ export function extractCompany(raw: string, fallback = ''): string {
       break;
     }
   }
-  // "at our" / "at the" say nothing; fall back to whoever posted it.
-  return value && !/^(?:our|the|us|a|an)$/i.test(value) ? value : fallback;
+  // "at the..." / "with your..." / "with anyone..." say nothing; check "<Company> Careers" and company hashtags before falling back.
+  if (
+    value &&
+    !/^(?:our|the|us|me|you|a|an|my|this|that|their|his|her|your|either|anyone|someone|relevant|updated|exciting)\b/i.test(value)
+  ) {
+    return value;
+  }
+  const careersMatch = /\b([A-Z][A-Za-z0-9&.]{1,28})\s+Careers(?:\s+portal)?\b/.exec(raw);
+  if (careersMatch?.[1] && !/^(?:the|our|my|your)$/i.test(careersMatch[1])) return careersMatch[1];
+  const tags = raw.match(/#([A-Z][A-Za-z0-9]{1,30})/g) ?? [];
+  for (const t of tags) {
+    const cleanTag = t.slice(1);
+    if (
+      !GENERIC_HASHTAGS.has(cleanTag.toLowerCase()) &&
+      !/(?:jobs|hiring|careers|consulting|ai|transformation|automation)$/i.test(cleanTag)
+    ) {
+      return splitCamelCaseTag(cleanTag);
+    }
+  }
+  return fallback;
 }
 
 export function extractDuration(raw: string): string {
@@ -237,6 +312,45 @@ export function extractChannel(raw: string): { channel: ApplyChannel; email: str
   return { channel: 'unknown', email, applyUrl };
 }
 
+export function extractApplyMethodLabel(raw: string, channel: ApplyChannel): string {
+  const hasCvMention = /\b(?:cv|resume|r[ée]sum[ée]|portfolio)\b/i.test(raw);
+  if (channel === 'dm') return hasCvMention ? 'DM with CV' : 'DM to Apply';
+  if (channel === 'email') return 'Email CV';
+  if (channel === 'link') return /\breferral\b/i.test(raw) ? 'Referral Link' : 'Apply Link';
+  if (channel === 'comment') return 'Comment to Apply';
+  if (/\breferral|referring|refer\b/i.test(raw)) return 'Referral Open';
+  return 'Hiring Post';
+}
+
+const WARNING_PREFIX_RE = /^(?:important|note|please note|caveat|eligibility|disclaimer)\s*[:\-–]\s*(.+)$/i;
+const WARNING_BODY_RE =
+  /\b(?:do not|don['’]t|please do not|avoid|already applied|must not|cannot refer|final year|freshers?\s+(?:need not|do not|aren['’]t)|no\s+(?:calls?|cold\s+emails?))\b/i;
+
+/** Extracts critical author constraints (e.g. "Do not send a referral request if you already applied"). */
+export function extractWarning(raw: string): string {
+  const lines = raw
+    .split(/\r?\n+/)
+    .map(l => l.replace(DECORATION, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  for (const line of lines) {
+    const prefixed = WARNING_PREFIX_RE.exec(line);
+    if (prefixed?.[1] && prefixed[1].length >= 15) {
+      return prefixed[1].slice(0, 220).trim();
+    }
+  }
+  const sentences = raw
+    .replace(/\r?\n+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map(s => s.replace(DECORATION, ' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  for (const s of sentences) {
+    if (s.length >= 18 && WARNING_BODY_RE.test(s)) {
+      return s.replace(WARNING_PREFIX_RE, '$1').slice(0, 220).trim();
+    }
+  }
+  return '';
+}
+
 /** Short, concrete lines from the post, for quoting back so the pitch proves it was actually read. */
 export function extractHighlights(raw: string, limit = 3): string[] {
   return raw
@@ -244,6 +358,7 @@ export function extractHighlights(raw: string, limit = 3): string[] {
     .map(line => tidy(line))
     .filter(line => line.length >= 25 && line.length <= 140)
     .filter(line => !/^(?:we|i)\s*(?:'|’)?\s*(?:re|am|are)\s+hiring/i.test(line))
+    .filter(line => !WARNING_PREFIX_RE.test(line) && !WARNING_BODY_RE.test(line))
     .filter(line => !EMAIL_RE.test(line) && !URL_RE.test(line))
     .slice(0, limit);
 }
@@ -264,8 +379,10 @@ export function parseHiringPost(input: { text: string; authorName?: string; auth
     stipend: extractStipend(input.text),
     location: extractLocation(input.text),
     channel,
+    applyMethodLabel: extractApplyMethodLabel(input.text, channel),
     email,
     applyUrl,
+    warning: extractWarning(input.text),
     highlights: extractHighlights(input.text),
     confidence,
   };
@@ -274,4 +391,24 @@ export function parseHiringPost(input: { text: string; authorName?: string; auth
 /** One line for the capture card: "Marketing Intern · Yoga Bar · 3 months · ₹15,000/month". */
 export function summariseHiringPost(post: HiringPost): string {
   return [post.role || 'Role not stated', post.company, post.duration, post.stipend, post.location].filter(Boolean).join(' · ');
+}
+
+/** High-scannability strip copy for the Top Opportunity Spotlight Bar. */
+export function formatSpotlightSummary(
+  post: HiringPost,
+  authorName?: string,
+): {
+  headline: string;
+  meta: string;
+  actionLabel: string;
+} {
+  const companyPart = post.company || (authorName ? `${authorName}'s team` : '');
+  const rolePart = post.role || 'Hiring Opportunity';
+  const headline = companyPart ? `${companyPart} — ${rolePart}` : rolePart;
+  const metaParts = [post.location, post.duration, post.stipend].filter(Boolean);
+  return {
+    headline,
+    meta: metaParts.join(' · '),
+    actionLabel: post.applyMethodLabel,
+  };
 }

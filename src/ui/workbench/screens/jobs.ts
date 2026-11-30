@@ -128,8 +128,57 @@ function companyOverflowMenu(companyName: string, pinned: boolean, panelUrl: str
   return menu;
 }
 
+function feedPostsCard(ctx: Ctx): HTMLElement | null {
+  const posts = ctx.workspace?.feedPosts ?? [];
+  if (!posts.length) return null;
+  const rows = posts.map(post => {
+    const copyPitchBtn = button('Copy pitch', 'btn btn-sm btn-primary', async () => {
+      const value = post.pitch || post.subtitle || post.title;
+      const ok = await navigator.clipboard
+        ?.writeText(value)
+        .then(() => true)
+        .catch(() => false);
+      ctx.inform(ok ? `Pitch copied for ${post.title}.` : 'Select and copy the pitch text.');
+    });
+    const outLink = post.email
+      ? externalLink(`Email ${post.email}`, `mailto:${post.email}`, 'btn btn-sm')
+      : post.applyUrl
+        ? externalLink('Apply link', post.applyUrl, 'btn btn-sm')
+        : post.authorProfile
+          ? externalLink(`Open ${post.author || 'author'} DM`, post.authorProfile, 'btn btn-sm')
+          : null;
+    return div('company-group', [
+      div('company-group-head', [
+        div('row-title', [
+          div('inline', [
+            post.company ? text('span', 'row-company', post.company) : null,
+            pill(post.applyMethodLabel || 'Feed Hiring Post', 'violet'),
+            post.status && post.status !== 'saved' ? pill(post.status, 'green') : null,
+            text('span', 'cell-muted', `Saved ${ago(post.savedAt)}`),
+          ]),
+          externalLink(post.title, post.url, 'cell-strong cell-link'),
+          post.subtitle ? text('div', 'cell-muted', post.subtitle) : null,
+        ]),
+        div('inline', [
+          copyPitchBtn,
+          outLink,
+          copyLinkButton(post.url, 'Copy post'),
+          button('Remove', 'btn btn-sm btn-ghost', () => ctx.runNetwork({ kind: 'network', action: 'forget', url: post.url })),
+        ]),
+      ]),
+      post.warning ? div('note note-amber', [text('strong', '', 'Author rule: '), post.warning]) : null,
+      post.pitch ? div('note note-violet', [text('strong', '', 'Draft pitch: '), post.pitch]) : null,
+    ]);
+  });
+  return card('Captured Feed Hiring Posts', {
+    sub: 'Posts captured from your LinkedIn feed via Pitch & Save — including author instructions and tailored outreach pitches.',
+    body: rows,
+  });
+}
+
 export function jobs(ctx: Ctx): HTMLElement {
   const all = ctx.workspace?.jobs ?? [];
+  const capturedCard = feedPostsCard(ctx);
   const contacts = ctx.workspace?.contacts ?? [];
   const queuedUrls = new Set(ctx.view.queue.flatMap(q => [q.jobId, q.url].filter((v): v is string => !!v)));
   const pinnedSet = new Set(ctx.view.campaign?.referral.pinnedCompanies ?? []);
@@ -142,6 +191,7 @@ export function jobs(ctx: Ctx): HTMLElement {
   if (!all.length) {
     userSelectedFilter = false;
     const page = div('stack');
+    if (capturedCard) page.append(capturedCard);
     const search = ctx.workspace?.jobSearch;
     const linkedinConnected = !!ctx.workspace?.connections.linkedin;
     if (search?.status === 'finding') {
@@ -194,6 +244,7 @@ export function jobs(ctx: Ctx): HTMLElement {
   }
 
   const page = div('stack');
+  if (capturedCard) page.append(capturedCard);
   if (ctx.workspace?.jobSearch?.status === 'finding') {
     const search = ctx.workspace.jobSearch;
     const ranking = search.ranking;
