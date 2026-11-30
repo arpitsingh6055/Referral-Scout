@@ -1,0 +1,277 @@
+/*
+ * Hiring posts in the LinkedIn feed.
+ *
+ * A large share of early-career hiring never reaches a job board: a founder or manager writes "we're hiring a
+ * marketing intern, DM me" in the feed, and the whole application is a direct message. This module turns that
+ * unstructured post into something the rest of Referral Scout can treat like any other opportunity.
+ *
+ * Everything here is pure text work, deliberately. The DOM side of the feed is hostile to parsing — LinkedIn's
+ * 2026 markup has fully hashed class names and UUID `componentkey` values, so there is nothing stable to anchor
+ * field extraction to. Keeping the parser pure also means the hard part is unit-testable without a browser.
+ *
+ * Precision over recall is the rule. A false positive puts a pill on an ordinary post and makes the extension
+ * feel spammy on someone's own feed; a false negative just means the person captures it by hand.
+ */
+
+/** How the post tells candidates to apply. */
+export type ApplyChannel = 'dm' | 'email' | 'link' | 'comment' | 'unknown';
+
+export interface HiringPost {
+  /** The role as advertised, cleaned of emoji and decoration. Empty when the post never names one. */
+  role: string;
+  company: string;
+  duration: string;
+  stipend: string;
+  location: string;
+  channel: ApplyChannel;
+  /** Present when the post asks for an email application. */
+  email: string;
+  /** Present when the post points at a form or careers page. */
+  applyUrl: string;
+  /** Short lines worth quoting back in the pitch, most specific first. */
+  highlights: string[];
+  /** 0–1. How confident the detector is that this is a hiring post at all. */
+  confidence: number;
+}
+
+/* ------------------------------- detection ------------------------------- */
+
+const ROLE_NOUN =
+  '(?:intern(?:ship)?s?|engineer|developer|designer|manager|analyst|associate|executive|lead|consultant|marketer|writer|specialist|coordinator|architect|scientist|strategist|recruiter|accountant|trainee|fellow)';
+
+/** Any one of these is strong enough on its own. Each is a phrase people write when they are actually hiring. */
+const HIRING_SIGNALS: RegExp[] = [
+  /\b(?:we|i)\s*(?:'|’)?\s*(?:re|am|are)\s+hiring\b/i,
+  /\bnow hiring\b/i,
+  /\bhiring\s+(?:for\b|an?\b|\d|multiple\b)/i,
+  /\b(?:role|position|vacancy|opening|job)s?\s*:/i,
+  /\b(?:we|i)\s+(?:are|am)?\s*(?:looking|searching)\s+for\s+(?:an?\s+|\d+\s+|some\s+)?[\w\s/&-]{0,40}\b/i,
+  /\bapplications?\s+(?:are\s+)?open\b/i,
+  /\bjoin\s+(?:our|my|the)\s+team\b/i,
+  /\b(?:openings?|vacanc(?:y|ies))\s+(?:at|for|in)\b/i,
+  /\bwe\s+have\s+an?\s+opening\b/i,
+];
+
+/*
+ * Posts that read like hiring but are not. "Thrilled to share that I have joined" is the single most common false
+ * positive in a job seeker's feed, and congratulation posts quote the role title constantly.
+ */
+const NOT_HIRING: RegExp[] = [
+  /\b(?:excited|thrilled|happy|delighted|proud|pleased)\s+to\s+(?:share|announce)\b[^.!?]{0,80}\b(?:i|we)\s*(?:'|’)?\s*(?:ve|have)?\s*(?:joined|started|accepted|begun)\b/i,
+  /\bi\s*(?:'|’)?\s*(?:m|am)\s+(?:excited|thrilled|happy)\s+to\s+(?:share|announce)\s+that\s+i\s+(?:have\s+)?(?:joined|started|accepted)\b/i,
+  /\bcongratulations\b/i,
+  /\bhiring\s+freeze\b/i,
+  /\b(?:laid\s+off|layoffs?)\b/i,
+  /\b(?:open\s+to\s+work|looking\s+for\s+(?:a\s+)?(?:new\s+)?(?:job|role|opportunit))/i,
+  /\bi\s+am\s+(?:currently\s+)?(?:seeking|searching\s+for)\b/i,
+];
+
+/** Phrases that say how to apply. Having one raises confidence a lot: it means the post expects a response. */
+const CTA_DM =
+  /\b(?:dm|pm|inbox|message)\s+(?:me|us)\b|\bdrop\s+(?:me\s+)?a\s+(?:dm|message)\b|\bdm\s+to\s+apply\b|\breach\s+out\s+(?:to\s+me|directly)\b/i;
+const CTA_COMMENT = /\bcomment\s+(?:["“']?interested|below|"?\+1"?|your)\b|\bdrop\s+a\s+comment\b|\bcomment\s+["“']?interested/i;
+const CTA_EMAIL =
+  /\b(?:send|share|mail|email|write)\b[^.!?\n]{0,40}\b(?:cv|resume|r[ée]sum[ée]|profile|application)\b|\b(?:cv|resume)s?\s+(?:to|at)\b/i;
+const CTA_APPLY_LINK = /\bapply\s+(?:here|now|via|through|at|using)\b|\bform\s+(?:link|below)\b|\blink\s+in\s+(?:comments?|bio)\b/i;
+
+const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
+const URL_RE = /\bhttps?:\/\/[^\s<>()"']+/gi;
+const FORM_HOST =
+  /(?:forms\.gle|docs\.google\.com\/forms|airtable\.com|typeform\.com|tally\.so|notion\.site|lnkd\.in|zohorecruit|greenhouse\.io|lever\.co|workable\.com)/i;
+
+/** Decoration people put in feed posts. Stripped before any field is read. */
+const DECORATION = /[\u{1F000}-\u{1FAFF}\u{2190}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu;
+
+const tidy = (s: string): string =>
+  s
+    .replace(DECORATION, ' ')
+    .replace(/[|•·▪►▶→*#]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** True when the text reads like someone advertising a role they want applicants for. */
+export function isHiringPost(raw: string): boolean {
+  return hiringConfidence(raw) >= 0.5;
+}
+
+/**
+ * 0–1 confidence. A single hiring phrase gets to 0.5 — enough to show the pill. A call to action, a named role or
+ * a stipend each add to it, because posts carrying those are almost never anything else.
+ */
+export function hiringConfidence(raw: string): number {
+  const text = tidy(raw);
+  if (text.length < 20) return 0;
+  if (NOT_HIRING.some(r => r.test(text))) return 0;
+  const signals = HIRING_SIGNALS.filter(r => r.test(text)).length;
+  if (!signals) return 0;
+  let score = 0.5 + Math.min(signals - 1, 2) * 0.1;
+  if (CTA_DM.test(text) || CTA_COMMENT.test(text) || CTA_EMAIL.test(text) || CTA_APPLY_LINK.test(text)) score += 0.2;
+  if (EMAIL_RE.test(text)) score += 0.1;
+  if (new RegExp(`\\b${ROLE_NOUN}\\b`, 'i').test(text)) score += 0.1;
+  if (/\b(?:stipend|ctc|lpa|salary)\b/i.test(text)) score += 0.1;
+  return Math.min(1, Number(score.toFixed(2)));
+}
+
+/* ------------------------------- extraction ------------------------------- */
+
+/**
+ * Pulls `Label: value` out of a post.
+ *
+ * Line-aware on purpose: posts put each field on its own line, and collapsing the text first makes "Role:" run
+ * straight into the next label ("International Marketing Intern Duration: 3 months"). Decoration is stripped per
+ * line, and an inline match stops before the next `Something:` so a one-line post still parses.
+ */
+function labelled(raw: string, labels: string[]): string {
+  const lines = raw.split(/\r?\n/).map(line => line.replace(DECORATION, ' ').replace(/[|•·▪►▶→*#]+/g, ' '));
+  for (const label of labels) {
+    for (const line of lines) {
+      const m = new RegExp(`\\b${label}\\b\\s*[:\\-–]\\s*(.+)$`, 'i').exec(line.trim());
+      if (!m) continue;
+      // Stop at a following label so a single-line post does not swallow the rest of the fields.
+      const value = tidy(String(m[1]).split(/\s+(?=[A-Za-z][A-Za-z ]{2,20}\s*:)/)[0] ?? '').slice(0, 60);
+      if (value) return value.replace(/[.,;]+$/, '').trim();
+    }
+  }
+  return '';
+}
+
+const TITLE_WORD = `[A-Za-z][A-Za-z0-9&/+.-]*`;
+
+/** The advertised role. A labelled line wins; otherwise the phrase after "hiring" or "looking for". */
+export function extractRole(raw: string): string {
+  const text = tidy(raw);
+  const byLabel = labelled(raw, ['role', 'position', 'profile', 'designation', 'job title', 'opening']);
+  if (byLabel) return capWords(byLabel);
+  const patterns = [
+    new RegExp(`\\bhiring\\s+(?:for\\s+)?(?:an?\\s+|\\d+\\s+)?((?:${TITLE_WORD}\\s+){0,4}${ROLE_NOUN}s?)`, 'i'),
+    new RegExp(`\\blooking\\s+for\\s+(?:an?\\s+|\\d+\\s+)?((?:${TITLE_WORD}\\s+){0,4}${ROLE_NOUN}s?)`, 'i'),
+    new RegExp(`\\b((?:${TITLE_WORD}\\s+){0,4}${ROLE_NOUN}s?)\\s+(?:role|position|opening)\\b`, 'i'),
+  ];
+  for (const re of patterns) {
+    const found = capWords(tidy(re.exec(text)?.[1] ?? ''));
+    if (found) return found;
+  }
+  return '';
+}
+
+/** Trims a captured phrase to something that reads like a job title rather than half a sentence. */
+const FIELD_LABEL = /^(?:role|position|duration|stipend|salary|ctc|location|company|profile|experience|apply|mode|type)$/i;
+function capWords(value: string): string {
+  const words = value.split(/\s+/).filter(Boolean).slice(0, 6);
+  while (words.length && /^(?:a|an|the|our|my|some|are|is|we|i|for|to|at)$/i.test(words[0] ?? '')) words.shift();
+  // A following field label belongs to the next field, never to this one.
+  while (words.length > 1 && FIELD_LABEL.test(String(words[words.length - 1]).replace(/:$/, ''))) words.pop();
+  return words
+    .join(' ')
+    .replace(/[.,;:]+$/, '')
+    .trim();
+}
+
+export function extractCompany(raw: string, fallback = ''): string {
+  const byLabel = labelled(raw, ['company', 'organisation', 'organization', 'startup', 'firm']);
+  if (byLabel) return byLabel;
+  // Per line, so "at Yoga Bar" cannot run into the "Role:" line underneath it.
+  const re = new RegExp(`\\b(?:at|@|with|join)\\s+((?:${TITLE_WORD}\\s*){1,4})`, 'i');
+  let value = '';
+  for (const line of raw.split(/\r?\n/)) {
+    const hit = re.exec(tidy(line));
+    const found = capWords(tidy(hit?.[1] ?? ''));
+    if (found) {
+      value = found;
+      break;
+    }
+  }
+  // "at our" / "at the" say nothing; fall back to whoever posted it.
+  return value && !/^(?:our|the|us|a|an)$/i.test(value) ? value : fallback;
+}
+
+export function extractDuration(raw: string): string {
+  const text = tidy(raw);
+  const byLabel = labelled(raw, ['duration', 'tenure', 'period', 'commitment', 'length']);
+  if (byLabel) return byLabel;
+  const span = /\b(\d{1,2})\s*(?:-|–|to)\s*(\d{1,2})\s*(month|week)s?\b/i.exec(text);
+  if (span) return `${span[1]}–${span[2]} ${String(span[3]).toLowerCase()}s`;
+  const single = /\b(\d{1,2})\s*(month|week)s?\b/i.exec(text);
+  if (single) return `${single[1]} ${String(single[2]).toLowerCase()}${Number(single[1]) === 1 ? '' : 's'}`;
+  if (/\bfull[\s-]?time\b/i.test(text)) return 'Full-time';
+  if (/\bpart[\s-]?time\b/i.test(text)) return 'Part-time';
+  return '';
+}
+
+export function extractStipend(raw: string): string {
+  const text = tidy(raw);
+  const byLabel = labelled(raw, ['stipend', 'salary', 'ctc', 'compensation', 'pay', 'package']);
+  if (byLabel) return byLabel;
+  const money =
+    /(?:₹|rs\.?|inr|\$)\s?[\d,]+(?:\s*(?:-|–|to)\s*(?:₹|rs\.?|inr|\$)?\s?[\d,]+)?(?:\s*(?:\/|per\s+)?(?:month|mo|year|annum|pa))?/i.exec(
+      text,
+    );
+  if (money) return tidy(money[0]);
+  const lpa = /\b\d{1,3}(?:\.\d)?\s*(?:lpa|lakhs?\s+per\s+annum)\b/i.exec(text);
+  return lpa ? tidy(lpa[0]) : '';
+}
+
+export function extractLocation(raw: string): string {
+  const text = tidy(raw);
+  const byLabel = labelled(raw, ['location', 'based in', 'office', 'work mode', 'mode']);
+  if (byLabel) return byLabel;
+  const mode = /\b(remote|hybrid|on-?site|work from home|wfh)\b/i.exec(text);
+  return mode ? tidy(mode[0]) : '';
+}
+
+/** How the post wants applicants to respond, and the address or link that goes with it. */
+export function extractChannel(raw: string): { channel: ApplyChannel; email: string; applyUrl: string } {
+  const text = tidy(raw);
+  const email = EMAIL_RE.exec(text)?.[0] ?? '';
+  const urls = (text.match(URL_RE) ?? []).filter(u => !/linkedin\.com\/(?:feed|posts|in)\b/i.test(u));
+  const applyUrl = urls.find(u => FORM_HOST.test(u)) ?? urls[0] ?? '';
+
+  // Order matters: an explicit instruction beats the mere presence of an address or link.
+  if (CTA_DM.test(text)) return { channel: 'dm', email, applyUrl };
+  if (email && (CTA_EMAIL.test(text) || new RegExp(`\\b(?:to|at)\\s+${email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(text)))
+    return { channel: 'email', email, applyUrl };
+  if (CTA_COMMENT.test(text)) return { channel: 'comment', email, applyUrl };
+  if (applyUrl && CTA_APPLY_LINK.test(text)) return { channel: 'link', email, applyUrl };
+  if (email) return { channel: 'email', email, applyUrl };
+  if (applyUrl) return { channel: 'link', email, applyUrl };
+  return { channel: 'unknown', email, applyUrl };
+}
+
+/** Short, concrete lines from the post, for quoting back so the pitch proves it was actually read. */
+export function extractHighlights(raw: string, limit = 3): string[] {
+  return raw
+    .split(/\n+|(?<=[.!?])\s+/)
+    .map(line => tidy(line))
+    .filter(line => line.length >= 25 && line.length <= 140)
+    .filter(line => !/^(?:we|i)\s*(?:'|’)?\s*(?:re|am|are)\s+hiring/i.test(line))
+    .filter(line => !EMAIL_RE.test(line) && !URL_RE.test(line))
+    .slice(0, limit);
+}
+
+/**
+ * The whole post, parsed. Returns null when the text does not read like hiring, so callers can use this as both
+ * the test and the extractor.
+ */
+export function parseHiringPost(input: { text: string; authorName?: string; authorHeadline?: string }): HiringPost | null {
+  const confidence = hiringConfidence(input.text);
+  if (confidence < 0.5) return null;
+  const companyFromHeadline = /\b(?:at|@)\s+([A-Z][\w&.\- ]{1,40})/.exec(input.authorHeadline ?? '')?.[1]?.trim() ?? '';
+  const { channel, email, applyUrl } = extractChannel(input.text);
+  return {
+    role: extractRole(input.text),
+    company: extractCompany(input.text, companyFromHeadline),
+    duration: extractDuration(input.text),
+    stipend: extractStipend(input.text),
+    location: extractLocation(input.text),
+    channel,
+    email,
+    applyUrl,
+    highlights: extractHighlights(input.text),
+    confidence,
+  };
+}
+
+/** One line for the capture card: "Marketing Intern · Yoga Bar · 3 months · ₹15,000/month". */
+export function summariseHiringPost(post: HiringPost): string {
+  return [post.role || 'Role not stated', post.company, post.duration, post.stipend, post.location].filter(Boolean).join(' · ');
+}

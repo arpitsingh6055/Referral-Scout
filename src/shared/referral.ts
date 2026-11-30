@@ -466,6 +466,60 @@ export function pickCompany(rows: { name: string; url: string; lines: string[] }
  * ChatGPT reads the last 8 messages (with [Me]/[Them] attribution & timestamps), contact role/company,
  * matched job openings at that company, and candidate CV highlights to produce a crisp 2–4 sentence DM.
  */
+/*
+ * The opener for a feed hiring post.
+ *
+ * These are not job-board applications: the recipient wrote the post themselves, often minutes ago, and they can
+ * tell instantly whether a reply actually read it. So the opener quotes the post's own specifics — the role, the
+ * company, and one concrete detail — and then gets out of the way. Deterministic, because this is the first line
+ * a founder sees and it should not depend on an AI call succeeding.
+ */
+export function hiringPostOpener(input: {
+  me: string;
+  about?: string;
+  authorFirstName: string;
+  post: { role: string; company: string; highlights: string[]; channel: string };
+}): string {
+  const { role, company, highlights } = input.post;
+  const what = role ? `the ${role} role` : 'the role you posted about';
+  const where = company ? ` at ${company}` : '';
+  const detail = highlights[0] ? ` The ${trimDetail(highlights[0])} part is what caught my eye.` : '';
+  const who = input.about?.trim() ? ` I'm ${trimDetail(input.about.trim(), 18)}.` : '';
+  return `Hi ${input.authorFirstName}, saw your post about ${what}${where}.${detail}${who} Happy to send my CV if useful.`;
+}
+
+/** Keeps a quoted fragment short enough to read as a clause rather than a paste. */
+function trimDetail(value: string, words = 12): string {
+  const parts = value.split(/\s+/).filter(Boolean);
+  const cut = parts
+    .slice(0, words)
+    .join(' ')
+    .replace(/[.,;:]+$/, '');
+  return parts.length > words ? `${cut}…` : cut;
+}
+
+/** Context block describing a captured feed post, for the ChatGPT draft path. */
+export function hiringPostContext(post: {
+  role: string;
+  company: string;
+  duration: string;
+  stipend: string;
+  location: string;
+  channel: string;
+  highlights: string[];
+}): string {
+  return [
+    'HIRING POST (the recipient wrote this themselves — quote its specifics, never invent any):',
+    `- Role: ${post.role || 'not stated'}`,
+    `- Company: ${post.company || 'not stated'}`,
+    ...(post.duration ? [`- Duration: ${post.duration}`] : []),
+    ...(post.stipend ? [`- Stipend: ${post.stipend}`] : []),
+    ...(post.location ? [`- Location: ${post.location}`] : []),
+    `- How they asked people to apply: ${post.channel}`,
+    ...(post.highlights.length ? [`- Lines from the post: ${JSON.stringify(post.highlights)}`] : []),
+  ].join('\n');
+}
+
 export function replyPrompt(input: {
   me: string;
   about: string;

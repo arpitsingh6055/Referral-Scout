@@ -37,7 +37,7 @@ export type NetworkProfile = z.infer<typeof networkProfileSchema>;
 /** A person or job the user chose to remember from a LinkedIn page, with their own note. */
 export const savedItemSchema = z
   .object({
-    type: z.enum(['person', 'job']),
+    type: z.enum(['person', 'job', 'post']),
     url: z.string().max(300),
     title: z.string().trim().min(1).max(200),
     subtitle: z.string().max(500).default(''),
@@ -45,7 +45,14 @@ export const savedItemSchema = z
     relation: z.enum(['connected', 'pending', 'not-connected', 'follow-only', 'unknown']).optional(),
     note: z.string().max(300).default(''),
   })
-  .refine(i => (i.type === 'person' ? profileUrl(i.url) === i.url : /^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(i.url)));
+  .refine(i =>
+    i.type === 'person'
+      ? profileUrl(i.url) === i.url
+      : i.type === 'post'
+        ? // A hiring post lives in the feed, not on the jobs board, so it has its own address shapes.
+          /^https:\/\/www\.linkedin\.com\/(?:feed\/update\/urn:li:(?:activity|share|ugcPost):\d+\/?|posts\/[\w-]+)/.test(i.url)
+        : /^https:\/\/www\.linkedin\.com\/jobs\/view\/\d+\/$/.test(i.url),
+  );
 export const jobStatuses = ['saved', 'applied', 'interviewing', 'offer', 'rejected'] as const;
 export type JobStatus = (typeof jobStatuses)[number];
 export type SavedItem = z.infer<typeof savedItemSchema> & {
