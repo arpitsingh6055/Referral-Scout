@@ -541,12 +541,24 @@ export function replyPrompt(input: {
         ...(j.fitNote ? { fitNote: j.fitNote } : {}),
       })),
   ].slice(0, 3);
+  /*
+   * A first message and a mid-thread reply are not the same shape, and treating them as one is what made drafts
+   * read long. A first message has to carry a greeting and a one-line introduction, because the recipient has no
+   * idea who this is; a reply needs neither, because they already know. Splitting the budget lets the opener keep
+   * the courtesies it genuinely needs while every later message gets shorter than it used to be.
+   */
+  const isFirstMessage = recentMessages.length === 0;
+  const openingRule = isFirstMessage
+    ? `- OPENING (this is the FIRST message): begin with "Hi ${first}," then ONE clause introducing ${input.me} — who they are and what they are looking for — then the ask. Those three parts only.`
+    : `- OPENING (mid-thread): no greeting and no re-introduction. ${first} already knows who this is, so open on the substance.`;
   const lengthRule =
     input.tweak === 'shorter'
       ? '- Length (SHORTER): 10 to 25 words max (1 to 2 crisp sentences).'
       : input.tweak === 'warmer'
-        ? '- Length & Tone (WARMER): 20 to 45 words (2 to 3 natural, friendly sentences without flattery).'
-        : '- Length: 15 to 45 words total (2 to 4 short sentences max). Never write paragraphs or walls of text.';
+        ? '- Length & Tone (WARMER): 20 to 40 words (2 to 3 natural, friendly sentences without flattery).'
+        : isFirstMessage
+          ? '- Length: 35 to 55 words. That budget covers the greeting, the one-line introduction and the ask — nothing else belongs in it.'
+          : '- Length: 12 to 35 words (1 to 3 short sentences). A reply is shorter than an opener; say the one thing that moves this forward.';
   const transcriptLines = recentMessages.map(m => {
     const tag = m.mine ? '[Me]' : '[Them]';
     const who = m.mine ? input.me : input.person.name;
@@ -581,7 +593,9 @@ export function replyPrompt(input: {
     '',
     '3) STRICT ANTI-CLICHÉ & DM STYLE RULES:',
     lengthRule,
-    '- Natural LinkedIn DM tone: skip "Hi <Name>," if already mid-conversation in the same session; never end with email sign-offs ("Best regards", "Sincerely").',
+    openingRule,
+    '- Every sentence must carry information. Cut anything that only fills space: no pleasantries beyond the greeting, no restating what they just said, no explaining why you are messaging before you say what you want, and no closing line that adds nothing ("Looking forward to hearing from you", "Thanks in advance", "Any help would be appreciated").',
+    '- Never end with an email sign-off ("Best regards", "Sincerely", "Warm regards"). A LinkedIn DM just stops.',
     '- BANNED PHRASES: Never write "I hope this message finds you well", "thrilled to express my interest", "synergy", "I really appreciate your time and consideration", "Any guidance would be really appreciated", "Is there anything else you need from me?", bullet-point lists, groveling, flattery, phone numbers, emails, or emojis unless they used them.',
     cvRule,
     '- Do not paste the CV text; the seeker attaches it themselves.',

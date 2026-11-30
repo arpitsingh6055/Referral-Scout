@@ -72,7 +72,7 @@ it('gives ChatGPT the conversation, the job and the rules for the reply', () => 
     'rather than inventing it',
     '{"reply": the message text}',
     'attaches it themselves',
-    '15 to 45 words',
+    '12 to 35 words',
     'CV ON FIRST SUBSTANTIVE REPLY',
     '[Me] Arpit Singh',
     '[Them] Ananya Rao',
@@ -398,4 +398,42 @@ it('keeps LinkedIn’s presence indicator out of the recipient name and the head
   expect(thread!.name).toBe('Prerona Dutta');
   expect(thread!.headline ?? '').not.toMatch(/status is/i);
   expect(thread!.headline ?? '').toContain('HR Generalist');
+});
+
+/*
+ * A first message and a mid-thread reply are different shapes. Treating them as one budget is what made drafts
+ * read long: every reply carried room for courtesies it did not need, and the opener had no instruction to
+ * actually introduce the sender.
+ */
+it('asks for a greeting and a one-line intro on a first message, and neither on a reply', () => {
+  const base = {
+    me: 'Arpit Singh',
+    about: 'MBA student at IMT',
+    roles: ['Product Management internship'],
+    person: { name: 'Prerona Dutta', headline: 'HR Generalist at Venxr' },
+  };
+  const opener = replyPrompt({ ...base, messages: [] });
+  expect(opener).toMatch(/FIRST message/);
+  expect(opener).toMatch(/"Hi Prerona,"/);
+  expect(opener).toMatch(/introducing Arpit Singh/);
+  expect(opener).toMatch(/35 to 55 words/);
+
+  const reply = replyPrompt({ ...base, messages: [{ mine: false, text: 'Sure, send me the role.' }] });
+  expect(reply).toMatch(/mid-thread/i);
+  expect(reply).toMatch(/no greeting and no re-introduction/i);
+  expect(reply).toMatch(/12 to 35 words/);
+  expect(reply).not.toMatch(/35 to 55 words/);
+});
+
+it('bans filler and email sign-offs in every draft', () => {
+  const p = replyPrompt({
+    me: 'Arpit Singh',
+    about: 'MBA student',
+    roles: ['Product Management internship'],
+    person: { name: 'Prerona Dutta', headline: 'HR Generalist' },
+    messages: [{ mine: false, text: 'Hello' }],
+  });
+  expect(p).toMatch(/Looking forward to hearing from you/);
+  expect(p).toMatch(/Thanks in advance/);
+  expect(p).toMatch(/A LinkedIn DM just stops/);
 });
