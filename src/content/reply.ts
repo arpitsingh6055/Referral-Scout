@@ -28,28 +28,211 @@ export interface OpenThread {
 const textOf = (e: Element | null | undefined): string => (e?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const inPath = (href: string): string => /\/in\/([^/?#]+)/.exec(href)?.[1] ?? '';
 
+const EDITOR_SELECTOR = '.msg-form__contenteditable, [role="textbox"][contenteditable="true"]';
+const EXCLUDED_SCOPE =
+  '.msg-conversations-container, .msg-conversations-container__conversations-list, .msg-s-event-listitem, .msg-s-message-list, nav, aside';
+const GENERIC_THREAD_TITLE =
+  /^(?:new\s+message|new\s+conversation|messaging|messages?|write\s+a\s+message|compose|type\s+a\s+name(?:\s+or\s+multiple\s+names)?|to|connect|linkedin(?:\s+member)?|profile(?:\s+photo)?|photo|avatar)$/i;
+const DEGREE_SUFFIX = /\s*[·•]\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?\s*$/i;
+const DEGREE_ONLY = /^[·•]?\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?$/i;
+
+const isRecipientScope = (el: Element): boolean => !el.closest(EXCLUDED_SCOPE);
+
+function editorIn(scope: ParentNode): HTMLElement | null {
+  return (
+    [...scope.querySelectorAll<HTMLElement>(EDITOR_SELECTOR)].find(
+      e => !e.hasAttribute('aria-autocomplete') && !e.closest('[aria-hidden="true"], [hidden]'),
+    ) ?? null
+  );
+}
+
+function cleanName(raw: string): string {
+  const s = raw
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^view\s+/i, '')
+    .replace(/[’']s?\s*profile(?:\s+photo)?\s*$/i, '')
+    .replace(/^remove\s+/i, '')
+    .replace(/\s+remove\s+.+$/i, '')
+    .replace(/[×✕✖]+/g, '')
+    .replace(/\s*status\s+is\s+(?:offline|online|reachable)\s*$/i, '')
+    .replace(DEGREE_SUFFIX, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return s && !GENERIC_THREAD_TITLE.test(s) ? s : '';
+}
+
+function slugMatchesName(slug: string, name: string): boolean {
+  let decoded = slug;
+  try {
+    decoded = decodeURIComponent(slug);
+  } catch {
+    /* keep raw slug */
+  }
+  const s = decoded.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const parts = name
+    .toLowerCase()
+    .split(/\s+/)
+    .map(p => p.replace(/[^a-z0-9]/g, ''))
+    .filter(p => p.length >= 2);
+  if (!s || !parts.length) return false;
+  const joined = parts.join('');
+  return s === joined || s.startsWith(joined) || parts.every(p => s.includes(p));
+}
+
+function matchesOpenProfile(name: string, slug: string): boolean {
+  if (!slug || slug.toLowerCase() === 'me') return false;
+  const heading =
+    typeof document !== 'undefined'
+      ? cleanName(textOf(document.querySelector('[componentkey$="Topcard"] h1, [componentkey$="Topcard"] h2, main h1')))
+      : '';
+  if (heading) return heading.replace(/[^a-z0-9]/gi, '').toLowerCase() === name.replace(/[^a-z0-9]/gi, '').toLowerCase();
+  return slugMatchesName(slug, name);
+}
+
+function threadContainer(scope: ParentNode, chatWindow: boolean): ParentNode {
+  if (chatWindow) return scope;
+  return (
+    scope.querySelector('.msg-thread, .msg-convo-wrapper') ??
+    scope.querySelector('.scaffold-layout__detail') ??
+    scope.querySelector('main, [role="main"]') ??
+    scope
+  );
+}
+
+function recipientName(scope: ParentNode, links: HTMLAnchorElement[]): string {
+  const tryElements = (selector: string): string => {
+    for (const el of scope.querySelectorAll(selector)) {
+      if (!isRecipientScope(el)) continue;
+      const n = cleanName(textOf(el));
+      if (n) return n;
+    }
+    return '';
+  };
+
+  // 1. Conversation entity lockup title, header title (excluding "New message"), or recipient link text.
+  const direct =
+    tryElements('.msg-entity-lockup__entity-title') ||
+    tryElements('.artdeco-entity-lockup__title') ||
+    tryElements('.msg-overlay-bubble-header__title') ||
+    tryElements('header h2, h2');
+  if (direct) return direct;
+  for (const a of links) {
+    const n = cleanName(textOf(a)) || cleanName(a.getAttribute('aria-label') ?? '');
+    if (n) return n;
+  }
+
+  // 2. Compose "To" recipient pills / dismiss buttons ("Remove Jim Kim").
+  for (const pill of scope.querySelectorAll(
+    '.artdeco-pill, .msg-connections-typeahead__recipient-pill, [class*="typeahead"] [class*="pill"], [class*="recipient"] [class*="pill"]',
+  )) {
+    if (!isRecipientScope(pill)) continue;
+    const inner = [...pill.querySelectorAll('.artdeco-pill__text, [class*="pill__text"], span')]
+      .filter(s => !s.closest('button'))
+      .map(s => cleanName(textOf(s)))
+      .find(Boolean);
+    const n = inner || cleanName(textOf(pill));
+    if (n) return n;
+  }
+  for (const btn of scope.querySelectorAll('button[aria-label], [role="button"][aria-label]')) {
+    if (!isRecipientScope(btn) || btn.closest('.msg-form')) continue;
+    const aria = (btn.getAttribute('aria-label') ?? '').trim();
+    if (!/^remove\s+/i.test(aria) || /(?:attachment|file|photo|image|gif|video|media|preview)/i.test(aria)) continue;
+    const n = cleanName(aria);
+    if (n) return n;
+  }
+
+  // 3. Empty-thread profile card ("Jim Kim · 1st") or avatar alt text in the compose body.
+  const degreeMatch = [...scope.querySelectorAll('p, div, span, a, strong, h1, h2, h3')]
+    .filter(el => isRecipientScope(el) && !el.closest('.msg-form, header, .msg-overlay-bubble-header'))
+    .reverse();
+  for (const el of degreeMatch) {
+    const t = textOf(el);
+    const m = /^(.{2,100}?)\s*[·•]\s*(?:1st|2nd|3rd|\d+(?:st|nd|rd|th))(?:\+)?$/i.exec(t);
+    if (m) {
+      const n = cleanName(m[1]!);
+      if (n) return n;
+    }
+  }
+  for (const img of scope.querySelectorAll<HTMLImageElement>('img[alt]')) {
+    if (!isRecipientScope(img) || img.closest('.msg-form, header, .msg-overlay-bubble-header')) continue;
+    const n = cleanName(img.alt);
+    if (n) return n;
+  }
+  return '';
+}
+
+function recipientHeadline(scope: ParentNode, name: string): string {
+  for (const el of scope.querySelectorAll(
+    '.msg-entity-lockup__entity-info, .msg-entity-lockup__subtitle, .artdeco-entity-lockup__subtitle, .msg-overlay-bubble-header__subtitle',
+  )) {
+    if (!isRecipientScope(el)) continue;
+    const t = textOf(el);
+    if (t && !DEGREE_ONLY.test(t) && cleanName(t) !== name && !GENERIC_THREAD_TITLE.test(t)) return t;
+  }
+
+  // Fallback for obfuscated-class empty-thread cards: find "Jim Kim · 1st" or name node and read the next line.
+  const markers = [...scope.querySelectorAll('p, div, span, a, strong, h1, h2, h3')].filter(
+    el => isRecipientScope(el) && !el.closest('.msg-form, header, .msg-overlay-bubble-header, .artdeco-pill, [class*="pill"]'),
+  );
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const withDegree = new RegExp(`^${escaped}\\s*[·•]\\s*(?:1st|2nd|3rd|\\d+(?:st|nd|rd|th))(?:\\+)?$`, 'i');
+  const exactName = new RegExp(`^${escaped}$`, 'i');
+  const reversed = [...markers].reverse();
+  const anchor = reversed.find(el => withDegree.test(textOf(el))) ?? reversed.find(el => exactName.test(textOf(el)));
+  for (let card = anchor?.parentElement ?? null, depth = 0; card && card !== scope && depth < 3; card = card.parentElement, depth++) {
+    for (const candidate of card.querySelectorAll('p, div, span')) {
+      if (
+        candidate === anchor ||
+        candidate.contains(anchor!) ||
+        anchor!.contains(candidate) ||
+        !isRecipientScope(candidate) ||
+        candidate.closest('.msg-form, header, .msg-overlay-bubble-header, .artdeco-pill, [class*="pill"]')
+      )
+        continue;
+      const t = textOf(candidate);
+      if (t.length >= 4 && t.length <= 300 && t !== name && cleanName(t) !== name && !DEGREE_ONLY.test(t) && !GENERIC_THREAD_TITLE.test(t))
+        return t;
+    }
+  }
+  return '';
+}
+
 /** Who a conversation is with and what has been said, oldest first, read from the page or from one chat window. */
 export function readThread(scope: ParentNode, path: string, chatWindow = false): OpenThread | null {
+  const activeScope = threadContainer(scope, chatWindow);
+  const hasComposer = !!editorIn(activeScope);
   if (!chatWindow && !path.startsWith('/messaging/thread/')) return null;
-  // On the full page only the conversation's own header link counts: the site's top bar links to your own profile.
-  const links = [
-    ...scope.querySelectorAll<HTMLAnchorElement>(
+  const validProfileLink = (a: HTMLAnchorElement): boolean => {
+    if (!isRecipientScope(a)) return false;
+    const href = a.getAttribute('href') ?? '';
+    const slug = inPath(href);
+    return !!slug && slug.toLowerCase() !== 'me' && !/\/edit\/intro/.test(href);
+  };
+  // On the full page prioritize the conversation's own header link so top-bar/sidebar links never leak in.
+  const headerLinks = [
+    ...activeScope.querySelectorAll<HTMLAnchorElement>(
       chatWindow
         ? 'a.msg-thread__link-to-profile, header a[href*="/in/"], .msg-overlay-bubble-header a[href*="/in/"]'
         : 'a.msg-thread__link-to-profile',
     ),
-  ];
+  ].filter(validProfileLink);
+  const links =
+    headerLinks.length > 0
+      ? headerLinks
+      : chatWindow || hasComposer
+        ? [...activeScope.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')].filter(validProfileLink)
+        : [];
   const slugs = links.map(a => inPath(a.getAttribute('href') ?? '')).filter(Boolean);
+  const name = recipientName(activeScope, links);
+  if (!name) return null;
   // An encoded member id starts with "ACoA"; anything else is the person's own profile name.
-  const id = slugs.find(s => /^ACoA/.test(s)) ?? '',
-    own = slugs.find(s => !/^ACoA/.test(s));
-  const name = textOf(scope.querySelector('.msg-entity-lockup__entity-title, .msg-overlay-bubble-header__title')) || textOf(links[0]);
-  if (!name || (!id && !own)) return null;
-  const headline = textOf(
-    scope.querySelector(
-      '.msg-entity-lockup__entity-info, .msg-entity-lockup__subtitle, .artdeco-entity-lockup__subtitle, .msg-overlay-bubble-header__subtitle',
-    ),
-  );
+  const queryRecipient = !chatWindow ? (/[?&]recipient=(ACoA[^&#]+)/i.exec(path)?.[1] ?? '') : '';
+  const id = slugs.find(s => /^ACoA/.test(s)) ?? queryRecipient;
+  const pageSlug = chatWindow ? inPath(path) : '';
+  const own = slugs.find(s => !/^ACoA/.test(s)) ?? (matchesOpenProfile(name, pageSlug) ? pageSlug : undefined);
+  if (!id && !own && !hasComposer) return null;
+  const headline = recipientHeadline(activeScope, name);
   const messages: ThreadMessage[] = [];
   let currentDay = '';
   for (const el of scope.querySelectorAll('.msg-s-message-list__time-heading, .msg-s-event-listitem')) {
@@ -83,9 +266,35 @@ export function readThread(scope: ParentNode, path: string, chatWindow = false):
   };
 }
 
+function isMessagingDialog(d: HTMLElement): boolean {
+  const aria = d.getAttribute('aria-label') ?? '';
+  if (/add a note|invite|post/i.test(aria)) return false;
+  if (d.getRootNode() instanceof ShadowRoot || /messaging|new message/i.test(aria)) return true;
+  return !!d.querySelector(
+    '.msg-form__contenteditable, .msg-overlay-bubble-header, .msg-s-event-listitem, a.msg-thread__link-to-profile, [aria-label*="Write a message" i]',
+  );
+}
+
+function chatWindows(): HTMLElement[] {
+  const bubbles = queryAll('.msg-overlay-conversation-bubble').filter(
+    b => visible(b) && !b.classList.contains('msg-overlay-conversation-bubble--is-minimized'),
+  );
+  const dialogs = queryAll('[role="dialog"]').filter(
+    d =>
+      visible(d) &&
+      d.id !== 'referral-scout-reply' &&
+      !d.classList.contains('msg-overlay-conversation-bubble--is-minimized') &&
+      !bubbles.some(b => d.contains(b) || b.contains(d)) &&
+      isMessagingDialog(d) &&
+      (!!editorIn(d) || !!d.querySelector('.msg-s-event-listitem, .msg-entity-lockup__entity-title, a.msg-thread__link-to-profile')),
+  );
+  return [...bubbles, ...dialogs.filter(d => !dialogs.some(other => other !== d && d.contains(other)))];
+}
+
 /** The conversation in front of the person: the open thread on the messaging page, otherwise the chat window in use. */
 function current(): { thread: OpenThread; scope: ParentNode; overlay: boolean } | null {
-  const page = readThread(document, location.pathname);
+  const pagePath = `${location.pathname}${location.search}`;
+  const page = readThread(document, pagePath);
   if (page) return { thread: page, scope: document, overlay: false };
   for (const frame of Array.from(document.querySelectorAll('iframe'))) {
     let doc: Document | null = null;
@@ -94,18 +303,19 @@ function current(): { thread: OpenThread; scope: ParentNode; overlay: boolean } 
     } catch {
       doc = null;
     }
-    const inFrame = doc ? readThread(doc, location.pathname) : null;
+    const inFrame = doc ? readThread(doc, pagePath) : null;
     if (inFrame && doc) return { thread: inFrame, scope: doc, overlay: false };
   }
-  const windows = queryAll('.msg-overlay-conversation-bubble').filter(
-    b => visible(b) && !b.classList.contains('msg-overlay-conversation-bubble--is-minimized'),
+  const windows = chatWindows();
+  const active = windows.find(b =>
+    b.contains(b.getRootNode() instanceof ShadowRoot ? (b.getRootNode() as ShadowRoot).activeElement : document.activeElement),
   );
-  const chosen =
-    windows.find(b =>
-      b.contains(b.getRootNode() instanceof ShadowRoot ? (b.getRootNode() as ShadowRoot).activeElement : document.activeElement),
-    ) ?? windows.at(-1);
-  const thread = chosen ? readThread(chosen, location.pathname, true) : null;
-  return chosen && thread ? { thread, scope: chosen, overlay: true } : null;
+  const ordered = active ? [active, ...windows.filter(w => w !== active).reverse()] : [...windows].reverse();
+  for (const chosen of ordered) {
+    const thread = readThread(chosen, pagePath, true);
+    if (thread) return { thread, scope: chosen, overlay: true };
+  }
+  return null;
 }
 
 interface Info {
@@ -544,7 +754,7 @@ async function look(): Promise<void> {
 function runDraft(opts: { tweak?: ReplyTweak; useFallback?: boolean; forceReplace?: boolean } = {}): void {
   if (busy) return;
   const open = current(),
-    editor = open ? ((open.scope as ParentNode).querySelector<HTMLElement>('.msg-form__contenteditable') ?? null) : null;
+    editor = open ? editorIn(open.scope) : null;
   if (!open || !editor) return say('Open the conversation and try again.', 'warn');
   const { thread } = open,
     key = thread.id || thread.url || thread.name;
@@ -574,7 +784,7 @@ function runDraft(opts: { tweak?: ReplyTweak; useFallback?: boolean; forceReplac
   })
     .then((reply: { ok?: boolean; text?: string; error?: string } | undefined) => {
       const again = current(),
-        target = again ? ((again.scope as ParentNode).querySelector<HTMLElement>('.msg-form__contenteditable') ?? null) : null;
+        target = again ? editorIn(again.scope) : null;
       if (!reply?.ok || !reply.text) {
         fallbackBtn.style.display = 'block';
         return say(reply?.error ? friendlyError(reply.error) : 'No draft came back. Try again.', 'warn');

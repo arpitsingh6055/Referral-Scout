@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { readThread } from '../src/content/reply';
-import { contactForThread, type NetworkContact } from '../src/shared/network';
+import { contactForThread, threadMessage, type NetworkContact } from '../src/shared/network';
 import { replyPrompt, fallbackReply } from '../src/shared/referral';
 import { analyzeThreadState, REPLY_INTENTS } from '../src/shared/reply-copilot';
 
@@ -205,4 +205,113 @@ it('filters realistic intents dynamically and enforces the "You replied last" gu
     includeCv: true,
   });
   expect(noRepeatCv).not.toContain('attached my CV');
+});
+
+function makeEl<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string> = {},
+  children: (Node | string)[] = [],
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  for (const c of children) node.append(c);
+  return node;
+}
+
+it('reads a "New message" overlay opened from a connected profile without prior thread history', () => {
+  const headline = 'Personal Finance | Product, Program | Zeta, PayPal, Unilever, Infosys | PMP, SAFE, CSM';
+  const overlay = makeEl('div', { role: 'dialog', 'aria-label': 'Messaging' }, [
+    makeEl('div', { class: 'msg-overlay-bubble-header' }, [makeEl('h2', { class: 'msg-overlay-bubble-header__title' }, ['New message'])]),
+    makeEl('div', { class: 'x-pills' }, [
+      makeEl('div', { class: 'x-pill' }, [
+        makeEl('span', {}, ['Jim Kim']),
+        makeEl('button', { type: 'button', 'aria-label': 'Remove Jim Kim' }, ['×']),
+      ]),
+    ]),
+    makeEl('div', { class: 'x-empty-card' }, [
+      makeEl('img', { alt: 'Jim Kim' }),
+      makeEl('p', {}, ['Jim Kim · 1st']),
+      makeEl('p', {}, [headline]),
+    ]),
+    makeEl('div', { role: 'textbox', contenteditable: 'true', 'aria-label': 'Write a message…' }),
+  ]);
+
+  const onProfile = readThread(overlay, '/in/jimkim1983/', true);
+  expect(onProfile).toEqual({
+    id: '',
+    url: 'https://www.linkedin.com/in/jimkim1983/',
+    name: 'Jim Kim',
+    headline,
+    messages: [],
+  });
+  expect(threadMessage.safeParse({ kind: 'network.thread', action: 'sync', ...onProfile! }).success).toBe(true);
+
+  // Also works when opened from /feed/ (no /in/ path and no /in/ anchor in the bubble yet).
+  const onFeed = readThread(overlay, '/feed/', true);
+  expect(onFeed).toEqual({ id: '', name: 'Jim Kim', headline, messages: [] });
+  expect(threadMessage.safeParse({ kind: 'network.thread', action: 'sync', ...onFeed! }).success).toBe(true);
+});
+
+it('prefers empty-card encoded member links and avoids bleeding another profile URL into a New message bubble', () => {
+  document.body.replaceChildren(makeEl('main', {}, [makeEl('h1', {}, ['Alice Wonder'])]));
+  try {
+    const linklessOverlay = makeEl('div', { class: 'msg-overlay-conversation-bubble' }, [
+      makeEl('header', {}, [makeEl('h2', {}, ['New message'])]),
+      makeEl('div', { class: 'artdeco-pill' }, [
+        makeEl('span', { class: 'artdeco-pill__text' }, ['Jim Kim']),
+        makeEl('button', { type: 'button', 'aria-label': 'Remove Jim Kim' }, ['Remove Jim Kim']),
+      ]),
+      makeEl('div', { class: 'msg-form__contenteditable', contenteditable: 'true' }),
+    ]);
+    // Browsing Alice's profile while drafting to Jim Kim must not attach Alice's profile URL.
+    expect(readThread(linklessOverlay, '/in/alice/', true)).toEqual({
+      id: '',
+      name: 'Jim Kim',
+      messages: [],
+    });
+
+    const cardWithLink = makeEl('div', { class: 'msg-overlay-conversation-bubble' }, [
+      makeEl('div', { class: 'msg-overlay-bubble-header' }, [makeEl('h2', { class: 'msg-overlay-bubble-header__title' }, ['New message'])]),
+      makeEl('div', { class: 'x-card' }, [
+        makeEl('a', { href: '/in/ACoAAxyz12345/' }, ['Jim Kim · 1st']),
+        makeEl('div', { class: 'artdeco-entity-lockup__subtitle' }, ['Product Lead at Zeta']),
+      ]),
+      makeEl('div', { class: 'msg-form__contenteditable', contenteditable: 'true' }),
+    ]);
+    expect(readThread(cardWithLink, '/mynetwork/invite-connect/connections/', true)).toEqual({
+      id: 'ACoAAxyz12345',
+      name: 'Jim Kim',
+      headline: 'Product Lead at Zeta',
+      messages: [],
+    });
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+it('handles /messaging/thread/new/ compose without leaking sidebar threads and rejects blank New message overlays', () => {
+  const fullCompose = makeEl('div', {}, [
+    makeEl('aside', { class: 'msg-conversations-container' }, [
+      makeEl('a', { class: 'msg-thread__link-to-profile', href: '/in/ACoAAsidebar999/' }, ['Sidebar Person']),
+    ]),
+    makeEl('div', { class: 'msg-convo-wrapper' }, [
+      makeEl('header', {}, [makeEl('h2', {}, ['New message'])]),
+      makeEl('div', { class: 'artdeco-pill' }, [makeEl('span', {}, ['Jim Kim'])]),
+      makeEl('div', { class: 'msg-entity-lockup__subtitle' }, ['Personal Finance | Product']),
+      makeEl('div', { class: 'msg-form__contenteditable', contenteditable: 'true' }),
+    ]),
+  ]);
+  expect(readThread(fullCompose, '/messaging/thread/new/?recipient=ACoAArec123')).toEqual({
+    id: 'ACoAArec123',
+    name: 'Jim Kim',
+    headline: 'Personal Finance | Product',
+    messages: [],
+  });
+
+  const blankOverlay = makeEl('div', { class: 'msg-overlay-conversation-bubble' }, [
+    makeEl('div', { class: 'msg-overlay-bubble-header' }, [makeEl('h2', { class: 'msg-overlay-bubble-header__title' }, ['New message'])]),
+    makeEl('p', {}, ['Type a name or multiple names']),
+    makeEl('div', { class: 'msg-form__contenteditable', contenteditable: 'true' }),
+  ]);
+  expect(readThread(blankOverlay, '/in/jimkim1983/', true)).toBeNull();
 });
