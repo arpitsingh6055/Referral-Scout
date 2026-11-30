@@ -26,6 +26,7 @@ import {
   type FeedUserContext,
 } from '../src/parsers/hiring-post';
 import { hiringPostOpener, hiringPostContext } from '../src/shared/referral';
+import { hiringPostComment, hiringPostEmailBody, hiringPostEmailSubject, isLegacyHiringPitch } from '../src/shared/hiring-outreach';
 import { emptyNetwork } from '../src/shared/network';
 import { newCampaign } from '../src/shared/domain/campaign';
 import { emptyProfile } from '../src/shared/domain/profile';
@@ -163,17 +164,19 @@ describe('working out how to apply', () => {
 });
 
 describe('the pitch', () => {
-  it('quotes the post back so the author can tell it was read', () => {
+  it('asks for one clear thing, with the seeker in a few speakable words', () => {
     const post = parseHiringPost({ text: YOGA_BAR })!;
     const opener = hiringPostOpener({
       me: 'Arpit Singh',
-      about: 'an MBA student at IMT Ghaziabad focused on product and growth',
+      about: "PGDM '28 @ IMT Ghaziabad | Incoming Intern @ TBX (formerly The Boston Consulting Group) | Ex-Accenture",
       authorFirstName: 'Niyeati',
       post: { role: post.role, company: post.company, highlights: post.highlights, channel: post.channel },
     });
-    expect(opener).toMatch(/^Hi Niyeati, saw your post about the International Marketing Intern role at Yoga Bar\./);
-    expect(opener).toMatch(/CV/);
-    expect(opener.split(/\s+/).length).toBeLessThanOrEqual(70);
+    expect(opener).toBe(
+      "Hi Niyeati, I'd like to be considered for the International Marketing Intern role at Yoga Bar. Quick background: PGDM '28 at IMT Ghaziabad, incoming intern at TBX, ex-Accenture. Could I send you my CV?",
+    );
+    // The two failures people hated: the poster's own boilerplate quoted back, and a raw headline in a sentence.
+    expect(opener).not.toMatch(/caught my eye|@|\|/);
   });
 
   it('still reads properly when the post named no role and no company', () => {
@@ -182,9 +185,31 @@ describe('the pitch', () => {
       authorFirstName: 'Sam',
       post: { role: '', company: '', highlights: [], channel: 'dm' },
     });
-    expect(opener).toContain('the role you posted about');
+    expect(opener).toBe("Hi Sam, I'd like to be considered for the role you posted. Could I send you my CV?");
     expect(opener).not.toContain('undefined');
-    expect(opener).not.toMatch(/\bat\s*\./);
+  });
+
+  it('writes a real email for email posts: subject, CV attached, background, sign-off', () => {
+    const post = { role: 'Backend Engineer', company: 'Razorpay', channel: 'email' };
+    const me = { name: 'Arpit Singh', headline: 'SDE @ Zoho | NIT Trichy' };
+    expect(hiringPostEmailSubject(post, me)).toBe('Application: Backend Engineer at Razorpay - Arpit Singh');
+    const body = hiringPostEmailBody('Kavya Iyer', post, me);
+    expect(body.split('\n')[0]).toBe('Hi Kavya,');
+    expect(body).toContain('My CV is attached.');
+    expect(body).toContain('Quick background: SDE at Zoho, NIT Trichy.');
+    expect(body.trim().endsWith('Thanks,\nArpit Singh')).toBe(true);
+  });
+
+  it('keeps the public comment short', () => {
+    const c = hiringPostComment({ role: 'Data Intern', company: '', channel: 'comment' }, { name: 'A', headline: 'B.Tech CSE @ VIT' });
+    expect(c).toBe('Interested in the Data Intern role. B.Tech CSE at VIT. Sending you a DM.');
+  });
+
+  it('recognises pitches saved by the old generator so they are replaced, not shown again', () => {
+    expect(
+      isLegacyHiringPitch('Hi Sam, saw your post about the role. The X part is what caught my eye. Happy to send my CV if useful.'),
+    ).toBe(true);
+    expect(isLegacyHiringPitch("Hi Sam, I'd like to be considered for the role you posted. Could I send you my CV?")).toBe(false);
   });
 
   it('gives the AI path the post facts and tells it not to invent any', () => {

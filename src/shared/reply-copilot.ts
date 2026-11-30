@@ -250,7 +250,12 @@ export function inferRecipientRole(category: string | undefined, headline: strin
   return 'Team Member';
 }
 
-/** Local zero-API fallback templates when ChatGPT is unavailable or rate-limited. */
+/**
+ * Local zero-API fallback templates when ChatGPT is unavailable or rate-limited.
+ *
+ * Same voice as the prompt: one ask, no filler, the link on its own line. The CV line appears only when the person
+ * ticked "Include CV in this reply", which also tells them to attach it, so the claim is true when it is sent.
+ */
 export function fallbackReply(input: {
   firstName: string;
   company?: string | undefined;
@@ -261,42 +266,36 @@ export function fallbackReply(input: {
   tweak?: ReplyTweak | undefined;
 }): string {
   const { firstName, company, intent, job, cvSharedInChat, includeCv, tweak } = input;
-  const co = company || job?.company || 'your team';
-  const rolePhrase = job ? `the ${job.title} role at ${co}` : `relevant openings at ${co}`;
-  const jobRef = job ? `${job.url}${job.id ? ` (Job ID: ${job.id})` : ''}` : '';
-  const cvClause = !cvSharedInChat && includeCv ? " I've attached my CV for quick context." : '';
+  const co = company || job?.company || '';
+  const at = co ? ` at ${co}` : '';
+  const rolePhrase = job ? `the ${job.title} role${at}` : `openings${at}`;
+  const idPart = job?.id ? ` (job ${job.id})` : '';
+  const link = job ? `\n${job.url}` : '';
+  const cv = !cvSharedInChat && includeCv ? ' CV attached.' : '';
   const shorter = tweak === 'shorter';
   const warmer = tweak === 'warmer';
 
   switch (intent) {
     case 'Share Job Link / ID':
-      if (job && jobRef) {
-        return shorter
-          ? `Thanks, ${firstName}! Here's the role: ${jobRef}.${cvClause}`
-          : `Thanks, ${firstName}! The opening is ${job.title} at ${co}: ${jobRef}.${cvClause}`;
-      }
-      return `Thanks, ${firstName}! I'm looking at [role title / link] at ${co}.${cvClause}`;
+      if (job) return `Thanks ${firstName}. It's ${rolePhrase}${idPart}.${cv}${link}`;
+      return `Thanks ${firstName}. It's the [role title]${at}: [job link].${cv}`;
 
     case 'Ask Who to Contact':
       return shorter
-        ? `Thanks, ${firstName}. Who on the ${co} team handles ${job ? job.title : 'these'} roles?${cvClause}`
-        : `${warmer ? `Appreciate the reply, ${firstName}!` : `Hi ${firstName},`} would you happen to know who handles hiring for ${rolePhrase}, or if I could connect with them directly?${cvClause}`;
+        ? `Who handles hiring for ${job ? job.title : 'this team'}${at}?`
+        : `${warmer ? `Thanks for getting back, ${firstName}.` : `Thanks ${firstName}.`} Do you know who handles hiring for ${rolePhrase}? Happy to reach out to them directly.`;
 
     case 'Gentle Follow-up':
       return shorter
-        ? `Hi ${firstName}, following up briefly on ${rolePhrase} — happy to share any details if needed.`
-        : `Hi ${firstName}, checking back once on ${rolePhrase}. Let me know if there's any update or someone else I should reach out to.`;
+        ? `Hi ${firstName}, one more on ${rolePhrase}: is there someone else I should ask?`
+        : `Hi ${firstName}, one more on ${rolePhrase}${idPart}. If a referral isn't possible, is there someone on the team I could talk to instead?`;
 
     case 'Thank & Close':
-      return warmer
-        ? `Thanks so much for letting me know, ${firstName}! Really appreciate your time — hope we stay in touch.`
-        : `Thanks for the update, ${firstName}! Appreciate your time.`;
+      return warmer ? `Thanks a lot, ${firstName}. Really appreciate you taking the time.` : `Thanks ${firstName}, appreciate it.`;
 
     case 'Ask for Referral':
     default:
-      if (shorter) {
-        return `Thanks, ${firstName}. Would you be open to referring me for ${rolePhrase}?${jobRef ? ` ${jobRef}` : ''}${cvClause}`;
-      }
-      return `${warmer ? `Glad to connect, ${firstName}! ` : ''}I'm applying for ${rolePhrase}${jobRef ? ` (${jobRef})` : ''} — would you be open to referring me or pointing me to the right person?${cvClause}`;
+      if (shorter) return `Would you be open to referring me for ${rolePhrase}${idPart}?${cv}${link}`;
+      return `${warmer ? `Good to connect, ${firstName}. ` : ''}I'm applying for ${rolePhrase}${idPart}. Would you be open to referring me, or pointing me to whoever's hiring?${cv}${link}`;
   }
 }

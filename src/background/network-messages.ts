@@ -378,6 +378,7 @@ export function registerNetworkMessages(): void {
         const prompt = replyPrompt({
           me,
           about: aboutText,
+          ...(profileHeadline ? { headline: profileHeadline } : {}),
           ...(dossierHighlights ? { dossier: dossierHighlights } : {}),
           roles: settings?.roles?.length ? settings.roles : state.target ? [state.target] : [],
           hasCv: !!state.cv,
@@ -1093,10 +1094,10 @@ export function registerNetworkMessages(): void {
                 ? req.text
                 : job
                   ? forMessage
-                    ? referralAsk(job, p, s.profile.name, !p.direct)
-                    : fitNote(referralNote(job, p, s.profile.name))
+                    ? referralAsk(job, p, s.profile.name, !p.direct, s.profile.headline)
+                    : fitNote(referralNote(job, p, s.profile.name, 200, s.profile.headline))
                   : p.direct
-                    ? directMessage(s, p, s.profile.name)
+                    ? directMessage(s, p, s.profile.name, s.profile.headline)
                     : forMessage
                       ? introduction(s, p, s.profile.name)
                       : renderNote(s.settings ?? defaultSettings, s.target, p, s.profile.name);

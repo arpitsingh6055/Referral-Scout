@@ -15,7 +15,7 @@
  *   and 3-day follow-up reminder without leaving LinkedIn.
  */
 import { send } from './dom';
-import { hiringPostOpener } from '../shared/referral';
+import { hiringPostDm, hiringPostEmailBody, isLegacyHiringPitch } from '../shared/hiring-outreach';
 import {
   applyEmailMailto,
   assessHiringFit,
@@ -378,12 +378,12 @@ export function mountHiringPostUi(
 ): HiringPostMountHandle {
   const { bodyText } = extractPostParts(root, context.author);
   const firstName = context.author.split(/\s+/)[0] || context.author || 'there';
-  const generatedPitch = hiringPostOpener({
-    me: userContext?.name ?? '',
-    about: userContext?.about ?? '',
-    authorFirstName: firstName,
-    post: { role: post.role, company: post.company, highlights: post.highlights, channel: post.channel },
-  });
+  const sender = { name: userContext?.name ?? '', ...(userContext?.about ? { headline: userContext.about } : {}) };
+  // An email post gets a real email (greeting, CV attached, sign-off); every other channel gets a short DM.
+  const isEmail = post.channel === 'email' && !!post.email;
+  const generatedPitch = isEmail
+    ? hiringPostEmailBody(context.author || firstName, post, sender)
+    : hiringPostDm(context.author || firstName, post, sender);
 
   const savedEntry = userContext?.savedPosts?.[context.permalink];
   const contactRel = context.profile ? userContext?.contactsByUrl?.[context.profile]?.state : undefined;
@@ -396,7 +396,8 @@ export function mountHiringPostUi(
   let appliedDone = savedEntry?.status === 'applied';
   let reminderDone = savedEntry?.remindAt !== undefined;
   let drawerOpen = false;
-  let pitchDraft = savedEntry?.pitch || generatedPitch;
+  // Pitches saved by the old generator were the drafts people disliked; show the new one instead of resurrecting them.
+  let pitchDraft = savedEntry?.pitch && !isLegacyHiringPitch(savedEntry.pitch) ? savedEntry.pitch : generatedPitch;
   let lastCopied = false;
   let openHint = '';
 
@@ -504,9 +505,9 @@ export function mountHiringPostUi(
   drawerStatus.className = 'drawer-status';
   const pitchBox = document.createElement('textarea');
   pitchBox.className = 'draft';
-  pitchBox.rows = 2;
+  pitchBox.rows = isEmail ? 9 : 3;
   pitchBox.value = pitchDraft;
-  pitchBox.setAttribute('aria-label', 'Draft DM pitch');
+  pitchBox.setAttribute('aria-label', isEmail ? 'Draft email' : 'Draft DM');
   pitchBox.addEventListener('input', () => {
     pitchDraft = pitchBox.value;
   });
@@ -517,7 +518,7 @@ export function mountHiringPostUi(
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'ghost';
-  copyBtn.textContent = 'Copy pitch';
+  copyBtn.textContent = isEmail ? 'Copy email' : 'Copy message';
   copyBtn.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
@@ -528,7 +529,7 @@ export function mountHiringPostUi(
         .catch(() => false);
       copyBtn.textContent = ok ? 'Copied ✓' : 'Copy manually above';
       window.setTimeout(() => {
-        copyBtn.textContent = 'Copy pitch';
+        copyBtn.textContent = isEmail ? 'Copy email' : 'Copy message';
       }, 2000);
     })();
   });
@@ -739,7 +740,9 @@ export function mountHiringPostUi(
       drawerStatus.textContent = openHint
         ? openHint
         : lastCopied
-          ? `Saved & pitch copied${tailContext} — paste in your ${post.channel === 'email' ? 'email' : 'DM'} below.`
+          ? isEmail
+            ? `Saved & email copied${tailContext}. Compose opens it prefilled; attach your CV before sending.`
+            : `Saved & message copied${tailContext}. Paste it in a DM to the poster.`
           : `Saved to Jobs & Saved${tailContext} — edit, copy, or launch directly below.`;
     } else {
       topCta.textContent = 'Retry Save';

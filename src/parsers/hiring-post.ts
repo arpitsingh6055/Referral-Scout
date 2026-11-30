@@ -12,6 +12,7 @@
  * Precision over recall is the rule. A false positive puts a pill on an ordinary post and makes the extension
  * feel spammy on someone's own feed; a false negative just means the person captures it by hand.
  */
+import { hiringPostComment, hiringPostEmailSubject } from '../shared/hiring-outreach';
 
 /** How the post tells candidates to apply. */
 export type ApplyChannel = 'dm' | 'email' | 'link' | 'comment' | 'unknown';
@@ -577,18 +578,12 @@ export function assessHiringFit(post: HiringPost, rawText: string, user?: FeedUs
 
 /** Ready-to-paste comment when the author asked candidates to reply in the post comments. */
 export function commentDraft(post: HiringPost, user?: FeedUserContext | null): string {
-  const focus = post.role ? `the ${post.role} role` : 'this opportunity';
-  const bg = user?.about ? ` Background: ${user.about}.` : '';
-  return `Interested in ${focus}!${bg} Happy to share my CV cleanly via DM.`;
+  return hiringPostComment(post, { name: user?.name ?? '', ...(user?.about ? { headline: user.about } : {}) });
 }
 
-/** Direct mailto URI with prefilled Subject + Body so "Email CV" posts are 1-click ready. */
-export function applyEmailMailto(post: HiringPost, pitch: string, user?: FeedUserContext | null): string {
+/** Direct mailto URI with prefilled Subject + Body so "Email CV" posts are 1-click ready. `body` is the edited draft. */
+export function applyEmailMailto(post: HiringPost, body: string, user?: FeedUserContext | null): string {
   if (!post.email) return '';
-  const rolePart = post.role || 'Open Role';
-  const companyPart = post.company ? ` at ${post.company}` : '';
-  const who = user?.name ? ` - ${user.name}` : '';
-  const subject = encodeURIComponent(`Application for ${rolePart}${companyPart}${who}`);
-  const body = encodeURIComponent(pitch);
-  return `mailto:${post.email}?subject=${subject}&body=${body}`;
+  const subject = encodeURIComponent(hiringPostEmailSubject(post, { name: user?.name ?? '' }));
+  return `mailto:${post.email}?subject=${subject}&body=${encodeURIComponent(body)}`;
 }

@@ -1490,7 +1490,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   };
   if (kind === 'connect' && settings.noteMode !== 'none' && !p.invitationNote)
     p.invitationNote = job
-      ? fitNote(wording?.note ? fill(wording.note, words!) : referralNote(job, p, me))
+      ? fitNote(wording?.note ? fill(wording.note, words!) : referralNote(job, p, me, 200, fresh.profile?.headline))
       : wording?.note
         ? fitNote(fill(wording.note, words!))
         : await draft(
@@ -1501,9 +1501,9 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
     p.message = job
       ? (p.direct ? wording?.ask : wording?.followUp)
         ? fill((p.direct ? wording!.ask : wording!.followUp)!, words!)
-        : referralAsk(job, p, me, !p.direct)
+        : referralAsk(job, p, me, !p.direct, fresh.profile?.headline)
       : p.direct
-        ? directMessage(fresh, p, me)
+        ? directMessage(fresh, p, me, fresh.profile?.headline)
         : wording?.followUp
           ? fill(wording.followUp, words!)
           : await draft(

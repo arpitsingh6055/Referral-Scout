@@ -323,15 +323,29 @@ describe('referrals for one job', () => {
     expect(rankReferral({ headline: 'Software Engineer at Barclays', degree: 3 }, job)).toBeNull();
   });
   it('writes about the job, fits the invitation in 200 characters, and puts the job link in the message', () => {
-    const note = fitNote(referralNote(job, { name: 'Asha Rao', category: 'recruiter' }, 'Arpit Singh'));
-    expect(note).toBe('Hi Asha, I’m Arpit. I’m applying for the Software Engineer role at Barclays. Would love to connect about it.');
+    const headline = 'PGDM @ IMT Ghaziabad | Ex-Accenture';
+    const note = fitNote(referralNote(job, { name: 'Asha Rao', category: 'recruiter' }, 'Arpit Singh', 200, headline));
+    expect(note).toBe(
+      "Hi Asha, I'm applying for the Software Engineer role at Barclays. Background: PGDM at IMT Ghaziabad, ex-Accenture. Would be great to connect.",
+    );
     expect(note.length).toBeLessThanOrEqual(200);
-    expect(referralAsk(job, { name: 'Dev K', category: 'employee' }, 'Arpit Singh', false)).toBe(
-      'Hi Dev, hope you’re doing well. I’m Arpit, and I’m applying for the Software Engineer role at Barclays: https://www.linkedin.com/jobs/view/123/ Would you be open to referring me, or pointing me to the right person? Happy to share my CV.',
+    // LinkedIn already shows the sender's name, so the note never spends characters on "I'm Arpit".
+    expect(note).not.toMatch(/I'm Arpit|I’m Arpit/);
+    expect(referralAsk(job, { name: 'Dev K', category: 'employee' }, 'Arpit Singh', false, headline)).toBe(
+      "Hi Dev, I'm applying for the Software Engineer role at Barclays. Quick background: PGDM at IMT Ghaziabad, ex-Accenture. Would you be open to referring me, or pointing me to whoever's hiring? I can send my CV and a short summary you can forward.\nhttps://www.linkedin.com/jobs/view/123/",
     );
     expect(referralAsk(job, { name: 'Dev K', category: 'recruiter' }, 'Arpit', true)).toMatch(
-      /^Hi Dev, thanks for connecting!.*best way to be considered/,
+      /^Thanks for connecting, Dev\..*best way to be considered/,
     );
+  });
+
+  it('sheds the background line before the ask when the note is over the limit', () => {
+    const long = { ...job, title: 'Senior Software Development Engineer, Payments Platform Infrastructure' };
+    const headline = 'MBA at Indian Institute of Management Ahmedabad | Ex-Goldman Sachs | Ex-McKinsey';
+    const note = referralNote(long, { name: 'Asha Rao' }, 'Arpit Singh', 160, headline);
+    expect(note.length).toBeLessThanOrEqual(160);
+    expect(note).toMatch(/take on the team\.$/);
+    expect(note).not.toContain('Background:');
   });
 });
 

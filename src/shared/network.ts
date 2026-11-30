@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { classify, suggestTarget } from './targeting';
+import { selfIntro } from './outreach-voice';
 import type { ReferralJob } from './referral';
 import type { JobSearch, SearchPlan } from './jobsearch';
 import type { RunSummary } from './run-summary';
@@ -381,7 +382,8 @@ export function introduction(
 export function directMessage(
   s: Pick<NetworkState, 'target'>,
   person: Pick<NetworkProfile, 'name'> & { companyName?: string; category?: string },
-  me?: string,
+  _me?: string,
+  headline?: string,
 ): string {
   const first = person.name.split(/\s+/)[0] || person.name,
     at = person.companyName ? ` at ${person.companyName}` : '';
@@ -389,11 +391,10 @@ export function directMessage(
     person.category === 'leader'
       ? `Would you be open to a short chat about your team${at}?`
       : person.category === 'founder'
-        ? `Would you be open to a short chat about what you’re building${at}?`
-        : `Are there any relevant openings${at} I could apply for, or someone I should speak to?`;
-  return `Hi ${first}, hope you’re doing well. I’m ${me?.split(/\s+/)[0] ?? ''}, currently exploring ${s.target} opportunities. ${ask}`
-    .replace(/I’m , /, 'I’m ')
-    .replace(/\s{2,}/g, ' ');
+        ? `Would you be open to a short chat about what you're building${at}?`
+        : `Are there any openings${at} I should apply for, or someone I should talk to?`;
+  const intro = selfIntro(headline);
+  return `Hi ${first}, I'm exploring ${s.target} roles.${intro ? ` Quick background: ${intro}.` : ''} ${ask}`.replace(/\s{2,}/g, ' ');
 }
 /** How often the connections list is read to see who accepted. One page load covers every pending invitation. */
 export const ACCEPTANCE_SWEEP = 2 * 3600000;

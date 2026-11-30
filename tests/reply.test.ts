@@ -67,16 +67,15 @@ it('gives ChatGPT the conversation, the job and the rules for the reply', () => 
   });
   for (const part of [
     'Sure, share your CV',
-    '"from":"Ananya Rao"',
+    '[Them]: Sure, share your CV',
+    '[Me]: Hi Ananya',
     'https://www.linkedin.com/jobs/view/1/',
     'rather than inventing it',
-    '{"reply": the message text}',
-    'attaches it themselves',
-    '12 to 35 words',
-    'CV ON FIRST SUBSTANTIVE REPLY',
-    '[Me] Arpit Singh',
-    '[Them] Ananya Rao',
-    'BANNED PHRASES',
+    '{"reply": "the message"}',
+    '10 to 35 words',
+    'Ananya wrote last and is waiting on a reply',
+    'GOOD (the voice to match',
+    'BAD (never like this)',
   ])
     expect(prompt).toContain(part);
 });
@@ -109,10 +108,10 @@ it('reads attachment-only messages and timestamps, and suppresses repeat CV clai
     },
     messages: parsed!.messages,
   });
-  expect(prompt).toContain('CV ALREADY SHARED');
+  expect(prompt).toContain('The CV is already in this thread');
   expect(prompt).toContain('PGDM Marketing & PM focus');
   expect(prompt).toContain('Hi Heema, exploring PM roles.');
-  expect(prompt).toContain('"cvAlreadySharedInThread":true');
+  expect(prompt).not.toMatch(/CV attached/);
 });
 
 it('reads header headline and passes user direction & general-chat framing when not tracked', () => {
@@ -139,12 +138,13 @@ it('reads header headline and passes user direction & general-chat framing when 
     person: { name: 'Vikram Mehta', headline: parsed!.headline! },
     messages: parsed!.messages,
   });
-  expect(prompt).toContain('USER DIRECTION');
-  expect(prompt).toContain('Selected intent: Ask Who to Contact');
+  // The chosen intent becomes the message's one job; the person's own note is passed through verbatim.
+  expect(prompt).toContain('Its job: Ask who handles hiring');
   expect(prompt).toContain('Ask who handles fintech product internships');
-  expect(prompt).toContain('General LinkedIn chat');
-  expect(prompt).toContain('CV NOT REQUESTED HERE');
-  expect(prompt).toContain('10 to 25 words');
+  // A user-chosen intent overrides the "normal chat, don't push a referral" framing.
+  expect(prompt).not.toContain('not a referral campaign');
+  expect(prompt).toContain('CV: Do not mention a CV.');
+  expect(prompt).toContain('At most 25 words');
 });
 
 it('filters realistic intents dynamically and enforces the "You replied last" guard', () => {
@@ -195,7 +195,8 @@ it('filters realistic intents dynamically and enforces the "You replied last" gu
     includeCv: true,
   });
   expect(linkMsg).toContain('123456');
-  expect(linkMsg).toContain('attached my CV');
+  // The CV line appears only because "Include CV" is ticked, which also prompts the person to attach it.
+  expect(linkMsg).toContain('CV attached');
 
   const noRepeatCv = fallbackReply({
     firstName: 'Heema',
@@ -204,7 +205,7 @@ it('filters realistic intents dynamically and enforces the "You replied last" gu
     cvSharedInChat: true,
     includeCv: true,
   });
-  expect(noRepeatCv).not.toContain('attached my CV');
+  expect(noRepeatCv).not.toMatch(/\bCV\b/);
 });
 
 function makeEl<K extends keyof HTMLElementTagNameMap>(
@@ -412,17 +413,18 @@ it('asks for a greeting and a one-line intro on a first message, and neither on 
     roles: ['Product Management internship'],
     person: { name: 'Prerona Dutta', headline: 'HR Generalist at Venxr' },
   };
-  const opener = replyPrompt({ ...base, messages: [] });
+  const opener = replyPrompt({ ...base, headline: "PGDM '28 @ IMT Ghaziabad | Ex-Accenture", messages: [] });
   expect(opener).toMatch(/FIRST message/);
   expect(opener).toMatch(/"Hi Prerona,"/);
-  expect(opener).toMatch(/introducing Arpit Singh/);
-  expect(opener).toMatch(/35 to 55 words/);
+  expect(opener).toMatch(/say who Arpit Singh is in a few words/);
+  expect(opener).toMatch(/30 to 55 words/);
+  // The headline reaches the model already turned into words, never as the raw "@ ... |" list.
+  expect(opener).toContain(`INTRO (already speakable): "PGDM '28 at IMT Ghaziabad, ex-Accenture"`);
 
   const reply = replyPrompt({ ...base, messages: [{ mine: false, text: 'Sure, send me the role.' }] });
-  expect(reply).toMatch(/mid-thread/i);
-  expect(reply).toMatch(/no greeting and no re-introduction/i);
-  expect(reply).toMatch(/12 to 35 words/);
-  expect(reply).not.toMatch(/35 to 55 words/);
+  expect(reply).toMatch(/No greeting, no re-introduction/);
+  expect(reply).toMatch(/10 to 35 words/);
+  expect(reply).not.toMatch(/30 to 55 words/);
 });
 
 it('bans filler and email sign-offs in every draft', () => {
@@ -435,5 +437,5 @@ it('bans filler and email sign-offs in every draft', () => {
   });
   expect(p).toMatch(/Looking forward to hearing from you/);
   expect(p).toMatch(/Thanks in advance/);
-  expect(p).toMatch(/A LinkedIn DM just stops/);
+  expect(p).toMatch(/a LinkedIn message just stops/);
 });
