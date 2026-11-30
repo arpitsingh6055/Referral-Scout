@@ -292,6 +292,9 @@ function getFeedUserContext(): Promise<FeedUserContext | null> {
   return cachedUserContextPromise;
 }
 
+/** Long enough for a cold service worker to wake; short enough that a dead one surfaces as a retry. */
+const SAVE_TIMEOUT_MS = 8000;
+
 const channelCtaText = (channel: HiringPost['channel']): string => {
   if (channel === 'dm') return 'Prepare DM & Save →';
   if (channel === 'email') return 'Draft Email & Save →';
@@ -732,6 +735,8 @@ export function mountHiringPostUi(
       drawer.className = 'drawer';
     } else if (state === 'saving') {
       topCta.textContent = 'Saving…';
+      drawer.className = drawerOpen ? 'drawer is-open' : 'drawer';
+      drawerStatus.textContent = `Saving to Referral Scout… your ${isEmail ? 'email' : 'message'} is ready below.`;
     } else if (state === 'saved') {
       topCta.textContent = appliedDone ? (drawerOpen ? 'Applied · Hide' : 'Applied ✓') : drawerOpen ? 'Hide Pitch' : 'Saved · Pitch ✓';
       openPanelBtn.style.display = 'inline-flex';
@@ -778,22 +783,26 @@ export function mountHiringPostUi(
       syncUi();
       return;
     }
+    // The draft opens the moment the button is pressed. Saving runs behind it, so a slow or sleeping service worker
+    // never leaves the person staring at "Saving…" with nothing to read.
+    drawerOpen = true;
     state = 'saving';
     openHint = '';
+    // Copy inside the click, before any await: Chrome only allows clipboard writes during the user gesture.
+    const copied: Promise<boolean> = navigator.clipboard
+      ? navigator.clipboard
+          .writeText(pitchDraft)
+          .then(() => true)
+          .catch(() => false)
+      : Promise.resolve(false);
     syncUi();
 
-    const res = await send<{ saved?: unknown }>({
-      kind: 'network.remember',
-      action: 'save',
-      item: buildItemPayload(),
-    }).catch(() => null);
-
-    lastCopied = await navigator.clipboard
-      ?.writeText(pitchDraft)
-      .then(() => true)
-      .catch(() => false);
+    const res = await Promise.race([
+      send<{ saved?: unknown }>({ kind: 'network.remember', action: 'save', item: buildItemPayload() }).catch(() => null),
+      new Promise<null>(resolve => window.setTimeout(() => resolve(null), SAVE_TIMEOUT_MS)),
+    ]);
+    lastCopied = await copied;
     state = res?.saved ? 'saved' : 'error';
-    drawerOpen = true;
     syncUi();
   }
 

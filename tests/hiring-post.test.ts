@@ -205,6 +205,15 @@ describe('the pitch', () => {
     expect(c).toBe('Interested in the Data Intern role. B.Tech CSE at VIT. Sending you a DM.');
   });
 
+  it('does not report the role as the company', () => {
+    const post = parseHiringPost({
+      text: "We're hiring for Product Management!\nRole: Product Management\nDM me your CV if interested.",
+      authorHeadline: 'Head of Growth at Product Management',
+    })!;
+    expect(post.role).toBe('Product Management');
+    expect(post.company).not.toBe('Product Management');
+  });
+
   it('recognises pitches saved by the old generator so they are replaced, not shown again', () => {
     expect(
       isLegacyHiringPitch('Hi Sam, saw your post about the role. The X part is what caught my eye. Happy to send my CV if useful.'),
@@ -561,6 +570,34 @@ Send your CV to talent@razorpay.com.`,
     handle.spotlightRoot.querySelector<HTMLButtonElement>('button.dismiss')!.click();
     expect(document.contains(handle.spotlightHost)).toBe(false);
     expect(document.contains(handle.bottomHost!)).toBe(false);
+  });
+
+  it('opens the draft the instant the button is pressed, before the save comes back', async () => {
+    let finishSave: (v: unknown) => void = () => undefined;
+    const sendMessage = vi.fn().mockReturnValue(new Promise(resolve => (finishSave = resolve)));
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+
+    const { card, menu } = makeFeedCard({ long: false, text: ACCENTURE_POST });
+    const post = parseHiringPost({ text: ACCENTURE_POST, authorName: 'Riya Kapoor' })!;
+    const handle = mountHiringPostUi(
+      card,
+      post,
+      { author: 'Riya Kapoor', permalink: 'https://www.linkedin.com/feed/update/urn:li:activity:71234567891/', profile: '' },
+      menu,
+    );
+    handle.spotlightRoot.querySelector<HTMLButtonElement>('button.cta')!.click();
+
+    // Save still pending: the draft is already readable, and the copy happened inside the click.
+    expect(handle.spotlightRoot.querySelector('.drawer.is-open')).not.toBeNull();
+    expect(handle.spotlightRoot.querySelector<HTMLTextAreaElement>('textarea')!.value).toMatch(/^Hi Riya,/);
+    expect(handle.spotlightRoot.querySelector('.drawer-status')?.textContent).toMatch(/Saving/);
+    expect(writeText).toHaveBeenCalledTimes(1);
+
+    finishSave({ saved: { type: 'post' } });
+    await vi.waitFor(() => expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Hide Pitch'));
+    expect(handle.spotlightRoot.querySelector('.drawer.is-open')).not.toBeNull();
   });
 
   it('surfaces captured feed hiring posts with warnings and 1-click pitch copy in Side Panel Saved tab and Workbench Jobs screen', async () => {

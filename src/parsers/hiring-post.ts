@@ -437,9 +437,15 @@ export function parseHiringPost(input: { text: string; authorName?: string; auth
   if (confidence < 0.5) return null;
   const companyFromHeadline = /\b(?:at|@)\s+([A-Z][\w&.\- ]{1,40})/.exec(input.authorHeadline ?? '')?.[1]?.trim() ?? '';
   const { channel, email, applyUrl } = extractChannel(input.text);
+  const role = extractRole(input.text);
+  const rawCompany = extractCompany(input.text, companyFromHeadline);
+  // "We're hiring for Product Management" can be read as both the role and the company; a company that merely
+  // repeats the role is not a company, and keeping it produced "the Product Management role at Product Management".
+  const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '') === b.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const company = rawCompany && role && (same(rawCompany, role) || role.toLowerCase().includes(rawCompany.toLowerCase())) ? '' : rawCompany;
   return {
-    role: extractRole(input.text),
-    company: extractCompany(input.text, companyFromHeadline),
+    role,
+    company,
     duration: extractDuration(input.text),
     stipend: extractStipend(input.text),
     location: extractLocation(input.text),
