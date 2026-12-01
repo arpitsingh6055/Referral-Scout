@@ -407,12 +407,25 @@ export async function thinkingAvailable(kind: AiJob['kind'] = 'LEGACY'): Promise
   return thinkingAllowed(budget.tier, kind, true);
 }
 
+export interface AskTraceInfo {
+  transport: 'api' | 'chatgpt-web';
+  model: string;
+  mode: 'api-reasoning' | 'api-standard' | 'chatgpt-thinking' | 'chatgpt-instant';
+  thinking: boolean;
+  promptChars: number;
+  estimatedTokens: number;
+  rawResponse: string;
+  durationMs: number;
+  error?: string;
+}
+
 export interface AskLimits {
   startMs?: number;
   totalMs?: number;
   onStage?: (stage: string) => void;
   thinking?: boolean;
   priority?: AiPriority;
+  onTrace?: (info: AskTraceInfo) => void;
 }
 
 export async function askChatGpt(
@@ -429,16 +442,48 @@ export async function askChatGpt(
   const priority: AiPriority = limits?.priority ?? (kind === 'BUILD_DOSSIER' ? 'interactive' : 'background');
   const verdict = mayAsk(budget, Date.now(), priority);
   if (!verdict.ok) throw new Error(budgetLine(budget));
-  const capped =
-    limits && limits.thinking !== undefined ? { ...limits, thinking: thinkingAllowed(budget.tier, kind, limits.thinking) } : limits;
+  const cappedThinking = limits && limits.thinking !== undefined ? thinkingAllowed(budget.tier, kind, limits.thinking) : !!limits?.thinking;
+  const capped = limits && limits.thinking !== undefined ? { ...limits, thinking: cappedThinking } : limits;
+  const startedAt = Date.now();
+  const api = await apiConfig().catch(() => null);
+  const transport: AskTraceInfo['transport'] = api ? 'api' : 'chatgpt-web';
+  const model = api ? api.model : `chatgpt-web:${budget.tier}`;
+  const mode: AskTraceInfo['mode'] = api
+    ? cappedThinking && /^(o\d|gpt-5)/i.test(api.model)
+      ? 'api-reasoning'
+      : 'api-standard'
+    : cappedThinking
+      ? 'chatgpt-thinking'
+      : 'chatgpt-instant';
   try {
     const text = await askChatGptOnce(prompt, signal, kind, owner, parentId, capped);
+    limits?.onTrace?.({
+      transport,
+      model,
+      mode,
+      thinking: cappedThinking,
+      promptChars: prompt.length,
+      estimatedTokens: Math.ceil(prompt.length / 4),
+      rawResponse: text,
+      durationMs: Date.now() - startedAt,
+    });
     const updated = priority === 'background' ? recordSuccess(recordCall(budget)) : recordSuccess(budget);
     await saveAiBudget(updated);
     await writeState(AI_HEALTH_KEY, { ok: true, at: Date.now() } satisfies AiHealth).catch(() => undefined);
     return text;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    limits?.onTrace?.({
+      transport,
+      model,
+      mode,
+      thinking: cappedThinking,
+      promptChars: prompt.length,
+      estimatedTokens: Math.ceil(prompt.length / 4),
+      rawResponse: '',
+      durationMs: Date.now() - startedAt,
+      error: message,
+    });
     // Failed, aborted, or timed-out runs must NOT burn background quota; only genuine ChatGPT 429/limit errors set a cooldown.
     if (GENUINE_LIMIT_ERROR.test(message)) {
       await saveAiBudget(recordLimitHit(budget));

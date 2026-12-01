@@ -20,6 +20,7 @@ import {
   rememberedFor,
   rememberable,
   entryPlan,
+  type FillItem,
   type ListItem,
   rewritePrompt,
   fitTo,
@@ -53,13 +54,14 @@ import {
   type PageSnapshot,
   refusalSentence,
 } from '../shared/apply';
+import { buildAddressRecord, hasAddress } from '../shared/address';
 import { seekerEvidence } from '../shared/seeker';
 import { dossierUsable } from '../shared/dossier';
 import { extractJson } from '../parsers/json';
 import { read, write } from '../storage/state';
 import { all, remove } from '../storage/database';
 import { trustedExtension } from '../validators/security';
-import { AI_HEALTH_KEY, askChatGpt, thinkingAvailable, type AiHealth } from './network-ai';
+import { AI_HEALTH_KEY, askChatGpt, thinkingAvailable, type AiHealth, type AskTraceInfo } from './network-ai';
 import { openManagedTab } from './network-browser';
 import { getNetwork, queueReferral, updateNetwork } from './network';
 import { referralJobInput } from '../shared/referral';
@@ -72,7 +74,122 @@ export const CV_FILE_KEY = 'cv-file';
 export const PHOTO_KEY = 'apply-photo';
 export const HISTORY_KEY = 'apply-history';
 export const PHOTO_ORIGIN = 'https://media.licdn.com/*';
+export const EVAL_TRACES_KEY = 'rs_eval_traces_v1';
+export const EVAL_TRACE_LATEST_KEY = 'rs_eval_trace_latest';
 const MAX_FILE = 8 * 1024 * 1024;
+
+export interface ApplyTracePrompt extends AskTraceInfo {
+  callKind: 'essay' | 'quick' | 'correct' | 'nav' | 'submitCheck' | 'rewrite';
+  batchIndex?: number;
+  prompt: string;
+  thinkingGranted?: boolean;
+}
+
+export interface ApplyTraceAction {
+  kind: 'fill' | 'file' | 'attachFallback' | 'add' | 'open' | 'nav' | 'next' | 'submit';
+  frame: number;
+  id?: string;
+  fieldKind?: string;
+  label?: string;
+  intendedValue?: string | string[];
+  result: unknown;
+  domAfter?: unknown;
+  postErrors?: { label: string; message: string }[];
+  movedToUrl?: string;
+  stepAfter?: string;
+}
+
+export interface ApplyTraceStep {
+  stepIndex: number;
+  attempt: number;
+  url: string;
+  title: string;
+  frameTree: {
+    frameId: number;
+    url: string;
+    title: string;
+    empty: boolean;
+    formCount: number;
+    actionsCount: number;
+    controlsCount: number;
+    hasNext: boolean;
+    hasSubmit: boolean;
+    captcha: boolean;
+  }[];
+  snapshot: PageSnapshot;
+  routing?: {
+    todoIds: string[];
+    localFillIds: string[];
+    localFileIds: string[];
+    restIds: string[];
+    fastIds: string[];
+    thinkingIds: string[];
+    askIds: string[];
+    openLists: string[];
+    noModelNeeded: boolean;
+  };
+  prompts: ApplyTracePrompt[];
+  planBeforeCorrection?: FillPlan;
+  plan?: FillPlan;
+  actions: ApplyTraceAction[];
+  postErrors?: { label: string; message: string }[];
+}
+
+export interface ApplyRunTrace {
+  runId: string;
+  tabId: number;
+  startedAt: number;
+  finishedAt?: number;
+  initialUrl: string;
+  steps: ApplyTraceStep[];
+  finalStage?: string;
+  finalMessage?: string;
+  error?: string;
+}
+
+const activeTraces = new Map<number, ApplyRunTrace>();
+
+function currentTraceStep(tabId: number): ApplyTraceStep | undefined {
+  return activeTraces.get(tabId)?.steps.at(-1);
+}
+
+async function flushTrace(tabId: number): Promise<void> {
+  const trace = activeTraces.get(tabId);
+  if (!trace) return;
+  try {
+    const area = (globalThis as { chrome?: typeof chrome }).chrome?.storage?.local;
+    if (!area) return;
+    const got = await area.get(EVAL_TRACES_KEY).catch(() => ({}));
+    const prev = Array.isArray((got as Record<string, unknown>)[EVAL_TRACES_KEY])
+      ? ((got as Record<string, unknown>)[EVAL_TRACES_KEY] as ApplyRunTrace[])
+      : [];
+    const next = [...prev.filter(t => t.runId !== trace.runId), structuredClone(trace)].slice(-40);
+    await area.set({ [EVAL_TRACES_KEY]: next, [EVAL_TRACE_LATEST_KEY]: structuredClone(trace) }).catch(() => undefined);
+  } catch {
+    // Audit logging never blocks or alters execution.
+  }
+}
+
+async function captureDomStates(tabId: number, form: FormField[], ids: string[]): Promise<Map<string, unknown>> {
+  const out = new Map<string, unknown>();
+  if (!ids.length) return out;
+  const wanted = new Set(ids);
+  for (const frame of new Set(form.filter(f => wanted.has(f.id)).map(f => f.frame))) {
+    const frameIds = form.filter(f => f.frame === frame && wanted.has(f.id)).map(f => f.id);
+    if (!frameIds.length) continue;
+    const states = await inFrame(
+      tabId,
+      frame,
+      (targetIds: unknown) =>
+        (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.inspectStates?.(targetIds as string[]) ?? [],
+      [frameIds],
+    ).catch(() => []);
+    for (const st of Array.isArray(states) ? states : []) {
+      if (st && typeof st === 'object' && 'id' in st) out.set(String((st as { id: unknown }).id), st);
+    }
+  }
+  return out;
+}
 
 export interface StoredFile {
   name: string;
@@ -472,9 +589,32 @@ export function sessionView(s: ApplySession | undefined): SessionView | null {
     counters,
   };
   // A worker restart stops a run silently; say so instead of showing a spinner forever.
-  if (!isRunning(s.tabId) && ['reading', 'opening', 'thinking', 'filling', 'moving'].includes(s.stage) && Date.now() - s.updatedAt > 60000)
-    return { ...view, stage: 'error', message: 'This fill was interrupted. Press Fill again.' };
+  if (!isRunning(s.tabId) && ['reading', 'opening', 'thinking', 'filling', 'moving'].includes(s.stage) && Date.now() - s.updatedAt > 1500)
+    return { ...view, stage: 'error', message: 'This fill was interrupted. Press Retry fill.' };
   return view;
+}
+
+const TRANSIENT_APPLY_STAGES = new Set<ApplyStage>(['reading', 'opening', 'thinking', 'filling', 'moving']);
+
+/** Reconciles persisted in-flight autofill sessions after a Service Worker restart. */
+export async function reconcileStaleApplySessions(): Promise<number> {
+  const rows = await all('meta').catch(() => []);
+  let recovered = 0;
+  for (const row of rows) {
+    if (typeof row.id !== 'string' || !row.id.startsWith(`${SESSION_KEY}:`)) continue;
+    const s = row.value as ApplySession | undefined;
+    if (!s || !TRANSIENT_APPLY_STAGES.has(s.stage) || isRunning(s.tabId)) continue;
+    const next: ApplySession = {
+      ...s,
+      stage: 'error',
+      aiStage: undefined,
+      updatedAt: Date.now(),
+      message: 'Autofill was paused when the browser restarted background tasks. Press Retry fill.',
+    };
+    await saveSession(s.tabId, next).catch(() => undefined);
+    recovered++;
+  }
+  return recovered;
 }
 const aiWords: Record<string, string> = {
   queued: 'Opening ChatGPT',
@@ -629,6 +769,17 @@ async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
     startOfToday(),
   ]);
   let session = stored;
+  if (session && !isRunning(session.tabId) && TRANSIENT_APPLY_STAGES.has(session.stage) && Date.now() - session.updatedAt > 1500) {
+    const recovered: ApplySession = {
+      ...session,
+      stage: 'error',
+      aiStage: undefined,
+      updatedAt: Date.now(),
+      message: 'Autofill was paused when the browser restarted background tasks. Press Retry fill.',
+    };
+    await saveSession(session.tabId, recovered).catch(() => undefined);
+    session = recovered;
+  }
   // The last step was reached: see whether the site has confirmed the application (polled while the panel is open).
   if (session && !session.sent && session.hasSubmit && !session.hasNext && !isRunning(session.tabId)) {
     if (await checkSubmitted(session.tabId).catch(() => false)) session = await loadSession(session.tabId);
@@ -1136,14 +1287,23 @@ async function correctAnswers(
       ? `One answer is ${over.measured} ${over.rule === 'max_words' ? 'words' : 'characters'} and the form allows ${over.allowed}. Asking for a shorter one…`
       : `Checking ${fields.length} written answer${fields.length === 1 ? '' : 's'} against the form’s rules…`,
   }));
-  const reply = await askChatGpt(
-    regeneratePrompt({ fields, job, background: bg.text, name: bg.name }),
-    signal,
-    'FILL_APPLICATION',
-    bg.url,
-    '',
-    { startMs: 60000, totalMs: 4 * 60000, thinking: true },
-  ).catch(() => '');
+  let traceInfo: AskTraceInfo | undefined;
+  const promptText = regeneratePrompt({ fields, job, background: bg.text, name: bg.name });
+  const reply = await askChatGpt(promptText, signal, 'FILL_APPLICATION', bg.url, '', {
+    startMs: 60000,
+    totalMs: 4 * 60000,
+    thinking: true,
+    onTrace: info => {
+      traceInfo = info;
+    },
+  }).catch(() => '');
+  if (traceInfo) {
+    currentTraceStep(tabId)?.prompts.push({
+      ...traceInfo,
+      callKind: 'correct',
+      prompt: promptText,
+    });
+  }
   signal.throwIfAborted();
   let fill = plan.fill;
   if (reply) {
@@ -1168,9 +1328,34 @@ async function correctAnswers(
     return f && broken.has(item.id) ? enforceLimits(item, f) : item;
   });
   const after = verifyPlan({ fill }, form, bg.text);
+  const stillUngrounded = new Map<string, string[]>();
+  for (const v of after) {
+    if (v.rule !== 'ungrounded_number') continue;
+    stillUngrounded.set(v.id, [...(stillUngrounded.get(v.id) ?? []), String(v.measured)]);
+  }
+  let ask = plan.ask;
+  if (stillUngrounded.size) {
+    const movedAsk: FillPlan['ask'] = [];
+    fill = fill.filter(item => {
+      const nums = stillUngrounded.get(item.id);
+      if (!nums?.length) return true;
+      const f = byId.get(item.id);
+      if (f && !ask.some(a => a.id === item.id)) {
+        movedAsk.push({
+          id: f.id,
+          frame: f.frame,
+          label: f.label,
+          question: `Draft included unverified figure${nums.length === 1 ? '' : 's'} (${nums.slice(0, 4).join(', ')}) not found in your CV; write or confirm your answer for “${f.label}”`,
+          ...(f.options?.length ? { options: f.options } : {}),
+        });
+      }
+      return false;
+    });
+    if (movedAsk.length) ask = [...ask, ...movedAsk];
+  }
   const { violations, ...rest } = plan;
   void violations;
-  return { ...rest, fill, ...(after.length ? { violations: after } : {}) };
+  return { ...rest, fill, ask, ...(after.length ? { violations: after } : {}) };
 }
 
 async function fillStep(
@@ -1200,6 +1385,30 @@ async function fillStep(
   }
   let frames = await scanAll(tabId, linkedin);
   let page = merge(frames, url, tab.title ?? '');
+  const trace = activeTraces.get(tabId);
+  if (trace) {
+    trace.steps.push({
+      stepIndex: trace.steps.length,
+      attempt,
+      url,
+      title: tab.title ?? '',
+      frameTree: frames.map(f => ({
+        frameId: f.frameId,
+        url: f.result.url,
+        title: f.result.title,
+        empty: f.result.empty,
+        formCount: f.result.form.length,
+        actionsCount: f.result.actions?.length ?? 0,
+        controlsCount: f.result.controls?.length ?? 0,
+        hasNext: f.result.hasNext,
+        hasSubmit: f.result.hasSubmit,
+        captcha: f.result.captcha,
+      })),
+      snapshot: structuredClone(page),
+      prompts: [],
+      actions: [],
+    });
+  }
   const lists = !linkedin && !!page.actions?.length;
   if (!page.form.length && !lists && (page.hasNext || page.hasSubmit)) {
     // A step with nothing to fill: move on, or stop at the final review for the person to submit.
@@ -1419,15 +1628,38 @@ async function fillStep(
   const routing = routeFields(rest);
   const essays = routing.thinking;
   const quick = routing.fast;
+  const stepTrace = currentTraceStep(tabId);
+  if (stepTrace) {
+    stepTrace.routing = {
+      todoIds: todo.map(f => f.id),
+      localFillIds: local.fill.map(f => f.id),
+      localFileIds: local.files.map(f => f.id),
+      restIds: rest.map(f => f.id),
+      fastIds: quick.map(f => f.id),
+      thinkingIds: essays.map(f => f.id),
+      askIds: routing.ask.map(f => f.id),
+      openLists: openLists.map(a => `${a.id}:${a.label}`),
+      noModelNeeded: routing.noModelNeeded,
+    };
+  }
   if (quick.length || essays.length || openLists.length) {
     let aiDown: 'limit' | 'signed-out' | 'unreachable' | null = null;
     const onStage = (stage: string) => void update(tabId, s => ({ ...s, aiStage: stage, message: `${aiWords[stage] ?? 'Working'}…` }));
-    const askOnce = async (prompt: string, thinking: boolean, minutes: number): Promise<string> =>
-      await askChatGpt(prompt, signal, 'FILL_APPLICATION', bg.url, '', {
+    const askOnce = async (
+      prompt: string,
+      thinking: boolean,
+      minutes: number,
+      meta: { callKind: ApplyTracePrompt['callKind']; batchIndex?: number; thinkingGranted?: boolean },
+    ): Promise<string> => {
+      let info: AskTraceInfo | undefined;
+      const out = await askChatGpt(prompt, signal, 'FILL_APPLICATION', bg.url, '', {
         startMs: 90000,
         totalMs: minutes * 60000,
         thinking,
         onStage,
+        onTrace: t => {
+          info = t;
+        },
       }).catch((e: unknown) => {
         if (signal.aborted) throw e;
         aiDown = aiUnavailable(e instanceof Error ? e.message : String(e));
@@ -1435,8 +1667,22 @@ async function fillStep(
         if (!aiDown) throw e;
         return '';
       });
+      if (info) {
+        currentTraceStep(tabId)?.prompts.push({
+          ...info,
+          callKind: meta.callKind,
+          ...(meta.batchIndex !== undefined ? { batchIndex: meta.batchIndex } : {}),
+          ...(meta.thinkingGranted !== undefined ? { thinkingGranted: meta.thinkingGranted } : {}),
+          prompt,
+        });
+      }
+      return out;
+    };
     // A new request after "Fill again" must not be mistaken for the earlier one (the request id is a hash of the text).
     const fresh = attempt > 1 ? `\n(New request ${attempt}: work it out from scratch.)` : '';
+    const truthEvidence = [bg.text, ...Object.values(profile.details), ...Object.values(profile.addresses?.current ?? {})]
+      .filter(Boolean)
+      .join('\n');
 
     /* The written answers, on their own, with reasoning time. */
     let essayPlan: FillPlan | null = null;
@@ -1450,15 +1696,17 @@ async function fillStep(
         essayPrompt({ page, fields: essays, background: bg.text, roles: bg.roles, profile, name: bg.name }) + fresh,
         true,
         granted ? 8 : 3,
+        { callKind: 'essay', thinkingGranted: granted },
       );
       signal.throwIfAborted();
       if (reply) {
         try {
-          essayPlan = planFromReply(extractJson(reply), page.form, profile, !!photo);
+          essayPlan = planFromReply(extractJson(reply), page.form, profile, !!photo, [], [], truthEvidence);
         } catch {
           throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
         }
-        essayPlan = await correctAnswers(tabId, essayPlan, page.form, page.job, bg, signal);
+        if (stepTrace) stepTrace.planBeforeCorrection = structuredClone(essayPlan);
+        essayPlan = await correctAnswers(tabId, essayPlan, page.form, page.job, { ...bg, text: truthEvidence }, signal);
       }
     }
 
@@ -1483,7 +1731,7 @@ async function fillStep(
             photo: !!photo,
           }) + fresh;
         await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(false, false, quick.length) }));
-        const quickReply = await askOnce(prompt, false, 3);
+        const quickReply = await askOnce(prompt, false, 3, { callKind: 'quick', batchIndex: i, thinkingGranted: false });
         signal.throwIfAborted();
         if (quickReply) {
           try {
@@ -1495,6 +1743,7 @@ async function fillStep(
                 !!photo,
                 i === 0 ? openLists : [],
                 i === 0 ? (page.controls ?? []) : [],
+                truthEvidence,
               ),
             );
           } catch {
@@ -1535,11 +1784,24 @@ async function fillStep(
       // Saved answers win over ChatGPT's; ChatGPT fills the rest.
       // On LinkedIn ChatGPT may only answer what was empty, never change what LinkedIn or the person already set
       // (such as "Mark this job as a top choice", which uses a monthly allowance, or "Follow the company").
-      const allowed = (id: string) => !covered.has(id) && (!linkedin || rest.some(f => f.id === id));
+      const ungroundedFactIds = new Set((ai.violations ?? []).filter(v => v.rule === 'ungrounded_fact').map(v => v.id));
+      const allowed = (id: string) => !covered.has(id) && !ungroundedFactIds.has(id) && (!linkedin || rest.some(f => f.id === id));
       const fill = ai.fill.filter(f => allowed(f.id));
       const files = ai.files.filter(f => allowed(f.id));
       const taken = new Set([...fill.map(f => f.id), ...files.map(f => f.id)]);
-      const ask = ai.ask.filter(a => allowed(a.id) && !taken.has(a.id));
+      const ask = ai.ask.filter(a => !covered.has(a.id) && (!linkedin || rest.some(f => f.id === a.id)) && !taken.has(a.id));
+      for (const id of ungroundedFactIds) {
+        if (ask.some(a => a.id === id)) continue;
+        const field = page.form.find(f => f.id === id);
+        if (!field) continue;
+        ask.push({
+          id: field.id,
+          frame: field.frame,
+          label: field.label,
+          question: `Confirm or enter ${field.label}`,
+          ...(field.options?.length ? { options: field.options } : {}),
+        });
+      }
       if (aiDown) {
         const askedIds = new Set(ask.map(a => a.id));
         for (const f of rest) {
@@ -1641,6 +1903,7 @@ async function fillStep(
     return;
   }
   if (plan.fill.length || plan.files.length) await update(tabId, s => ({ ...s, stage: 'filling', message: 'Filling the form…' }));
+  if (stepTrace) stepTrace.plan = structuredClone(plan);
   const results = plan.fill.length || plan.files.length ? await applyPlan(tabId, plan, page.form, cv, photo) : [];
   // The CV is required for every application. With no ordinary upload field on this step (a site that adds it when
   // "Attach" is pressed, or a drag-and-drop area), it is attached that way.
@@ -1658,10 +1921,41 @@ async function fillStep(
       if (!r || r.how === 'none') continue;
       plan.files.push({ id: 'cv-attach', frame: frameId, label: 'CV', file: 'cv' });
       results.push({ id: 'cv-attach', ok: r.ok, ...(r.note ? { note: r.note } : {}) });
+      stepTrace?.actions.push({ kind: 'attachFallback', frame: frameId, label: 'CV', result: r });
       break;
     }
   }
   const byId = new Map(results.map(r => [r.id, r]));
+  if (stepTrace) {
+    const domStates = await captureDomStates(tabId, page.form, [
+      ...plan.fill.map(f => f.id),
+      ...plan.files.filter(f => f.id !== 'cv-attach').map(f => f.id),
+    ]);
+    for (const f of plan.fill) {
+      stepTrace.actions.push({
+        kind: 'fill',
+        frame: f.frame,
+        id: f.id,
+        fieldKind: f.kind,
+        label: f.label,
+        intendedValue: f.value,
+        result: byId.get(f.id) ?? null,
+        domAfter: domStates.get(f.id) ?? null,
+      });
+    }
+    for (const f of plan.files) {
+      if (f.id === 'cv-attach') continue;
+      stepTrace.actions.push({
+        kind: 'file',
+        frame: f.frame,
+        id: f.id,
+        label: f.label,
+        intendedValue: f.file,
+        result: byId.get(f.id) ?? null,
+        domAfter: domStates.get(f.id) ?? null,
+      });
+    }
+  }
   await mark(tabId, page.form, plan, byId);
   // Lists that need more entries (two jobs in the CV, no "Role" yet): press their "Add" button that many times, then
   // fill the new entries in the next pass. Each list is extended once per step, so this can never loop.
@@ -1672,6 +1966,7 @@ async function fillStep(
       const offered = page.actions?.find(x => x.id === a.id);
       if (!offered) continue;
       keys.push(stepKey(offered));
+      let listPressed = 0;
       for (let n = 0; n < a.times; n++) {
         const ok = await inFrame(
           tabId,
@@ -1680,9 +1975,18 @@ async function fillStep(
           [a.id],
         ).catch(() => false);
         if (!ok) break;
+        listPressed++;
         pressed++;
         await new Promise(r => setTimeout(r, 600 + Math.floor(Math.random() * 500)));
       }
+      stepTrace?.actions.push({
+        kind: 'add',
+        frame: a.frame,
+        id: a.id,
+        label: a.label,
+        intendedValue: String(a.times),
+        result: { pressed: listPressed },
+      });
     }
     await update(tabId, x => ({
       ...x,
@@ -1719,6 +2023,7 @@ async function fillStep(
         (id: unknown) => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.click(id as string),
         [card.id],
       ).catch(() => undefined);
+      stepTrace?.actions.push({ kind: 'open', frame: card.frame, id: card.id, label: card.label, result: r ?? null });
       await update(tabId, x => ({
         ...x,
         opened: [...(x.opened ?? []), `${path}|${card.label}`].slice(-60),
@@ -1758,19 +2063,29 @@ async function fillStep(
     }));
     return { advance: false, again: true };
   }
-  // ChatGPT's choice when it named one (it sees an open entry's own Save, which the page's Next would abandon), or
-  // else the site's Next button the rules found.
-  const viaAi = !!plan.next && !plan.next.final;
+  // ChatGPT's choice when it named one (or an inline card Save/Done button revealed when opening an entry,
+  // which must be pressed before the page's own Next button), or else the site's Next button the rules found.
+  const openedAny = !!(await loadSession(tabId))?.opened?.length;
+  const inlineSave =
+    !linkedin && !plan.next && openedAny && (plan.fill.length > 0 || plan.files.length > 0)
+      ? page.controls?.find(c => !c.final && /^(save|done|update)$/i.test(c.label.trim()))
+      : undefined;
+  const chosenNext =
+    plan.next ??
+    (inlineSave
+      ? { id: inlineSave.id, frame: inlineSave.frame, label: inlineSave.label, final: false, why: 'Save open entry before advancing' }
+      : undefined);
+  const viaAi = !!chosenNext && !chosenNext.final;
   const advance = (!!page.hasNext || viaAi) && !blocked;
   // What is still the person's: a required field left for them that hands-free cannot do (a signature, a declaration).
   const personal = page.form.filter(
     f => f.required && f.sensitive && !plan.fill.some(x => x.id === f.id) && !(f.kind === 'checkbox' && f.value === 'true'),
   );
-  const finalStep = !advance && !page.hasNext && (page.hasSubmit || !!plan.next?.final);
+  const finalStep = !advance && !page.hasNext && (page.hasSubmit || !!chosenNext?.final);
   const autoSubmit = handsFree && finalStep && !blocked && !personal.length && !revealed;
   await update(tabId, s => ({
     ...s,
-    nextControl: viaAi && plan.next ? { id: plan.next.id, frame: plan.next.frame, label: plan.next.label } : undefined,
+    nextControl: viaAi && chosenNext ? { id: chosenNext.id, frame: chosenNext.frame, label: chosenNext.label } : undefined,
     stage: advance ? 'moving' : 'review',
     aiStage: undefined,
     summary: plan.summary || s.summary,
@@ -1889,19 +2204,25 @@ async function navigate(tabId: number, page: PageSnapshot, signal: AbortSignal):
   const goal = s0?.job?.title
     ? `Reach and complete the application for "${s0.job.title}"${s0.job.company ? ` at ${s0.job.company}` : ''}.`
     : 'Reach and complete the application form for the job on this page.';
-  const reply = await askChatGpt(
-    navPrompt(page, goal) + (hops ? `\n(Page ${hops + 1} of this application.)` : ''),
-    signal,
-    'FILL_APPLICATION',
-    bg.url,
-    '',
-    {
-      startMs: 60000,
-      totalMs: 2 * 60000,
-      thinking: false,
-      onStage: stage => void update(tabId, s => ({ ...s, aiStage: stage })),
+  const navPromptText = navPrompt(page, goal) + (hops ? `\n(Page ${hops + 1} of this application.)` : '');
+  let navTraceInfo: AskTraceInfo | undefined;
+  const reply = await askChatGpt(navPromptText, signal, 'FILL_APPLICATION', bg.url, '', {
+    startMs: 60000,
+    totalMs: 2 * 60000,
+    thinking: false,
+    onStage: stage => void update(tabId, s => ({ ...s, aiStage: stage })),
+    onTrace: info => {
+      navTraceInfo = info;
     },
-  );
+  });
+  if (navTraceInfo) {
+    currentTraceStep(tabId)?.prompts.push({
+      ...navTraceInfo,
+      callKind: 'nav',
+      prompt: navPromptText,
+      thinkingGranted: false,
+    });
+  }
   signal.throwIfAborted();
   let plan: FillPlan;
   try {
@@ -1909,6 +2230,8 @@ async function navigate(tabId: number, page: PageSnapshot, signal: AbortSignal):
   } catch {
     throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
   }
+  const navStep = currentTraceStep(tabId);
+  if (navStep) navStep.plan = structuredClone(plan);
   if (plan.phase === 'signin') return void (await waitForSignIn(tabId));
   if (plan.phase === 'done') {
     // Only after this fill pressed Submit itself or filled anything; a stray thank-you page is not an application.
@@ -1935,6 +2258,8 @@ async function pressChoice(
       'Several pages were opened and no application form appeared. Open the form on the page yourself, then press Fill again.',
     );
   await update(tabId, x => ({ ...x, hops: hops + 1, stage: 'opening', aiStage: undefined, message: `Pressing “${choice.label}”…` }));
+  const preTab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const preUrl = preTab?.url ?? '';
   const { result, spawned } = await watchNewTab(tabId, signal, () =>
     inFrame(
       tabId,
@@ -1943,9 +2268,25 @@ async function pressChoice(
       [choice.id],
     ).catch(() => undefined),
   );
+  currentTraceStep(tabId)?.actions.push({
+    kind: 'nav',
+    frame: choice.frame,
+    id: choice.id,
+    label: choice.label,
+    result: { ...(result ?? {}), ...(spawned !== undefined ? { spawned } : {}) },
+  });
   if (!result?.clicked) throw new Error(result?.error ?? 'The page changed; press Fill again.');
   if (spawned !== undefined) return void (await followTo(tabId, spawned, signal));
   await settle(tabId, signal);
+  const postTab = await chrome.tabs.get(tabId).catch(() => undefined);
+  const postUrl = postTab?.url ?? '';
+  const postFrames = await scanAll(tabId, pageKindFromUrl(postUrl) === 'linkedin-job').catch(() => [] as Frame[]);
+  const postPage = merge(postFrames, postUrl, postTab?.title ?? '');
+  if (postUrl === preUrl && postPage.form.length === 0) {
+    throw new Error(
+      `Clicked “${choice.label}”, but no application form opened on this page. Open the form yourself, then press Fill again.`,
+    );
+  }
   return { advance: false, moved: true };
 }
 async function startOfTodayCount(): Promise<number> {
@@ -1984,6 +2325,12 @@ async function submitForPerson(tabId: number, chosen: FillPlan['next'], signal: 
     },
     [chosen?.id ?? ''],
   ).catch(() => undefined);
+  currentTraceStep(tabId)?.actions.push({
+    kind: 'submit',
+    frame,
+    ...(chosen ? { id: chosen.id, label: chosen.label } : {}),
+    result: r ?? null,
+  });
   if (!r?.clicked)
     return void (await update(tabId, x => ({
       ...x,
@@ -2119,20 +2466,42 @@ async function run(tabId: number, task: (signal: AbortSignal) => Promise<void>):
   runs.get(tabId)?.abort();
   const controller = new AbortController();
   runs.set(tabId, controller);
+  const initialSession = await loadSession(tabId).catch(() => undefined);
+  activeTraces.set(tabId, {
+    runId: `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    tabId,
+    startedAt: Date.now(),
+    initialUrl: initialSession?.url ?? '',
+    steps: [],
+  });
   const keepAlive = setInterval(() => void chrome.runtime.getPlatformInfo(), 20000);
   try {
     await task(controller.signal);
   } catch (e) {
+    const errMsg = e instanceof Error ? e.message : String(e);
+    const t = activeTraces.get(tabId);
+    if (t) t.error = errMsg;
     if (!controller.signal.aborted)
       await update(tabId, s => ({
         ...s,
         stage: 'error',
         aiStage: undefined,
-        message: applyError(e instanceof Error ? e.message : String(e)),
+        message: applyError(errMsg),
       }));
   } finally {
     clearInterval(keepAlive);
     if (runs.get(tabId) === controller) runs.delete(tabId);
+    const t = activeTraces.get(tabId);
+    if (t) {
+      t.finishedAt = Date.now();
+      const s = await loadSession(tabId).catch(() => undefined);
+      if (s) {
+        t.finalStage = s.stage;
+        t.finalMessage = s.message;
+      }
+      await flushTrace(tabId);
+      activeTraces.delete(tabId);
+    }
   }
 }
 export const applyRunning = (tabId: number): boolean => isRunning(tabId);
@@ -2284,7 +2653,107 @@ async function siteProblems(tabId: number): Promise<{ label: string; message: st
 async function siteRefused(tabId: number): Promise<boolean> {
   return (await siteProblems(tabId)).length > 0;
 }
-async function pressNext(tabId: number, signal: AbortSignal): Promise<boolean> {
+/**
+ * When pressing Next triggers an inline validation error on fields that already had values (e.g. a bogus prefilled
+ * value `"12345"` that needsWork() skipped), re-evaluates only those errored fields against saved profile details
+ * (and AI if needed) so one automated correction attempt can succeed before asking the user.
+ */
+async function recoverValidationErrors(
+  tabId: number,
+  problems: { label: string; message: string }[],
+  signal: AbortSignal,
+): Promise<boolean> {
+  if (!problems.length) return false;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab) return false;
+  const linkedin = pageKindFromUrl(tab.url ?? '') === 'linkedin-job';
+  const frames = await scanAll(tabId, linkedin).catch(() => [] as Frame[]);
+  const page = merge(frames, tab.url ?? '', tab.title ?? '');
+  if (!page.form.length) return false;
+
+  const normLabel = (v: string) =>
+    v
+      .replace(/[\s*:✱]+/g, ' ')
+      .trim()
+      .toLowerCase();
+  const probLabels = problems.map(p => normLabel(p.label)).filter(Boolean);
+  const probMsgs = problems.map(p => p.message.toLowerCase());
+  const matched = page.form.filter(f => {
+    if (f.sensitive || f.kind === 'file') return false;
+    const fl = normLabel(f.label);
+    if (!fl) return false;
+    return (
+      probLabels.some(pl => pl === fl || fl.includes(pl) || pl.includes(fl)) ||
+      probMsgs.some(pm => fl.split(' ').some(w => w.length >= 4 && pm.includes(w)))
+    );
+  });
+  if (!matched.length) return false;
+
+  const [bg, profile, photo, cv] = await Promise.all([background(), applyProfile(), photoFile(), cvFile()]);
+  const forced = matched.map(f => ({ ...f, value: '' }));
+  const local = localPlan(forced, profile, { linkedinUrl: bg.url, photo: !!photo, location: bg.location });
+  const allErrText = problems.map(p => p.message).join(' ');
+  const toApply: FillItem[] = [];
+  for (const item of local.fill) {
+    const cur = page.form.find(f => f.id === item.id);
+    if (!cur) continue;
+    let nextVal = Array.isArray(item.value) ? item.value.join(', ') : item.value;
+    if (cur.kind === 'tel' && /\b(?:10[- ]?digit|without\s+spaces|digits\s+only)\b/i.test(allErrText)) {
+      const stripped = nextVal.replace(/^\s*(?:\+|00)?\d{1,3}[\s\-().]+/, '').replace(/\D+/g, '');
+      if (stripped.length === 10) nextVal = stripped;
+    }
+    if (nextVal.trim() !== (cur.value ?? '').trim()) toApply.push({ ...item, value: nextVal });
+  }
+
+  if (!toApply.length && matched.length) {
+    const errPrompt =
+      fillPrompt({
+        page: { ...page, form: forced, actions: [], controls: [] },
+        background: bg.text,
+        roles: bg.roles,
+        profile,
+        name: bg.name,
+        linkedinUrl: bg.url,
+        photo: !!photo,
+      }) + `\nVALIDATION ERRORS SHOWN AFTER CLICKING NEXT (fix these fields using APPLICANT DETAILS): ${JSON.stringify(problems)}`;
+    const reply = await askChatGpt(errPrompt, signal, 'FILL_APPLICATION', bg.url, '', {
+      startMs: 60000,
+      totalMs: 2 * 60000,
+      thinking: false,
+    }).catch(() => '');
+    if (reply) {
+      try {
+        const parsed = planFromReply(extractJson(reply), matched, profile, !!photo);
+        for (const item of parsed.fill) {
+          const cur = page.form.find(f => f.id === item.id);
+          const nextVal = Array.isArray(item.value) ? item.value.join(', ') : item.value;
+          if (cur && nextVal.trim() !== (cur.value ?? '').trim()) toApply.push(item);
+        }
+      } catch {
+        /* ignore malformed recovery reply */
+      }
+    }
+  }
+  if (!toApply.length || !cv) return false;
+
+  const recoverPlan: FillPlan = { fill: toApply, files: [], ask: [], leftForYou: [], summary: '' };
+  const results = await applyPlan(tabId, recoverPlan, page.form, cv, photo);
+  const byId = new Map(results.map(r => [r.id, r]));
+  for (const f of toApply) {
+    currentTraceStep(tabId)?.actions.push({
+      kind: 'fill',
+      frame: f.frame,
+      id: f.id,
+      fieldKind: f.kind,
+      label: f.label,
+      intendedValue: f.value,
+      result: byId.get(f.id) ?? null,
+    });
+  }
+  return results.some(r => r.ok);
+}
+
+async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true): Promise<boolean> {
   const s = await loadSession(tabId);
   if (!s) return false;
   const frame = s.form?.[0]?.frame ?? 0;
@@ -2300,6 +2769,13 @@ async function pressNext(tabId: number, signal: AbortSignal): Promise<boolean> {
         [via.id],
       )
     : await inFrame(tabId, frame, () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.next());
+  const nextTrace: ApplyTraceAction = {
+    kind: 'next',
+    frame: via?.frame ?? frame,
+    ...(via ? { id: via.id, label: via.label } : {}),
+    result: clicked ?? null,
+  };
+  currentTraceStep(tabId)?.actions.push(nextTrace);
   if (!clicked?.clicked) throw new Error(clicked?.error ?? 'The page changed; press Fill again.');
   const settled = await inFrame(
     tabId,
@@ -2307,7 +2783,26 @@ async function pressNext(tabId: number, signal: AbortSignal): Promise<boolean> {
     () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.waitAfterNext?.(2500) ?? Promise.resolve('timeout'),
   ).catch(() => 'timeout' as const);
   if (settled === 'error') {
-    const said = refusalSentence(await siteProblems(tabId));
+    const checkTab = await chrome.tabs.get(tabId).catch(() => undefined);
+    const checkFrames = await scanAll(tabId, pageKindFromUrl(checkTab?.url ?? '') === 'linkedin-job').catch(() => [] as Frame[]);
+    const checkPage = merge(checkFrames, checkTab?.url ?? '', checkTab?.title ?? '');
+    if (signature(checkPage) !== before && (checkPage.form.length || checkPage.hasSubmit || checkPage.hasNext)) {
+      nextTrace.movedToUrl = checkTab?.url ?? '';
+      nextTrace.stepAfter = checkPage.step;
+      await update(tabId, x => {
+        const { listItems, nextControl, ...rest } = x;
+        void listItems;
+        void nextControl;
+        return { ...rest, stepCount: x.stepCount + 1 };
+      });
+      return true;
+    }
+    const problems = await siteProblems(tabId);
+    if (allowRecover && (await recoverValidationErrors(tabId, problems, signal))) {
+      return await pressNext(tabId, signal, false);
+    }
+    nextTrace.postErrors = problems;
+    const said = refusalSentence(problems);
     await update(tabId, x => ({
       ...x,
       stage: 'review',
@@ -2316,7 +2811,7 @@ async function pressNext(tabId: number, signal: AbortSignal): Promise<boolean> {
     return false;
   }
   // Slow sites (Workday, company job sites) can take 20 seconds or more to show the next step: wait up to 25 seconds
-  // for the step to change, and stop early only when the site has plainly refused (an error shown on the fields).
+  // for the step to change, and stop early only when the site has plainly refused or stayed static after timeout.
   const began = Date.now();
   let emptyReads = 0;
   for (let i = 0; Date.now() - began < 25000; i++) {
@@ -2329,6 +2824,8 @@ async function pressNext(tabId: number, signal: AbortSignal): Promise<boolean> {
     const page = merge(frames, tab.url ?? '', tab.title ?? '');
     // A step can have no fields at all (LinkedIn's review page has only Submit), so a changed step counts too.
     if (signature(page) !== before && (page.form.length || page.hasSubmit || page.hasNext)) {
+      nextTrace.movedToUrl = tab.url ?? '';
+      nextTrace.stepAfter = page.step;
       // A new step: the entries listed for the last step's lists belong to that step only.
       await update(tabId, x => {
         const { listItems, nextControl, ...rest } = x;
@@ -2347,9 +2844,15 @@ async function pressNext(tabId: number, signal: AbortSignal): Promise<boolean> {
       }));
       return false;
     }
+    if (settled === 'timeout' && Date.now() - began > 8000 && signature(page) === before) break;
     if (Date.now() - began > 5000 && (await siteRefused(tabId))) break;
   }
-  const said = refusalSentence(await siteProblems(tabId));
+  const problems = await siteProblems(tabId);
+  if (allowRecover && problems.length && (await recoverValidationErrors(tabId, problems, signal))) {
+    return await pressNext(tabId, signal, false);
+  }
+  nextTrace.postErrors = problems;
+  const said = refusalSentence(problems);
   await update(tabId, x => ({
     ...x,
     stage: 'review',
@@ -2828,6 +3331,13 @@ export function registerApplyMessages(): void {
             .map(([k, v]) => [k, (v ?? '').trim()])
             .filter(([, v]) => v),
         );
+        const rebuiltCurrent = buildAddressRecord(profile.details);
+        if (hasAddress(rebuiltCurrent)) {
+          profile.addresses = { ...profile.addresses, current: rebuiltCurrent };
+        } else if (profile.addresses?.current) {
+          const { current: _drop, ...restAddresses } = profile.addresses;
+          profile.addresses = restAddresses;
+        }
         profile.eeo = req.eeo;
         if (req.topChoice) profile.topChoice = req.topChoice;
         if (req.afterApply) profile.afterApply = req.afterApply;

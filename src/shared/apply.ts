@@ -13,10 +13,10 @@ import {
   addressKindFor,
   addressPartFor,
   addressValue,
+  buildAddressRecord,
   emptyAddress,
   formatAddress,
   hasAddress,
-  parseAddress,
   type AddressKind,
   type AddressRecord,
 } from './address';
@@ -246,14 +246,7 @@ export function addressFor(profile: ApplyProfile, kind: AddressKind): AddressRec
   // There is no separate permanent address in the old shape, so a permanent field has nothing to answer from
   // rather than quietly reusing the current one.
   if (kind === 'permanent') return emptyAddress();
-  const parsed = profile.details.address ? parseAddress(profile.details.address) : emptyAddress();
-  return {
-    ...parsed,
-    ...(profile.details.state?.trim() ? { state: profile.details.state.trim() } : {}),
-    ...(profile.details.pincode?.trim() ? { postalCode: profile.details.pincode.trim() } : {}),
-    ...(profile.details.city?.trim() ? { locality: profile.details.city.trim() } : {}),
-    ...(profile.details.country?.trim() ? { country: profile.details.country.trim() } : {}),
-  };
+  return buildAddressRecord(profile.details);
 }
 export const questionKey = (label: string): string =>
   label
@@ -377,7 +370,7 @@ export function fillPrompt(input: {
     `8. Fields marked "sensitive" (password, captcha, legal, signature) must be left out entirely - the applicant does them.${eeoRule}`,
     '9. Never decide to submit anything. You only fill fields and, where a list needs it, add entries (rule 10). The applicant\u2019s settings decide whether the final send happens.',
     '10. Lists. What each list holds, whatever its button says: Education / Qualifications ("Add a course", "Add a degree", "Add a qualification", "Add education", "Add a school") = every degree, diploma and school certificate in the background, highest or most recent first (for example a PGDM or MBA, a B.E. or B.Tech, then Class XII and Class X when the page mentions schooling or asks for all qualifications; a course is a programme of study, so a degree is a course). Experience ("Add a role", "Add experience", "Add a position") = jobs and internships, most recent first, not projects. Projects = named projects the background describes, including ones built at work. Certifications = certificates, licences and courses with a certificate. Languages and links = as stated in the background. Return each list in "lists" with every matching item (at most 6), each as an object with what such an entry usually asks, from the background only: {"name": short name, "title": job title, degree or course name, "organisation": company, school or university, "location", "type": "full-time", "part-time", "internship", "contract" or "freelance" for jobs, "field": subject or specialisation, "grade": grade or score if stated, "start": "YYYY-MM", "end": "YYYY-MM" or "" if current, "current": true or false, "description": one to three sentences on what the applicant did, with numbers, from the background, "skills": tools used, comma-separated, "url"}. Leave out what the background does not say. The extension adds the missing entries and types these details into them directly; if FORM FIELDS already contains entries of that list (fields whose "section" is like "Education › Course 1"), also fill those fields yourself, each entry from a different item in the order you listed them. Only items that really are in the background; a list with no matching items gets "items": []. For a month field use YYYY-MM; for a list of tools or skills give them comma-separated.',
-    '11. The next move, when there are PAGE BUTTONS. Say in "phase" what this page is: "job" (a job description with an apply button, no form yet), "form" (application fields to complete), "review" (a summary of the answers before sending), "signin" (an account or login is needed before applying), "done" (the application is sent, a thank-you or confirmation), or "other" (an unrelated page, an error, or a job that is closed). Then in "next" name the ONE button to press after the fields are filled: the button that opens the application on a job page (for example "Apply", "Apply now", "I\u2019m interested"), the one that moves to the next step on a form ("Next", "Continue", "Save and continue"), or one that closes a pop-up blocking the form. Choose the send button ("sends": true, such as "Submit application") only when this step is the last one and the page is complete; set "final": true then. Never choose sign-in, register, "apply with" another site, social links, saving the job, sharing, or job alerts. If no button fits, leave "next" out.',
+    '11. The next move, when there are PAGE BUTTONS. Say in "phase" what this page is: "job" (a job description with an apply button, no form yet), "form" (application fields to complete), "review" (a summary of the answers before sending), "signin" (an account or login is needed before applying), "done" (the application is sent, a thank-you or confirmation), or "other" (an unrelated page, an error, or a job that is closed). Then in "next" name the ONE button to press after the fields are filled: the button that opens the application on a job or competition page (for example "Apply", "Apply now", "Register", "Register now", "I\u2019m interested"), the one that moves to the next step on a form ("Next", "Continue", "Save and continue"), or one that closes a pop-up blocking the form. Choose the send button ("sends": true, such as "Submit application") only when this step is the last one and the page is complete; set "final": true then. Never choose sign-in, login, register an account, "apply with" another site, social links, saving the job, sharing, or job alerts. If no button fits, leave "next" out.',
     '12. Entries to open. Some forms show saved entries as closed cards or rows (an education or job imported from the CV, often marked "Fields to fix", "Incomplete", "Missing information" or in red), and their fields are not in FORM FIELDS until the card is opened. List in "open" the PAGE BUTTONS that open each entry needing attention (the card itself, or its "Edit" button), most important first; the extension opens them one at a time and asks you again with the entry\u2019s fields. Never a remove, delete or "×" button. When FORM FIELDS shows one open entry being edited (its own Save, Done, Update or OK button is on the page), fill it and choose that button as "next", not the page\u2019s Next.',
     '',
     'THE STANDARD FOR WRITTEN ANSWERS (any text or textarea that asks a question rather than a fact):',
@@ -574,7 +567,8 @@ export interface FillItem {
   /** Set once the answer has been measured against the field's limits and still breaks one. */
   overLimit?: string;
 }
-export type ViolationRule = 'max_words' | 'min_words' | 'max_chars' | 'min_chars' | 'banned_phrase' | 'ungrounded_number';
+export type ViolationRule =
+  'max_words' | 'min_words' | 'max_chars' | 'min_chars' | 'banned_phrase' | 'ungrounded_number' | 'ungrounded_fact';
 /** One measured thing wrong with an answer. Measured, not judged: every one carries the number that failed. */
 export interface PlanViolation {
   id: string;
@@ -640,6 +634,7 @@ export function planFromReply(
   photo: boolean,
   actions: PageAction[] = [],
   controls: PageControl[] = [],
+  evidence = '',
 ): FillPlan {
   const parsed = reply.parse(json);
   const byId = new Map(form.map(f => [f.id, f]));
@@ -788,7 +783,7 @@ export function planFromReply(
       final: pick.final || parsed.next!.final,
       why: parsed.next!.why.trim(),
     };
-  const violations = verifyPlan(plan, form);
+  const violations = verifyPlan(plan, form, evidence);
   if (violations.length) plan.violations = violations;
   return plan;
 }
@@ -908,10 +903,14 @@ const numbersIn = (text: string): string[] => [...text.matchAll(/\b\d[\d,.]*\b%?
  * `evidence` is the applicant's own background text. When it is not supplied the grounding check is skipped rather
  * than guessed at, because flagging every number against an empty corpus would flag every good answer too.
  */
+const UNKNOWN_ID_FIELD =
+  /\b(passport(\s*no\.?|\s*number)?|ssn|social\s*security|national\s*id|aadhaar|pan\s*(?:card|number)|tax\s*id|driver'?s?\s*licen[cs]e)\b/i;
+
 export function verifyPlan(plan: Pick<FillPlan, 'fill'>, form: FormField[], evidence = ''): PlanViolation[] {
   const byId = new Map(form.map(f => [f.id, f]));
   const out: PlanViolation[] = [];
   const haystack = evidence.replace(/[,\s]+/g, ' ');
+  const haystackLower = haystack.toLowerCase();
   for (const item of plan.fill) {
     const f = byId.get(item.id);
     if (!f || Array.isArray(item.value)) continue;
@@ -919,13 +918,29 @@ export function verifyPlan(plan: Pick<FillPlan, 'fill'>, form: FormField[], evid
     const written = isWritten(f);
     for (const breach of limitViolations(text, limitsOf(f)))
       out.push({ id: item.id, label: f.label, rule: breach.rule, measured: breach.measured, allowed: breach.allowed });
+    if (haystack && (ABOUT_SOMEONE_ELSE.test(f.label) || UNKNOWN_ID_FIELD.test(f.label))) {
+      const normalized = text.trim().toLowerCase();
+      if (
+        normalized.length >= 3 &&
+        !/^(yes|no|none|n\/?a|unknown|decline|prefer not to say)$/i.test(normalized) &&
+        !haystackLower.includes(normalized)
+      ) {
+        out.push({
+          id: item.id,
+          label: f.label,
+          rule: 'ungrounded_fact',
+          measured: text,
+          allowed: 'a verified fact in your profile or ask the applicant',
+        });
+      }
+    }
     if (!written) continue;
     const banned = BANNED_RE.exec(text);
     if (banned)
       out.push({ id: item.id, label: f.label, rule: 'banned_phrase', measured: banned[0], allowed: 'none of the banned phrases' });
     const placeholder = PLACEHOLDER_RE.exec(text);
     if (placeholder) out.push({ id: item.id, label: f.label, rule: 'banned_phrase', measured: placeholder[0], allowed: 'no placeholders' });
-    if (haystack && (item.source === 'generated' || item.source === 'derived')) {
+    if (haystack && (item.source === 'generated' || item.source === 'derived' || !item.source)) {
       const cited = (item.evidence ?? []).join(' ').replace(/[,\s]+/g, ' ');
       for (const number of numbersIn(text)) {
         // A year, a small count and a percentage of the answer's own making are all common and harmless; only a
@@ -971,7 +986,9 @@ export function regeneratePrompt(input: {
                   ? `it is ${v.measured} characters and at least ${v.allowed} are required`
                   : v.rule === 'ungrounded_number'
                     ? `the figure "${v.measured}" appears nowhere in the background`
-                    : `it contains "${v.measured}", which must not appear`,
+                    : v.rule === 'ungrounded_fact'
+                      ? `"${v.measured}" is not in the applicant's profile or background`
+                      : `it contains "${v.measured}", which must not appear`,
         )
         .join('; ');
       return JSON.stringify({
@@ -1080,7 +1097,7 @@ export function navPrompt(page: PageSnapshot, goal: string): string {
     ...(page.html ? [`PAGE HTML (cleaned, for layout only): ${untrustedBlock(page.html, 6000)}`] : []),
     '',
     'Phase: "job" (a job description with a way to apply), "form" (application fields), "review" (answers shown before sending), "signin" (an account, login, or email code is needed first), "done" (the application was sent: a thank-you or confirmation), "other" (an unrelated page, an error, or the job is closed or expired).',
-    'Next: on a job page, the button that starts the application on this site ("Apply", "Apply now", "Apply for this job", "I\u2019m interested", "Start application", "Apply manually" when the site offers to import a CV from another service). Otherwise a "Continue" or "Next" that moves on, or a button that closes a pop-up covering the page. Never: sign in, register, "apply with" LinkedIn, Indeed, Google or another site, social links, save, share, job alerts, other jobs, cookie settings. If the phase is "signin", "done" or "other", leave "next" out.',
+    'Next: on a job, fellowship, scholarship or event page, the button that starts the application or entry on this site ("Apply", "Apply now", "Apply for this job", "Register", "Register now", "I\u2019m interested", "Start application", "Apply manually" when the site offers to import a CV from another service). Otherwise a "Continue" or "Next" that moves on, or a button that closes a pop-up covering the page. Never: sign in, login, register an account, "apply with" LinkedIn, Indeed, Google or another site, social links, save, share, job alerts, other jobs, cookie settings. If the phase is "signin", "done" or "other", leave "next" out.',
     '',
     'Reply with ONLY one JSON object, no prose: {"phase": "job"|"form"|"review"|"signin"|"done"|"other", "next": {"id": PAGE BUTTONS id, "final": false, "why": at most 10 words}, "summary": one short line on what this page is}',
   ].join('\n');
@@ -1088,7 +1105,7 @@ export function navPrompt(page: PageSnapshot, goal: string): string {
 
 /** Buttons never pressed for the applicant, whatever ChatGPT picks: accounts, other sites, sharing, saving. */
 export const BAD_NEXT =
-  /\b(sign ?in|log ?in|sign ?up|register|create (an )?account|forgot|share|save (this )?job|job alerts?|find jobs|subscribe|newsletter|cookie|withdraw|delete|remove|log ?out|sign ?out)\b/i;
+  /\b(sign ?in|log ?in|sign ?up|already registered|register (?:an |your )?account|create (?:an )?account|forgot|share|save (?:this )?job|job alerts?|find jobs|subscribe|newsletter|cookie|withdraw|delete|remove|log ?out|sign ?out)\b/i;
 
 /* ---------- the fast path: what a step really needs ---------- */
 const hasValue = (f: FormField): boolean => (f.kind === 'checkbox' ? f.value === 'true' : !!f.value?.trim());
@@ -1097,7 +1114,15 @@ const hasValue = (f: FormField): boolean => (f.kind === 'checkbox' ? f.value ===
  * itself, so there only empty REQUIRED fields count; on other sites empty optional fields are worth filling too.
  */
 export function needsWork(form: FormField[], linkedin: boolean): FormField[] {
-  return form.filter(f => !f.sensitive && !hasValue(f) && (f.required || (!linkedin && f.kind !== 'file' && f.kind !== 'checkbox')));
+  return form.filter(
+    f =>
+      !f.sensitive &&
+      !hasValue(f) &&
+      (f.required ||
+        (!linkedin &&
+          f.kind !== 'checkbox' &&
+          (f.kind !== 'file' || /\b(resume|résumé|cv|curriculum|photo|picture|headshot|image)\b/i.test(f.label)))),
+  );
 }
 const DETAIL_FIELDS: [RegExp, keyof ApplyProfile['details']][] = [
   [/\b(mobile|phone|contact) ?(number|no)?\b/i, 'phone'],
@@ -1235,12 +1260,19 @@ function fromAutocomplete(
   return undefined;
 }
 
+/** Fields whose label happens to contain a word like "state", "area", or "address" without asking for a street/region. */
+const NON_ADDRESS_PHRASE =
+  /\b(email|e-?mail|web|website|ip|mac)\s*address\b|\bstate\s+(?:your|the|why|how|briefly|clearly|what|below|above|whether|one|any|all|in\s+detail|if)\b|\b(?:react|redux|component|ui|app|application)\s+state\b|\barea\s+of\s+(?:speciali[sz]ation|interest|focus|expertise|study|research|work)\b|\bcountry\s+of\s+(?:citizenship|origin|birth|nationality)\b|\bregion\s+of\s+interest\b|\b(authori[sz](?:ed|ation)|legally\s+(?:right|eligible|authorized)|eligib(?:le|ility)\s+(?:to|for)\s+work|sponsorship|visa\s+(?:status|type|sponsorship)|work\s+in\s+(?:the\s+)?country)\b/i;
+
 export function localPlan(
   fields: FormField[],
   profile: ApplyProfile,
   ctx: { linkedinUrl: string; photo: boolean; location?: string },
 ): Pick<FillPlan, 'fill' | 'files'> {
   const out: Pick<FillPlan, 'fill' | 'files'> = { fill: [], files: [] };
+  const resolvedParts = fields.map(x => addressPartFor(x.label, x.autocomplete ?? ''));
+  const hasSiblingParts = resolvedParts.some(p => p === 'locality' || p === 'state' || p === 'postalCode');
+  const hasPoBoxField = resolvedParts.includes('poBox');
   for (const f of fields) {
     if (f.sensitive) continue;
     if (f.kind === 'file') {
@@ -1273,13 +1305,42 @@ export function localPlan(
         why = direct.why;
       }
     }
-    // An address is a record, so each field takes only its own piece. One string in every box was the old behaviour
-    // and it put the city, state, PIN and country into "Address line 1".
-    if (!value && own && ADDRESSY.test(f.label)) {
+    const isAddressCandidate =
+      own &&
+      ADDRESSY.test(f.label) &&
+      !NOT_HOME.test(f.label) &&
+      !NON_ADDRESS_PHRASE.test(f.label) &&
+      f.kind !== 'email' &&
+      f.kind !== 'url' &&
+      f.kind !== 'date' &&
+      f.kind !== 'textarea' &&
+      f.kind !== 'richtext';
+    // Non-overlapping personal details (email, phone, portfolio links) take precedence over substring address guesses
+    // so "Email address" is never overwritten by the street address.
+    if (!value && own && !isAddressCandidate && f.kind !== 'checkbox' && f.kind !== 'checkboxes')
+      for (const [pattern, key] of DETAIL_FIELDS)
+        if (pattern.test(f.label) && !(key === 'city' && NOT_HOME.test(f.label)) && profile.details[key]?.trim()) {
+          const detail = profile.details[key]!.trim();
+          if (CHOICE_KINDS.has(f.kind)) {
+            if (f.options?.length ? !plainlyOption(detail, f.options) : /^(?:are|do|will|have)\s+you\b/i.test(f.label)) break;
+          }
+          value = detail;
+          why = 'Your saved details';
+          break;
+        }
+    // An address is a record, so each field takes only its own piece. When sibling City/State/PIN boxes exist or the
+    // form rejects PO boxes, keep the street box strictly to street lines without dumping the PO box into it.
+    if (!value && isAddressCandidate) {
       const part = addressPartFor(f.label, f.autocomplete ?? '');
       if (part) {
         const record = addressFor(profile, addressKindFor(f.label, f.section ?? ''));
-        const piece = addressValue(record, part);
+        const rejectsPoBox = /\b(?:no|without|avoid|exclude)\s*p\.?o\.?\s*box|\bstreet\s*address\s*only\b/i.test(
+          `${f.label} ${f.help ?? ''}`,
+        );
+        const piece = addressValue(record, part, {
+          hasSiblingParts,
+          omitPoBox: hasPoBoxField || rejectsPoBox,
+        });
         if (piece) {
           value = piece;
           why = addressKindFor(f.label, f.section ?? '') === 'permanent' ? 'Your permanent address' : 'Your current address';
@@ -1295,6 +1356,7 @@ export function localPlan(
       own &&
       ctx.location &&
       !NOT_HOME.test(f.label) &&
+      !NON_ADDRESS_PHRASE.test(f.label) &&
       /\b(current )?(city|location)\b|where are you (based|located)/i.test(f.label) &&
       !profile.details.city &&
       !CHOICE_KINDS.has(f.kind)
@@ -1302,21 +1364,6 @@ export function localPlan(
       value = ctx.location;
       why = 'Your LinkedIn location';
     }
-    // Saved details are free text. In a choice they are used only when they plainly are one of the options ("30 days"
-    // among notice periods); "Indian citizen; needs sponsorship for the US" is never forced into Yes / No: ChatGPT,
-    // which reads the same details, picks that option instead.
-    //
-    // An address question is deliberately excluded: the record above is its only source. Falling through to the flat
-    // details is how "Permanent address" used to be answered with where the person lives now.
-    if (!value && own && !ADDRESSY.test(f.label) && f.kind !== 'checkbox' && f.kind !== 'checkboxes')
-      for (const [pattern, key] of DETAIL_FIELDS)
-        if (pattern.test(f.label) && !(key === 'city' && NOT_HOME.test(f.label)) && profile.details[key]?.trim()) {
-          const detail = profile.details[key]!.trim();
-          if (CHOICE_KINDS.has(f.kind) && f.options?.length && !plainlyOption(detail, f.options)) break;
-          value = detail;
-          why = 'Your saved details';
-          break;
-        }
     if (!value) continue;
     if (f.options?.length && (f.kind === 'select' || f.kind === 'radio' || f.kind === 'combobox')) {
       const hit = matchOption(value, f.options);
@@ -1357,13 +1404,17 @@ export interface Routing {
   noModelNeeded: boolean;
 }
 
+const SHORT_IDENTITY_TEXT = /\b(preferred\s*name|first\s*name|last\s*name|full\s*name|nickname|pronouns?|call\s*you)\b/i;
+
 /** Whether a field is an essay: the thing that genuinely needs reasoning time. */
 export function isEssay(f: FormField): boolean {
   // An entry of a list ("Experience › Role 1": what you did there) is a summary of the CV, not an essay.
   if (f.section?.includes(' › ')) return false;
   if (f.kind === 'textarea' || f.kind === 'richtext') return true;
   if ((f.maxWords ?? 0) >= 40 || (f.maxLength ?? 0) >= 400 || (f.minLength ?? 0) >= 100) return true;
-  return f.kind === 'text' && (f.label.length > 80 || ESSAY_QUESTION.test(f.label));
+  if (f.kind !== 'text') return false;
+  if (SHORT_IDENTITY_TEXT.test(f.label) && !f.maxWords && !f.maxLength) return false;
+  return f.label.length > 80 || ESSAY_QUESTION.test(f.label);
 }
 
 /**

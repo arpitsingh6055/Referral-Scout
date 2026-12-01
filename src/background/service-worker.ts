@@ -1,7 +1,7 @@
 import { openDatabase, compactStores } from '../storage/database';
 import { registerAiMessages, pruneAiJobs } from './network-ai';
 import { registerNetworkMessages } from './network-messages';
-import { registerApplyMessages, startApplyOnTab } from './apply';
+import { registerApplyMessages, reconcileStaleApplySessions, startApplyOnTab } from './apply';
 import { networkTick, updateNetwork, pruneSkippedContacts } from './network';
 import { registerCampaignMessages, migrateAnswerBank } from './campaign';
 import { migrateV4ToV5 } from './migration-v5';
@@ -75,6 +75,7 @@ async function start(): Promise<void> {
   await applySurfaceBehaviour();
   await installMenus();
   await openDatabase();
+  await reconcileStaleApplySessions().catch(() => 0);
   // Saved people, jobs and answers live in the browser's local database; this keeps the browser from clearing it to
   // free space (unlimitedStorage exempts the extension's storage from eviction).
   await navigator.storage?.persist?.().catch(() => false);

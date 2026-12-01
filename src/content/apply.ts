@@ -115,6 +115,21 @@ export interface ApplyApi {
   waitAfterNext(timeoutMs?: number): Promise<'mutated' | 'error' | 'timeout'>;
   /** What the site is complaining about on this step, in its own words. Empty when it is not complaining. */
   fieldErrors(): { label: string; message: string }[];
+  /** Audit-only: reads back the live DOM state of scanned fields after filling without mutating anything. */
+  inspectStates?(ids: string[]): {
+    id: string;
+    connected: boolean;
+    tag: string;
+    type: string;
+    role: string;
+    value: string;
+    checked?: boolean;
+    ariaChecked: string | null;
+    ariaSelected: string | null;
+    text: string;
+    valid: boolean | null;
+    validationMessage: string;
+  }[];
 }
 const VERSION = 15;
 const scope = globalThis as typeof globalThis & { __referralScoutApply?: ApplyApi };
@@ -260,10 +275,16 @@ function sectionOf(el: Element): string {
       [...(entry?.querySelectorAll('span, h3, h4, p') ?? [])].find(e => /^[a-z][\w ]{1,30}\s\d{1,2}$/i.test(clean(e.textContent)))
         ?.textContent,
     );
-  // The nearest heading above it: the closest ancestor (up to eight levels) holding a legend or an h2/h3.
+  // The nearest preceding heading that belongs to el (never a legend inside an unrelated sibling fieldset).
   let heading = '';
   for (let n = el.parentElement, depth = 0; n && depth < 8 && !n.matches('body'); n = n.parentElement, depth++) {
-    const h = n.querySelector(':scope > legend') ?? n.querySelector('legend, h2, h3');
+    const h =
+      n.querySelector(':scope > legend') ??
+      [...n.querySelectorAll('legend, h2, h3')].find(cand => {
+        const fs = cand.closest('fieldset');
+        if (fs && !fs.contains(el)) return false;
+        return Boolean(cand.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      });
     if (h && clean(h.textContent)) {
       heading = clean(h.textContent).slice(0, 120);
       break;
@@ -483,9 +504,16 @@ function addButtons(root: Element): HTMLElement[] {
 const MOVES_ON = /\b(apply|application|continue|next|proceed|start|submit|review|get started|i[’']?m in|i[’']?m interested)\b/i;
 /** A job board's search bar ("What", "Where", Find jobs): never the application, wherever the site puts it. */
 function searchForm(f: Element): boolean {
-  if (f.matches('[role="search"]') || f.querySelector('input[type="search"]')) return true;
+  if (f.matches('[role="search"]')) return true;
   const fields = [...f.querySelectorAll('input:not([type="hidden"]), select, textarea')].filter(visible);
-  if (fields.length > 4) return false;
+  // Real application forms often embed a compact search box (country-code filter, typeahead combobox). Only
+  // treat a compact form as a site search bar once field count rules out an application form.
+  if (fields.length > 4 || addButtons(f).length > 0) return false;
+  if (
+    f.querySelector('input[type="search"]:not([role="combobox"])') &&
+    fields.every(e => !e.closest('[role="combobox"], [role="listbox"], .iti'))
+  )
+    return true;
   const named = fields.some(e =>
     /^(q|what|where|keywords?|search|location|l|query)$|search|keyword/i.test(`${e.getAttribute('name') ?? ''} ${e.id}`),
   );
@@ -679,7 +707,7 @@ const COMPLAINT =
  * (`<div data-testid="text-input-helper-text" id="…-info">`). Older LinkedIn markup, most ATS sites and the browser's
  * own validity message are all still read here, so one reader covers every route.
  */
-function fieldErrors(root: Element): { label: string; message: string }[] {
+function fieldErrors(root: Element, onlyNativeFor?: WeakSet<Element> | null): { label: string; message: string }[] {
   const out: { label: string; message: string }[] = [];
   const add = (label: string, message: string): void => {
     const m = clean(message).slice(0, 160);
@@ -697,6 +725,8 @@ function fieldErrors(root: Element): { label: string; message: string }[] {
       add(labelOf(el), described);
       continue;
     }
+    // Native constraint validation on untouched inputs of a newly revealed step is not a failure of the previous step.
+    if (onlyNativeFor && !onlyNativeFor.has(el)) continue;
     const native = el as HTMLInputElement;
     if (typeof native.willValidate === 'boolean' && native.willValidate && native.checkValidity && !native.checkValidity())
       add(labelOf(el), native.validationMessage);
@@ -850,10 +880,11 @@ async function uploadOutcome(input: HTMLInputElement, name: string): Promise<{ o
   await sleep(1500);
   let box: Element = input;
   for (let i = 0; i < 4 && box.parentElement && !box.parentElement.matches('form, body'); i++) box = box.parentElement;
+  const nearVisible = visibleText(box, 2000);
   const near = clean(box.textContent);
   if (
     /\b(too large|exceeds|not supported|unsupported|invalid file|wrong (file )?(type|format)|upload failed|could not upload|error uploading)\b/i.test(
-      near,
+      nearVisible,
     )
   )
     return { ok: false, note: 'The site refused the file; attach your CV on the page.' };
@@ -1323,6 +1354,13 @@ function create(): ApplyApi {
   const marked = new Set<HTMLElement>();
   // The form area the last scan read; Next is only ever looked for inside it.
   let lastRoot: Element | null = null;
+  let preClickControls: WeakSet<Element> | null = null;
+  let preClickCount = 0;
+  const recordPreClick = (root: Element): void => {
+    const current = applicationFields(root);
+    preClickControls = new WeakSet(current);
+    preClickCount = current.length;
+  };
   const idFor = (el: Element): string => {
     const old = el.getAttribute('data-rs-id');
     if (old) return old;
@@ -1377,11 +1415,17 @@ function create(): ApplyApi {
       expandSections(root);
       const controls = deepQueryAll<Element>(root, WIDGET_SELECTOR) as Control[];
       // A listbox that belongs to a combobox is that combobox's open dropdown, not a field of its own.
+      // Likewise, a search/filter input nested inside a non-input combobox wrapper belongs to that combobox.
       const ownedLists = new Set<Element>();
       for (const box of controls) {
         if (roleOf(box) !== 'combobox') continue;
         const list = listboxFor(box);
         if (list && list !== box) ownedLists.add(list);
+        if (!(box instanceof HTMLInputElement)) {
+          for (const inner of box.querySelectorAll('input, textarea, select')) {
+            if (inner !== box) ownedLists.add(inner);
+          }
+        }
       }
       for (const el of controls) {
         const input = el instanceof HTMLInputElement ? el : null;
@@ -1514,8 +1558,15 @@ function create(): ApplyApi {
           kind = widget === 'aria-listbox' ? 'select' : 'combobox';
           if (read.options.length) options = read.options;
           label = labelOf(el);
-          const chosen = list?.querySelector('[role="option"][aria-selected="true"]');
-          value = chosen ? choiceText(chosen) : clean((el as HTMLElement).innerText || el.textContent);
+          const chosen = list?.querySelector('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]');
+          if (chosen) {
+            value = choiceText(chosen);
+          } else if (widget === 'aria-listbox') {
+            value = '';
+          } else {
+            const rawText = el instanceof HTMLInputElement ? el.value : clean((el as HTMLElement).innerText || el.textContent);
+            value = rawText;
+          }
           // "Select One" and the like are the empty state, not an answer the person gave.
           if (/^(select|choose|--|please select|select one|none)/i.test(value)) value = '';
         } else if (widget === 'aria-spinbutton') {
@@ -1559,8 +1610,10 @@ function create(): ApplyApi {
           value = clean(el.textContent);
         }
         if (kind === 'file' && (!label || /^(upload( a)?( file)?|browse|choose( a)? file|attach( file)?|select file)$/i.test(label))) {
-          const heading = precedingText(el.closest('label') ?? el, 5);
-          if (heading) label = label ? `${heading} (${label})` : heading;
+          const labelledHost = el.closest('[aria-labelledby]');
+          const hostLabel = labelledHost ? textOfIds(labelledHost.getAttribute('aria-labelledby'), labelledHost) : '';
+          const heading = hostLabel || precedingText(el.closest('label') ?? el, 5);
+          if (heading) label = hostLabel || (label ? `${heading} (${label})` : heading);
         }
         if (!label && kind !== 'file') continue;
         const id = idFor(el);
@@ -1869,6 +1922,7 @@ function create(): ApplyApi {
       if ((next.el as HTMLButtonElement).disabled || next.el.getAttribute('aria-disabled') === 'true')
         return { error: 'The site’s Next button is disabled: a required field still needs an answer.' };
       startUndoStep();
+      recordPreClick(root);
       this.clear();
       next.el.scrollIntoView?.({ block: 'center' });
       clickFull(next.el);
@@ -1998,7 +2052,7 @@ function create(): ApplyApi {
       ].filter(visible);
       if (fields.length >= 3 || fields.some(f => (f as HTMLInputElement).type === 'file')) return 'form';
       const OPEN =
-        /^(apply|apply now|apply here|apply online|apply for (this|the) (job|position|role|opening)|apply to (this|the) (job|position|role)|apply for job|apply manually|start (my |your )?application|begin (my |your )?application|i'?m interested|submit (your |my )?(cv|resume))$/i;
+        /^(apply|apply now|apply here|apply online|apply for (this|the) (job|position|role|opening)|apply to (this|the) (job|position|role)|apply for job|apply manually|start (my |your )?application|begin (my |your )?application|register( now)?|i'?m interested|submit (your |my )?(cv|resume))$/i;
       const name = (b: HTMLElement) =>
         (clean(b.getAttribute('aria-label')) || clean(b.textContent) || clean((b as HTMLInputElement).value)).replace(/[›→>]+$/, '').trim();
       // One list, in `shared/selectors.config.ts`. It was duplicated here and the exported copy was never imported,
@@ -2172,6 +2226,7 @@ function create(): ApplyApi {
       if (b instanceof HTMLAnchorElement && b.host && b.host !== location.host && !/apply|application|career|job/i.test(b.href))
         return { error: 'That link leads to another site.' };
       startUndoStep();
+      recordPreClick(b.closest('form') ?? document.body);
       this.clear();
       b.scrollIntoView({ block: 'center' });
       b.click();
@@ -2290,9 +2345,76 @@ function create(): ApplyApi {
     fieldErrors() {
       return fieldErrors(easyApplyDialog(document) ?? formRoot(document));
     },
+    inspectStates(ids) {
+      return ids.map(id => {
+        const entry = entries.get(id);
+        const el = entry?.els[0];
+        if (!el) {
+          return {
+            id,
+            connected: false,
+            tag: '',
+            type: '',
+            role: '',
+            value: '',
+            ariaChecked: null,
+            ariaSelected: null,
+            text: '',
+            valid: null,
+            validationMessage: '',
+          };
+        }
+        const input = el instanceof HTMLInputElement ? el : null;
+        const ctrl = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+        const hasChecked = !!input && (input.type === 'radio' || input.type === 'checkbox');
+        const radioSelected =
+          entry?.kind === 'radio' && entry.els.every(e => e instanceof HTMLInputElement)
+            ? (entry.els as HTMLInputElement[]).find(r => r.checked)
+              ? optionLabel((entry.els as HTMLInputElement[]).find(r => r.checked)!)
+              : ''
+            : entry?.widget === 'aria-radio'
+              ? (() => {
+                  const on = (entry.els as HTMLElement[]).find(ariaChecked);
+                  return on ? choiceText(on) : '';
+                })()
+              : '';
+        const selectedOpt = el instanceof HTMLSelectElement ? clean(el.selectedOptions[0]?.textContent) : '';
+        const value = radioSelected
+          ? radioSelected
+          : el instanceof HTMLSelectElement
+            ? selectedOpt || el.value
+            : 'value' in ctrl && typeof ctrl.value === 'string'
+              ? ctrl.value
+              : clean(el.textContent);
+        const valid =
+          typeof (ctrl as HTMLInputElement).checkValidity === 'function' && typeof (ctrl as HTMLInputElement).willValidate === 'boolean'
+            ? (ctrl as HTMLInputElement).checkValidity()
+            : null;
+        return {
+          id,
+          connected: el.isConnected,
+          tag: el.tagName.toLowerCase(),
+          type: input?.type ?? '',
+          role: el.getAttribute('role') ?? '',
+          value,
+          ...(hasChecked ? { checked: !!input?.checked } : {}),
+          ariaChecked: el.getAttribute('aria-checked'),
+          ariaSelected: el.getAttribute('aria-selected'),
+          text: clean((el as HTMLElement).innerText || el.textContent).slice(0, 300),
+          valid,
+          validationMessage:
+            typeof (ctrl as HTMLInputElement).validationMessage === 'string' ? (ctrl as HTMLInputElement).validationMessage : '',
+        };
+      });
+    },
     waitAfterNext(timeoutMs = 2500) {
       const root = easyApplyDialog(document) ?? formRoot(document);
-      const hasErr = () => fieldErrors(root).length > 0;
+      const stepTransitioned = () => {
+        if (!preClickControls) return false;
+        const current = applicationFields(root);
+        return current.some(el => !preClickControls!.has(el)) || (preClickCount > 0 && current.length === 0);
+      };
+      const hasErr = () => fieldErrors(root, preClickControls).length > 0;
       const snap = () => clean(root.textContent).slice(0, 600);
       const initial = snap();
       return new Promise<'mutated' | 'error' | 'timeout'>(resolve => {
@@ -2300,12 +2422,15 @@ function create(): ApplyApi {
         const done = (res: 'mutated' | 'error' | 'timeout') => {
           if (settled) return;
           settled = true;
+          preClickControls = null;
+          preClickCount = 0;
           observer.disconnect();
           clearInterval(poll);
           clearTimeout(timer);
           resolve(res);
         };
         const check = () => {
+          if (stepTransitioned()) return done('mutated');
           if (hasErr()) return done('error');
           if (snap() !== initial) return done('mutated');
         };

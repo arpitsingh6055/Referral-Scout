@@ -30,6 +30,8 @@ exports/
 browser-profile/
 browser-profiles/
 captures/
+eval/captured/
+eval/results/traces/
 *.har
 *.csv
 *.sqlite

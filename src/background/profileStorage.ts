@@ -18,7 +18,7 @@ import type { CandidateProfile, EducationRecord, EmploymentRecord, ProfileReview
 import { read, write } from '../storage/state';
 import { currentResetGeneration, isResettingData, shouldAbortStaleWrite } from '../storage/database';
 import { emptyApplyProfile } from '../shared/apply';
-import { hasAddress, parseAddress, type AddressRecord } from '../shared/address';
+import { buildAddressRecord, hasAddress } from '../shared/address';
 import { clearProgressTask } from '../shared/progress-store';
 import { PROFILE_KEY } from './apply';
 
@@ -239,13 +239,13 @@ export async function saveNormalizedProfileApproval(rawDraft: unknown, options: 
   };
   // The parsed record is the authority for a form with separate boxes; anything the identity states explicitly
   // wins over what the parser read out of the one-line address.
-  const current: AddressRecord = {
-    ...(details.address ? parseAddress(details.address) : {}),
-    ...(identity.city?.trim() ? { locality: identity.city.trim() } : {}),
-    ...(identity.state?.trim() ? { state: identity.state.trim() } : {}),
-    ...(identity.postalCode?.trim() ? { postalCode: identity.postalCode.trim() } : {}),
-    ...(identity.country?.trim() ? { country: identity.country.trim() } : {}),
-  };
+  const current = buildAddressRecord({
+    address: details.address,
+    city: identity.city,
+    state: identity.state,
+    postalCode: identity.postalCode,
+    country: identity.country,
+  });
   await write(PROFILE_KEY, {
     ...legacy,
     details,

@@ -127,6 +127,38 @@ export function formatAddress(a: AddressRecord): string {
     .join(', ');
 }
 
+/** Street lines only, used when a form already has separate City/State/Postal fields beside a generic "Address" box. */
+export function formatStreetAddress(a: AddressRecord): string {
+  return [a.line1, a.line2]
+    .map(part => (part ?? '').trim())
+    .filter(Boolean)
+    .join(', ');
+}
+
+/** Canonical merge of a flat one-line address string with explicit structured fields (explicit fields win). */
+export function buildAddressRecord(fields: {
+  address?: string | undefined;
+  city?: string | undefined;
+  locality?: string | undefined;
+  state?: string | undefined;
+  postalCode?: string | undefined;
+  pincode?: string | undefined;
+  country?: string | undefined;
+}): AddressRecord {
+  const parsed = fields.address?.trim() ? parseAddress(fields.address.trim()) : emptyAddress();
+  const city = fields.locality?.trim() || fields.city?.trim();
+  const pin = fields.postalCode?.trim() || fields.pincode?.trim();
+  const state = fields.state?.trim();
+  const country = fields.country?.trim();
+  return {
+    ...parsed,
+    ...(state ? { state } : {}),
+    ...(pin ? { postalCode: pin } : {}),
+    ...(city ? { locality: city } : {}),
+    ...(country ? { country } : {}),
+  };
+}
+
 export type AddressPart = 'full' | 'line1' | 'line2' | 'locality' | 'district' | 'state' | 'postalCode' | 'country' | 'poBox';
 
 const PART_PATTERNS: [RegExp, AddressPart][] = [
@@ -178,7 +210,12 @@ export function addressKindFor(label: string, section = ''): AddressKind {
 }
 
 /** The value for one field, taken from the right record and the right part. Empty when that part is not known. */
-export function addressValue(record: AddressRecord, part: AddressPart): string {
-  if (part === 'full') return formatAddress(record);
+export function addressValue(record: AddressRecord, part: AddressPart, opts?: { hasSiblingParts?: boolean; omitPoBox?: boolean }): string {
+  if (part === 'full') {
+    const { poBox: _drop, ...withoutPoBox } = record;
+    if (opts?.hasSiblingParts) return formatStreetAddress(record) || formatAddress(withoutPoBox);
+    if (opts?.omitPoBox) return formatAddress(withoutPoBox);
+    return formatAddress(record);
+  }
   return (record[part] ?? '').trim();
 }

@@ -59,6 +59,7 @@ import { getNetwork } from './network';
 import type { SavedItem } from '../shared/network';
 import { applyProfile, cvFile, PROFILE_KEY } from './apply';
 import { emptyApplyProfile } from '../shared/apply';
+import { buildAddressRecord, hasAddress } from '../shared/address';
 import { write } from '../storage/state';
 import type { AiProfileDraft } from '../shared/profile-draft';
 import { askChatGpt, invalidateAiJob, recoverLatestAiReply } from './network-ai';
@@ -765,16 +766,35 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
   switch (req.action) {
     case 'view':
       break;
-    case 'identity':
-      await changeProfile(p => {
+    case 'identity': {
+      const updatedProfile = await changeProfile(p => {
         // Only the fields the form actually sent are written; an absent key must not blank a saved value.
         const given = Object.fromEntries(Object.entries(req.identity).filter(([, v]) => v !== undefined));
         return { ...p, identity: { ...p.identity, ...given, portfolioLinks: req.identity.portfolioLinks ?? p.identity.portfolioLinks } };
       });
-      void getProfile()
-        .then(syncProfileSnapshotToLocalStorage)
-        .catch(() => undefined);
+      if (updatedProfile) {
+        const legacy = await applyProfile().catch(() => emptyApplyProfile());
+        const id = updatedProfile.identity;
+        const details = {
+          ...legacy.details,
+          ...(id.email?.trim() ? { email: id.email.trim() } : {}),
+          ...(id.phone?.trim() ? { phone: id.phone.trim() } : {}),
+          ...(id.city?.trim() ? { city: id.city.trim() } : {}),
+          ...(id.state?.trim() ? { state: id.state.trim() } : {}),
+          ...(id.address?.trim() ? { address: id.address.trim() } : {}),
+          ...(id.postalCode?.trim() ? { pincode: id.postalCode.trim() } : {}),
+          ...(id.country?.trim() ? { country: id.country.trim() } : {}),
+        };
+        const current = buildAddressRecord(details);
+        await write(PROFILE_KEY, {
+          ...legacy,
+          details,
+          ...(hasAddress(current) ? { addresses: { ...legacy.addresses, current } } : {}),
+        }).catch(() => undefined);
+        void syncProfileSnapshotToLocalStorage(updatedProfile).catch(() => undefined);
+      }
       break;
+    }
     case 'preferences':
       await changeProfile(p => ({
         ...p,

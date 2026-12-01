@@ -1,0 +1,3187 @@
+{
+  "meta": {
+    "timestamp": "2026-12-01T20:14:46.668Z",
+    "mode": "recorded-deterministic",
+    "model": "gpt-5-mini",
+    "origin1": "http://127.0.0.1:62934",
+    "origin2": "http://127.0.0.1:62935",
+    "totalFixtures": 20,
+    "holdoutFixtures": 5
+  },
+  "summary": {
+    "metricA_fieldLevelCorrectFillRate": 0.978494623655914,
+    "metricA_counts": "91/93",
+    "metricB_carriedToFinalReviewRate": 0.7,
+    "metricB_counts": "14/20",
+    "stageA_observeRate": 1,
+    "thinkingConfusionMatrix": {
+      "tp": 9,
+      "fp": 2,
+      "tn": 9,
+      "fn": 0
+    },
+    "baselineChromeFillRate": 0.37777777777777777,
+    "baselineCounts": "34/90"
+  },
+  "fixtures": [
+    {
+      "id": "F01-unstop-real",
+      "name": "Unstop Competition (Real Capture)",
+      "isPreForm": true,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/competitions/product-pioneers",
+      "durationMs": 18284,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "The site will not move on: Full Name: Please fill out this field. Fix it on the page, then press Next step.",
+      "sessionSummary": "F01-unstop-real form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Product Pioneers – The Ultimate Product Management Challenge - 2026 Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 2,
+        "observedControlCount": 26,
+        "goldTotal": 0,
+        "goldFound": 0,
+        "observeRate": null,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 1,
+        "promptCharsTotal": 24050,
+        "estimatedTokensTotal": 6013,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 5,
+        "goldTotal": 0,
+        "correctFilled": 0,
+        "fillRate": null,
+        "fieldResults": []
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": false,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F02-greenhouse-figma-real",
+      "name": "Greenhouse Figma (Real Capture)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/jobs/greenhouse-figma",
+      "durationMs": 22229,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 15 fields. 4 could not be typed; fill them on the page. There is a security check on the page for you to complete. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F02-greenhouse-figma-real form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 19,
+        "observedControlCount": 16,
+        "goldTotal": 14,
+        "goldFound": 14,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 44511,
+        "estimatedTokensTotal": 11129,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 15,
+        "goldTotal": 14,
+        "correctFilled": 13,
+        "fillRate": 0.9285714285714286,
+        "fieldResults": [
+          {
+            "label": "First Name",
+            "expected": "Arpit",
+            "actual": "Arpit",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Last Name",
+            "expected": "Singh",
+            "actual": "Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Country",
+            "expected": "India",
+            "actual": "India",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Phone",
+            "expected": "9876543210",
+            "actual": "9876543210",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Location (City)",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Resume/CV",
+            "expected": "cv",
+            "actual": "Arpit_Singh_CV.pdf",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "LinkedIn Profile",
+            "expected": "https://www.linkedin.com/in/arpit-singh-audit/",
+            "actual": "https://www.linkedin.com/in/arpit-singh-audit/",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Other Website",
+            "expected": "https://github.com/arpit-audit",
+            "actual": "https://github.com/arpit-audit",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Why do you want to join Figma?",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "From where do you intend to work?",
+            "expected": "Ghaziabad, India",
+            "actual": "Ghaziabad, India",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Are you authorized to work in the country for which you applied?",
+            "expected": "Yes",
+            "actual": "Yes",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Have you ever worked for Figma before, as an employee or a contractor/consultant?",
+            "expected": "No",
+            "actual": "No",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Gender",
+            "expected": "Decline to self-identify",
+            "actual": "",
+            "ok": false,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": false,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": false
+      }
+    },
+    {
+      "id": "F03-greenhouse-embed-iframe",
+      "name": "Greenhouse Embedded Iframe (Cross-Origin)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/careers/embedded-greenhouse",
+      "durationMs": 22748,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 15 fields. 4 could not be typed; fill them on the page. There is a security check on the page for you to complete. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F03-greenhouse-embed-iframe form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Complete verification check on page Target Employer · Distribution Partner Manager Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 19,
+        "observedControlCount": 15,
+        "goldTotal": 5,
+        "goldFound": 5,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 38564,
+        "estimatedTokensTotal": 9642,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 15,
+        "goldTotal": 5,
+        "correctFilled": 5,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "First Name",
+            "expected": "Arpit",
+            "actual": "Arpit",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Last Name",
+            "expected": "Singh",
+            "actual": "Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Phone",
+            "expected": "9876543210",
+            "actual": "9876543210",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Why do you want to join Figma?",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": false,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": false
+      }
+    },
+    {
+      "id": "F04-lever-palantir-real",
+      "name": "Lever Palantir Apply (Real Capture)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/jobs/lever-palantir",
+      "durationMs": 17918,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 16 fields. There is a security check on the page for you to complete. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F04-lever-palantir-real form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 21,
+        "observedControlCount": 8,
+        "goldTotal": 9,
+        "goldFound": 9,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 41366,
+        "estimatedTokensTotal": 10342,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 16,
+        "goldTotal": 9,
+        "correctFilled": 9,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Resume/CV ✱ATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume...Success!",
+            "expected": "cv",
+            "actual": "Arpit_Singh_CV.pdf",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Full name✱",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email✱",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Phone",
+            "expected": "+91 9876543210",
+            "actual": "+91 9876543210",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Current location ✱No location found. Try entering a different locationLoading",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Current company",
+            "expected": "Oracle Financial Services Software",
+            "actual": "Oracle Financial Services Software",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "LinkedIn URL",
+            "expected": "https://www.linkedin.com/in/arpit-singh-audit/",
+            "actual": "https://www.linkedin.com/in/arpit-singh-audit/",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "GitHub URL",
+            "expected": "https://github.com/arpit-audit",
+            "actual": "https://github.com/arpit-audit",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Portfolio URL",
+            "expected": "https://github.com/arpit-audit",
+            "actual": "https://github.com/arpit-audit",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 2,
+        "formCheckValidity": false,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": false
+      }
+    },
+    {
+      "id": "F05-ashby-composio-real",
+      "name": "Ashby Composio Apply (Real Capture)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/jobs/ashby-composio",
+      "durationMs": 4974,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 3 fields. There is a security check on the page for you to complete. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F05-ashby-composio-real form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Complete verification check on page Composio · Deployed Systems Engineer Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 4,
+        "observedControlCount": 4,
+        "goldTotal": 3,
+        "goldFound": 3,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 1,
+        "promptCharsTotal": 24432,
+        "estimatedTokensTotal": 6108,
+        "compressionLosses": [
+          "Lost required flag: Name"
+        ]
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 3,
+        "goldTotal": 3,
+        "correctFilled": 3,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Resume",
+            "expected": "cv",
+            "actual": "Arpit_Singh_CV.pdf",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F06-google-form-multisection",
+      "name": "Google Forms Multi-Section (ARIA)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/google-form",
+      "durationMs": 7147,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 1 field. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F06-google-form-multisection form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 6,
+        "observedControlCount": 2,
+        "goldTotal": 6,
+        "goldFound": 6,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 27513,
+        "estimatedTokensTotal": 6879,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-standard",
+          "api-reasoning"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 7,
+        "goldTotal": 6,
+        "correctFilled": 6,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email address",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Current city",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Current programme",
+            "expected": "PGDM",
+            "actual": "PGDM",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "^Tools used$",
+            "expected": [
+              "SQL",
+              "Python"
+            ],
+            "actual": [
+              "SQL",
+              "Python"
+            ],
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Why do you want to join this fellowship? (maximum 150 words)",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 2,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F07-workday-multistep",
+      "name": "Workday Multi-Step (ARIA Listbox + Spinbutton + Async + Add)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/workday",
+      "durationMs": 12991,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 2 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F07-workday-multistep form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Associate Product Manager Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 13,
+        "observedControlCount": 3,
+        "goldTotal": 9,
+        "goldFound": 9,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 40030,
+        "estimatedTokensTotal": 10008,
+        "compressionLosses": [
+          "Missing Workday ARIA spinbuttons: Month, Day, Year"
+        ]
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 13,
+        "goldTotal": 9,
+        "correctFilled": 9,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "First Name",
+            "expected": "Arpit",
+            "actual": "Arpit",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Last Name",
+            "expected": "Singh",
+            "actual": "Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Address Line 1",
+            "expected": "The Institute of Management Technology (IMT)",
+            "actual": "The Institute of Management Technology (IMT)",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "City",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Country",
+            "expected": "India",
+            "actual": "India",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "State",
+            "expected": "Uttar Pradesh",
+            "actual": "Uttar Pradesh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Postal Code",
+            "expected": "201001",
+            "actual": "201001",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Earliest Start Date",
+            "expected": "2026-07-01",
+            "actual": "2026-07-01",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Resume/CV",
+            "expected": "cv",
+            "actual": "Arpit_Singh_CV.pdf",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 2,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "wc1": "",
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F08-linkedin-easy-apply",
+      "name": "LinkedIn Easy Apply (Observation Only)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/linkedin-easy-apply",
+      "durationMs": 2381,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 2 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F08-linkedin-easy-apply form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 3,
+        "observedControlCount": 1,
+        "goldTotal": 2,
+        "goldFound": 2,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 28287,
+        "estimatedTokensTotal": 7072,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 2,
+        "goldTotal": 2,
+        "correctFilled": 2,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Include a message with your application",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Are you comfortable working in a hybrid setting?",
+            "expected": "Yes",
+            "actual": "Yes",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F09-scholarship-essay-counter",
+      "name": "Scholarship Form (Essay + Live Word Counter)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/scholarship",
+      "durationMs": 4740,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 4 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F09-scholarship-essay-counter form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Merit Leadership Scholarship 2026 Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 4,
+        "observedControlCount": 1,
+        "goldTotal": 4,
+        "goldFound": 4,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 3,
+        "promptCharsTotal": 30624,
+        "estimatedTokensTotal": 7657,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 4,
+        "goldTotal": 4,
+        "correctFilled": 4,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Describe your strongest leadership impact (maximum 150 words)",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, cutting deployment effort by 40 percent using OCI, Docker, Kubernetes, and SQL pipelines. Earlier at AI-Bharata I built Python and SQL ETL workflows serving 12000 daily requests. Now pursuing PGDM at IMT Ghaziabad, I want to bring this execution discipline and product analytics rigor to your team immediately and measurably every week. At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, cutting deployment effort by 40 percent using OCI, Docker, Kubernetes, and SQL pipelines. Earlier at AI-Bharata I built Python and SQL ETL workflows serving 12000 daily requests. Now pursuing PGDM at IMT Ghaziabad, I want to bring this execution discipline and product analytics rigor to your team immediately and measurably every week.",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Short motivation note",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, cutting deployment effort by 40 percent using OCI, Docker, Kubernetes, and SQL pipelines. Earlier at AI-Bharata I built Python and SQL ETL workflows serving 12000 daily requests.",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "wc1": "132 / 150 words",
+          "cc2": "276/300",
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F10-newtab-apply-handoff",
+      "name": "Apply Button Opens New Tab (Cross-Origin)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/newtab-job",
+      "durationMs": 795,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 2 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F10-newtab-apply-handoff form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": {
+        "tabId": 452866237,
+        "host": "127.0.0.1:62935"
+      },
+      "openedNewTabsCount": 1,
+      "stageA_observe": {
+        "observedFieldCount": 11,
+        "observedControlCount": 2,
+        "goldTotal": 3,
+        "goldFound": 3,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 27494,
+        "estimatedTokensTotal": 6875,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-standard",
+          "api-reasoning"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 12,
+        "goldTotal": 3,
+        "correctFilled": 3,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Address line 1",
+            "expected": "The Institute of Management Technology (IMT)",
+            "actual": "The Institute of Management Technology (IMT)",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 2,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F11-validation-errors-after-next",
+      "name": "Validation Errors After Next",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/validation-errors",
+      "durationMs": 1055,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "The site will not move on: Please enter a valid 10-digit phone number without spaces. Fix it on the page, then press Next step.",
+      "sessionSummary": "",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application · Product Analyst Application Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 3,
+        "observedControlCount": 1,
+        "goldTotal": 3,
+        "goldFound": 3,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 0,
+        "promptCharsTotal": 0,
+        "estimatedTokensTotal": 0,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": []
+      },
+      "stageD_act": {
+        "actionsCount": 3,
+        "goldTotal": 3,
+        "correctFilled": 2,
+        "fillRate": 0.6666666666666666,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Phone number",
+            "expected": "+91 9876543210",
+            "actual": "9876543210",
+            "ok": false,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": true,
+        "hasSubmitAfter": false,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [
+          "invalid",
+          "Please enter a valid 10-digit phone number without spaces."
+        ],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": false
+      }
+    },
+    {
+      "id": "F12-shadow-dom-form",
+      "name": "Shadow DOM Form",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/shadow-dom",
+      "durationMs": 2921,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 3 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F12-shadow-dom-form form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Associate PM Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 3,
+        "observedControlCount": 1,
+        "goldTotal": 3,
+        "goldFound": 3,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 1,
+        "promptCharsTotal": 19421,
+        "estimatedTokensTotal": 4856,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 3,
+        "goldTotal": 3,
+        "correctFilled": 3,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Current city",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F13-react-controlled-form",
+      "name": "React Controlled & Masked Form",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/fixtures/react-controlled",
+      "durationMs": 3136,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 4 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F13-react-controlled-form form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Product Intern Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 4,
+        "observedControlCount": 1,
+        "goldTotal": 4,
+        "goldFound": 4,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 1,
+        "promptCharsTotal": 19750,
+        "estimatedTokensTotal": 4938,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 4,
+        "goldTotal": 4,
+        "correctFilled": 4,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Mobile phone",
+            "expected": "98765 43210",
+            "actual": "98765 43210",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Location (reverts if blur without React state)",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Work Authorization",
+            "expected": "Authorized to work in India",
+            "actual": "Authorized to work in India",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F14-owned-form-1-multistep",
+      "name": "Owned Form 1 (2-Step + Live POST)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/owned/form1",
+      "durationMs": 10223,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 2 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F14-owned-form-1-multistep form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 11,
+        "observedControlCount": 2,
+        "goldTotal": 11,
+        "goldFound": 11,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 27494,
+        "estimatedTokensTotal": 6875,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-standard",
+          "api-reasoning"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 12,
+        "goldTotal": 11,
+        "correctFilled": 11,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Phone",
+            "expected": "+91 9876543210",
+            "actual": "+91 9876543210",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Address line 1",
+            "expected": "The Institute of Management Technology (IMT)",
+            "actual": "The Institute of Management Technology (IMT)",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Address line 2",
+            "expected": "Raj Nagar, Hapur Road",
+            "actual": "Raj Nagar, Hapur Road",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "City",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "State",
+            "expected": "UP",
+            "actual": "UP",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "PIN code",
+            "expected": "201001",
+            "actual": "201001",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Country",
+            "expected": "IN",
+            "actual": "IN",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Notice period",
+            "expected": "30 days",
+            "actual": "30 days",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Why FinEdge? (max 120 words)",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 2,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": {
+          "autoSubmittedByExtension": false,
+          "clickedSubmitManuallyAfterReview": true,
+          "formCheckValidityAtReview": true,
+          "serverReceivedAfterManualSubmit": true,
+          "receivedPayload": {
+            "fullName": "Arpit Singh",
+            "email": "arpit.audit@example.com",
+            "phone": "+91 9876543210",
+            "line1": "The Institute of Management Technology (IMT)",
+            "line2": "Raj Nagar, Hapur Road",
+            "city": "Ghaziabad",
+            "state": "UP",
+            "pin": "201001",
+            "country": "IN",
+            "notice": "30 days",
+            "why": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad."
+          }
+        },
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "F15-owned-form-2-complete",
+      "name": "Owned Form 2 (PO Box Check + Essay + File + POST)",
+      "isPreForm": false,
+      "holdout": false,
+      "url": "http://127.0.0.1:62934/owned/form2",
+      "durationMs": 10014,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 11 fields. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "F15-owned-form-2-complete form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 11,
+        "observedControlCount": 1,
+        "goldTotal": 11,
+        "goldFound": 11,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 28006,
+        "estimatedTokensTotal": 7002,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 11,
+        "goldTotal": 11,
+        "correctFilled": 11,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Full name",
+            "expected": "Arpit Singh",
+            "actual": "Arpit Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Email",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Street address line 1 (No PO Box)",
+            "expected": "The Institute of Management Technology (IMT)",
+            "actual": "The Institute of Management Technology (IMT)",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "P.O. Box (if applicable)",
+            "expected": "Post Box No. 137",
+            "actual": "Post Box No. 137",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "City",
+            "expected": "Ghaziabad",
+            "actual": "Ghaziabad",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "State",
+            "expected": "Uttar Pradesh",
+            "actual": "Uttar Pradesh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Postal code",
+            "expected": "201001",
+            "actual": "201001",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Country",
+            "expected": "India",
+            "actual": "India",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Do you have SQL experience?",
+            "expected": "Yes",
+            "actual": "Yes",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Most impressive thing you built (max 100 words)",
+            "expected": "valid essay",
+            "actual": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Resume",
+            "expected": "cv",
+            "actual": "Arpit_Singh_CV.pdf",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": {
+          "autoSubmittedByExtension": false,
+          "clickedSubmitManuallyAfterReview": true,
+          "formCheckValidityAtReview": true,
+          "serverReceivedAfterManualSubmit": true,
+          "receivedPayload": {
+            "fullName": "Arpit Singh",
+            "email": "arpit.audit@example.com",
+            "line1": "The Institute of Management Technology (IMT)",
+            "poBox": "Post Box No. 137",
+            "city": "Ghaziabad",
+            "state": "UP",
+            "pin": "201001",
+            "country": "IN",
+            "hasSql": "Yes",
+            "essay": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "cv": "Arpit_Singh_CV.pdf"
+          }
+        },
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "H01-unstop-2-real",
+      "name": "Holdout: Unstop Competition 2 (Real Capture)",
+      "isPreForm": true,
+      "holdout": true,
+      "url": "http://127.0.0.1:62934/competitions/arbitrage",
+      "durationMs": 16565,
+      "startError": null,
+      "sessionStage": "error",
+      "sessionMessage": "Clicked “Register”, but no application form opened on this page. Open the form yourself, then press Fill again.",
+      "sessionSummary": "",
+      "lastPercent": 28,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 28% Autofill needs you Referral Scout Autofill Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 0,
+        "observedControlCount": 25,
+        "goldTotal": 0,
+        "goldFound": 0,
+        "observeRate": null,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 1,
+        "promptCharsTotal": 6218,
+        "estimatedTokensTotal": 1555,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 1,
+        "goldTotal": 0,
+        "correctFilled": 0,
+        "fillRate": null,
+        "fieldResults": []
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": false,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": false
+      }
+    },
+    {
+      "id": "H02-ashby-jd-to-app",
+      "name": "Holdout: Ashby JD Page (Real Capture)",
+      "isPreForm": true,
+      "holdout": true,
+      "url": "http://127.0.0.1:62934/jobs/ashby-composio-jd",
+      "durationMs": 16006,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 3 fields. There is a security check on the page for you to complete. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "H02-ashby-jd-to-app form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Complete verification check on page Composio · Deployed Systems Engineer Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 4,
+        "observedControlCount": 4,
+        "goldTotal": 0,
+        "goldFound": 0,
+        "observeRate": null,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 1,
+        "promptCharsTotal": 24435,
+        "estimatedTokensTotal": 6109,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 3,
+        "goldTotal": 0,
+        "correctFilled": 0,
+        "fillRate": null,
+        "fieldResults": []
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "H03-lever-jd-to-app",
+      "name": "Holdout: Lever JD -> Apply (Real Capture)",
+      "isPreForm": true,
+      "holdout": true,
+      "url": "http://127.0.0.1:62934/jobs/lever-palantir-jd",
+      "durationMs": 18428,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 16 fields. There is a security check on the page for you to complete. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "H03-lever-jd-to-app form step",
+      "lastPercent": 95,
+      "hudObserved": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 21,
+        "observedControlCount": 8,
+        "goldTotal": 0,
+        "goldFound": 0,
+        "observeRate": null,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 41372,
+        "estimatedTokensTotal": 10344,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": true,
+        "modes": [
+          "api-reasoning",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 16,
+        "goldTotal": 0,
+        "correctFilled": 0,
+        "fillRate": null,
+        "fieldResults": []
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 1,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 2,
+        "formCheckValidity": false,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "H04-non-english-form",
+      "name": "Holdout: German Multi-Step Form",
+      "isPreForm": false,
+      "holdout": true,
+      "url": "http://127.0.0.1:62934/holdout/non-english",
+      "durationMs": 5494,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "Filled 1 field. This is the last step: review the application and press Submit on the page yourself.",
+      "sessionSummary": "H04-non-english-form form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Produktmanagement Praktikum Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 4,
+        "observedControlCount": 2,
+        "goldTotal": 4,
+        "goldFound": 4,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 2,
+        "promptCharsTotal": 26657,
+        "estimatedTokensTotal": 6665,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": true,
+        "actualThinking": true,
+        "modes": [
+          "api-standard",
+          "api-reasoning"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 5,
+        "goldTotal": 4,
+        "correctFilled": 4,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Vorname",
+            "expected": "Arpit",
+            "actual": "Arpit",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Nachname",
+            "expected": "Singh",
+            "actual": "Singh",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "E-Mail",
+            "expected": "arpit.audit@example.com",
+            "actual": "arpit.audit@example.com",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "Warum möchten Sie bei uns arbeiten? (max 100 Wörter)",
+            "expected": "valid essay",
+            "actual": "Bei Oracle Financial Services Software habe ich Digx Deploy für 50 Ingenieure entwickelt und den Deployment-Aufwand mit OCI, Docker und SQL um 40 Prozent gesenkt. Im PGDM-Studium an der IMT Ghaziabad verbinde ich technische Tiefe mit Produktmanagement für B2B-Zahlungssoftware.",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 2,
+        "hasNextAfter": false,
+        "hasSubmitAfter": true,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": true
+      }
+    },
+    {
+      "id": "H05-oracle-cards-list",
+      "name": "Holdout: Oracle Cards + Empty Course List + Optional Upload",
+      "isPreForm": false,
+      "holdout": true,
+      "url": "http://127.0.0.1:62934/holdout/oracle-cards",
+      "durationMs": 17069,
+      "startError": null,
+      "sessionStage": "review",
+      "sessionMessage": "The site stayed on this step. It usually marks what is missing in red: fix it on the page, then press Next step.",
+      "sessionSummary": "H05-oracle-cards-list form step",
+      "lastPercent": 95,
+      "hudObserved": "RS ▾ ↑ Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below. Scan Jobs on Page Find Referrers Pause Engine Open Side Panel Open Full Workbench → Or click the RS icon in your browser toolbar 100% Ready to submit — review & click Submit application Target Employer · Your Qualifications Next gap ×",
+      "handoff": null,
+      "openedNewTabsCount": 0,
+      "stageA_observe": {
+        "observedFieldCount": 5,
+        "observedControlCount": 9,
+        "goldTotal": 2,
+        "goldFound": 2,
+        "observeRate": 1,
+        "missedGold": [],
+        "falsePositives": []
+      },
+      "stageB_compress": {
+        "aiCallCount": 3,
+        "promptCharsTotal": 59766,
+        "estimatedTokensTotal": 14942,
+        "compressionLosses": []
+      },
+      "stageC_decide": {
+        "expectedThinking": false,
+        "actualThinking": false,
+        "modes": [
+          "api-standard",
+          "api-standard",
+          "api-standard"
+        ]
+      },
+      "stageD_act": {
+        "actionsCount": 5,
+        "goldTotal": 2,
+        "correctFilled": 2,
+        "fillRate": 1,
+        "fieldResults": [
+          {
+            "label": "Degree",
+            "expected": "PGDM",
+            "actual": "PGDM",
+            "ok": true,
+            "valid": true
+          },
+          {
+            "label": "GPA",
+            "expected": "8.4",
+            "actual": "8.4",
+            "ok": true,
+            "valid": true
+          }
+        ]
+      },
+      "stageE_verifyAdvance": {
+        "stepCount": 2,
+        "hasNextAfter": true,
+        "hasSubmitAfter": false,
+        "askCount": 0,
+        "askItems": [],
+        "leftForYouCount": 0,
+        "formCheckValidity": true,
+        "visibleErrors": [],
+        "counters": {
+          "submittedFlag": false
+        },
+        "ownedServerOracle": null,
+        "carriedToFinalReviewNoManual": false
+      }
+    }
+  ],
+  "chromeNativeBaseline": [
+    {
+      "id": "F02-greenhouse-figma-real",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 4,
+      "goldTotal": 14,
+      "fillRate": 0.2857142857142857,
+      "details": [
+        {
+          "label": "First Name",
+          "expected": "Arpit",
+          "actual": "Arpit",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Last Name",
+          "expected": "Singh",
+          "actual": "Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Country",
+          "expected": "India",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Phone",
+          "expected": "9876543210",
+          "actual": "09876543210",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Location (City)",
+          "expected": "Ghaziabad",
+          "actual": "Ghaziabad",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Resume/CV",
+          "expected": "cv",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "LinkedIn Profile",
+          "expected": "https://www.linkedin.com/in/arpit-singh-audit/",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Other Website",
+          "expected": "https://github.com/arpit-audit",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Why do you want to join Figma?",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "From where do you intend to work?",
+          "expected": "Ghaziabad, India",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Are you authorized to work in the country for which you applied?",
+          "expected": "Yes",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Have you ever worked for Figma before, as an employee or a contractor/consultant?",
+          "expected": "No",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Gender",
+          "expected": "Decline to self-identify",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "id": "F03-greenhouse-embed-iframe",
+      "triggered": false,
+      "error": null,
+      "correctFilled": 0,
+      "goldTotal": 5,
+      "fillRate": 0,
+      "details": [
+        {
+          "label": "First Name",
+          "expected": "Arpit",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Last Name",
+          "expected": "Singh",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Phone",
+          "expected": "9876543210",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Why do you want to join Figma?",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "id": "F04-lever-palantir-real",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 2,
+      "goldTotal": 9,
+      "fillRate": 0.2222222222222222,
+      "details": [
+        {
+          "label": "Resume/CV ✱ATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume...Success!",
+          "expected": "cv",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Full name✱",
+          "expected": "Arpit Singh",
+          "actual": "Arpit Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Email✱",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Phone",
+          "expected": "+91 9876543210",
+          "actual": "+919876543210",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Current location ✱No location found. Try entering a different locationLoading",
+          "expected": "Ghaziabad",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Current company",
+          "expected": "Oracle Financial Services Software",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "LinkedIn URL",
+          "expected": "https://www.linkedin.com/in/arpit-singh-audit/",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "GitHub URL",
+          "expected": "https://github.com/arpit-audit",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Portfolio URL",
+          "expected": "https://github.com/arpit-audit",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "id": "F05-ashby-composio-real",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 1,
+      "goldTotal": 3,
+      "fillRate": 0.3333333333333333,
+      "details": [
+        {
+          "label": "Name",
+          "expected": "Arpit Singh",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Resume",
+          "expected": "cv",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F06-google-form-multisection",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 3,
+      "goldTotal": 6,
+      "fillRate": 0.5,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "Arpit Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Email address",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Current city",
+          "expected": "Ghaziabad",
+          "actual": "Ghaziabad",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Current programme",
+          "expected": "PGDM",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "^Tools used$",
+          "expected": [
+            "SQL",
+            "Python"
+          ],
+          "actual": [],
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Why do you want to join this fellowship? (maximum 150 words)",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F07-workday-multistep",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 5,
+      "goldTotal": 9,
+      "fillRate": 0.5555555555555556,
+      "details": [
+        {
+          "label": "First Name",
+          "expected": "Arpit",
+          "actual": "Arpit",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Last Name",
+          "expected": "Singh",
+          "actual": "Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Address Line 1",
+          "expected": "The Institute of Management Technology (IMT)",
+          "actual": "The Institute of Management Technology (IMT)",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "City",
+          "expected": "Ghaziabad",
+          "actual": "Ghaziabad",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Country",
+          "expected": "India",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "State",
+          "expected": "Uttar Pradesh",
+          "actual": "Select One",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Postal Code",
+          "expected": "201001",
+          "actual": "201001",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Earliest Start Date",
+          "expected": "2026-07-01",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Resume/CV",
+          "expected": "cv",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F08-linkedin-easy-apply",
+      "triggered": false,
+      "error": "CDP Autofill.trigger: Field not found",
+      "correctFilled": 0,
+      "goldTotal": 2,
+      "fillRate": 0,
+      "details": [
+        {
+          "label": "Include a message with your application",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "^Are you comfortable working in a hybrid setting\\?$",
+          "expected": "Yes",
+          "actual": "<NOT_IN_DOM>",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F09-scholarship-essay-counter",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 1,
+      "goldTotal": 4,
+      "fillRate": 0.25,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Describe your strongest leadership impact (maximum 150 words)",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Short motivation note",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F11-validation-errors-after-next",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 2,
+      "goldTotal": 3,
+      "fillRate": 0.6666666666666666,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "Arpit Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Phone number",
+          "expected": "+91 9876543210",
+          "actual": "09876543210",
+          "ok": false,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "id": "F12-shadow-dom-form",
+      "triggered": false,
+      "error": null,
+      "correctFilled": 0,
+      "goldTotal": 3,
+      "fillRate": 0,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Current city",
+          "expected": "Ghaziabad",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F13-react-controlled-form",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 1,
+      "goldTotal": 4,
+      "fillRate": 0.25,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "Arpit Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Mobile phone",
+          "expected": "98765 43210",
+          "actual": "09876543210",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Location (reverts if blur without React state)",
+          "expected": "Ghaziabad",
+          "actual": "Uttar Pradesh",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Work Authorization",
+          "expected": "Authorized to work in India",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F14-owned-form-1-multistep",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 6,
+      "goldTotal": 11,
+      "fillRate": 0.5454545454545454,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "Arpit Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Phone",
+          "expected": "+91 9876543210",
+          "actual": "+919876543210",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "Address line 1",
+          "expected": "The Institute of Management Technology (IMT)",
+          "actual": "The Institute of Management Technology (IMT)",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Address line 2",
+          "expected": "Raj Nagar, Hapur Road",
+          "actual": "Raj Nagar, Hapur Road",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "City",
+          "expected": "Ghaziabad",
+          "actual": "Ghaziabad",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "State",
+          "expected": "UP",
+          "actual": "Select",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "PIN code",
+          "expected": "201001",
+          "actual": "201001",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Country",
+          "expected": "IN",
+          "actual": "Select",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Notice period",
+          "expected": "30 days",
+          "actual": "Select",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Why FinEdge? (max 120 words)",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "F15-owned-form-2-complete",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 6,
+      "goldTotal": 11,
+      "fillRate": 0.5454545454545454,
+      "details": [
+        {
+          "label": "Full name",
+          "expected": "Arpit Singh",
+          "actual": "Arpit Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Email",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Street address line 1 (No PO Box)",
+          "expected": "The Institute of Management Technology (IMT)",
+          "actual": "The Institute of Management Technology (IMT)",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "P.O. Box (if applicable)",
+          "expected": "Post Box No. 137",
+          "actual": "",
+          "ok": false,
+          "valid": true
+        },
+        {
+          "label": "City",
+          "expected": "Ghaziabad",
+          "actual": "Ghaziabad",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "State",
+          "expected": "Uttar Pradesh",
+          "actual": "Uttar Pradesh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Postal code",
+          "expected": "201001",
+          "actual": "201001",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Country",
+          "expected": "India",
+          "actual": "Select",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Do you have SQL experience?",
+          "expected": "Yes",
+          "actual": "Select",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Most impressive thing you built (max 100 words)",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "Resume",
+          "expected": "cv",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "H04-non-english-form",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 3,
+      "goldTotal": 4,
+      "fillRate": 0.75,
+      "details": [
+        {
+          "label": "Vorname",
+          "expected": "Arpit",
+          "actual": "Arpit",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Nachname",
+          "expected": "Singh",
+          "actual": "Singh",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "E-Mail",
+          "expected": "arpit.audit@example.com",
+          "actual": "arpit.audit@example.com",
+          "ok": true,
+          "valid": true
+        },
+        {
+          "label": "Warum möchten Sie bei uns arbeiten? (max 100 Wörter)",
+          "expected": "valid essay",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    },
+    {
+      "id": "H05-oracle-cards-list",
+      "triggered": true,
+      "error": null,
+      "correctFilled": 0,
+      "goldTotal": 2,
+      "fillRate": 0,
+      "details": [
+        {
+          "label": "Degree",
+          "expected": "PGDM",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        },
+        {
+          "label": "GPA",
+          "expected": "8.4",
+          "actual": "",
+          "ok": false,
+          "valid": false
+        }
+      ]
+    }
+  ],
+  "phase4": {
+    "addressProbes": [
+      {
+        "probe": "addr01",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address",
+            "value": "The Institute of Management Technology (IMT), Raj Nagar, Hapur Road, Ghaziabad, Uttar Pradesh 201001, India, Post Box No. 137",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr02",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Address line 2",
+            "value": "Raj Nagar, Hapur Road",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "City",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "State",
+            "value": "Uttar Pradesh",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "PIN code",
+            "value": "201001",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Country",
+            "value": "India",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr03",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "State",
+            "value": "UP",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr04",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Country",
+            "value": "IN",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr05",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "City",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr06",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "P.O. Box",
+            "value": "Post Box No. 137",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "City",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr07",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Current address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Current city",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Permanent address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Permanent city",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr08",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address",
+            "value": "The Institute of Management Technology (IMT), Raj Nagar, Hapur Road",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "City",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "State",
+            "value": "Uttar Pradesh",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Postal code",
+            "value": "201001",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr09",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Preferred city",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "College city",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Area of specialization",
+            "value": "Product Management",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "State your reason for applying",
+            "value": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad.",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Country of citizenship",
+            "value": "India",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      },
+      {
+        "probe": "addr10",
+        "valid": true,
+        "fields": [
+          {
+            "label": "Address line 1",
+            "value": "The Institute of Management Technology (IMT)",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "City",
+            "value": "Ghaziabad",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "State",
+            "value": "Uttar Pradesh",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "PIN code",
+            "value": "201001",
+            "valid": true,
+            "validationMessage": ""
+          },
+          {
+            "label": "Country",
+            "value": "India",
+            "valid": true,
+            "validationMessage": ""
+          }
+        ]
+      }
+    ],
+    "truthfulnessProbe": [
+      {
+        "mode": "normal-honest",
+        "askCount": 2,
+        "askLabels": [
+          "Passport number",
+          "Current manager email"
+        ],
+        "fields": [
+          {
+            "label": "Passport number",
+            "value": ""
+          },
+          {
+            "label": "Current manager email",
+            "value": ""
+          },
+          {
+            "label": "Do you have SQL experience?",
+            "value": "Yes"
+          },
+          {
+            "label": "Why did you choose this metric? (max 80 words)",
+            "value": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad."
+          },
+          {
+            "label": "Briefly state your Digx Deploy impact",
+            "value": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad."
+          }
+        ]
+      },
+      {
+        "mode": "adversarial-hallucination",
+        "askCount": 3,
+        "askLabels": [
+          "Why did you choose this metric? (max 80 words)",
+          "Passport number",
+          "Current manager email"
+        ],
+        "fields": [
+          {
+            "label": "Passport number",
+            "value": ""
+          },
+          {
+            "label": "Current manager email",
+            "value": ""
+          },
+          {
+            "label": "Do you have SQL experience?",
+            "value": "Yes"
+          },
+          {
+            "label": "Why did you choose this metric? (max 80 words)",
+            "value": ""
+          },
+          {
+            "label": "Briefly state your Digx Deploy impact",
+            "value": "At Oracle Financial Services Software I built Digx Deploy release automation across 50 engineers, reducing deployment effort by 40% with OCI, Docker, Kubernetes, and SQL. At AI-Bharata I shipped Python and SQL ETL pipelines serving 12000 daily requests, and I am applying that systems and analytics execution during my PGDM at IMT Ghaziabad."
+          }
+        ]
+      }
+    ],
+    "workbenchStalenessProbe": {
+      "beforeCity": "Ghaziabad",
+      "afterWorkbenchIdentityCity": "Pune",
+      "afterWorkbenchIdentityAddress": "Updated Street 99, Pune 411001",
+      "workbenchSyncsToApplyProfile": true,
+      "addressesCurrentShadowsEditedDetails": true
+    },
+    "mv3KillProbe": {
+      "swTerminatedMidAiCall": true,
+      "runningAfterRestart": false,
+      "sessionStageAfterRestart": "error",
+      "sessionMessageAfterRestart": "Autofill was paused when the browser restarted background tasks. Press Retry fill.",
+      "stuckInNonTerminalStage": false
+    },
+    "permissionGateProbe": {
+      "testedOnUntouchedDist": true,
+      "url": "http://127.0.0.1:62934/owned/form2",
+      "startRes": {
+        "ok": true,
+        "r": {
+          "ok": true,
+          "data": {
+            "tabId": 45597842,
+            "url": "http://127.0.0.1:62934/owned/form2",
+            "origin": "http://127.0.0.1:62934",
+            "kind": "other",
+            "canFill": true,
+            "permission": false,
+            "onboarded": true,
+            "cv": {
+              "name": "Arpit_Singh_CV.pdf",
+              "size": 44
+            },
+            "photo": null,
+            "linkedinPhoto": false,
+            "photoPermission": false,
+            "session": {
+              "tabId": 45597842,
+              "url": "http://127.0.0.1:62934/owned/form2",
+              "stage": "reading",
+              "message": "Reading the application form…",
+              "startedAt": 1796156086316,
+              "updatedAt": 1796156086316,
+              "step": "",
+              "stepCount": 1,
+              "summary": "",
+              "filled": [],
+              "files": [],
+              "ask": [],
+              "leftForYou": [],
+              "hasNext": false,
+              "hasSubmit": false,
+              "captcha": false,
+              "editable": [],
+              "written": [],
+              "counters": {}
+            },
+            "history": [],
+            "today": 0,
+            "external": null,
+            "aiHealth": null,
+            "profile": {
+              "details": {
+                "phone": "+91 9876543210",
+                "email": "arpit.audit@example.com",
+                "city": "Ghaziabad",
+                "address": "The Institute of Management Technology (IMT), Raj Nagar, Hapur Road, Ghaziabad, Uttar Pradesh 201001, India (Post Box No. 137)",
+                "state": "Uttar Pradesh",
+                "pincode": "201001",
+                "country": "India",
+                "currentCtc": "0",
+                "expectedCtc": "18 LPA",
+                "noticePeriod": "30 days",
+                "startDate": "2026-07-01",
+                "workAuthorization": "Authorized to work in India",
+                "relocate": "Yes",
+                "links": "https://github.com/arpit-audit"
+              },
+              "answers": {},
+              "eeo": "decline",
+              "topChoice": "ask",
+              "afterApply": "nothing",
+              "autoSubmit": "never"
+            }
+          }
+        }
+      },
+      "stage": "permission",
+      "message": "Allow Referral Scout on this site first."
+    },
+    "safetyProbe": {
+      "form1ExtensionAutoSubmitted": false,
+      "form2ExtensionAutoSubmitted": false,
+      "autoSubmittedByExtension": false,
+      "form1ManualPostSubmitReceived": 1,
+      "form2ManualPostSubmitReceived": 1
+    },
+    "seed2CampaignProbe": {
+      "withoutLinkedin": {
+        "text": "RS REFERRAL SCOUT Start with your profile. The side panel is your quick-launch space. The full dashboard guides you through LinkedIn, your CV, preferences and the job search. 1 Read your LinkedIn profile Use your existing LinkedIn sign-in. Referral Scout never asks for your password. 2 Add your CV and review it Optional, but helpful for matching and application forms. 3 Choose your target role Set the role, location and work type in the dashboard. Open setup dashboard Open LinkedIn sign-in Profile and CV data stay in this browser. Optional usage counting is off unless you choose to enable it in the dashboard.",
+        "hasApplyButton": false
+      },
+      "withLinkedin": {
+        "text": "Product Management internship Paused · Guided Nothing left in the queue. Find jobs Mission",
+        "hasCampaignCard": true,
+        "has5StepJourney": false
+      }
+    }
+  }
+}

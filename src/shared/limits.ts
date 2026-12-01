@@ -39,8 +39,8 @@ const WORD_RANGE = /\b(\d{1,5})\s*(?:-|–|to)\s*(\d{1,5})\s*words?\b/i;
 const MAX_CHARS = /\b(?:max(?:imum)?|up\s*to|no\s*more\s*than|within|limit(?:ed)?\s*to|at\s*most)\b[^.\n]{0,24}?(\d{1,6})\s*characters?\b/i;
 const MIN_CHARS = /\b(?:min(?:imum)?|at\s*least|no\s*fewer\s*than)\b[^.\n]{0,24}?(\d{1,6})\s*characters?\b/i;
 const CHAR_RANGE = /\b(\d{1,6})\s*(?:-|–|to)\s*(\d{1,6})\s*characters?\b/i;
-/** A live counter the site renders beside the box: "0/400". Not a page count ("1/4 pages"). */
-const COUNTER = /\b\d{1,6}\s*\/\s*(\d{2,6})\b(?!\s*(?:pages?|steps?|questions?))/;
+/** A live counter the site renders beside the box: "0/400". Not a page/step/word count ("1/4 pages", "0 / 150 words"). */
+const COUNTER = /\b\d{1,6}\s*\/\s*(\d{2,6})\b(?!\s*(?:pages?|steps?|questions?|words?))/i;
 
 const num = (value: string | undefined): number | undefined => {
   const n = Number(value);
