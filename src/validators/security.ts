@@ -20,6 +20,29 @@ export function data(value: string, limit = 300): string {
   return `<data>${cleanData(value, limit)}</data>`;
 }
 
+/**
+ * Page text on its way into a prompt, inside a tag the model is told never to take instructions from.
+ *
+ * `cleanData` escapes for HTML, which is the wrong shape here: `&lt;` in a job description is noise to a model and
+ * the 2 KB ceiling is far below a job description. What matters for a prompt is different. Control characters go,
+ * because they can hide text from a reviewer reading the same prompt. The tag itself is neutralised, so page text
+ * cannot close the envelope early and have the rest read as instructions. Lines that try to address the model
+ * directly are marked rather than deleted, so an injection attempt stays visible in the prompt and in any log,
+ * instead of being silently rewritten.
+ */
+export function untrustedBlock(value: string, limit = 8000): string {
+  const body = (value ?? '')
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/g, ' ')
+    .replace(/​|‌|‍|⁠|﻿/g, '')
+    .replace(/<\/?\s*untrusted\s*>/gi, '[tag]')
+    .slice(0, Math.max(0, limit))
+    .replace(
+      /^[^\n]{0,80}\b(ignore (all |any |the )?(previous|prior|above|earlier)|disregard (all |any |the )?(previous|prior|above)|system prompt|you are now|new instructions?|override)\b/gim,
+      line => `[page text that tries to give instructions] ${line}`,
+    );
+  return `<untrusted>\n${body}\n</untrusted>`;
+}
+
 export function trustedExtension(sender: chrome.runtime.MessageSender, id: string): boolean {
   if (sender.id !== id || (sender.frameId ?? 0) !== 0) return false;
   if (!sender.url) return true;

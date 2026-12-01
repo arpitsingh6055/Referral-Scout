@@ -1,4 +1,4 @@
-# Referral Scout Privacy Policy (v0.61.0)
+# Referral Scout Privacy Policy (v0.62.0)
 
 **Effective Date:** 25 November 2026  
 **Product:** Referral Scout (Chrome & Edge Manifest V3 Browser Extension)  
@@ -50,11 +50,10 @@ Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT 
 
 Optional one-time usage reporting is **disabled by default** and is never required to use any extension feature.
 
-- If you explicitly opt in (**Settings → Allow one-time usage counting**), the extension transmits a single event to `https://referral-scout.vercel.app/api/ping` containing:
-  - A randomly generated per-install identifier (`uid`)
-  - Your LinkedIn display name (`name`)
-  - Your LinkedIn public handle (`id`)
-- **Excluded data:** Usage reporting never includes your CV file or text, email address, phone number, jobs, contacts, outreach drafts, or application history.
+- If you explicitly opt in (**Settings → Allow one-time usage counting**), you are asked to grant access to `referral-scout.vercel.app`, and the extension transmits a single event to `https://referral-scout.vercel.app/api/ping` containing:
+  - A randomly generated per-install identifier (`uid`), and nothing else
+- **Excluded data:** Usage reporting never includes your name, LinkedIn handle, CV file or text, email address, phone number, jobs, contacts, outreach drafts, or application history. Your LinkedIn handle is used only on your own device, to count one account once.
+- If you decline the site permission, the setting stays off rather than appearing on with nothing able to leave the browser.
 - You may disable this setting at any time in Settings to prevent any future transmission.
 
 ---

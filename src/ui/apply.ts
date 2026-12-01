@@ -81,10 +81,10 @@ async function permit(origins: string[]): Promise<boolean> {
   if (!ok) notify('error', 'Referral Scout needs access to this site to read and fill its form. Nothing was changed.');
   return ok;
 }
-async function startFill(d: Detect, again = false): Promise<void> {
+async function startFill(d: Detect, again = false, preview = false): Promise<void> {
   if (d.tabId === null) throw new Error('Open the job application in a tab first.');
   if (!d.permission && !(await permit([d.origin]))) return;
-  draw(await applyRequest({ kind: 'apply', action: 'start', tabId: d.tabId, again }));
+  draw(await applyRequest({ kind: 'apply', action: 'start', tabId: d.tabId, again, ...(preview ? { preview: true } : {}) }));
   flags.spoke = true;
   void refreshCard(true);
 }
@@ -179,7 +179,10 @@ const tickClocks = (): void => {
     el.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} · ${el.dataset.expect ?? ''}`;
   }
 };
-setInterval(tickClocks, 1000);
+// A hidden panel has nothing to redraw, so the clock stops costing anything while it is not on screen.
+setInterval(() => {
+  if (document.visibilityState === 'visible') tickClocks();
+}, 1000);
 function drawHistory(d: Detect): void {
   historyBox.replaceChildren();
   if (!d.history.length) return;
@@ -272,6 +275,7 @@ function draw(d: Detect): void {
     row.append(
       node('p', 'Is this page a job application?', 'card-sub'),
       button(d.permission ? 'Fill this page' : `Allow on ${host(d.origin)} and fill`, () => startFill(d), 'btn sm'),
+      button('Preview first', () => startFill(d, false, true), 'btn sm ghost'),
     );
     card.append(row);
     return;
@@ -436,6 +440,19 @@ function draw(d: Detect): void {
   }
   if (s.step) card.append(node('p', `Step ${s.stepCount}${s.step ? ` · ${s.step}` : ''}`, 'fine'));
   card.append(node('p', s.message, s.stage === 'error' ? 'apply-msg bad' : 'apply-msg'));
+  if (s.preview) {
+    const bar = node('div', '', 'row apply-actions');
+    bar.append(
+      button(
+        'Fill these in',
+        async () => draw(await applyRequest({ kind: 'apply', action: 'confirmPreview' })),
+        'btn primary',
+        'Filling the answers you approved…',
+      ),
+      button('Discard', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Discarded.'),
+    );
+    card.append(node('p', 'Nothing has been typed into the form yet.', 'fine'), bar);
+  }
   if (s.ask.length) card.append(askBox(s));
   const final = s.hasSubmit && !s.hasNext && s.stage === 'review';
   const tools = (id: string) => (s.editable.includes(id) ? { id, written: s.written.includes(id) } : undefined);
@@ -446,7 +463,8 @@ function draw(d: Detect): void {
   if (written.length) {
     const box = node('div', '', 'apply-list');
     box.append(node('h4', final ? 'Your written answers: read them before you submit' : 'Written answers', 'group-title'));
-    for (const f of written) box.append(item(f.label, f.value, f.why, f.confidence === 'low' ? 'check' : 'done', tools(f.id), true));
+    for (const f of written)
+      box.append(item(f.label, f.value, f.why, f.confidence === 'low' ? 'check' : 'done', tools(f.id), true, s.counters[f.id] ?? ''));
     card.append(box);
   }
   if (check.length) {
@@ -454,7 +472,15 @@ function draw(d: Detect): void {
     box.append(node('h4', 'Check these on the page', 'group-title'));
     for (const f of check)
       box.append(
-        item(f.label, f.value, f.note || (f.ok ? f.why || 'ChatGPT was not sure' : 'Could not be typed here'), 'check', tools(f.id)),
+        item(
+          f.label,
+          f.value,
+          f.note || (f.ok ? f.why || 'ChatGPT was not sure' : 'Could not be typed here'),
+          'check',
+          tools(f.id),
+          false,
+          s.counters[f.id] ?? '',
+        ),
       );
     card.append(box);
   }
@@ -470,7 +496,7 @@ function draw(d: Detect): void {
           f.ok ? 'done' : 'check',
         ),
       );
-    for (const f of fine) body.append(item(f.label, f.value, f.why, 'done', tools(f.id)));
+    for (const f of fine) body.append(item(f.label, f.value, f.why, 'done', tools(f.id), false, s.counters[f.id] ?? ''));
     card.append(box);
   }
   if (s.leftForYou.length) {
@@ -508,13 +534,15 @@ function draw(d: Detect): void {
         'Moving to the next step…',
       ),
     );
-  actions.append(
-    button(
-      s.waitSignIn ? 'Resume Fill' : s.stage === 'error' || s.stage === 'done' ? 'Fill again' : 'Refill this step',
-      () => startFill(d, s.stage === 'review'),
-      'btn sm',
-    ),
-  );
+  if (!s.preview)
+    actions.append(
+      button(
+        s.waitSignIn ? 'Resume Fill' : s.stage === 'error' || s.stage === 'done' ? 'Fill again' : 'Refill this step',
+        () => startFill(d, s.stage === 'review'),
+        'btn sm',
+      ),
+      button('Preview instead', () => startFill(d, false, true), 'btn sm ghost'),
+    );
   if (s.filled.length || s.files.length)
     actions.append(
       button(
@@ -647,10 +675,15 @@ function item(
   tone: 'done' | 'check' | 'you',
   tools?: { id: string; written: boolean },
   full = false,
+  counter = '',
 ): HTMLElement {
   const row = node('div', '', `apply-item ${tone}`);
   row.append(node('span', label, 'apply-label'));
-  if (value) row.append(node('span', !full && value.length > 220 ? `${value.slice(0, 220)}…` : value, 'apply-value'));
+  // A written answer is shown whole. Cutting it at 220 characters meant the one thing the review screen exists for
+  // — reading the answer before it is submitted — could not be done without opening the editor.
+  if (value)
+    row.append(node('span', full || tools?.written ? value : value.length > 220 ? `${value.slice(0, 220)}…` : value, 'apply-value'));
+  if (counter) row.append(node('span', counter, 'fine'));
   if (note) row.append(node('span', note, 'fine'));
   if (!tools) return row;
   // Change one answer without refilling the step: type it, or have ChatGPT redo it.
@@ -726,15 +759,35 @@ function askBox(s: ApplySession): HTMLElement {
       group.setAttribute('role', 'radiogroup');
       group.setAttribute('aria-label', q.question || q.label);
       let chosen = '';
-      for (const o of q.options) {
+      const pills: HTMLButtonElement[] = [];
+      const choose = (pill: HTMLButtonElement, o: string): void => {
+        chosen = o;
+        for (const p of pills) {
+          p.setAttribute('aria-checked', String(p === pill));
+          // One tab stop for the whole group, which is what a radio group is: Tab enters it, arrows move inside it.
+          p.tabIndex = p === pill ? 0 : -1;
+        }
+      };
+      for (const [at, o] of q.options.entries()) {
         const pill = node('button', o, 'pill-choice');
         pill.type = 'button';
         pill.setAttribute('role', 'radio');
         pill.setAttribute('aria-checked', 'false');
-        pill.addEventListener('click', () => {
-          chosen = o;
-          for (const p of group.querySelectorAll('button')) p.setAttribute('aria-checked', String(p === pill));
+        pill.tabIndex = at === 0 ? 0 : -1;
+        pill.addEventListener('click', () => choose(pill, o));
+        pill.addEventListener('keydown', event => {
+          const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'];
+          if (!keys.includes(event.key)) return;
+          event.preventDefault();
+          const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+          const to =
+            event.key === 'Home' ? 0 : event.key === 'End' ? pills.length - 1 : (pills.indexOf(pill) + step + pills.length) % pills.length;
+          const next = pills[to];
+          if (!next) return;
+          choose(next, q.options![to]!);
+          next.focus();
         });
+        pills.push(pill);
         group.append(pill);
       }
       wrap.append(group);
@@ -799,9 +852,14 @@ const DETAILS: [keyof ApplyProfile['details'], string, string][] = [
   ['phone', 'Phone', 'With country code, for example +91 98765 43210.'],
   ['email', 'Email for applications', ''],
   ['city', 'Current city', ''],
-  ['address', 'Home address', 'Street and area, as on an ID. Asked by company career sites such as Oracle and Workday.'],
+  [
+    'address',
+    'Current address',
+    'The whole address on one line. It is split into line 1, line 2, city, state and PIN for whichever boxes a form has.',
+  ],
   ['state', 'State', ''],
   ['pincode', 'PIN / postal code', ''],
+  ['country', 'Country', ''],
   ['currentCtc', 'Current salary / CTC', 'As you would write it on a form, for example "12 LPA" or "$95,000".'],
   ['expectedCtc', 'Expected salary / CTC', ''],
   ['noticePeriod', 'Notice period', 'For example "30 days" or "Immediate".'],

@@ -1,7 +1,7 @@
 import { openDatabase, compactStores } from '../storage/database';
 import { registerAiMessages, pruneAiJobs } from './network-ai';
 import { registerNetworkMessages } from './network-messages';
-import { registerApplyMessages } from './apply';
+import { registerApplyMessages, startApplyOnTab } from './apply';
 import { networkTick, updateNetwork, pruneSkippedContacts } from './network';
 import { registerCampaignMessages, migrateAnswerBank } from './campaign';
 import { migrateV4ToV5 } from './migration-v5';
@@ -38,6 +38,22 @@ chrome.notifications?.onClicked.addListener(notificationId => {
 });
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === 'network-tick') void networkTick();
+});
+/*
+ * Keyboard shortcuts. There were none, on a tool whose whole point is getting through many applications: every
+ * action cost a trip to the toolbar. Both do exactly what their button does, and neither can send anything.
+ */
+chrome.commands?.onCommand.addListener(command => {
+  if (command === 'open-referral-scout') {
+    void openWorkbench('overview');
+    return;
+  }
+  if (command !== 'fill-this-application') return;
+  void (async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab?.id === undefined) return;
+    await startApplyOnTab(tab.id);
+  })().catch(() => undefined);
 });
 import { liveWorkerTabCount, reapOrphanWorkTabs, releaseIdleRenderers } from './network-browser';
 import { enableSessionPersistence, registerPressureRelief, snapshot } from './memory-governor';

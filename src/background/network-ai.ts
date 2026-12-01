@@ -392,6 +392,21 @@ const PAGE_TROUBLE =
 export const GENUINE_LIMIT_ERROR =
   /ChatGPT reports a usage limit|you['’]?ve reached.*limit|usage cap reached|rate limit.*reached|too many requests|rate or spending limit|\b429\b/i;
 
+/**
+ * Whether this task can really have thinking mode, rather than whether it asked for one.
+ *
+ * The budget layer refuses thinking mode on the plans that do not include it, and that refusal used to happen
+ * after the panel had already told the person their essay was being reasoned about. Callers ask here first so what
+ * they display is what will happen.
+ */
+export async function thinkingAvailable(kind: AiJob['kind'] = 'LEGACY'): Promise<boolean> {
+  const api = await apiConfig();
+  // Through the API, reasoning is a parameter rather than a button on a page, and only some models take it.
+  if (api) return /^(o\d|gpt-5)/i.test(api.model);
+  const budget = await aiBudget();
+  return thinkingAllowed(budget.tier, kind, true);
+}
+
 export interface AskLimits {
   startMs?: number;
   totalMs?: number;

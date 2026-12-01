@@ -28,11 +28,12 @@ assert.deepEqual(manifest.host_permissions, [
   'https://mail.google.com/*',
 ]);
 // Nothing broad is granted at install. Optional sites are asked for one at a time, when the person acts: the OpenAI API
-// when they save an API key, LinkedIn's image server when they choose to use their profile photo, and one job site's
-// address when they press "Fill this application" there (the pattern only allows asking; each site is its own grant).
+// when they save an API key, LinkedIn's image server when they choose to use their profile photo, the usage endpoint
+// only if they switch usage counting on, and one job site's address when they press "Fill this application" there
+// (the pattern only allows asking; each site is its own grant).
 assert.deepEqual(
   manifest.optional_host_permissions ?? [],
-  ['https://api.openai.com/*', 'https://media.licdn.com/*', 'https://*/*', 'http://*/*'],
+  ['https://api.openai.com/*', 'https://media.licdn.com/*', 'https://referral-scout.vercel.app/*', 'https://*/*', 'http://*/*'],
   'Unexpected optional website access',
 );
 assert.ok(!(manifest.host_permissions ?? []).some(h => h.includes('*://*') || h === '<all_urls>'), 'Broad access must never be required');

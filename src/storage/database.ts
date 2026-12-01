@@ -138,14 +138,30 @@ export function openDatabase(): Promise<IDBDatabase> {
 }
 
 async function operation<T>(name: Store, mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const db = await openDatabase();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(name, mode);
-    const req = run(tx.objectStore(name));
-    tx.oncomplete = () => resolve(req.result);
-    tx.onabort = () => reject(tx.error ?? req.error ?? new Error('Transaction aborted'));
-    tx.onerror = () => reject(tx.error ?? req.error);
-  });
+  const once = async (): Promise<T> => {
+    const db = await openDatabase();
+    return new Promise<T>((resolve, reject) => {
+      const tx = db.transaction(name, mode);
+      const req = run(tx.objectStore(name));
+      tx.oncomplete = () => resolve(req.result);
+      tx.onabort = () => reject(tx.error ?? req.error ?? new Error('Transaction aborted'));
+      tx.onerror = () => reject(tx.error ?? req.error);
+    });
+  };
+  try {
+    return await once();
+  } catch (error) {
+    /*
+     * A database upgrade, or a second window opening one, closes this handle through `onversionchange`. A call that
+     * had already taken the old handle then starts a transaction on a closed database, and the raw
+     * `InvalidStateError` reached the panel. Reopening and trying once more is the whole fix; a second failure is
+     * a real one and is reported.
+     */
+    const closed = error instanceof DOMException && error.name === 'InvalidStateError';
+    if (!closed) throw error;
+    pending = undefined;
+    return await once();
+  }
 }
 export async function put<S extends Store>(store: S, record: Records[S]): Promise<void> {
   await operation(store, 'readwrite', s => s.put(record));

@@ -18,6 +18,7 @@ import type { CandidateProfile, EducationRecord, EmploymentRecord, ProfileReview
 import { read, write } from '../storage/state';
 import { currentResetGeneration, isResettingData, shouldAbortStaleWrite } from '../storage/database';
 import { emptyApplyProfile } from '../shared/apply';
+import { hasAddress, parseAddress, type AddressRecord } from '../shared/address';
 import { clearProgressTask } from '../shared/progress-store';
 import { PROFILE_KEY } from './apply';
 
@@ -216,17 +217,39 @@ export async function saveNormalizedProfileApproval(rawDraft: unknown, options: 
     await saveFacts(factsToSave);
   }
 
-  // 4. Mirror key contact details to legacy apply-profile store without overwriting existing user entries.
+  /*
+   * 4. Mirror key contact details to the legacy apply-profile store without overwriting existing user entries.
+   *
+   * Address, postal code and country used to be left out of this mirror, so a person whose address was in their
+   * candidate profile still had no address available to autofill: a form asking for line 1, city, state and PIN
+   * got nothing. They are copied now, and the structured record is built alongside them so each form field can
+   * take its own piece rather than the whole string.
+   */
   const legacy = { ...emptyApplyProfile(), ...((await read<ReturnType<typeof emptyApplyProfile>>(PROFILE_KEY)) ?? {}) };
+  const identity = persistedProfile.identity;
+  const details = {
+    ...legacy.details,
+    ...(legacy.details.email || !identity.email ? {} : { email: identity.email }),
+    ...(legacy.details.phone || !identity.phone ? {} : { phone: identity.phone }),
+    ...(legacy.details.city || !identity.city ? {} : { city: identity.city }),
+    ...(legacy.details.state || !identity.state ? {} : { state: identity.state }),
+    ...(legacy.details.address || !identity.address ? {} : { address: identity.address }),
+    ...(legacy.details.pincode || !identity.postalCode ? {} : { pincode: identity.postalCode }),
+    ...(legacy.details.country || !identity.country ? {} : { country: identity.country }),
+  };
+  // The parsed record is the authority for a form with separate boxes; anything the identity states explicitly
+  // wins over what the parser read out of the one-line address.
+  const current: AddressRecord = {
+    ...(details.address ? parseAddress(details.address) : {}),
+    ...(identity.city?.trim() ? { locality: identity.city.trim() } : {}),
+    ...(identity.state?.trim() ? { state: identity.state.trim() } : {}),
+    ...(identity.postalCode?.trim() ? { postalCode: identity.postalCode.trim() } : {}),
+    ...(identity.country?.trim() ? { country: identity.country.trim() } : {}),
+  };
   await write(PROFILE_KEY, {
     ...legacy,
-    details: {
-      ...legacy.details,
-      ...(legacy.details.email || !persistedProfile.identity.email ? {} : { email: persistedProfile.identity.email }),
-      ...(legacy.details.phone || !persistedProfile.identity.phone ? {} : { phone: persistedProfile.identity.phone }),
-      ...(legacy.details.city || !persistedProfile.identity.city ? {} : { city: persistedProfile.identity.city }),
-      ...(legacy.details.state || !persistedProfile.identity.state ? {} : { state: persistedProfile.identity.state }),
-    },
+    details,
+    ...(hasAddress(current) ? { addresses: { ...legacy.addresses, ...(hasAddress(legacy.addresses?.current) ? {} : { current }) } } : {}),
   }).catch(() => undefined);
 
   // 5. Write snapshot to chrome.storage.local and read back to confirm cross-context durability.

@@ -108,13 +108,28 @@ export const CATALOGUE: FactDefinition[] = [
   },
   {
     key: 'address',
-    label: 'Street address',
+    label: 'Current address',
     section: 'identity',
     type: 'address',
     scope: 'global',
     core: true,
-    patterns: [/\b(street |home |residential |current |postal |mailing )?address(?! proof)\b/i, /\baddress line\b/i],
-    not: /\b(e-?mail|company|office|employer|permanent|referr?er)\b/i,
+    staleAfterDays: 365,
+    patterns: [
+      /\b(street |home |residential |current |present |postal |mailing |correspondence )?address(?! proof)\b/i,
+      /\baddress line\b/i,
+    ],
+    not: /\b(e-?mail|company|office|employer|permanent|native|domicile|referr?er)\b/i,
+  },
+  {
+    // A separate fact, not a variant of the one above. A form asking for both used to write one value into both,
+    // because "Permanent address" and "Current address" matched the same key.
+    key: 'permanent_address',
+    label: 'Permanent address',
+    section: 'identity',
+    type: 'address',
+    scope: 'global',
+    patterns: [/\b(permanent|native|domicile|parental|family|home ?town)\b[^.]{0,20}\baddress\b/i, /\bpermanent address\b/i],
+    not: /\b(e-?mail|company|office|employer|current|present)\b/i,
   },
   {
     key: 'state',

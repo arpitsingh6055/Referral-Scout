@@ -1556,7 +1556,7 @@ describe('ATS pre-form navigation, SPA form waiter, and stale tab recovery', () 
     expect(applyError('No form fields were found on this page.')).toContain('Retry fill');
   });
 
-  it('finds LinkedIn Easy Apply modal inside Shadow DOM, distills fields with data-rs-uid, and executes UID actions', async () => {
+  it('finds an Easy Apply dialog inside Shadow DOM and reads and fills its fields through the open root', async () => {
     Element.prototype.getClientRects = function () {
       return [{}] as unknown as DOMRectList;
     };
@@ -1584,15 +1584,20 @@ describe('ATS pre-form navigation, SPA form waiter, and stale tab recovery', () 
     const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
 
     expect(api.openEasyApply(false)).toBe('open');
-    const distilled = api.distillPageForAI();
-    expect(distilled.pageIntent).toBe('FORM_STEP');
-    expect(distilled.fields.map(f => f.label)).toEqual(expect.arrayContaining(['Email*', 'Phone country code*', 'Phone*']));
-    expect(distilled.actions.some(a => a.label === 'Next' && a.role === 'next_step')).toBe(true);
+    const snap = api.scan();
+    // The fields live in a shadow root: the scanner reads through it rather than stopping at the boundary.
+    const byLabel = Object.fromEntries(snap.form.map(f => [f.label, f]));
+    expect(Object.keys(byLabel)).toEqual(expect.arrayContaining(['Email', 'Phone country code', 'Phone']));
+    expect(snap.hasNext).toBe(true);
 
-    const emailUid = distilled.fields.find(f => f.label === 'Email*')!.uid;
-    const codeUid = distilled.fields.find(f => f.label === 'Phone country code*')!.uid;
-    await expect(api.executeUidAction({ uid: emailUid, type: 'FILL', value: 'user@example.com' })).resolves.toEqual({ ok: true });
-    await expect(api.executeUidAction({ uid: codeUid, type: 'SELECT', value: 'India (+91)' })).resolves.toEqual({ ok: true });
+    const results = await api.fill(
+      [
+        { id: byLabel['Email']!.id, kind: 'email', value: 'user@example.com' },
+        { id: byLabel['Phone country code']!.id, kind: 'select', value: 'India (+91)' },
+      ],
+      [],
+    );
+    expect(results.every(r => r.ok)).toBe(true);
     expect((shadow.querySelector('#ea-email') as HTMLInputElement).value).toBe('user@example.com');
     expect((shadow.querySelector('#ea-code') as HTMLSelectElement).value).toBe('IN');
   });

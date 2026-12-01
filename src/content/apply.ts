@@ -7,8 +7,11 @@
  * Injected with chrome.scripting into every frame of the tab; each injection reuses the same instance, so the state
  * needed for Undo survives between calls.
  */
-import { buttonRole, sensitivity } from '../shared/fields';
-import type { FieldKind, FormField, PageSnapshot } from '../shared/apply';
+import { buttonRole, sensitivity, weakNext } from '../shared/fields';
+import type { FieldKind, FormField, PageSnapshot, Widget } from '../shared/apply';
+import { limitsFromText } from '../shared/limits';
+import { matchOption } from '../shared/normalize';
+import { atsSelectors } from '../shared/selectors.config';
 import { updatePageHud, type PageHudPayload } from './floating-hud';
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLElement;
@@ -17,6 +20,14 @@ interface Entry {
   /** The element(s) behind the field: one control, or every radio / checkbox of a group. */
   els: Control[];
   options?: string[];
+  /**
+   * How the control is built, which decides how a value is written into it. Absent means a plain native control,
+   * which is what every field was assumed to be before: Google Forms, Typeform and Workday ship divs wearing ARIA
+   * roles, and those were not merely filled badly, they were not seen at all.
+   */
+  widget?: Widget;
+  /** For a date split across Month / Day / Year spin buttons: which part each element holds, in `els` order. */
+  parts?: ('year' | 'month' | 'day')[];
 }
 interface Previous {
   id: string;
@@ -26,26 +37,6 @@ export interface FillResult {
   id: string;
   ok: boolean;
   note?: string;
-}
-export interface DistilledPage {
-  url: string;
-  title: string;
-  headings: string[];
-  pageIntent: 'LOGIN_REQUIRED' | 'CAPTCHA_REQUIRED' | 'SUBMITTED' | 'REVIEW_STEP' | 'FORM_STEP' | 'GUEST_CHOICE' | 'JD_LANDING';
-  errors: string[];
-  actions: {
-    uid: string;
-    label: string;
-    role: 'apply_cta' | 'guest_continue' | 'next_step' | 'submit_final' | 'login_trigger' | 'other';
-  }[];
-  fields: {
-    uid: string;
-    label: string;
-    type: string;
-    required: boolean;
-    value: string;
-    options?: string[];
-  }[];
 }
 export interface ApplyApi {
   version: number;
@@ -76,8 +67,10 @@ export interface ApplyApi {
     items: { id: string; kind: FieldKind; value: string | string[] }[],
     files: { id: string; name: string; type: string; data: string }[],
   ): Promise<FillResult[]>;
-  mark(ids: { id: string; tone: 'done' | 'check' | 'you' }[]): void;
-  undo(): number;
+  /** 'plan' outlines a field the extension would answer but has not typed into yet (a preview). */
+  mark(ids: { id: string; tone: 'done' | 'check' | 'you' | 'plan' }[]): void;
+  /** Puts back what was on the page: 'step' for the step just filled, 'all' (the default) for the whole fill. */
+  undo(scope?: 'all' | 'step'): number;
   clear(): void;
   next(): { clicked?: string; error?: string };
   /** click=false only reports what it would do, so the background can click in exactly one frame. */
@@ -114,14 +107,6 @@ export interface ApplyApi {
     type: string;
     data: string;
   }): Promise<{ ok: boolean; note?: string; how: 'input' | 'drop' | 'none' }>;
-  /** Semantic DOM snapshot with temporary `data-rs-uid` handles across modals and open Shadow DOMs. */
-  distillPageForAI(): DistilledPage;
-  /** Executes an AI-planned action (`CLICK`, `FILL`, `SELECT`, `UPLOAD_CV`) by `data-rs-uid`. */
-  executeUidAction(action: {
-    uid: string;
-    type: 'CLICK' | 'FILL' | 'SELECT' | 'UPLOAD_CV';
-    value?: string;
-  }): Promise<{ ok: boolean; note?: string }>;
   /** Watches for in-place SPA login completion and notifies background to resume filling. */
   watchLoginCompletion(): void;
   /** Selects the most recent LinkedIn Easy Apply resume when none is chosen; never replaces the person's own choice. */
@@ -215,26 +200,29 @@ function groupLabel(el: Element, group: Element[] = [el]): string {
  * Length limits shown next to a field rather than set on it: a "0/400" counter and a "Minimum 20 characters" note
  * (LinkedIn's top-choice message, most ATS text boxes).
  */
-function limitsNear(el: Element): { max?: number; min?: number; note: string } {
+function limitsNear(el: Element): { text: string; note: string } {
+  const found: string[] = [];
   let box: Element | null = el.parentElement;
-  for (let depth = 0; box && depth < 4; depth++, box = box.parentElement) {
-    if (box.querySelectorAll('input, select, textarea, [contenteditable="true"]').length > 1) break;
+  // Six ancestors rather than four, and one sibling control tolerated: a counter rendered one wrapper out from the
+  // field, or beside a hidden helper input, used to be missed entirely.
+  for (let depth = 0; box && depth < 6; depth++, box = box.parentElement) {
+    if (box.querySelectorAll('input, select, textarea, [contenteditable="true"]').length > 2) break;
     // Text pieces joined with spaces: "Minimum 20 characters" and "0/400" are often separate elements.
     const parts: string[] = [];
     const walk = box.ownerDocument.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) parts.push(n.nodeValue ?? '');
     const t = clean(parts.join(' '));
-    const counter = t.match(/\b\d{1,5}\s*\/\s*(\d{2,5})\b(?!\s*pages?)/);
-    const minimum = t.match(/\b(?:minimum|min\.?|at least)\s*(\d{1,5})\s*characters?\b/i);
-    const maximum = t.match(/\b(?:maximum|max\.?|up to)\s*(\d{1,5})\s*characters?\b/i);
-    if (counter || minimum || maximum)
-      return {
-        ...(counter ? { max: Number(counter[1]) } : maximum ? { max: Number(maximum[1]) } : {}),
-        ...(minimum ? { min: Number(minimum[1]) } : {}),
-        note: [minimum?.[0], maximum?.[0]].filter(Boolean).join('; '),
-      };
+    if (!t) continue;
+    found.push(t);
+    // A stated limit beside the field is specific enough to stop at; otherwise keep widening.
+    if (/\b\d{1,6}\s*(?:\/|characters?|words?)\b/i.test(t)) break;
   }
-  return { note: '' };
+  const text = found.at(-1) ?? '';
+  const stated =
+    /\b(?:minimum|min\.?|maximum|max\.?|at least|up to|no more than|within|limit(?:ed)? to)\b[^.]{0,24}?\d{1,6}\s*(?:characters?|words?)\b/i.exec(
+      text,
+    );
+  return { text, note: stated?.[0] ?? '' };
 }
 /**
  * The words of one choice ("Yes", "No", "3-5 years"). Not labelOf: LinkedIn gives every radio of a group the QUESTION
@@ -299,6 +287,132 @@ function deepQueryAll<T extends Element>(root: ParentNode, selector: string, out
   }
   return out;
 }
+/* ---------- controls that are not <input> ---------- */
+/**
+ * Every kind of control a form can be built from, not only the ones HTML provides.
+ *
+ * The old scan looked for `input, select, textarea, [contenteditable], [role="combobox"]`. That is the form library
+ * of 2010. Google Forms renders a multiple-choice question as `<div role="radio">`, Typeform and Workday render
+ * dropdowns as `<div role="listbox">` and dates as three `<div role="spinbutton">`, and LinkedIn's own top-choice
+ * toggle is a `[role="switch"]`. None of those appeared in the page model at all, so the engine reported a step
+ * complete with half its questions unanswered and pressed Next.
+ */
+const WIDGET_SELECTOR =
+  'input, select, textarea, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="radio"], [role="checkbox"], [role="switch"], [role="spinbutton"], [role="slider"], [role="textbox"]';
+const roleOf = (el: Element): string => (el.getAttribute('role') ?? '').toLowerCase();
+/** Which ARIA widget this is, or null when it is an ordinary native control. */
+function ariaWidget(el: Element): Widget | null {
+  if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement) return null;
+  switch (roleOf(el)) {
+    case 'radio':
+      return 'aria-radio';
+    case 'checkbox':
+      return 'aria-checkbox';
+    case 'switch':
+      return 'aria-switch';
+    case 'listbox':
+      return 'aria-listbox';
+    case 'combobox':
+      return 'aria-combobox';
+    case 'spinbutton':
+      return 'aria-spinbutton';
+    case 'slider':
+      return 'aria-slider';
+    case 'textbox':
+      return 'aria-textbox';
+    default:
+      return el.getAttribute('contenteditable') === 'true' ? 'aria-textbox' : null;
+  }
+}
+const ariaChecked = (el: Element): boolean => el.getAttribute('aria-checked') === 'true' || el.getAttribute('aria-selected') === 'true';
+/**
+ * The words of one choice, for a native input or an ARIA one. A div with `role="radio"` is usually labelled by its
+ * own `aria-label` and holds no text at all, which is the opposite of LinkedIn's native radios.
+ */
+function choiceText(el: Element): string {
+  if (el instanceof HTMLInputElement) return optionLabel(el);
+  const aria = clean(el.getAttribute('aria-label'));
+  if (aria) return aria;
+  const by = textOfIds(el.getAttribute('aria-labelledby'), el);
+  if (by) return by;
+  const own = clean(el.textContent);
+  if (own && own.length <= 200) return own;
+  return clean(el.getAttribute('data-value')) || clean(el.getAttribute('value'));
+}
+/** The list a combobox or listbox owns, when the page has rendered it. */
+function listboxFor(el: Element): Element | null {
+  const id = el.getAttribute('aria-controls') || el.getAttribute('aria-owns');
+  const doc = el.ownerDocument;
+  const root = rootOf(el);
+  const byId = id
+    ? id
+        .split(/\s+/)
+        .map(one => (one ? (root.querySelector(`#${esc(one)}`) ?? doc.getElementById(one)) : null))
+        .find(found => found && (roleOf(found) === 'listbox' || found.querySelector('[role="option"]')))
+    : null;
+  if (byId) return byId;
+  if (roleOf(el) === 'listbox') return el;
+  return el.querySelector('[role="listbox"]');
+}
+/** The choices of a list, read in page order. Capped, with the caller told when more exist. */
+function optionsOf(list: Element, cap = 60): { options: string[]; truncated: boolean } {
+  const all = [...list.querySelectorAll('[role="option"]')].filter(o => !o.querySelector('[role="option"]'));
+  const options = all
+    .map(choiceText)
+    .map(text => text.trim())
+    .filter(Boolean);
+  return { options: options.slice(0, cap), truncated: options.length > cap };
+}
+/** Whether a list loads its real choices only once the person types. */
+const asyncList = (el: Element): boolean => {
+  const mode = (el.getAttribute('aria-autocomplete') ?? '').toLowerCase();
+  return mode === 'list' || mode === 'both' || mode === 'inline';
+};
+/** The group a choice belongs to: an explicit radiogroup, else the box that holds all the siblings of its role. */
+function choiceGroupOf(el: Element): Element | null {
+  const explicit = el.closest('[role="radiogroup"], fieldset, [role="group"]');
+  if (explicit) return explicit;
+  const role = roleOf(el);
+  for (let box = el.parentElement, depth = 0; box && depth < 5; box = box.parentElement, depth++)
+    if (box.querySelectorAll(`[role="${role}"]`).length > 1) return box;
+  return null;
+}
+/** Which part of a date a spin button holds, from the words beside it. */
+function datePartOf(label: string): 'year' | 'month' | 'day' | null {
+  if (/\byear|yyyy|yy\b/i.test(label)) return 'year';
+  if (/\bmonth|mm\b/i.test(label)) return 'month';
+  if (/\bday|date|dd\b/i.test(label)) return 'day';
+  return null;
+}
+/**
+ * Opens the collapsed parts of a form before reading it.
+ *
+ * `visible()` is right to ignore a field with no box on screen, but that also meant a collapsed accordion
+ * contributed nothing and the step was read as complete. Only a control that says it opens a region holding form
+ * fields is pressed, each one once, and never anything that could submit.
+ */
+function expandSections(root: ParentNode, limit = 8): number {
+  let opened = 0;
+  for (const trigger of deepQueryAll<HTMLElement>(root, '[aria-expanded="false"]')) {
+    if (opened >= limit) break;
+    if (trigger.hasAttribute('data-rs-expanded') || !visible(trigger)) continue;
+    if ((trigger as HTMLButtonElement).type === 'submit' || buttonRole(buttonText(trigger)) !== null) continue;
+    if (trigger.closest('header, nav, footer, [role="search"], [role="banner"]')) continue;
+    const id = trigger.getAttribute('aria-controls');
+    const doc = trigger.ownerDocument;
+    const region = id
+      ? (rootOf(trigger).querySelector(`#${esc(id.split(/\s+/)[0] ?? '')}`) ?? doc.getElementById(id.split(/\s+/)[0] ?? ''))
+      : (trigger.nextElementSibling ?? trigger.parentElement?.nextElementSibling ?? null);
+    // A list of options is a dropdown, not a section of the form: opening those here would leave menus hanging open.
+    if (!region || roleOf(region) === 'listbox' || region.querySelector('[role="option"]')) continue;
+    if (!deepQueryAll(region, WIDGET_SELECTOR).length) continue;
+    trigger.setAttribute('data-rs-expanded', '1');
+    clickFull(trigger);
+    opened++;
+  }
+  return opened;
+}
+
 /** Wording that marks a window as an application rather than any other pop-up the site shows. */
 const APPLY_WINDOW =
   /\b(apply to|easy apply|submit application|contact info|additional questions|work authori[sz]ation|resume|review your application|your application)\b/i;
@@ -411,7 +525,10 @@ function jobText(doc: Document, form: Element): string {
   // An application opened in a window over a list of jobs (Internshala, Naukri, LinkedIn search): the window itself
   // names the job; the page behind it is a list of other jobs.
   if (form !== doc.body && form.tagName !== 'FORM') {
+    const marked = markHidden(form);
     const copy = form.cloneNode(true) as Element;
+    for (const el of marked) el.removeAttribute('data-rs-hidden');
+    copy.querySelectorAll('[data-rs-hidden]').forEach(e => e.remove());
     copy.querySelectorAll('script, style, noscript, svg, form, input, select, textarea, button').forEach(e => e.remove());
     const t = clean(copy.textContent);
     if (t.length > 80) parts.push(`APPLICATION WINDOW: ${t.slice(0, 6000)}`);
@@ -450,14 +567,15 @@ function jobText(doc: Document, form: Element): string {
     else {
       // A company or ATS page: the page text outside the form is the job description.
       const main = doc.querySelector('main, [role="main"], #content, .content, article') ?? doc.body;
+      const marked = markHidden(main);
       const copy = main.cloneNode(true) as Element;
+      for (const el of marked) el.removeAttribute('data-rs-hidden');
+      // Hidden blocks go first: a `display:none` paragraph is where instructions aimed at the model would sit.
+      copy.querySelectorAll('[data-rs-hidden]').forEach(e => e.remove());
       // The site's own header and navigation go; a page header inside the main area (the step's title and
       // instructions, such as "Your qualifications: degrees, diplomas and schooling") stays.
       copy.querySelectorAll('script, style, noscript, svg, nav, footer, form, [role="dialog"]').forEach(e => e.remove());
       if (main === doc.body) copy.querySelectorAll('header').forEach(e => e.remove());
-      if (main.contains(form) && form !== main) {
-        /* the form itself was removed above */
-      }
       parts.push(`PAGE TEXT: ${clean(copy.textContent).slice(0, parts.length ? 3000 : 9000)}`);
     }
   }
@@ -479,8 +597,45 @@ const KEEP = new Set([
   'accept',
   'multiple',
 ]);
+/**
+ * Text of a live subtree as a person would read it: anything the page hides is skipped.
+ *
+ * This matters beyond tidiness. Page text goes into a prompt, and a `display:none` block is the obvious place to
+ * put instructions meant for the model and not for the reader. Reading only what is on screen removes that channel
+ * without having to detect the trick.
+ */
+function visibleText(root: Element, limit: number): string {
+  const walk = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+      const el = node as Element;
+      if (el.matches('script, style, noscript, template, svg')) return NodeFilter.FILTER_REJECT;
+      return visible(el) ? NodeFilter.FILTER_SKIP : NodeFilter.FILTER_REJECT;
+    },
+  });
+  const parts: string[] = [];
+  let size = 0;
+  for (let n = walk.nextNode(); n && size < limit; n = walk.nextNode()) {
+    const text = n.nodeValue ?? '';
+    if (!text.trim()) continue;
+    parts.push(text);
+    size += text.length;
+  }
+  return clean(parts.join(' ')).slice(0, limit);
+}
+/** Elements hidden from a person, so a clone can drop them before the markup is sent anywhere. */
+function markHidden(root: Element): Element[] {
+  const hidden = [...root.querySelectorAll('*')].filter(el => !visible(el));
+  for (const el of hidden) el.setAttribute('data-rs-hidden', '1');
+  return hidden;
+}
 function cleanedHtml(root: Element): string {
+  // Computed style exists only on the live tree, so the hidden parts are marked before the copy is taken and the
+  // marks are removed straight afterwards.
+  const marked = markHidden(root);
   const copy = root.cloneNode(true) as Element;
+  for (const el of marked) el.removeAttribute('data-rs-hidden');
+  copy.querySelectorAll('[data-rs-hidden]').forEach(e => e.remove());
   copy.querySelectorAll('script, style, noscript, svg, img, iframe, video, canvas, link, meta, template').forEach(e => e.remove());
   for (const el of [copy, ...copy.querySelectorAll('*')]) {
     for (const a of [...el.attributes]) if (!KEEP.has(a.name)) el.removeAttribute(a.name);
@@ -506,6 +661,12 @@ function looksFinal(root: Element): boolean {
     clean(root.textContent).slice(0, 6000),
   );
 }
+/**
+ * A sent application, in the languages an ATS portal actually ships. Separate from the English pattern so the
+ * English rules the tests pin stay exactly as they were, and so a language can be added without touching them.
+ */
+const SENT_INTL =
+  /(bewerbung (erfolgreich )?(gesendet|abgeschickt|eingegangen)|vielen dank für (ihre|deine) bewerbung|danke für (ihre|deine) bewerbung|gracias por (tu|su) (solicitud|postulación|candidatura)|solicitud enviada|postulación enviada|merci pour votre candidature|candidature (bien )?(envoyée|reçue)|grazie per la (tua )?candidatura|candidatura inviata|bedankt voor je sollicitatie|sollicitatie (verzonden|ontvangen)|tack för din ansökan|ansökan (har )?skickats|dziękujemy za (zgłoszenie|aplikację)|zgłoszenie (zostało )?wysłane|спасибо за (ваш )?отклик|заявка отправлена|ご応募ありがとう|応募(が)?完了|申请已提交|感谢您的申请|지원이 완료|지원해 주셔서 감사)/i;
 /**
  * Wording a site uses when it refuses a step. Kept deliberately narrow so an ordinary hint ("PDF or DOCX, under 2MB")
  * is not mistaken for a complaint.
@@ -555,6 +716,63 @@ function buttons(root: Element): { el: HTMLElement; label: string; role: 'next' 
     .filter(visible)
     .map(el => ({ el: el as HTMLElement, label: buttonText(el), role: buttonRole(buttonText(el)) }))
     .filter(b => b.role !== null);
+}
+/**
+ * The control that moves a step on when nothing on the page is named "Next".
+ *
+ * Typeform's button says "OK press Enter", a wizard's last control says "Done", and a form in any language says
+ * none of the words the English vocabulary knows. Those labels are too weak to trust on their own, so they only
+ * count when the page offers nothing clearer: no Next, no Submit, at least one field to fill, and not a review
+ * page. The latest such control in page order wins, because a form puts the way forward after the question.
+ */
+/**
+ * The ways a button's own words might read. A real one rarely says only "OK": Typeform's says "OK" and then
+ * "press Enter ↵" in a second element, and the two run together in `textContent`. The parts are tried separately
+ * so a keyboard hint beside the word does not hide the word.
+ */
+/**
+ * Controls that are part of an application, with the same exclusions the scanner applies: not the site's own search
+ * box, not its messaging pop-up, not a newsletter field in the footer. Asking "does this page have fields" without
+ * those exclusions counts LinkedIn's job search as a form, which is how a carousel arrow labelled "Next" becomes
+ * something to press.
+ */
+function applicationFields(root: ParentNode): Element[] {
+  return deepQueryAll<Element>(root, WIDGET_SELECTOR).filter(el => {
+    if (!visible(el)) return false;
+    if (el.closest('[data-rs-ignore]') || el.closest('header, nav, footer, [role="search"], [role="banner"], [role="contentinfo"]'))
+      return false;
+    if (el.closest(MESSAGING)) return false;
+    const form = el.closest('form');
+    if (form && searchForm(form)) return false;
+    if (el instanceof HTMLInputElement && ['hidden', 'submit', 'button', 'reset', 'image', 'search'].includes(el.type)) return false;
+    return true;
+  });
+}
+function weakLabels(b: HTMLElement): string[] {
+  const aria = clean(b.getAttribute('aria-label'));
+  const whole = clean(b.textContent);
+  const firstChild = clean(b.firstElementChild?.textContent);
+  const firstLine = clean((b.textContent ?? '').split('\n')[0] ?? '');
+  const beforeHint = clean(whole.replace(/\b(press|hit|or press|then press)\b.*$/i, ''));
+  return [aria, whole, firstChild, firstLine, beforeHint].filter(Boolean);
+}
+function weakNextButton(root: Element): { el: HTMLElement; label: string } | null {
+  const scope = root.isConnected ? root : root.ownerDocument.body;
+  const found = buttons(scope);
+  if (found.some(b => b.role === 'next' || b.role === 'submit')) return null;
+  if (looksFinal(scope)) return null;
+  if (!applicationFields(scope).length) return null;
+  const candidates = [
+    ...scope.querySelectorAll<HTMLElement>('button, [role="button"], input[type="submit"], input[type="button"], a[href]'),
+  ]
+    .filter(b => {
+      if (!visible(b) || (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true') return false;
+      if (b.closest('header, nav, footer, [role="navigation"], [role="contentinfo"], [role="listbox"]') || b.closest(MESSAGING))
+        return false;
+      return weakLabels(b).some(weakNext);
+    })
+    .map(el => ({ el, label: buttonText(el).slice(0, 80) }));
+  return candidates.at(-1) ?? null;
 }
 function stepOf(doc: Document, root: Element): string {
   const bar = root.querySelector('[role="progressbar"]');
@@ -646,13 +864,17 @@ async function uploadOutcome(input: HTMLInputElement, name: string): Promise<{ o
   if ((input.files?.length ?? 0) > 0 || near.toLowerCase().includes(base)) return { ok: true };
   return { ok: true, note: 'Attached; check the site shows your CV.' };
 }
+/**
+ * The item whose text names a value. The matching itself lives in `shared/normalize.ts`, so a state dropdown of
+ * postal abbreviations, a country list of ISO codes and a degree written one way in the CV and another on the form
+ * all resolve here instead of silently missing.
+ */
 function bestMatch<T>(value: string, items: T[], text: (t: T) => string): T | undefined {
-  const v = norm(value);
-  return (
-    items.find(i => norm(text(i)) === v) ??
-    items.find(i => norm(text(i)).startsWith(v) || v.startsWith(norm(text(i)))) ??
-    items.find(i => norm(text(i)).includes(v))
-  );
+  const texts = items.map(text);
+  const hit = matchOption(value, texts);
+  if (hit === undefined) return undefined;
+  const at = texts.indexOf(hit);
+  return at >= 0 ? items[at] : undefined;
 }
 /** A date written the way the field wants it: YYYY-MM-DD for date inputs, otherwise following the placeholder. */
 function dateFor(el: HTMLInputElement, iso: string): string {
@@ -751,10 +973,137 @@ function phoneFor(input: HTMLElement, value: string): string {
   }
   return value;
 }
+/** Presses a control the way a keyboard user would, for widgets that ignore a scripted mouse click. */
+function pressKey(el: HTMLElement, key: string, code = key): void {
+  for (const type of ['keydown', 'keypress', 'keyup'] as const)
+    el.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true, cancelable: true }));
+}
+/** Chooses one member of an ARIA choice group: click it, and press Space if the site only listens for a key. */
+async function chooseAria(el: HTMLElement, want: boolean): Promise<boolean> {
+  if (ariaChecked(el) === want) return true;
+  el.focus?.();
+  clickFull(el);
+  await sleep(200);
+  if (ariaChecked(el) === want) return true;
+  pressKey(el, ' ', 'Space');
+  await sleep(250);
+  return ariaChecked(el) === want;
+}
+/**
+ * Writes a value into a control built out of divs. Every branch verifies through the page's own ARIA state rather
+ * than assuming the click landed, because a scripted click on a div is exactly the case where it may not have.
+ */
+async function fillAria(entry: Entry, value: string | string[], one: string): Promise<{ ok: boolean; note?: string }> {
+  const first = entry.els[0] as HTMLElement;
+  switch (entry.widget) {
+    case 'aria-radio': {
+      const members = entry.els as HTMLElement[];
+      const hit = members.length > 1 ? bestMatch(one, members, choiceText) : members[0];
+      if (!hit) return { ok: false, note: 'That option is not on the page.' };
+      // Choosing one of a group un-chooses the rest; only the wanted one is pressed.
+      return (await chooseAria(hit, true)) ? { ok: true } : { ok: false, note: 'The page did not record that choice; select it yourself.' };
+    }
+    case 'aria-switch':
+    case 'aria-checkbox': {
+      const members = entry.els as HTMLElement[];
+      if (entry.kind === 'checkboxes' && members.length > 1) {
+        const wanted = new Set((Array.isArray(value) ? value : [value]).map(v => v.trim()).filter(Boolean));
+        const chosen = new Set<HTMLElement>();
+        for (const v of wanted) {
+          const hit = bestMatch(v, members, choiceText);
+          if (hit) chosen.add(hit);
+        }
+        let ok = true;
+        for (const member of members) ok = (await chooseAria(member, chosen.has(member))) && ok;
+        return ok ? { ok: true } : { ok: false, note: 'Some choices did not stick; check them on the page.' };
+      }
+      const want = /^(true|yes|on|1|checked)$/i.test(one.trim());
+      return (await chooseAria(first, want)) ? { ok: true } : { ok: false, note: 'The page did not record that; set it yourself.' };
+    }
+    case 'aria-listbox':
+    case 'aria-combobox': {
+      first.focus?.();
+      clickFull(first);
+      await sleep(250);
+      // A combobox often holds its own text input; typing narrows a list that loads as you type.
+      const typed = first.querySelector<HTMLInputElement>('input:not([type="hidden"])') ?? null;
+      if (typed) {
+        setNative(typed, one);
+        fire(typed, 'input');
+        pressKey(typed, 'ArrowDown');
+      } else {
+        pressKey(first, 'ArrowDown');
+      }
+      let picked = await pickFromList(typed ?? first, one);
+      if (!picked) {
+        // Try the shortest search that should surface it, for a list whose choices arrive as you type.
+        const word = one.split(/[\s,(/-]+/).find(w => w.length > 2);
+        if (word && word !== one) {
+          if (typed) {
+            setNative(typed, word);
+            fire(typed, 'input');
+          } else {
+            clickFull(first);
+          }
+          picked = await pickFromList(typed ?? first, one);
+        }
+      }
+      if (!picked) return { ok: false, note: 'No option from its list was chosen; choose one on the page.' };
+      await sleep(200);
+      const shown = clean((first as HTMLElement).innerText || first.textContent).toLowerCase();
+      const selected = !!listboxFor(first)?.querySelector('[role="option"][aria-selected="true"]');
+      return selected || shown.includes(one.toLowerCase().slice(0, 20))
+        ? { ok: true }
+        : { ok: true, note: 'Chosen; check it shows on the page.' };
+    }
+    case 'aria-spinbutton': {
+      // One date across Month / Day / Year boxes, each of which only listens to keys.
+      const iso = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(one.trim());
+      if (!iso) return { ok: false, note: 'This date needs the form YYYY-MM-DD; type it on the page.' };
+      const [, year, month, day] = iso;
+      const byPart = { year: year!, month: month!, day: day ?? '01' };
+      const parts = entry.parts ?? [];
+      let ok = true;
+      for (let i = 0; i < entry.els.length; i++) {
+        const part = parts[i];
+        const el = entry.els[i] as HTMLElement;
+        if (!part) continue;
+        const text = byPart[part];
+        el.focus?.();
+        clickFull(el);
+        for (const ch of text) pressKey(el, ch);
+        await sleep(150);
+        const now = clean(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow') || el.textContent);
+        if (!now.replace(/\D+/g, '').endsWith(String(Number(text)))) ok = false;
+      }
+      return ok ? { ok: true } : { ok: true, note: 'Date typed; check each box on the page.' };
+    }
+    case 'aria-slider': {
+      const target = Number(numberFrom(one));
+      if (!Number.isFinite(target)) return { ok: false, note: 'This control takes a number; set it on the page.' };
+      first.focus?.();
+      // A slider is moved a step at a time; a direct value set is ignored by every implementation of one.
+      for (let i = 0; i < 40; i++) {
+        const now = Number(first.getAttribute('aria-valuenow') ?? '0');
+        if (!Number.isFinite(now) || now === target) break;
+        pressKey(first, now < target ? 'ArrowRight' : 'ArrowLeft');
+        await sleep(60);
+      }
+      return Number(first.getAttribute('aria-valuenow') ?? '') === target
+        ? { ok: true }
+        : { ok: false, note: 'The slider did not reach that value; set it on the page.' };
+    }
+    default:
+      return { ok: false, note: 'This control could not be filled; do it on the page.' };
+  }
+}
+
 async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: boolean; note?: string }> {
   const first = entry.els[0]!;
   const one = Array.isArray(value) ? (value[0] ?? '') : value;
   first.scrollIntoView?.({ block: 'center' });
+  // A control built out of divs needs its own strategy; `aria-textbox` is the one that behaves like a native box.
+  if (entry.widget && entry.widget !== 'aria-textbox') return fillAria(entry, value, one);
   switch (entry.kind) {
     case 'select': {
       const sel = first as HTMLSelectElement;
@@ -953,7 +1302,20 @@ function create(): ApplyApi {
   const token = Math.random().toString(36).slice(2, 7);
   let counter = 0;
   const entries = new Map<string, Entry>();
-  const undo: Previous[] = [];
+  /**
+   * What was on the page before, one batch per step.
+   *
+   * It used to be a single list emptied by every Next and every click, so advancing a four-step application left
+   * nothing to undo: the only step that could be put back was the one on screen. Batches are kept instead, capped,
+   * so Undo can put back the step just filled or the whole application.
+   */
+  const undoSteps: Previous[][] = [[]];
+  const UNDO_STEPS = 10;
+  const startUndoStep = (): void => {
+    if (undoSteps[undoSteps.length - 1]!.length === 0) return;
+    undoSteps.push([]);
+    while (undoSteps.length > UNDO_STEPS) undoSteps.shift();
+  };
   /** The "add an entry" buttons the last scan found: the only buttons press() will ever touch. */
   const addable = new Set<string>();
   /** The page's other buttons and links from the last scan: the only ones click() will touch. */
@@ -974,13 +1336,14 @@ function create(): ApplyApi {
       : el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
         ? { el, value: el.value }
         : { el, value: el.textContent ?? '' };
-  const MARK = { done: '#16a34a', check: '#d97706', you: '#2563eb' } as const;
+  const MARK = { done: '#16a34a', check: '#d97706', you: '#2563eb', plan: '#7c3aed' } as const;
   // Colour is not the only signal: each tone also has its own line style and a hover note.
-  const LINE = { done: 'solid', check: 'dashed', you: 'dotted' } as const;
+  const LINE = { done: 'solid', check: 'dashed', you: 'dotted', plan: 'dashed' } as const;
   const NOTE = {
     done: 'Filled by Referral Scout',
     check: 'Filled by Referral Scout: please check this one',
     you: 'Referral Scout left this for you',
+    plan: 'Referral Scout has an answer ready for this; nothing has been typed yet',
   } as const;
   return {
     version: VERSION,
@@ -1009,17 +1372,30 @@ function create(): ApplyApi {
       lastRoot = root;
       const form: FormField[] = [];
       const seenGroups = new Set<string>();
-      const controls = [
-        ...root.querySelectorAll('input, select, textarea, [contenteditable="true"], [role="combobox"]:not(input)'),
-      ] as Control[];
+      const seenAriaGroups = new Set<Element>();
+      // Collapsed sections hold fields that no amount of care in the reader can see. They are opened first.
+      expandSections(root);
+      const controls = deepQueryAll<Element>(root, WIDGET_SELECTOR) as Control[];
+      // A listbox that belongs to a combobox is that combobox's open dropdown, not a field of its own.
+      const ownedLists = new Set<Element>();
+      for (const box of controls) {
+        if (roleOf(box) !== 'combobox') continue;
+        const list = listboxFor(box);
+        if (list && list !== box) ownedLists.add(list);
+      }
       for (const el of controls) {
         const input = el instanceof HTMLInputElement ? el : null;
         const type = (input?.type ?? '').toLowerCase();
         if (input && ['hidden', 'submit', 'button', 'reset', 'image', 'search'].includes(type)) continue;
-        if ((el as HTMLInputElement).disabled) continue;
+        if ((el as HTMLInputElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
+        if (ownedLists.has(el)) continue;
+        const widget = ariaWidget(el);
+        // A choice widget's own input is routinely hidden behind a styled label, native or not.
+        const choiceLike =
+          type === 'radio' || type === 'checkbox' || widget === 'aria-radio' || widget === 'aria-checkbox' || widget === 'aria-switch';
         if (type !== 'file' && !visible(el)) {
           // Custom radios and checkboxes hide the real input behind a styled label.
-          if (!(input && (type === 'radio' || type === 'checkbox') && el.closest('label') && visible(el.closest('label')!))) continue;
+          if (!(choiceLike && el.closest('label') && visible(el.closest('label')!))) continue;
         }
         const inForm = el.closest('form');
         if (
@@ -1029,10 +1405,11 @@ function create(): ApplyApi {
           (inForm && inForm !== root && searchForm(inForm))
         )
           continue;
-        if (trap(el, type)) continue; // a field people cannot see, there to catch bots
+        if (trap(el, choiceLike ? 'radio' : type)) continue; // a field people cannot see, there to catch bots
         let kind: FieldKind;
         let els: Control[] = [el];
         let label: string;
+        let parts: Entry['parts'];
         let options: string[] | undefined;
         let value = '';
         if (input && (type === 'radio' || type === 'checkbox')) {
@@ -1102,7 +1479,77 @@ function create(): ApplyApi {
             if (question && !question.toLowerCase().includes(part.toLowerCase())) label = `${question} (${part})`;
           }
           value = type === 'file' ? (input.files?.[0]?.name ?? '') : input.value;
-        } else if (el.getAttribute('contenteditable') === 'true') {
+        } else if (widget === 'aria-radio' || widget === 'aria-checkbox' || widget === 'aria-switch') {
+          // A choice built out of divs. The group is the question; each member is one option.
+          const group = widget === 'aria-switch' ? null : choiceGroupOf(el);
+          const peers = group
+            ? (deepQueryAll<HTMLElement>(group, `[role="${roleOf(el)}"]`).filter(
+                p => visible(p) && !(p as HTMLElement).hidden,
+              ) as Control[])
+            : [el];
+          if (group && seenAriaGroups.has(group)) continue;
+          if (group && peers.length > 1) seenAriaGroups.add(group);
+          if (widget === 'aria-radio' && peers.length > 1) {
+            kind = 'radio';
+            els = peers;
+            options = peers.map(choiceText);
+            label = groupLabel(el, peers as Element[]);
+            const on = peers.find(ariaChecked);
+            value = on ? choiceText(on) : '';
+          } else if (widget === 'aria-checkbox' && peers.length > 1) {
+            kind = 'checkboxes';
+            els = peers;
+            options = peers.map(choiceText);
+            label = groupLabel(el, peers as Element[]);
+            value = peers.filter(ariaChecked).map(choiceText).join(', ');
+          } else {
+            kind = widget === 'aria-radio' ? 'radio' : 'checkbox';
+            label = labelOf(el);
+            if (kind === 'radio') options = [choiceText(el)];
+            value = ariaChecked(el) ? 'true' : '';
+          }
+        } else if (widget === 'aria-listbox' || widget === 'aria-combobox') {
+          const list = listboxFor(el);
+          const read = list ? optionsOf(list) : { options: [], truncated: false };
+          kind = widget === 'aria-listbox' ? 'select' : 'combobox';
+          if (read.options.length) options = read.options;
+          label = labelOf(el);
+          const chosen = list?.querySelector('[role="option"][aria-selected="true"]');
+          value = chosen ? choiceText(chosen) : clean((el as HTMLElement).innerText || el.textContent);
+          // "Select One" and the like are the empty state, not an answer the person gave.
+          if (/^(select|choose|--|please select|select one|none)/i.test(value)) value = '';
+        } else if (widget === 'aria-spinbutton') {
+          // Workday's dates are three of these side by side. Read as one date field, so one answer fills all three.
+          const part = datePartOf(clean(el.getAttribute('aria-label')) || labelOf(el));
+          const group = el.closest('fieldset, [role="group"]');
+          const siblings = group
+            ? (deepQueryAll<HTMLElement>(group, '[role="spinbutton"]').filter(visible) as Control[])
+            : ([el] as Control[]);
+          const parted = siblings
+            .map(one => ({ one, part: datePartOf(clean(one.getAttribute('aria-label')) || labelOf(one)) }))
+            .filter((x): x is { one: Control; part: 'year' | 'month' | 'day' } => x.part !== null);
+          if (part && group && parted.length >= 2) {
+            if (seenAriaGroups.has(group)) continue;
+            seenAriaGroups.add(group);
+            kind = 'date';
+            els = parted.map(x => x.one);
+            parts = parted.map(x => x.part);
+            const question = clean(group.querySelector('legend, label')?.textContent) || precedingText(group, 4);
+            label = question || labelOf(el);
+            const written = parted.map(x => clean(x.one.getAttribute('aria-valuetext') || x.one.textContent)).filter(Boolean);
+            value = written.length === parted.length ? written.join('-') : '';
+          } else {
+            kind = 'number';
+            const own = clean(el.getAttribute('aria-label')) || labelOf(el);
+            const question = clean(group?.querySelector('legend, label')?.textContent) || precedingText(group ?? el, 4);
+            label = question && !question.toLowerCase().includes(own.toLowerCase()) ? `${question} (${own})` : own;
+            value = clean(el.getAttribute('aria-valuenow') || el.getAttribute('aria-valuetext') || el.textContent);
+          }
+        } else if (widget === 'aria-slider') {
+          kind = 'number';
+          label = labelOf(el);
+          value = clean(el.getAttribute('aria-valuenow') || el.getAttribute('aria-valuetext'));
+        } else if (widget === 'aria-textbox' || el.getAttribute('contenteditable') === 'true') {
           kind = 'richtext';
           label = labelOf(el);
           value = clean(el.textContent);
@@ -1117,16 +1564,45 @@ function create(): ApplyApi {
         }
         if (!label && kind !== 'file') continue;
         const id = idFor(el);
-        entries.set(id, { kind, els, ...(options ? { options } : {}) });
-        const near = kind === 'text' || kind === 'textarea' || kind === 'richtext' ? limitsNear(el) : { note: '' };
-        const help = [textOfIds(el.getAttribute('aria-describedby'), el), near.note].filter(Boolean).join(' · ').slice(0, 200);
+        entries.set(id, {
+          kind,
+          els,
+          ...(options ? { options } : {}),
+          ...(widget ? { widget } : {}),
+          ...(parts ? { parts } : {}),
+        });
+        const textual = kind === 'text' || kind === 'textarea' || kind === 'richtext';
+        const near = textual ? limitsNear(el) : { text: '', note: '' };
+        const described = textOfIds(el.getAttribute('aria-describedby'), el);
+        const help = [described, near.note].filter(Boolean).join(' · ').slice(0, 200);
         const sensitive = sensitivity({ kind, label, help, inputType: type, name: el.getAttribute('name') ?? '' });
-        const max =
+        /*
+         * Every limit the page states, from wherever it states it: the attribute, a counter beside the box, and the
+         * sentence in the label. "Answer in a maximum of 250 words" was the common case and the one nothing read,
+         * so a 400-word answer was filled in and reported as done.
+         */
+        const placeholder = el.getAttribute('placeholder') ?? '';
+        const stated = textual ? limitsFromText([label, placeholder, described, near.text].filter(Boolean).join(' · ')) : {};
+        const attrMax =
           input?.maxLength && input.maxLength > 0
             ? input.maxLength
             : el instanceof HTMLTextAreaElement && el.maxLength > 0
               ? el.maxLength
-              : (near.max ?? 0);
+              : 0;
+        const attrMin =
+          input?.minLength && input.minLength > 0
+            ? input.minLength
+            : el instanceof HTMLTextAreaElement && el.minLength > 0
+              ? el.minLength
+              : 0;
+        const max = attrMax || (stated.maxChars ?? 0);
+        const min = attrMin || (stated.minChars ?? 0);
+        const list = widget === 'aria-listbox' || widget === 'aria-combobox' ? listboxFor(el) : null;
+        const truncated = list ? optionsOf(list).truncated : false;
+        const invalid =
+          el.getAttribute('aria-invalid') === 'true' || (described && COMPLAINT.test(described))
+            ? described || 'This needs an answer.'
+            : '';
         form.push({
           id,
           frame: 0,
@@ -1135,13 +1611,18 @@ function create(): ApplyApi {
           required: isRequired(el, label),
           ...(options?.length ? { options } : {}),
           ...(value ? { value: value.slice(0, 500) } : {}),
-          ...(el.getAttribute('placeholder') ? { placeholder: el.getAttribute('placeholder')!.slice(0, 160) } : {}),
+          ...(placeholder ? { placeholder: placeholder.slice(0, 160) } : {}),
           ...(help ? { help } : {}),
           ...(sectionOf(el) ? { section: sectionOf(el) } : {}),
           ...(max ? { maxLength: max } : {}),
-          ...(near.min || (input?.minLength ?? 0) > 0 || (el instanceof HTMLTextAreaElement && el.minLength > 0)
-            ? { minLength: near.min || (input?.minLength && input.minLength > 0 ? input.minLength : (el as HTMLTextAreaElement).minLength) }
-            : {}),
+          ...(min ? { minLength: min } : {}),
+          ...(stated.maxWords ? { maxWords: stated.maxWords } : {}),
+          ...(stated.minWords ? { minWords: stated.minWords } : {}),
+          ...(widget ? { widget } : {}),
+          ...(el.getAttribute('autocomplete') ? { autocomplete: el.getAttribute('autocomplete')!.slice(0, 60) } : {}),
+          ...(asyncList(el) || (widget === 'aria-combobox' && !options?.length) ? { optionsAsync: true } : {}),
+          ...(truncated ? { optionsTruncated: true } : {}),
+          ...(invalid ? { validationError: invalid.slice(0, 160) } : {}),
           ...(input?.accept ? { accept: input.accept } : {}),
           ...(sensitive ? { sensitive } : {}),
         });
@@ -1220,7 +1701,7 @@ function create(): ApplyApi {
         html: form.length || actions.length ? cleanedHtml(root) : '',
         form,
         step: stepOf(doc, root),
-        hasNext: found.some(b => b.role === 'next'),
+        hasNext: found.some(b => b.role === 'next') || !!weakNextButton(root.isConnected ? root : doc.body),
         hasSubmit: found.some(b => b.role === 'submit'),
         captcha,
         frames,
@@ -1282,7 +1763,7 @@ function create(): ApplyApi {
           results.push({ id: f.id, ok: false, note: 'This site did not accept the file; attach it yourself.' });
         }
       }
-      undo.push(...record);
+      undoSteps[undoSteps.length - 1]!.push(...record);
       return results;
     },
     mark(ids) {
@@ -1314,9 +1795,15 @@ function create(): ApplyApi {
         }
       }
     },
-    undo() {
+    undo(scope = 'all') {
+      // Newest first, so a field touched on two steps ends up with the value it had before the first of them.
+      const latest = undoSteps.filter(b => b.length).at(-1);
+      const batches: Previous[] = scope === 'step' ? [...(latest ?? [])] : undoSteps.flat();
+      if (scope === 'step') {
+        if (latest) latest.length = 0;
+      } else undoSteps.splice(0, undoSteps.length, []);
       let count = 0;
-      for (const prev of undo.splice(0).reverse()) {
+      for (const prev of [...batches].reverse()) {
         for (const v of prev.values) {
           const el = v.el;
           if (!el.isConnected) continue;
@@ -1363,9 +1850,16 @@ function create(): ApplyApi {
     },
     next() {
       const root = lastRoot?.isConnected ? lastRoot : formRoot(document);
-      if (root === document.body && !document.querySelector('form')) return { error: 'No application form is open on this page.' };
+      // A form need not be a <form>: Typeform and Google Forms render a question and a button and nothing else.
+      if (root === document.body && !document.querySelector('form') && !applicationFields(root).length)
+        return { error: 'No application form is open on this page.' };
       const all = buttons(root);
-      const next = all.find(b => b.role === 'next');
+      // Said before anything is pressed: on a review page the next press is the person's, whatever it is labelled.
+      if (!easyApplyDialog(document) && looksFinal(root))
+        return { error: 'This looks like the final review page: check it and submit it yourself.' };
+      const strong = all.find(b => b.role === 'next');
+      const weak = strong ? null : weakNextButton(root);
+      const next = strong ?? (weak ? { el: weak.el, label: weak.label, role: 'next' as const } : undefined);
       if (!next)
         return {
           error: all.some(b => b.role === 'submit')
@@ -1374,11 +1868,7 @@ function create(): ApplyApi {
         };
       if ((next.el as HTMLButtonElement).disabled || next.el.getAttribute('aria-disabled') === 'true')
         return { error: 'The site’s Next button is disabled: a required field still needs an answer.' };
-      // A few sites label the button that sends the application "Continue" or "Next", usually on a review page. Outside
-      // LinkedIn's Easy Apply (whose buttons are known), such a page is never moved on from: the person submits it.
-      if (!easyApplyDialog(document) && looksFinal(root))
-        return { error: 'This looks like the final review page: check it and submit it yourself.' };
-      undo.splice(0);
+      startUndoStep();
       this.clear();
       next.el.scrollIntoView?.({ block: 'center' });
       clickFull(next.el);
@@ -1390,7 +1880,7 @@ function create(): ApplyApi {
       if (!send) return { error: 'No button that sends the application was found.' };
       if ((send.el as HTMLButtonElement).disabled || send.el.getAttribute('aria-disabled') === 'true')
         return { error: 'The site’s Submit button is disabled: something required is still missing.' };
-      undo.splice(0);
+      startUndoStep();
       this.clear();
       send.el.scrollIntoView({ block: 'center' });
       send.el.click();
@@ -1405,8 +1895,20 @@ function create(): ApplyApi {
       if (easyApplyDialog(document)) return false; // still filling
       // Any site: a thank-you page or message in the main part of the page (not a whole page of other jobs).
       const main = document.querySelector('main, [role="main"], #content, article') ?? document.body;
-      const text = clean((main as HTMLElement).innerText || main.textContent).slice(0, 4000);
-      return SENT.test(text) && !buttons(main).some(b => b.role === 'submit' && !/^apply/i.test(b.label));
+      const text = visibleText(main, 4000);
+      const open = buttons(main).some(b => b.role === 'submit' && !/^apply/i.test(b.label));
+      if ((SENT.test(text) || SENT_INTL.test(text)) && !open) return true;
+      /*
+       * A confirmation with no wording either vocabulary knows. Every regex above is a language, and a German or
+       * Japanese thank-you page used to leave the application unrecorded and the referral step never started. The
+       * structure says it too: the address now names a confirmation, there is nothing left to fill, and nothing
+       * left to send. This is only ever asked once the last step has been reached.
+       */
+      const confirmedPath = /\/(thank|thanks|thank-?you|confirm|confirmation|success|submitted|complete|completed|applied|done)\b/i.test(
+        location.pathname,
+      );
+      if (!confirmedPath || open) return false;
+      return !applicationFields(main).length;
     },
     jobMeta() {
       const doc = document;
@@ -1499,16 +2001,9 @@ function create(): ApplyApi {
         /^(apply|apply now|apply here|apply online|apply for (this|the) (job|position|role|opening)|apply to (this|the) (job|position|role)|apply for job|apply manually|start (my |your )?application|begin (my |your )?application|i'?m interested|submit (your |my )?(cv|resume))$/i;
       const name = (b: HTMLElement) =>
         (clean(b.getAttribute('aria-label')) || clean(b.textContent) || clean((b as HTMLInputElement).value)).replace(/[›→>]+$/, '').trim();
-      const explicitSelectors = [
-        '[data-automation-id="applyManually"]',
-        '[data-automation-id="adventureButton"]',
-        '#apply_button',
-        'a.postings-btn[href*="/apply"]',
-        '.postings-btn',
-        'button[data-qa="btn-apply"]',
-        'a[data-qa="btn-apply"]',
-      ];
-      const explicit = explicitSelectors
+      // One list, in `shared/selectors.config.ts`. It was duplicated here and the exported copy was never imported,
+      // so the two could drift with nothing to notice.
+      const explicit = [...atsSelectors.manualApply, ...atsSelectors.jdApply]
         .flatMap(sel => [...document.querySelectorAll<HTMLElement>(sel)])
         .find(b => visible(b) && !b.hasAttribute('data-rs-opened'));
       const controls = [
@@ -1676,7 +2171,7 @@ function create(): ApplyApi {
       // A link to another site (a job board's "apply with" partner, an ad) is never followed.
       if (b instanceof HTMLAnchorElement && b.host && b.host !== location.host && !/apply|application|career|job/i.test(b.href))
         return { error: 'That link leads to another site.' };
-      undo.splice(0);
+      startUndoStep();
       this.clear();
       b.scrollIntoView({ block: 'center' });
       b.click();
@@ -1721,155 +2216,6 @@ function create(): ApplyApi {
       const mainText = clean(main.textContent).slice(0, 6000);
       if (/(?:not currently|no longer)\s+accepting\s+applications/i.test(mainText)) return 'closed';
       return /applied \d+\s*\w+ ago|applied on \w+|application submitted|\byou applied/i.test(mainText) ? 'applied' : 'none';
-    },
-    distillPageForAI() {
-      const root = formRoot(document);
-      let seq = 0;
-      const uidFor = (el: Element): string => {
-        const existing = el.getAttribute('data-rs-uid');
-        if (existing) return existing;
-        const uid = `rs-${++seq}`;
-        el.setAttribute('data-rs-uid', uid);
-        return uid;
-      };
-      const headings = deepQueryAll<HTMLElement>(root, 'h1, h2, h3')
-        .filter(visible)
-        .map(h => clean(h.textContent))
-        .filter(Boolean)
-        .slice(0, 6);
-      const errors = deepQueryAll<HTMLElement>(root, '[aria-invalid="true"], [role="alert"], .artdeco-inline-feedback--error')
-        .filter(visible)
-        .map(e => clean(e.textContent))
-        .filter(Boolean)
-        .slice(0, 6);
-      const rawControls = deepQueryAll<HTMLElement>(
-        root,
-        'button, a[href], [role="button"], input[type="button"], input[type="submit"]',
-      ).filter(b => visible(b) && !(b as HTMLButtonElement).disabled && !b.closest('header, nav, footer'));
-      const actions = rawControls.slice(0, 24).map(b => {
-        const label = (clean(b.getAttribute('aria-label')) || clean(b.textContent) || clean((b as HTMLInputElement).value)).slice(0, 100);
-        const role: DistilledPage['actions'][number]['role'] = /apply manually|continue as guest|guest/i.test(label)
-          ? 'guest_continue'
-          : /^apply(\s+(now|here|online|for\b|to\b))?/i.test(label)
-            ? 'apply_cta'
-            : /submit application|send application/i.test(label)
-              ? 'submit_final'
-              : /\b(next|continue|review|save & continue|save and continue)\b/i.test(label)
-                ? 'next_step'
-                : /\b(sign in|log in|create account)\b/i.test(label)
-                  ? 'login_trigger'
-                  : 'other';
-        return { uid: uidFor(b), label, role };
-      });
-      const rawFields = deepQueryAll<HTMLElement>(
-        root,
-        'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]):not([type="reset"]), select, textarea, [role="combobox"], [contenteditable="true"]',
-      ).filter(visible);
-      const fields = rawFields.slice(0, 30).map(el => {
-        const type =
-          el instanceof HTMLSelectElement
-            ? 'select'
-            : el instanceof HTMLTextAreaElement
-              ? 'textarea'
-              : el instanceof HTMLInputElement
-                ? el.type || 'text'
-                : el.getAttribute('role') === 'combobox'
-                  ? 'combobox'
-                  : 'richtext';
-        const label = labelOf(el).slice(0, 140);
-        const options =
-          el instanceof HTMLSelectElement
-            ? [...el.options]
-                .map(o => clean(o.textContent))
-                .filter(Boolean)
-                .slice(0, 20)
-            : undefined;
-        const value =
-          el instanceof HTMLInputElement
-            ? el.type === 'file'
-              ? (el.files?.[0]?.name ?? '')
-              : el.type === 'checkbox' || el.type === 'radio'
-                ? el.checked
-                  ? 'true'
-                  : ''
-                : el.value
-            : el instanceof HTMLSelectElement
-              ? (el.selectedOptions[0]?.textContent?.trim() ?? '')
-              : el instanceof HTMLTextAreaElement
-                ? el.value
-                : clean(el.textContent);
-        return {
-          uid: uidFor(el),
-          label,
-          type,
-          required: isRequired(el, label),
-          value: value.slice(0, 200),
-          ...(options?.length ? { options } : {}),
-        };
-      });
-      const hasCaptcha = deepQueryAll(document, 'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="turnstile"]').some(
-        visible,
-      );
-      const pageIntent: DistilledPage['pageIntent'] = this.submitted()
-        ? 'SUBMITTED'
-        : hasCaptcha
-          ? 'CAPTCHA_REQUIRED'
-          : this.signIn()
-            ? 'LOGIN_REQUIRED'
-            : actions.some(a => a.role === 'guest_continue') && fields.length === 0
-              ? 'GUEST_CHOICE'
-              : actions.some(a => a.role === 'submit_final') && !actions.some(a => a.role === 'next_step')
-                ? 'REVIEW_STEP'
-                : fields.length >= 1
-                  ? 'FORM_STEP'
-                  : 'JD_LANDING';
-      return {
-        url: location.href,
-        title: document.title,
-        headings,
-        pageIntent,
-        errors,
-        actions,
-        fields,
-      };
-    },
-    async executeUidAction(action) {
-      const el = deepQueryAll<HTMLElement>(document, `[data-rs-uid="${esc(action.uid)}"]`)[0];
-      if (!el || !visible(el)) return { ok: false, note: 'Element is no longer visible on the page.' };
-      el.scrollIntoView({ block: 'center' });
-      if (action.type === 'CLICK') {
-        el.focus();
-        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-        el.click();
-        return { ok: true };
-      }
-      const val = action.value ?? '';
-      if (action.type === 'SELECT' && el instanceof HTMLSelectElement) {
-        const match =
-          [...el.options].find(o => clean(o.textContent).toLowerCase() === val.toLowerCase()) ??
-          [...el.options].find(o => clean(o.textContent).toLowerCase().includes(val.toLowerCase()));
-        if (!match) return { ok: false, note: `Option "${val}" not found.` };
-        el.value = match.value;
-        fire(el, 'input', 'change', 'blur');
-        return { ok: true };
-      }
-      if (action.type === 'FILL' || action.type === 'SELECT') {
-        el.focus();
-        if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-          setNative(el, val);
-          fire(el, 'input', 'change');
-          if (el.getAttribute('role') === 'combobox') {
-            await sleep(250);
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
-          }
-          fire(el, 'blur');
-          return { ok: true };
-        }
-        el.click();
-        await sleep(200);
-        return { ok: true };
-      }
-      return { ok: false, note: `Unsupported action type: ${action.type}` };
     },
     watchLoginCompletion() {
       const w = globalThis as typeof globalThis & { __rsLoginWatcher?: MutationObserver };

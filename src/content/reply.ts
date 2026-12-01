@@ -1016,8 +1016,28 @@ if (!installed.__referralScoutReply && location.hostname.endsWith('linkedin.com'
   installed.__referralScoutReply = true;
   pill.textContent = LABEL_NEW;
   (document.body ?? document.documentElement).append(host);
-  console.info('[Referral Scout] Watching LinkedIn conversations on this tab.');
-  setInterval(() => void look(), 1500);
+  /*
+   * The watcher used to poll every 1.5 seconds and hold a subtree observer on every shadow root in the page, for
+   * the life of every LinkedIn tab, including the feed and job search where there is no conversation to draft a
+   * reply to. It now follows the page: quick while a message box is in reach, slow when there is none, and every
+   * observer is held so it can be released when the tab goes away.
+   */
+  const QUICK_MS = 1500;
+  const IDLE_MS = 8000;
+  let lastSurface = 0;
+  let pollMs = 0;
+  let poll: ReturnType<typeof setInterval> | undefined;
+  const setPace = (ms: number): void => {
+    if (pollMs === ms) return;
+    pollMs = ms;
+    if (poll) clearInterval(poll);
+    poll = setInterval(() => {
+      if (current()) lastSurface = Date.now();
+      setPace(Date.now() - lastSurface < 60_000 ? QUICK_MS : IDLE_MS);
+      void look();
+    }, ms);
+  };
+  setPace(QUICK_MS);
   let scheduled = 0,
     href = location.href;
   const soon = (): void => {
@@ -1036,18 +1056,35 @@ if (!installed.__referralScoutReply && location.hostname.endsWith('linkedin.com'
   };
   window.addEventListener('popstate', onNav);
   const observedRoots = new WeakSet<Node>();
+  const observers: MutationObserver[] = [];
   const watchNode = (n: Node | null | undefined): void => {
     if (!n || observedRoots.has(n)) return;
     observedRoots.add(n);
-    new MutationObserver(onNav).observe(n, { childList: true, subtree: true });
+    const observer = new MutationObserver(onNav);
+    observer.observe(n, { childList: true, subtree: true });
+    observers.push(observer);
   };
   const watchTree = (rootNode: ParentNode): void => {
     if (rootNode instanceof Document) watchNode(rootNode.body);
     else watchNode(rootNode);
+    // Only a shadow root that could hold a message box is watched. Watching every one of them on a LinkedIn page
+    // cost a subtree observer per component for no reading the light-DOM observer above does not already do.
     for (const el of rootNode.querySelectorAll('*')) {
-      if (el.shadowRoot) watchTree(el.shadowRoot);
+      const shadow = el.shadowRoot;
+      if (shadow && (shadow.querySelector(COMPOSER_SELECTOR) || shadow.querySelector('[class*="msg-" i], [class*="message" i]')))
+        watchTree(shadow);
     }
   };
+  // A tab being discarded or navigated away should not leave observers and a timer behind it.
+  window.addEventListener(
+    'pagehide',
+    () => {
+      for (const observer of observers) observer.disconnect();
+      observers.length = 0;
+      if (poll) clearInterval(poll);
+    },
+    { once: true },
+  );
   attachObservers = (): void => {
     watchTree(document);
     for (const doc of accessibleFrames()) watchTree(doc);

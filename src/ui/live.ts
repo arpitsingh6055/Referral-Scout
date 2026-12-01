@@ -144,7 +144,10 @@ export function tick(): void {
           : `Last update ${Math.round(sec / 60)} min ago. Slow pages are retried automatically; nothing is lost.`;
   }
 }
-setInterval(tick, 1000);
+// Same reasoning as the panel's other clock: nothing to update while the surface is hidden.
+setInterval(() => {
+  if (document.visibilityState === 'visible') tick();
+}, 1000);
 export type LiveStep = [state: 'done' | 'now' | 'later' | 'you', text: string, detail?: string | undefined];
 export function live(s: NetworkState, stage: number): HTMLElement | null {
   const search = s.jobSearch,

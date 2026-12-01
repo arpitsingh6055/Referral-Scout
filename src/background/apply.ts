@@ -22,7 +22,6 @@ import {
   entryPlan,
   type ListItem,
   rewritePrompt,
-  isWritten,
   fitTo,
   matchOption,
   applyError,
@@ -30,7 +29,18 @@ import {
   outboundUrl,
   needsWork,
   localPlan,
-  wantsThinking,
+  batchFields,
+  mergePlans,
+  routeFields,
+  modeLine,
+  essayPrompt,
+  regeneratePrompt,
+  fixReply,
+  verifyPlan,
+  enforceLimits,
+  isWritten,
+  answerCounter,
+  type PlanViolation,
   navPrompt,
   detailKeyFor,
   consentTick,
@@ -44,13 +54,12 @@ import {
   refusalSentence,
 } from '../shared/apply';
 import { seekerEvidence } from '../shared/seeker';
-import { askLine } from '../shared/ai-budget';
 import { dossierUsable } from '../shared/dossier';
 import { extractJson } from '../parsers/json';
 import { read, write } from '../storage/state';
 import { all, remove } from '../storage/database';
 import { trustedExtension } from '../validators/security';
-import { AI_HEALTH_KEY, askChatGpt, type AiHealth } from './network-ai';
+import { AI_HEALTH_KEY, askChatGpt, thinkingAvailable, type AiHealth } from './network-ai';
 import { openManagedTab } from './network-browser';
 import { getNetwork, queueReferral, updateNetwork } from './network';
 import { referralJobInput } from '../shared/referral';
@@ -86,7 +95,17 @@ export interface ApplySession {
   step: string;
   stepCount: number;
   summary: string;
-  filled: { id: string; label: string; value: string; confidence: 'high' | 'medium' | 'low'; why: string; ok: boolean; note?: string }[];
+  filled: {
+    id: string;
+    label: string;
+    value: string;
+    confidence: 'high' | 'medium' | 'low';
+    why: string;
+    ok: boolean;
+    note?: string;
+    /** Worked out but not typed into the form yet, because this run is a preview. */
+    proposed?: boolean;
+  }[];
   files: { id: string; label: string; file: 'cv' | 'photo'; ok: boolean; note?: string }[];
   ask: { id: string; frame: number; label: string; question: string; options?: string[]; kind?: string | undefined }[];
   leftForYou: { id: string; label: string; reason: string }[];
@@ -127,6 +146,14 @@ export interface ApplySession {
   autoSent?: boolean;
   /** Entries already opened for ChatGPT ("page|card label"), so each closed card is opened once and never in a loop. */
   opened?: string[];
+  /**
+   * This run works out the answers and stops without typing any of them.
+   *
+   * The review list used to be an audit of writes already made: the first the person saw of a value was after it
+   * was in the form. Confirming a preview re-runs the same step, and because the request is identical the saved
+   * ChatGPT answer is reused, so agreeing to the plan costs nothing.
+   */
+  preview?: boolean;
 }
 export const fileFromBase64Size = (data: string): number => Math.floor((data.length * 3) / 4);
 
@@ -423,15 +450,26 @@ export type SessionView = Omit<ApplySession, 'form' | 'jobText'> & {
   /** Fields of the step on screen that can still be changed from the panel, and which of them are written answers. */
   editable: string[];
   written: string[];
+  /** "237 of 250 words" per answer, so the panel can show where it stands against the limit the form states. */
+  counters: Record<string, string>;
 };
 export function sessionView(s: ApplySession | undefined): SessionView | null {
   if (!s) return null;
   const { form, jobText, ...rest } = s;
   void jobText;
+  const byId = new Map((form ?? []).map(f => [f.id, f]));
+  const counters: Record<string, string> = {};
+  for (const answer of s.filled) {
+    const field = byId.get(answer.id);
+    if (!field) continue;
+    const line = answerCounter(answer.value, field);
+    if (line) counters[answer.id] = line;
+  }
   const view: SessionView = {
     ...rest,
     editable: (form ?? []).filter(f => !f.sensitive && f.kind !== 'file').map(f => f.id),
     written: (form ?? []).filter(f => isWritten(f)).map(f => f.id),
+    counters,
   };
   // A worker restart stops a run silently; say so instead of showing a spinner forever.
   if (!isRunning(s.tabId) && ['reading', 'opening', 'thinking', 'filling', 'moving'].includes(s.stage) && Date.now() - s.updatedAt > 60000)
@@ -1058,6 +1096,83 @@ async function handOff(tabId: number, url: string, jobText: string, signal: Abor
   // The new tab gets its own run; this one (the LinkedIn tab) is finished.
   void run(target, sig => autoRun(target, sig, 1));
 }
+/**
+ * Measures the written answers against the limits the form states, and asks once for the ones that fail.
+ *
+ * This is the loop the engine never had. Every rule about length, banned phrases and invented numbers lived in the
+ * prompt, which meant an answer that broke them was indistinguishable from one that did not: a 412-word answer to
+ * a 250-word question was filled in and reported as done. Now the failure is measured, the correction names the
+ * number that failed, and anything still over a hard limit after one correction is cut and flagged rather than
+ * quietly truncated.
+ */
+async function correctAnswers(
+  tabId: number,
+  plan: FillPlan,
+  form: FormField[],
+  job: string,
+  bg: { text: string; name: string; url: string },
+  signal: AbortSignal,
+): Promise<FillPlan> {
+  const byId = new Map(form.map(f => [f.id, f]));
+  const worth = (plan.violations ?? []).filter(v => {
+    const f = byId.get(v.id);
+    return !!f && isWritten(f);
+  });
+  if (!worth.length) return plan;
+  const grouped = new Map<string, PlanViolation[]>();
+  for (const v of worth) grouped.set(v.id, [...(grouped.get(v.id) ?? []), v]);
+  const fields = [...grouped].flatMap(([id, violations]) => {
+    const f = byId.get(id);
+    const item = plan.fill.find(x => x.id === id);
+    if (!f || !item || Array.isArray(item.value)) return [];
+    return [{ field: f, current: item.value, violations }];
+  });
+  if (!fields.length) return plan;
+  const over = worth.find(v => v.rule === 'max_words' || v.rule === 'max_chars');
+  await update(tabId, s => ({
+    ...s,
+    stage: 'thinking',
+    message: over
+      ? `One answer is ${over.measured} ${over.rule === 'max_words' ? 'words' : 'characters'} and the form allows ${over.allowed}. Asking for a shorter one…`
+      : `Checking ${fields.length} written answer${fields.length === 1 ? '' : 's'} against the form’s rules…`,
+  }));
+  const reply = await askChatGpt(
+    regeneratePrompt({ fields, job, background: bg.text, name: bg.name }),
+    signal,
+    'FILL_APPLICATION',
+    bg.url,
+    '',
+    { startMs: 60000, totalMs: 4 * 60000, thinking: true },
+  ).catch(() => '');
+  signal.throwIfAborted();
+  let fill = plan.fill;
+  if (reply) {
+    try {
+      for (const fix of fixReply.parse(extractJson(reply)).fix) {
+        const at = fill.findIndex(x => x.id === fix.id);
+        const current = fill[at];
+        if (at < 0 || !current || !fix.value.trim()) continue;
+        fill = fill.map((item, i) =>
+          i === at ? { ...current, value: fix.value.trim(), why: `${current.why}${current.why ? ' · ' : ''}rewritten to fit` } : item,
+        );
+      }
+    } catch {
+      // The correction could not be read, so the first answers stand and the cut below still applies.
+    }
+  }
+  // Measured again. A hard limit the page itself enforces is cut to fit; the note says so, in the review list.
+  const remaining = verifyPlan({ fill }, form, bg.text);
+  const broken = new Set(remaining.map(v => v.id));
+  fill = fill.map(item => {
+    const f = byId.get(item.id);
+    return f && broken.has(item.id) ? enforceLimits(item, f) : item;
+  });
+  const after = verifyPlan({ fill }, form, bg.text);
+  const { violations, ...rest } = plan;
+  void violations;
+  return { ...rest, fill, ...(after.length ? { violations: after } : {}) };
+}
+
 async function fillStep(
   tabId: number,
   signal: AbortSignal,
@@ -1295,37 +1410,102 @@ async function fillStep(
   const stepKey = (a: { label: string; section: string }) => `${before?.stepCount ?? 1}|${a.section}|${a.label}`;
   const doneAdds = new Set(before?.added ?? []);
   const openLists: PageAction[] = lists ? page.actions!.filter(a => !doneAdds.has(stepKey(a))) : [];
-  if (rest.length || openLists.length) {
-    const thinking = wantsThinking(rest);
-    const prompt =
-      fillPrompt({ page, background: bg.text, roles: bg.roles, profile, name: bg.name, linkedinUrl: bg.url, photo: !!photo }) +
-      // A new request after "Fill again" must not be mistaken for the earlier one (the request id is a hash of the text).
-      (attempt > 1 ? `\n(New request ${attempt}: work it out from scratch.)` : '');
-    await update(tabId, s => ({
-      ...s,
-      stage: 'thinking',
-      // Say which mode is being used and roughly what it costs in time, so a two-minute wait is expected
-      // rather than mistaken for a hang.
-      message: thinking
-        ? `${askLine(true)} · writing your answers`
-        : `${askLine(false)} · ${rest.length} question${rest.length === 1 ? '' : 's'}`,
-    }));
+  /*
+   * Which fields need what. The routing is per field, not per page: a page of contact details no longer waits on an
+   * eight-minute thinking budget because one box happened to say "describe", and a page of essays no longer shares
+   * one request with a phone number. A step whose every field was answered from the person's own records makes no
+   * model call at all.
+   */
+  const routing = routeFields(rest);
+  const essays = routing.thinking;
+  const quick = routing.fast;
+  if (quick.length || essays.length || openLists.length) {
     let aiDown: 'limit' | 'signed-out' | 'unreachable' | null = null;
-    const reply = await askChatGpt(prompt, signal, 'FILL_APPLICATION', bg.url, '', {
-      startMs: 90000,
-      totalMs: (thinking ? 8 : 3) * 60000,
-      thinking,
-      onStage: stage => void update(tabId, s => ({ ...s, aiStage: stage, message: `${aiWords[stage] ?? 'Working'}…` })),
-    }).catch((e: unknown) => {
-      if (signal.aborted) throw e;
-      aiDown = aiUnavailable(e instanceof Error ? e.message : String(e));
-      // A fault about this form, rather than about ChatGPT being reachable, is still an error worth stopping for.
-      if (!aiDown) throw e;
-      return '';
-    });
-    signal.throwIfAborted();
-    let ai: FillPlan | null = null;
-    if (!reply) {
+    const onStage = (stage: string) => void update(tabId, s => ({ ...s, aiStage: stage, message: `${aiWords[stage] ?? 'Working'}…` }));
+    const askOnce = async (prompt: string, thinking: boolean, minutes: number): Promise<string> =>
+      await askChatGpt(prompt, signal, 'FILL_APPLICATION', bg.url, '', {
+        startMs: 90000,
+        totalMs: minutes * 60000,
+        thinking,
+        onStage,
+      }).catch((e: unknown) => {
+        if (signal.aborted) throw e;
+        aiDown = aiUnavailable(e instanceof Error ? e.message : String(e));
+        // A fault about this form, rather than about ChatGPT being reachable, is still an error worth stopping for.
+        if (!aiDown) throw e;
+        return '';
+      });
+    // A new request after "Fill again" must not be mistaken for the earlier one (the request id is a hash of the text).
+    const fresh = attempt > 1 ? `\n(New request ${attempt}: work it out from scratch.)` : '';
+
+    /* The written answers, on their own, with reasoning time. */
+    let essayPlan: FillPlan | null = null;
+    if (essays.length) {
+      // What the panel claims about the mode is what will actually happen. The budget layer can refuse thinking
+      // mode for a plan that does not have it, and the panel used to be told "thinking" from the uncapped flag
+      // before that refusal was applied, so a free-plan user was told their essay was being reasoned about.
+      const granted = await thinkingAvailable('FILL_APPLICATION');
+      await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(true, granted, essays.length) }));
+      const reply = await askOnce(
+        essayPrompt({ page, fields: essays, background: bg.text, roles: bg.roles, profile, name: bg.name }) + fresh,
+        true,
+        granted ? 8 : 3,
+      );
+      signal.throwIfAborted();
+      if (reply) {
+        try {
+          essayPlan = planFromReply(extractJson(reply), page.form, profile, !!photo);
+        } catch {
+          throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
+        }
+        essayPlan = await correctAnswers(tabId, essayPlan, page.form, page.job, bg, signal);
+      }
+    }
+
+    /* Everything else: choices, screening questions, short facts and the lists, batched so big steps stay accurate. */
+    const quickParts: FillPlan[] = [];
+    if (quick.length || openLists.length) {
+      const batches = quick.length ? batchFields(quick) : [[]];
+      for (let i = 0; i < batches.length; i++) {
+        const batch = batches[i]!;
+        const prompt =
+          fillPrompt({
+            page: {
+              ...page,
+              form: batch,
+              ...(i > 0 ? { actions: [], controls: [] } : {}),
+            },
+            background: bg.text,
+            roles: bg.roles,
+            profile,
+            name: bg.name,
+            linkedinUrl: bg.url,
+            photo: !!photo,
+          }) + fresh;
+        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(false, false, quick.length) }));
+        const quickReply = await askOnce(prompt, false, 3);
+        signal.throwIfAborted();
+        if (quickReply) {
+          try {
+            quickParts.push(
+              planFromReply(
+                extractJson(quickReply),
+                page.form,
+                profile,
+                !!photo,
+                i === 0 ? openLists : [],
+                i === 0 ? (page.controls ?? []) : [],
+              ),
+            );
+          } catch {
+            throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
+          }
+        }
+      }
+    }
+    const quickPlan = mergePlans(quickParts);
+    const ai = mergePlans([quickPlan, essayPlan].filter((p): p is FillPlan => !!p));
+    if (!ai) {
       // ChatGPT is unavailable, not wrong. Everything the saved answers and details cover is already in `plan`;
       // the questions that needed ChatGPT are handed to the person rather than losing the whole application.
       plan.ask = rest
@@ -1340,33 +1520,43 @@ async function fillStep(
         }));
       await update(tabId, x => ({ ...x, message: aiUnavailableNote(aiDown || 'unreachable', plan.ask.length) }));
     } else {
-      try {
-        ai = planFromReply(extractJson(reply), page.form, profile, !!photo, openLists, page.controls ?? []);
-      } catch {
-        throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
+      if (ai.job?.company)
+        await update(tabId, x => ({
+          ...x,
+          // The page's own structured data wins; ChatGPT's reading fills what the page did not say.
+          job: {
+            title: x.job?.title || ai.job!.title,
+            company: x.job?.company || ai.job!.company,
+            location: x.job?.location ?? '',
+            url: x.job?.url || jobUrlFor(url),
+            ...(x.job?.companyUrl ? { companyUrl: x.job.companyUrl } : {}),
+          },
+        }));
+      // Saved answers win over ChatGPT's; ChatGPT fills the rest.
+      // On LinkedIn ChatGPT may only answer what was empty, never change what LinkedIn or the person already set
+      // (such as "Mark this job as a top choice", which uses a monthly allowance, or "Follow the company").
+      const allowed = (id: string) => !covered.has(id) && (!linkedin || rest.some(f => f.id === id));
+      const fill = ai.fill.filter(f => allowed(f.id));
+      const files = ai.files.filter(f => allowed(f.id));
+      const taken = new Set([...fill.map(f => f.id), ...files.map(f => f.id)]);
+      const ask = ai.ask.filter(a => allowed(a.id) && !taken.has(a.id));
+      if (aiDown) {
+        const askedIds = new Set(ask.map(a => a.id));
+        for (const f of rest) {
+          if (f.sensitive || f.kind === 'file' || taken.has(f.id) || askedIds.has(f.id)) continue;
+          ask.push({
+            id: f.id,
+            frame: f.frame,
+            label: f.label,
+            question: f.label,
+            ...(f.options?.length ? { options: f.options } : {}),
+          });
+        }
       }
-    }
-    if (ai?.job?.company)
-      await update(tabId, x => ({
-        ...x,
-        // The page's own structured data wins; ChatGPT's reading fills what the page did not say.
-        job: {
-          title: x.job?.title || ai.job!.title,
-          company: x.job?.company || ai.job!.company,
-          location: x.job?.location ?? '',
-          url: x.job?.url || jobUrlFor(url),
-          ...(x.job?.companyUrl ? { companyUrl: x.job.companyUrl } : {}),
-        },
-      }));
-    // Saved answers win over ChatGPT's; ChatGPT fills the rest.
-    // On LinkedIn ChatGPT may only answer what was empty, never change what LinkedIn or the person already set
-    // (such as "Mark this job as a top choice", which uses a monthly allowance, or "Follow the company").
-    const allowed = (id: string) => !covered.has(id) && (!linkedin || rest.some(f => f.id === id));
-    if (ai)
       plan = {
-        fill: [...local.fill, ...ai.fill.filter(f => allowed(f.id))],
-        files: [...local.files, ...ai.files.filter(f => allowed(f.id))],
-        ask: ai.ask.filter(a => allowed(a.id)),
+        fill: [...local.fill, ...fill],
+        files: [...local.files, ...files],
+        ask,
         leftForYou: ai.leftForYou,
         summary: ai.summary,
         ...(ai.add ? { add: ai.add } : {}),
@@ -1374,7 +1564,10 @@ async function fillStep(
         ...(ai.next ? { next: ai.next } : {}),
         ...(ai.open ? { open: ai.open } : {}),
         ...(ai.phase ? { phase: ai.phase } : {}),
+        ...(ai.violations?.length ? { violations: ai.violations } : {}),
       };
+      if (aiDown) await update(tabId, x => ({ ...x, message: aiUnavailableNote(aiDown!, plan.ask.length) }));
+    }
     // Questions the person already answered on an earlier application are filled, not asked again.
     const remembered = new Map(rememberedFor(page.form, profile).map(r => [r.id, r.value]));
     for (const q of [...plan.ask]) {
@@ -1410,6 +1603,43 @@ async function fillStep(
         });
         plan.leftForYou = plan.leftForYou.filter(l => l.id !== f.id);
       }
+  /*
+   * A preview stops here. The answers are worked out and shown, and nothing is typed into the form.
+   *
+   * This is the gap the review list always had: it audited writes that had already happened, so the first the
+   * person saw of a value was after it was in the page, and the only way back was an Undo that any Next discarded.
+   */
+  if ((await loadSession(tabId))?.preview) {
+    await markPreview(tabId, page.form, plan);
+    const n = plan.fill.length + plan.files.length;
+    await update(tabId, s => ({
+      ...s,
+      stage: 'review',
+      aiStage: undefined,
+      step: page.step,
+      hasNext: page.hasNext,
+      hasSubmit: page.hasSubmit,
+      captcha: page.captcha,
+      summary: plan.summary || s.summary,
+      message: n
+        ? `${n} answer${n === 1 ? '' : 's'} ready, and nothing has been typed yet. Read them, change any you want, then press "Fill these in".`
+        : 'Nothing here needed an answer from your profile. Press "Fill these in" to carry on.',
+      filled: plan.fill.map(f => ({
+        id: f.id,
+        label: f.label,
+        value: Array.isArray(f.value) ? f.value.join(', ') : f.value,
+        confidence: f.confidence,
+        why: f.why,
+        ok: true,
+        proposed: true,
+        ...(f.overLimit ? { note: f.overLimit } : {}),
+      })),
+      files: plan.files.map(f => ({ id: f.id, label: f.label, file: f.file, ok: true })),
+      ask: plan.ask.map(a => ({ ...a, kind: page.form.find(f => f.id === a.id)?.kind })),
+      leftForYou: plan.leftForYou,
+    }));
+    return;
+  }
   if (plan.fill.length || plan.files.length) await update(tabId, s => ({ ...s, stage: 'filling', message: 'Filling the form…' }));
   const results = plan.fill.length || plan.files.length ? await applyPlan(tabId, plan, page.form, cv, photo) : [];
   // The CV is required for every application. With no ordinary upload field on this step (a site that adds it when
@@ -1849,6 +2079,24 @@ async function applyPlan(
   }
   return out;
 }
+/** Outlines the fields a preview would answer, without typing into any of them. */
+async function markPreview(tabId: number, form: FormField[], plan: FillPlan): Promise<void> {
+  const tones = new Map<string, 'plan' | 'you'>();
+  for (const f of plan.fill) tones.set(f.id, 'plan');
+  for (const f of plan.files) tones.set(f.id, 'plan');
+  for (const a of plan.ask) tones.set(a.id, 'you');
+  for (const l of plan.leftForYou) tones.set(l.id, 'you');
+  for (const frame of new Set(form.map(f => f.frame))) {
+    const ids = [...tones].filter(([id]) => form.find(f => f.id === id)?.frame === frame).map(([id, tone]) => ({ id, tone }));
+    if (ids.length)
+      await inFrame(
+        tabId,
+        frame,
+        (x: unknown) => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.mark(x as never),
+        [ids],
+      ).catch(() => undefined);
+  }
+}
 async function mark(tabId: number, form: FormField[], plan: FillPlan, results: Map<string, FillResult>): Promise<void> {
   const tones = new Map<string, 'done' | 'check' | 'you'>();
   for (const f of plan.fill)
@@ -1888,7 +2136,13 @@ async function run(tabId: number, task: (signal: AbortSignal) => Promise<void>):
   }
 }
 export const applyRunning = (tabId: number): boolean => isRunning(tabId);
-const signature = (p: { form: FormField[]; step: string }): string => `${p.step}|${p.form.map(f => f.label).join('|')}`;
+/**
+ * What makes this step this step. The section goes in beside the label, because a form with repeated entries gives
+ * every one of them the same labels ("Education \u203a Course 1" and "\u2026 Course 2" differ only by section), and the
+ * count goes in because a step that reveals a field is a different step.
+ */
+const signature = (p: { form: FormField[]; step: string }): string =>
+  `${p.step}|${p.form.length}|${p.form.map(f => `${f.section ?? ''}\u00bb${f.label}`).join('|')}`;
 /**
  * Starts the per-tab fill engine on one tab. The campaign runner calls this instead of the side panel's Fill button;
  * everything below is unchanged, so the queue drives exactly the engine that is already known to work.
@@ -1971,7 +2225,7 @@ export async function resolveOrOpenApplicationTab(opts: {
 export const startApplyOnTab = async (tabId: number): Promise<void> => {
   await start(tabId);
 };
-async function start(tabId: number, attempt = 1, fallbackUrl?: string): Promise<number> {
+async function start(tabId: number, attempt = 1, fallbackUrl?: string, preview = false): Promise<number> {
   const old = await loadSession(tabId);
   const resolved = await resolveOrOpenApplicationTab({
     tabId,
@@ -2000,6 +2254,7 @@ async function start(tabId: number, attempt = 1, fallbackUrl?: string): Promise<
     hasNext: false,
     hasSubmit: false,
     captcha: false,
+    ...(preview ? { preview: true } : {}),
     // A fill handed over from LinkedIn keeps the LinkedIn job (for the referral step) and its description.
     ...(same && prev.from !== undefined
       ? { from: prev.from, ...(prev.job ? { job: prev.job } : {}), ...(prev.jobText ? { jobText: prev.jobText } : {}) }
@@ -2224,6 +2479,7 @@ const detailsSchema = z
     address: z.string().max(300),
     state: z.string().max(120),
     pincode: z.string().max(20),
+    country: z.string().max(120),
     currentCtc: z.string().max(80),
     expectedCtc: z.string().max(80),
     noticePeriod: z.string().max(80),
@@ -2246,6 +2502,8 @@ export const applyRequest = z.discriminatedUnion('action', [
     tabId: z.number().int().optional(),
     url: z.string().max(1000).optional(),
     again: z.boolean().optional(),
+    /** Work out the answers and show them, without typing anything into the form yet. */
+    preview: z.boolean().optional(),
   }),
   z.object({
     kind: z.literal('apply'),
@@ -2254,6 +2512,7 @@ export const applyRequest = z.discriminatedUnion('action', [
     url: z.string().max(1000).optional(),
   }),
   z.object({ kind: z.literal('apply'), action: z.literal('next') }),
+  z.object({ kind: z.literal('apply'), action: z.literal('confirmPreview') }),
   z.object({ kind: z.literal('apply'), action: z.literal('nextJob') }),
   z.object({ kind: z.literal('apply'), action: z.literal('testAi') }),
   z.object({ kind: z.literal('apply'), action: z.literal('sent') }),
@@ -2357,6 +2616,7 @@ export function registerApplyMessages(): void {
           requestedTabId,
           req.again && old?.tabId === requestedTabId ? 2 + Math.floor(Math.random() * 1000) : 1,
           req.url,
+          !!req.preview,
         );
         return detect(activeTabId);
       }
@@ -2431,6 +2691,14 @@ export function registerApplyMessages(): void {
       if (req.action === 'resumeAfterLogin') {
         const target = sender.tab?.id ?? tabId;
         if (target >= 0) await resumeAfterSignIn(target).catch(() => undefined);
+      }
+      if (req.action === 'confirmPreview') {
+        const s0 = await loadSession(tabId);
+        if (!s0) throw new Error('Nothing is being filled in this tab.');
+        if (!s0.preview) throw new Error('This step was already filled in.');
+        // The same step, the same request, so the saved ChatGPT answer is reused and nothing is asked twice.
+        await update(tabId, x => ({ ...x, preview: false, stage: 'filling', message: 'Filling the answers you approved\u2026' }));
+        void run(tabId, sig => autoRun(tabId, sig, 1));
       }
       if (req.action === 'next') await nextStep(tabId);
       if (req.action === 'nextJob') {

@@ -1,6 +1,6 @@
-# Referral Scout — System Architecture (`v0.61.0`)
+# Referral Scout — System Architecture (`v0.62.0`)
 
-This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the `55`-file (`869`-test) Vitest suite.
+This document describes the live implemented architecture of **Referral Scout**, verified directly against `src/`, `manifest.json`, and the Vitest suite (run `pnpm test` for the current file and test counts; `scripts/check-build.mjs` prints the verified build summary).
 
 ---
 
@@ -20,7 +20,7 @@ This document describes the live implemented architecture of **Referral Scout**,
 
 | Directory / Module | Responsibilities |
 | --- | --- |
-| [`manifest.json`](../manifest.json) | MV3 manifest (`permissions`: 9 narrow permissions; `host_permissions`: `linkedin.com`, `chatgpt.com`, `mail.google.com`; strict CSP `script-src 'self'; object-src 'none'; base-uri 'none'`) |
+| [`manifest.json`](../manifest.json) | MV3 manifest (`permissions`: 9 narrow permissions; `host_permissions`: `linkedin.com`, `chatgpt.com`, `mail.google.com`; `commands`: `Alt+Shift+R` opens the workbench, `Alt+Shift+F` fills the current tab; strict CSP `script-src 'self'; object-src 'none'; base-uri 'none'`) |
 | [`src/background/service-worker.ts`](../src/background/service-worker.ts) | MV3 entry point, message router registration, startup recovery, notification click handlers |
 | [`src/background/runner.ts`](../src/background/runner.ts) | Application queue scheduler, worker poll loop, `recoverQueue()`, `staleNeedsYou()` self-healing, `reconcile()` |
 | [`src/background/campaign.ts`](../src/background/campaign.ts) | Campaign CRUD, `enqueueJobs()`, `resolveException()`, `confirmSubmission()`, `pinCompany` |

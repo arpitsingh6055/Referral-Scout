@@ -426,12 +426,22 @@ export function settings(ctx: Ctx): HTMLElement {
           text(
             'span',
             '',
-            'Allow one-time usage counting. If enabled, Referral Scout sends a random install ID, your display name and LinkedIn profile handle to the developer. It does not include your CV, jobs, contacts or messages.',
+            'Allow one-time usage counting. If enabled, Referral Scout sends one random install ID to the developer and nothing else: no name, no profile handle, no CV, jobs, contacts or messages. You will be asked to allow the one address it is sent to.',
           ),
         ]),
-        button('Save privacy choice', 'btn', () =>
-          ctx.runNetwork({ kind: 'network', action: privacyChoice.checked ? 'consent' : 'revokeConsent' }),
-        ),
+        button('Save privacy choice', 'btn', async () => {
+          // Switching it on asks for the one address the count is sent to. Declining leaves the setting off rather
+          // than on with nothing able to leave the browser, which is what used to happen.
+          if (privacyChoice.checked) {
+            const granted = await chrome.permissions?.request?.({ origins: ['https://referral-scout.vercel.app/*'] }).catch(() => false);
+            if (!granted) {
+              privacyChoice.checked = false;
+              ctx.runNetwork({ kind: 'network', action: 'revokeConsent' });
+              return;
+            }
+          }
+          ctx.runNetwork({ kind: 'network', action: privacyChoice.checked ? 'consent' : 'revokeConsent' });
+        }),
       ],
     }),
   );

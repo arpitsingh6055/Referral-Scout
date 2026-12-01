@@ -233,6 +233,7 @@ const LEGACY_BY_KEY: Record<string, string> = {
   address: 'address',
   state: 'state',
   pincode: 'pincode',
+  country: 'country',
   current_ctc: 'currentCtc',
   expected_ctc: 'expectedCtc',
   notice_period: 'noticePeriod',
