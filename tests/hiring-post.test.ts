@@ -189,15 +189,19 @@ describe('the pitch', () => {
     expect(opener).not.toContain('undefined');
   });
 
-  it('writes a real email for email posts: subject, CV attached, background, sign-off', () => {
+  it('writes a real email for email posts: subject, CV attached when present, background, sign-off', () => {
     const post = { role: 'Backend Engineer', company: 'Razorpay', channel: 'email' };
-    const me = { name: 'Arpit Singh', headline: 'SDE @ Zoho | NIT Trichy' };
+    const me = { name: 'Arpit Singh', headline: 'SDE @ Zoho | NIT Trichy', hasCv: true };
     expect(hiringPostEmailSubject(post, me)).toBe('Application: Backend Engineer at Razorpay - Arpit Singh');
     const body = hiringPostEmailBody('Kavya Iyer', post, me);
     expect(body.split('\n')[0]).toBe('Hi Kavya,');
     expect(body).toContain('My CV is attached.');
     expect(body).toContain('Quick background: SDE at Zoho, NIT Trichy.');
     expect(body.trim().endsWith('Thanks,\nArpit Singh')).toBe(true);
+
+    const noCvBody = hiringPostEmailBody('Kavya Iyer', post, { name: 'Arpit Singh', headline: 'SDE @ Zoho | NIT Trichy', hasCv: false });
+    expect(noCvBody).not.toContain('My CV is attached.');
+    expect(noCvBody).toContain('share my CV on request');
   });
 
   it('keeps the public comment short', () => {

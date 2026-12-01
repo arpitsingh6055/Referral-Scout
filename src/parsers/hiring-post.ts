@@ -494,6 +494,7 @@ export interface FeedUserContext {
   targetRoles: string[];
   skills: string[];
   fresherHint: boolean;
+  hasCv?: boolean;
   savedPosts?: Record<string, { status?: string; savedAt: number; remindAt?: number; pitch?: string }>;
   contactsByUrl?: Record<string, { state: string }>;
 }

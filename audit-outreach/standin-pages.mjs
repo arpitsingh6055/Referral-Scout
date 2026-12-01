@@ -46,7 +46,8 @@ export function linkedinProfilePage({
         bubble.setAttribute('aria-label', 'Messaging');
         bubble.innerHTML = \`
           <div class="msg-overlay-bubble-header__title">\${titleText}</div>
-          <a href="https://www.linkedin.com\${${JSON.stringify(urlPath)}}" aria-label="\${titleText}">Profile</a>
+          \${titleText === 'New message' ? \`<span class="artdeco-pill">\${${JSON.stringify(name)}}</span>\` : ''}
+          <a href="https://www.linkedin.com\${${JSON.stringify(urlPath)}}" aria-label="\${${JSON.stringify(name)}}">Profile</a>
           <div class="thread">\${opts?.historyHtml || ''}</div>
           <div class="msg-form__contenteditable" role="textbox" contenteditable="true">\${${JSON.stringify(messagePreFilled)}}</div>
           <button type="button" class="msg-send-btn">Send</button>
@@ -112,7 +113,7 @@ export function linkedinProfilePage({
             if (txt === 'Add a note') {
               modal.innerHTML = '${inviteMode}' === 'upgrade-no-note'
                 ? '<p>Upgrade to Premium to add more personalized notes</p><button type="button" aria-label="Dismiss">Dismiss</button>'
-                : \`<textarea name="message" maxlength="${noteMaxLength}">${preFilledNote}</textarea><button type="button">Send</button><button type="button" aria-label="Dismiss">Dismiss</button>\`;
+                : \`<p>Add a note to your invitation</p><textarea name="message" maxlength="${noteMaxLength}">${preFilledNote}</textarea><button type="button">Send</button><button type="button" aria-label="Dismiss">Dismiss</button>\`;
               return;
             }
             if (btn.getAttribute('aria-label') === 'Dismiss') {
@@ -136,10 +137,11 @@ export function linkedinProfilePage({
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>${name} | LinkedIn</title></head><body>
     <main>
-      <section class="pv-top-card" style="padding:16px">
+      <section class="pv-top-card" componentkey="com.linkedin.sdui.profile.Topcard" style="padding:16px">
         <a href="https://www.linkedin.com${urlPath}"><h1>${name}</h1></a>
         <div class="text-body-medium">${headline}</div>
-        <span class="dist-value">${degree}</span>
+        <a href="https://www.linkedin.com${urlPath}overlay/contact-info/">Contact info</a>
+        <p>${degree}</p>
         <div>${buttons}</div>
       </section>
       <div id="fullpage-thread" style="display:none">
@@ -184,7 +186,7 @@ export function gmailStandinPage({
   return `<!doctype html><html><head><meta charset="utf-8"><title>Gmail — ${signedInEmail}</title></head><body>
     <a aria-label="Google Account: Arpit (${signedInEmail})" href="#acct">Account</a>
     <input aria-label="Search mail" type="text">
-    <button type="button" id="gmail-compose-btn">Compose</button>
+    <div role="button" gh="cm" aria-label="Compose" id="gmail-compose-btn" tabindex="0">Compose</div>
     <div role="main"><table role="grid">${rowsHtml}</table></div>
     <div id="thread-view"></div>
     <div id="compose-host">${preDialog}</div>
@@ -202,7 +204,7 @@ export function gmailStandinPage({
           <input name="subjectbox" aria-label="Subject">
           <div role="textbox" aria-label="Message Body" contenteditable="true">\${sig}</div>
           <div role="button" aria-label="Send" tabindex="0">Send</div>
-          <button type="button" aria-label="Save & close">Close</button>
+          <div role="button" aria-label="Save & close" tabindex="0">Close</div>
         \`;
         wireDialog(d);
         document.getElementById('compose-host').appendChild(d);
@@ -227,9 +229,10 @@ export function gmailStandinPage({
           const sub = d.querySelector('input[name="subjectbox"]')?.value || '';
           const body = d.querySelector('[role="textbox"]')?.innerText || '';
           window.__rsAuditGmailSent.push({ chips, toRaw: toInput?.value || '', sub, body, at: Date.now() });
+          d.remove();
           document.getElementById('toast-host').innerHTML = '<div role="alert">Message sent. Undo View message</div>';
         });
-        const closeBtn = d.querySelector('[aria-label*="Close"]');
+        const closeBtn = d.querySelector('[aria-label*="close" i]');
         if (closeBtn) closeBtn.addEventListener('click', () => d.remove());
       }
       document.querySelectorAll('.compose-dlg').forEach(wireDialog);

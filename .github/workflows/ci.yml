@@ -35,6 +35,8 @@ jobs:
         run: pnpm typecheck
       - name: Run unit & integration tests
         run: pnpm test
+      - name: Run outreach & reply invariant audit suite
+        run: pnpm exec vitest run --config audit-outreach/vitest.audit.config.ts
       - name: Production MV3 build & bundle audit
         run: pnpm build
       - name: Package store artifact

@@ -20,7 +20,7 @@ fs.mkdirSync(RESULTS_DIR, { recursive: true });
 
 console.log(`=== Outreach/Messaging Audit (${TAG}) ===`);
 console.log('Step 1/2: Running Vitest pipeline & invariant audit suite...');
-execSync('pnpm exec vitest run audit-outreach/audit-harness.test.ts', { stdio: 'inherit' });
+execSync('pnpm exec vitest run --config audit-outreach/vitest.audit.config.ts', { stdio: 'inherit' });
 
 console.log('Step 2/2: Running real unpacked Chromium & Edge browser E2E suite...');
 const browser = await runBrowserE2E();

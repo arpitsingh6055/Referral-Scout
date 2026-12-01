@@ -381,7 +381,11 @@ export function mountHiringPostUi(
 ): HiringPostMountHandle {
   const { bodyText } = extractPostParts(root, context.author);
   const firstName = context.author.split(/\s+/)[0] || context.author || 'there';
-  const sender = { name: userContext?.name ?? '', ...(userContext?.about ? { headline: userContext.about } : {}) };
+  const sender = {
+    name: userContext?.name ?? '',
+    ...(userContext?.about ? { headline: userContext.about } : {}),
+    ...(userContext?.hasCv !== undefined ? { hasCv: userContext.hasCv } : {}),
+  };
   // An email post gets a real email (greeting, CV attached, sign-off); every other channel gets a short DM.
   const isEmail = post.channel === 'email' && !!post.email;
   const generatedPitch = isEmail

@@ -127,6 +127,20 @@ async function openCompose(signal: AbortSignal): Promise<Compose> {
  * can silently drop or re-parse what is typed, which is exactly the failure that would mail the wrong person.
  */
 async function fill(compose: Compose, cmd: GmailCommand, signal: AbortSignal): Promise<void> {
+  // Refuse before typing subject/body if a foreign recipient chip is already sitting inside this compose dialog.
+  const preExisting = compose.dialog.querySelector('[data-hovercard-id], span[email], div[role="option"][data-name]');
+  const preAddr = (
+    preExisting?.getAttribute('email') ||
+    preExisting?.getAttribute('data-hovercard-id') ||
+    preExisting?.getAttribute('data-name') ||
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const targetAddr = cmd.to.trim().toLowerCase();
+  if (preAddr && preAddr !== targetAddr) {
+    throw new Error(`The recipient in Gmail is ${preAddr}, not ${targetAddr}. Nothing was sent.`);
+  }
   insert(compose.to, cmd.to);
   await sleep(250, signal);
   // Committing the chip is what makes Gmail accept the address; without it the field can clear on blur.

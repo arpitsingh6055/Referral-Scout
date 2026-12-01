@@ -34,14 +34,16 @@ import {
   tasksFor,
   activeCampaign,
 } from '../shared/persistence/campaign-store';
-import { read, write } from '../storage/state';
+import { mutate, read, write } from '../storage/state';
 import { trustedExtension, trustedSite } from '../validators/security';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
 
 const GMAIL_URL = 'https://mail.google.com/mail/u/0/';
 const INTENT_KEY = 'gmail-intent';
+const INTENTS_KEY = 'gmail-intents';
 const IDENTITY_KEY = 'gmail-identity';
 const COMMAND_TIMEOUT = 90_000;
+const INTENT_TTL_MS = 120_000;
 
 interface SendIntent {
   id: string;
@@ -49,6 +51,13 @@ interface SendIntent {
   outreachId: string;
   at: number;
   claimed?: boolean;
+}
+
+let gmailUiQueue: Promise<unknown> = Promise.resolve();
+function runSerializedGmailUi<T>(task: () => Promise<T>): Promise<T> {
+  const next = gmailUiQueue.then(task, task);
+  gmailUiQueue = next.catch(() => undefined);
+  return next;
 }
 
 /* ---------- talking to the tab ---------- */
@@ -118,22 +127,55 @@ export const gmailConnected = async (): Promise<boolean> => !!(await read<string
 /* ---------- the send gate ---------- */
 async function issueIntent(to: string, outreachId: string): Promise<string> {
   const intent: SendIntent = { id: crypto.randomUUID(), to: to.trim().toLowerCase(), outreachId, at: Date.now() };
-  await write(INTENT_KEY, intent);
+  await mutate<Record<string, SendIntent>>(INTENTS_KEY, old => {
+    const now = Date.now();
+    const cleaned: Record<string, SendIntent> = {};
+    for (const [k, v] of Object.entries(old ?? {})) {
+      if (v && now - v.at < INTENT_TTL_MS * 5) cleaned[k] = v;
+    }
+    cleaned[intent.id] = intent;
+    return cleaned;
+  });
   return intent.id;
 }
 
+async function revokeIntent(id: string): Promise<void> {
+  await mutate<Record<string, SendIntent>>(INTENTS_KEY, old => {
+    const next = { ...(old ?? {}) };
+    delete next[id];
+    return next;
+  });
+  const legacy = await read<SendIntent>(INTENT_KEY);
+  if (legacy?.id === id) await write(INTENT_KEY, null);
+}
+
 /**
- * Called by the page just before it clicks Send. Approves only when the intent is the current one, is young, has
- * not already been used, and names exactly the address sitting in the compose window.
+ * Called by the page just before it clicks Send. Approves only when the matching per-id intent is valid, young,
+ * has not already been spent, and names exactly the address sitting in the compose window.
  */
 export async function authorizeSend(id: string, to: string, claim: boolean): Promise<boolean> {
+  const addr = to.trim().toLowerCase();
+  let approved = false;
+  let foundInMap = false;
+
+  await mutate<Record<string, SendIntent>>(INTENTS_KEY, old => {
+    const map = { ...(old ?? {}) };
+    const entry = map[id];
+    if (!entry) return map;
+    foundInMap = true;
+    const ok = entry.id === id && entry.to === addr && Date.now() - entry.at < INTENT_TTL_MS && (claim ? !entry.claimed : !!entry.claimed);
+    if (ok && claim) map[id] = { ...entry, claimed: true };
+    approved = ok;
+    return map;
+  });
+
+  if (foundInMap) return approved;
+
+  // Backward compatibility for callers/tests that populate the legacy singleton INTENT_KEY directly.
   const intent = await read<SendIntent>(INTENT_KEY);
   if (!intent) return false;
   const ok =
-    intent.id === id &&
-    intent.to === to.trim().toLowerCase() &&
-    Date.now() - intent.at < 120_000 &&
-    (claim ? !intent.claimed : !!intent.claimed);
+    intent.id === id && intent.to === addr && Date.now() - intent.at < INTENT_TTL_MS && (claim ? !intent.claimed : !!intent.claimed);
   if (ok && claim) await write(INTENT_KEY, { ...intent, claimed: true });
   return ok;
 }
@@ -149,19 +191,25 @@ export interface OutgoingMail {
 /** Puts a message in Drafts. Always allowed for an address with any provenance at all; never sends. */
 export async function draftMail(mail: OutgoingMail): Promise<GmailSendResult> {
   if (!EMAIL_RULES[mail.confidence].canDraft) throw new Error(EMAIL_RULES[mail.confidence].note);
-  return command<GmailSendResult>({ action: 'draft', to: mail.to, subject: mail.subject, body: mail.body });
+  return runSerializedGmailUi(() => command<GmailSendResult>({ action: 'draft', to: mail.to, subject: mail.subject, body: mail.body }));
 }
 
 /**
  * Sends one message. Refuses outright unless the campaign has sending switched on and the address is sourced —
- * a pattern guess is a lead to verify, never a recipient.
+ * a pattern guess is a lead to verify, never a recipient. Uses per-intent keys and serializes Gmail compose UI access.
  */
 export async function sendMail(mail: OutgoingMail, outreachId: string, mode: 'off' | 'draft' | 'send-verified'): Promise<GmailSendResult> {
   if (!mayEmail(mail.confidence, mode)) throw new Error(EMAIL_RULES[mail.confidence].note);
   const intentId = await issueIntent(mail.to, outreachId);
-  const result = await command<GmailSendResult>({ action: 'send', to: mail.to, subject: mail.subject, body: mail.body, intentId });
-  // Spend the intent whatever happened: if the click landed and the confirmation did not, a retry must not mail twice.
-  await write(INTENT_KEY, null);
+  let result: GmailSendResult;
+  try {
+    result = await runSerializedGmailUi(() =>
+      command<GmailSendResult>({ action: 'send', to: mail.to, subject: mail.subject, body: mail.body, intentId }),
+    );
+  } finally {
+    // Spend only this send's intent so concurrent sendMail operations never revoke another recipient's intent.
+    await revokeIntent(intentId);
+  }
 
   await changeOutreach(outreachId, task => {
     if (!task) return task;

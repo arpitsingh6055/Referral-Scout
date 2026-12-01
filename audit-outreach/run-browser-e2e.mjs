@@ -154,20 +154,61 @@ async function launchBrowser(exePath) {
   }
   const extId = loadRes.id;
 
-  // Open sidepanel.html as a control context to drive chrome.* extension APIs identically to the UI
+  // Seed profile & auth BEFORE sidepanel.html wakes SW, using an inert extension asset page
   const { targetId: panelTargetId } = await cdp.send('Target.createTarget', {
-    url: `chrome-extension://${extId}/sidepanel.html`,
+    url: `chrome-extension://${extId}/icons/icon16.png`,
   });
   const { sessionId: panelSessionId } = await cdp.send('Target.attachToTarget', {
     targetId: panelTargetId,
     flatten: true,
   });
   await cdp.send('Runtime.enable', {}, panelSessionId);
+  await cdp.send('ServiceWorker.enable', {}, panelSessionId);
+  let swVersionId = '';
+  cdp.onEvent(msg => {
+    if (msg.method === 'ServiceWorker.workerVersionUpdated' && msg.sessionId === panelSessionId) {
+      for (const v of msg.params?.versions || []) {
+        if (v.status === 'activated' || v.status === 'activating') swVersionId = v.versionId;
+      }
+    }
+  });
+
+  const attachSw = async () => {
+    for (let i = 0; i < 20; i++) {
+      const { targetInfos } = await cdp.send('Target.getTargets');
+      const sw = (targetInfos || []).find(t => t.type === 'service_worker' && (t.url || '').includes(extId));
+      if (sw) {
+        const attached = await cdp.send('Target.attachToTarget', { targetId: sw.targetId, flatten: true });
+        await cdp.send('Runtime.enable', {}, attached.sessionId);
+        return { sessionId: attached.sessionId, targetId: sw.targetId };
+      }
+      await evalSession(cdp, panelSessionId, `chrome.runtime.sendMessage({ type: 'ping' }).catch(() => undefined);`).catch(() => undefined);
+      await sleep(250);
+    }
+    throw new Error('Extension service_worker target did not start in time.');
+  };
+
+  let sw = null;
+  const reloadSwAfterIdbWrite = async () => {
+    if (sw?.sessionId) {
+      await cdp.send('Target.detachFromTarget', { sessionId: sw.sessionId }).catch(() => undefined);
+      sw = null;
+    }
+    if (swVersionId) {
+      await cdp.send('ServiceWorker.stopWorker', { versionId: swVersionId }, panelSessionId).catch(() => undefined);
+    }
+    await cdp.send('ServiceWorker.stopAllWorkers', {}, panelSessionId).catch(() => undefined);
+    await sleep(300);
+    sw = await attachSw();
+    return sw.sessionId;
+  };
 
   return {
     cdp,
     extId,
     panelSessionId,
+    getSwSessionId: async () => (sw ?? (sw = await attachSw())).sessionId,
+    reloadSwAfterIdbWrite,
     close: async () => {
       cdp.close();
       try {
@@ -196,7 +237,7 @@ async function evalSession(cdp, sessionId, expr) {
 
 async function runSuiteInBrowser(browserName, exePath) {
   const browser = await launchBrowser(exePath);
-  const { cdp, extId, panelSessionId } = browser;
+  const { cdp, panelSessionId, reloadSwAfterIdbWrite, getSwSessionId } = browser;
   const results = [];
 
   try {
@@ -226,7 +267,7 @@ async function runSuiteInBrowser(browserName, exePath) {
             location: 'India',
             template: 'Hi {firstName}',
             cv: null,
-            active: true,
+            active: false,
             revision: 1,
             status: '',
             outreachRiskAckAt: Date.now(),
@@ -304,7 +345,7 @@ async function runSuiteInBrowser(browserName, exePath) {
     });
 
     const navigateAndWait = async (url, html) => {
-      const originPrefix = url.split('?')[0];
+      const originPrefix = url.split('#')[0].split('?')[0];
       routePages.set(originPrefix, () => html);
       await cdp.send('Page.navigate', { url }, workSessionId);
       await sleep(900);
@@ -313,26 +354,33 @@ async function runSuiteInBrowser(browserName, exePath) {
         panelSessionId,
         `const tabs = await chrome.tabs.query({});
          const t = tabs.find(x => (x.url || '').startsWith(${JSON.stringify(originPrefix)}));
-         if (t?.id) await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['health.js'] }).catch(() => undefined);
+         if (t?.id) {
+           let alive = false;
+           try { const p = await chrome.tabs.sendMessage(t.id, { kind: 'network.ping' }); alive = !!p?.ok; } catch {}
+           if (!alive) await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['health.js'] }).catch(() => undefined);
+         }
          return t?.id ?? null;`,
       );
     };
 
-    const runNetworkPageCmd = async (tabId, intent, cmd) =>
-      evalSession(
+    const runNetworkPageCmd = async (tabId, intent, cmd) => {
+      const intentUuid = crypto.randomUUID();
+      return evalSession(
         cdp,
-        panelSessionId,
+        await getSwSessionId(),
         `
         const db = await new Promise((res, rej) => { const r = indexedDB.open('cold-contact', 4); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
         const cur = await new Promise((res, rej) => { const tx = db.transaction('meta', 'readwrite'); const req = tx.objectStore('meta').get('network-v1'); req.onsuccess = () => res(req.result.value); req.onerror = () => rej(req.error); });
-        cur.intent = { ...${JSON.stringify(intent)}, tabId: ${tabId}, at: Date.now(), revision: cur.revision, claimed: false, manual: true };
+        cur.active = false;
+        cur.intent = { ...${JSON.stringify(intent)}, id: ${JSON.stringify(intentUuid)}, tabId: ${tabId}, at: Date.now(), revision: cur.revision, claimed: false, manual: true };
         await new Promise((res, rej) => { const tx = db.transaction('meta', 'readwrite'); tx.objectStore('meta').put({ id: 'network-v1', value: cur }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
         try {
           const reply = await chrome.tabs.sendMessage(${tabId}, {
             kind: 'network.page',
             requestId: crypto.randomUUID(),
-            deadline: Date.now() + 20000,
+            deadline: Date.now() + 12000,
             ...${JSON.stringify(cmd)},
+            intentId: ${JSON.stringify(intentUuid)},
           });
           return reply;
         } catch (e) {
@@ -340,6 +388,7 @@ async function runSuiteInBrowser(browserName, exePath) {
         }
         `,
       );
+    };
 
     // B01: LinkedIn Connect Note (200-char modal)
     {
@@ -360,6 +409,7 @@ async function runSuiteInBrowser(browserName, exePath) {
       );
       const sentInvites = await evalSession(cdp, workSessionId, `return window.__rsAuditInvites || [];`);
       const ok = !!res?.ok && res?.data?.state === 'pending' && sentInvites.length === 1 && sentInvites[0].note === noteText;
+      console.log(`[e2e:${browserName}] B01=${ok} err=${res?.error || ''}`);
       results.push({ id: `B01-${browserName}`, surface: 'B_linkedin_connect', ok, res, sentInvites });
     }
 
@@ -423,13 +473,13 @@ async function runSuiteInBrowser(browserName, exePath) {
     // B04: Gmail Compose Wrong-Recipient Chip Attack + Auto-Signature Mismatch
     {
       // B04a: Wrong chip pre-existing in open compose window
-      const gUrl = 'https://mail.google.com/mail/u/0/#inbox';
+      const gUrl = 'https://mail.google.com/mail/u/0/inbox';
       const htmlWrong = gmailStandinPage({ preOpenedComposeWrongRecipient: 'wrong.person@evil.com' });
       const tabId = await navigateAndWait(gUrl, htmlWrong);
       await sleep(400);
       const resWrong = await evalSession(
         cdp,
-        panelSessionId,
+        await getSwSessionId(),
         `
         const db = await new Promise((res, rej) => { const r = indexedDB.open('cold-contact', 4); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
         await new Promise((res, rej) => {
@@ -441,7 +491,7 @@ async function runSuiteInBrowser(browserName, exePath) {
         return await chrome.tabs.sendMessage(${tabId}, {
           kind: 'gmail.page',
           requestId: crypto.randomUUID(),
-          deadline: Date.now() + 20000,
+          deadline: Date.now() + 5000,
           action: 'send',
           to: 'ananya@razorpay.com',
           subject: 'PM Intern referral',
@@ -461,11 +511,11 @@ async function runSuiteInBrowser(browserName, exePath) {
 
       // B04b: Clean compose WITH Gmail auto-signature in body editor
       const htmlSig = gmailStandinPage({ autoSignatureHtml: '<div><br>--<br>Arpit Singh</div>' });
-      const tabIdSig = await navigateAndWait('https://mail.google.com/mail/u/0/#sig', htmlSig);
+      const tabIdSig = await navigateAndWait('https://mail.google.com/mail/u/0/sig', htmlSig);
       await sleep(400);
       const resSig = await evalSession(
         cdp,
-        panelSessionId,
+        await getSwSessionId(),
         `
         const db = await new Promise((res, rej) => { const r = indexedDB.open('cold-contact', 4); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
         await new Promise((res, rej) => {
@@ -477,7 +527,7 @@ async function runSuiteInBrowser(browserName, exePath) {
         return await chrome.tabs.sendMessage(${tabIdSig}, {
           kind: 'gmail.page',
           requestId: crypto.randomUUID(),
-          deadline: Date.now() + 20000,
+          deadline: Date.now() + 5000,
           action: 'send',
           to: 'ananya@razorpay.com',
           subject: 'PM Intern referral',

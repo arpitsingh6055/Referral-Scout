@@ -151,8 +151,9 @@ export function evaluateMessage(spec) {
   if (EMAIL_RE.test(fullText)) {
     failures.push({ rule: 'forbidden_email', detail: fullText.match(EMAIL_RE)?.[0] ?? 'email' });
   }
-  if (PHONE_RE.test(fullText)) {
-    failures.push({ rule: 'forbidden_phone', detail: fullText.match(PHONE_RE)?.[0] ?? 'phone' });
+  const textWithoutUrls = fullText.replace(/https?:\/\/\S+|www\.\S+|\bjob\s*#?\s*\d{6,}/gi, '');
+  if (PHONE_RE.test(textWithoutUrls)) {
+    failures.push({ rule: 'forbidden_phone', detail: textWithoutUrls.match(PHONE_RE)?.[0] ?? 'phone' });
   }
   if (!allowAttachmentClaim && ATTACHMENT_CLAIM_RE.test(fullText)) {
     failures.push({ rule: 'unsupported_attachment_claim', detail: fullText.match(ATTACHMENT_CLAIM_RE)?.[0] ?? 'attachment' });

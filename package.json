@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "eval:autofill": "node eval/run-eval.mjs",
+    "audit:outreach": "node audit-outreach/run-audit.mjs",
     "build": "tsc --noEmit && vite build && vite build --mode content && vite build --mode apply && node scripts/check-build.mjs",
     "package": "pnpm build && node scripts/package-extension.mjs",
     "check": "prettier --check src tests scripts && vitest run && tsc --noEmit && vite build && vite build --mode content && vite build --mode apply && node scripts/check-build.mjs",

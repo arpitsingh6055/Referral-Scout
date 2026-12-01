@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { classify, suggestTarget } from './targeting';
-import { selfIntro } from './outreach-voice';
-import type { ReferralJob } from './referral';
+import { firstNameOf, selfIntro } from './outreach-voice';
+import { sliceByGraphemeAndUtf16 } from './outreach-validator';
+import { humanizeCompanyName, type ReferralJob } from './referral';
 import type { JobSearch, SearchPlan } from './jobsearch';
 import type { RunSummary } from './run-summary';
 import type { StrategyOrder } from './apply-status';
@@ -368,13 +369,16 @@ export function introduction(
   person: Pick<NetworkProfile, 'name'> & { companyName?: string; category?: string },
   me?: string,
 ): string {
+  const cleanFirst = firstNameOf(person.name) || person.name;
+  const cleanCompany = humanizeCompanyName(person.companyName ?? '');
+  const cleanMeFirst = firstNameOf(me ?? '');
   return pickVariant(s.template, person.name)
-    .replace(/\{ask\}/g, askFor(person.category, person.companyName))
-    .replace(/\{firstName\}/g, person.name.split(/\s+/)[0] || person.name)
+    .replace(/\{ask\}/g, askFor(person.category, cleanCompany || undefined))
+    .replace(/\{firstName\}/g, cleanFirst)
     .replace(/\{target\}/g, s.target)
-    .replace(/\{myFirstName\}/g, me?.split(/\s+/)[0] ?? '')
-    .replace(/\s+at\s+\{company\}/g, person.companyName ? ` at ${person.companyName}` : '')
-    .replace(/\{company\}/g, person.companyName ?? '')
+    .replace(/\{myFirstName\}/g, cleanMeFirst)
+    .replace(/\s+at\s+\{company\}/g, cleanCompany ? ` at ${cleanCompany}` : '')
+    .replace(/\{company\}/g, cleanCompany)
     .replace(/\s{2,}/g, ' ')
     .trim();
 }
@@ -385,8 +389,9 @@ export function directMessage(
   _me?: string,
   headline?: string,
 ): string {
-  const first = person.name.split(/\s+/)[0] || person.name,
-    at = person.companyName ? ` at ${person.companyName}` : '';
+  const first = firstNameOf(person.name) || person.name,
+    cleanCompany = humanizeCompanyName(person.companyName ?? ''),
+    at = cleanCompany ? ` at ${cleanCompany}` : '';
   const ask =
     person.category === 'leader'
       ? `Would you be open to a short chat about your team${at}?`
@@ -401,13 +406,16 @@ export const ACCEPTANCE_SWEEP = 2 * 3600000;
 /** Connection notes are limited to 200 characters. Shorten at a sentence or word boundary, never mid-word. */
 export function fitNote(text: string, limit = 200): string {
   let note = text.replace(/\s+/g, ' ').trim();
-  while (note.length > limit) {
+  while (note.length > limit || [...note].length > limit) {
     const cut = note.slice(0, note.lastIndexOf('. ', note.length - 2) + 1);
     if (cut.length >= 40) {
       note = cut;
       continue;
     }
-    note = note.slice(0, limit - 1).replace(/\s+\S*$/, '') + '…';
+    const base = sliceByGraphemeAndUtf16(note, Math.max(1, limit - 1))
+      .replace(/\s+\S*$/, '')
+      .trim();
+    note = (base || sliceByGraphemeAndUtf16(note, Math.max(1, limit - 1))) + '…';
     break;
   }
   return note;

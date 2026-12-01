@@ -10,6 +10,7 @@
  * Deterministic on purpose: this is the first thing a poster sees, and it should not depend on an AI call working.
  */
 import { firstNameOf, selfIntro } from './outreach-voice';
+import { humanizeCompanyName } from './referral';
 
 export interface HiringPostFacts {
   role: string;
@@ -22,13 +23,16 @@ export interface Sender {
   name: string;
   /** LinkedIn headline, turned into a spoken intro by `selfIntro`. */
   headline?: string;
+  /** True only when the candidate actually has a CV stored and ready to attach. */
+  hasCv?: boolean;
 }
 
 /** "the ML / AI Tech Intern role at QuickHyre" / "the role" — the noun phrase every message hangs off. */
 function rolePhrase(post: Pick<HiringPostFacts, 'role' | 'company'>): string {
-  if (post.role && post.company) return `the ${post.role} role at ${post.company}`;
+  const company = humanizeCompanyName(post.company);
+  if (post.role && company) return `the ${post.role} role at ${company}`;
   if (post.role) return `the ${post.role} role`;
-  if (post.company) return `the opening at ${post.company}`;
+  if (company) return `the opening at ${company}`;
   return 'the role';
 }
 
@@ -50,21 +54,21 @@ export function hiringPostDm(authorName: string, post: HiringPostFacts, sender: 
 /** Subject line a recruiter can file by: role first, then who it is from. */
 export function hiringPostEmailSubject(post: Pick<HiringPostFacts, 'role' | 'company'>, sender: Pick<Sender, 'name'>): string {
   const role = post.role || 'Open role';
-  const at = post.company ? ` at ${post.company}` : '';
+  const company = humanizeCompanyName(post.company);
+  const at = company ? ` at ${company}` : '';
   return `Application: ${role}${at}${sender.name ? ` - ${sender.name}` : ''}`;
 }
 
 /**
- * Email body for "send your CV to ..." posts. A real email, not a DM: greeting, what you are applying for, that the
- * CV is attached, one line of background, one offer, a sign-off with the name. The person attaches the CV in their
- * mail client; the drawer reminds them before they send.
+ * Email body for "send your CV to ..." posts. Only asserts "My CV is attached." when `sender.hasCv === true`.
  */
 export function hiringPostEmailBody(authorName: string, post: HiringPostFacts, sender: Sender): string {
   const intro = selfIntro(sender.headline);
+  const attachmentClause = sender.hasCv ? ' My CV is attached.' : ' Happy to share my CV on request.';
   return [
     `Hi ${firstNameOf(authorName) || 'there'},`,
     '',
-    `I saw your LinkedIn post and I'd like to apply for ${rolePhrase(post)}. My CV is attached.`,
+    `I saw your LinkedIn post and I'd like to apply for ${rolePhrase(post)}.${attachmentClause}`,
     ...(intro ? ['', `Quick background: ${intro}.`] : []),
     '',
     'Happy to do a short call or a sample task if that helps you screen.',

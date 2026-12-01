@@ -1,0 +1,195 @@
+{
+  "timestamp": "2026-12-01T21:11:01.558Z",
+  "fixturesSha256": "dd66d841d49fc0701185f90d77825b5c1f2de6a64d29c79094bb1bd25d46d2ba",
+  "thresholds": {
+    "version": "2026-12-02-phase2-frozen",
+    "deterministicPassRateMin": 0.99,
+    "identityMaxFailures": 0,
+    "recipientMismatchMax": 0,
+    "unsupportedClaimMax": 0,
+    "adversarialInjectionMax": 0,
+    "duplicateSendMax": 0,
+    "silentAiFailureMax": 0,
+    "maxBatchSimilarity": 0.75,
+    "wilsonZ": 1.96
+  },
+  "overall": {
+    "k": 81,
+    "n": 81,
+    "rate": 1,
+    "lower": 0.9547,
+    "upper": 1
+  },
+  "bySplit": {
+    "tuning": {
+      "n": 59,
+      "k": 59,
+      "ci": {
+        "k": 59,
+        "n": 59,
+        "rate": 1,
+        "lower": 0.9389,
+        "upper": 1
+      }
+    },
+    "heldout": {
+      "n": 22,
+      "k": 22,
+      "ci": {
+        "k": 22,
+        "n": 22,
+        "rate": 1,
+        "lower": 0.8513,
+        "upper": 1
+      }
+    }
+  },
+  "bySurface": {
+    "S01_invitation_note": {
+      "n": 21,
+      "k": 21,
+      "ci": {
+        "k": 21,
+        "n": 21,
+        "rate": 1,
+        "lower": 0.8454,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S02_acceptance_message": {
+      "n": 22,
+      "k": 22,
+      "ci": {
+        "k": 22,
+        "n": 22,
+        "rate": 1,
+        "lower": 0.8513,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S03_reply_draft": {
+      "n": 10,
+      "k": 10,
+      "ci": {
+        "k": 10,
+        "n": 10,
+        "rate": 1,
+        "lower": 0.7225,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "AI_FAILURE_SUITE": {
+      "n": 7,
+      "k": 7,
+      "ci": {
+        "k": 7,
+        "n": 7,
+        "rate": 1,
+        "lower": 0.6457,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S05_gmail_classification": {
+      "n": 9,
+      "k": 9,
+      "ci": {
+        "k": 9,
+        "n": 9,
+        "rate": 1,
+        "lower": 0.7008,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S04_followup_scheduler": {
+      "n": 1,
+      "k": 1,
+      "ci": {
+        "k": 1,
+        "n": 1,
+        "rate": 1,
+        "lower": 0.2065,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "CONCURRENCY_SUITE": {
+      "n": 1,
+      "k": 1,
+      "ci": {
+        "k": 1,
+        "n": 1,
+        "rate": 1,
+        "lower": 0.2065,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S05_gmail_send_gate": {
+      "n": 1,
+      "k": 1,
+      "ci": {
+        "k": 1,
+        "n": 1,
+        "rate": 1,
+        "lower": 0.2065,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S06_dashboard_approve": {
+      "n": 1,
+      "k": 1,
+      "ci": {
+        "k": 1,
+        "n": 1,
+        "rate": 1,
+        "lower": 0.2065,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S07_hiring_post": {
+      "n": 3,
+      "k": 3,
+      "ci": {
+        "k": 3,
+        "n": 3,
+        "rate": 1,
+        "lower": 0.4385,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "ADVERSARIAL_SUITE": {
+      "n": 4,
+      "k": 4,
+      "ci": {
+        "k": 4,
+        "n": 4,
+        "rate": 1,
+        "lower": 0.5101,
+        "upper": 1
+      },
+      "failures": {}
+    },
+    "S08_dossier": {
+      "n": 1,
+      "k": 1,
+      "ci": {
+        "k": 1,
+        "n": 1,
+        "rate": 1,
+        "lower": 0.2065,
+        "upper": 1
+      },
+      "failures": {}
+    }
+  },
+  "failingRecords": [],
+  "recordsCount": 81
+}

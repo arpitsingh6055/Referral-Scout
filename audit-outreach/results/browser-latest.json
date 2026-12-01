@@ -1,0 +1,280 @@
+{
+  "timestamp": "2026-12-01T21:12:24.888Z",
+  "dist": {
+    "version": "0.62.0",
+    "shortName": "Ref Scout",
+    "fileCount": 21,
+    "hashes": {
+      "apply.js": "2021bd16a76506e225061be4554261de2e2efda38b43ea25fea1b4221c16e8c4",
+      "assets/pdf.worker.min-CIqJB0yW.mjs": "1e64c8240e54735ec5913b37acd5134747799cb8c6bb3777c70adbc01232d2aa",
+      "assets/sidepanel-Bka8X_vZ.css": "5d84aa746e0321cfe2dc62812e3dd7d0d51c7017b46dac7772697465ee414a49",
+      "assets/workbench-C3Um__Sv.css": "432b200870fe39245c8664fc7b261a9bbe98ef026f0097b5b9b9e46f521d17f3",
+      "chunks/ai-budget-DeZBPRar.js": "ea855258e167b29f06f2ac32c537c9bd6947db654af590763f37e827868266e7",
+      "chunks/jobsearch-BN-pO5tr.js": "834fdb2708aedcd59330bdcaffe07d140f7fd8c621d271975103b6df727bb43d",
+      "chunks/pdf-YwugTw7Y.js": "8f279b49f5b212e72e2bbec385697bc6d41097adb0517a735a7f2983a4940b45",
+      "chunks/pdf.worker.min-v9BWBcd1.js": "be6c2e3c56367402d3b7655639119f068826ba35975c82ce93faf6cdf6cc9c88",
+      "chunks/progress-store-CqYz8cIu.js": "af48f79922a0daa1e24b78632385398488b4448326be153b6abb05217b87e7f8",
+      "chunks/toast-BR0rgyyt.js": "f63b126a67c103cba55dd4fb06d7ed624e2dd9ea1bfca6e02eb66c02ef0bc408",
+      "health.js": "738b679bc6abf0fe85d8c1d1e9778d44079d8f46d7ee071259cf08980a059185",
+      "icons/icon128.png": "ac54a0e946092f822c0bed0e41cf485212197abd077cb87440ac507fb639fa71",
+      "icons/icon16.png": "ba9b4b3717fd0b29686a6443c01e615a683d214d05cc73d2ecb1d1601aa3fc36",
+      "icons/icon32.png": "d8061d7d49cd188b7efc5571d1348c2ee61b65bcae64c9ae47c847ba350affea",
+      "icons/icon48.png": "1b64c4f5a5c266631e6bcafa66136bca45e283dd2084f83a8be9f69c44513968",
+      "manifest.json": "e2ddb32856ee7486d640c657db56b2c4bcc4d6def21327840ece873c9adfe350",
+      "service-worker.js": "66f2616ab735d8d344805a8d8b1bfd417b47d978e2af1564eb0282cb3155bd38",
+      "sidepanel.html": "ee3ebafd9d99add6d53249820e1c42ac4db09ea13207deadc1705d8b18db9f44",
+      "sidepanel.js": "2d5cec89746c776c63c8fac5c46f38dcfe54548f8e8b9a67bb27ab25b9e18e79",
+      "workbench.html": "d5f9ac98c268ad3b32268bd0146879627ba811c9d654b3e5bc75be746bf142a6",
+      "workbench.js": "df10284015708cb11d2c2f67d42957daa47f8f91e0a793ad1f0263b798878aa4"
+    }
+  },
+  "browsersTested": [
+    "chrome",
+    "edge"
+  ],
+  "overall": {
+    "k": 16,
+    "n": 16,
+    "rate": 1,
+    "lower": 0.8064,
+    "upper": 1
+  },
+  "perBrowser": {
+    "chrome": {
+      "exe": "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "total": 8,
+      "passed": 8,
+      "checks": [
+        {
+          "id": "B01-chrome",
+          "surface": "B_linkedin_connect",
+          "ok": true,
+          "res": {
+            "requestId": "b61a7275-d00c-43ed-83c9-8ee6e0308a97",
+            "ok": true,
+            "data": {
+              "state": "pending",
+              "noteSent": true
+            }
+          },
+          "sentInvites": [
+            {
+              "url": "https://www.linkedin.com/in/ananya-sharma-rp/",
+              "note": "Hi Ananya, I’m Arpit, exploring PM roles at Razorpay. Would value connecting!",
+              "noteSent": true,
+              "button": "Send"
+            }
+          ]
+        },
+        {
+          "id": "B02-chrome",
+          "surface": "B_linkedin_connect_require_halt",
+          "ok": true,
+          "res": {
+            "requestId": "312afdb1-c687-48db-962b-6ba45e9c478b",
+            "ok": false,
+            "error": "HALT: LinkedIn is not offering a note field (free accounts get only a few notes a month). No invitation was sent. Switch notes to “when available” to keep going without them."
+          },
+          "sentInvites": []
+        },
+        {
+          "id": "B03a-chrome",
+          "surface": "B_linkedin_shadow_message",
+          "ok": true,
+          "res": {
+            "requestId": "553f99e9-1c36-49ef-999f-4db94fe03ca0",
+            "ok": true,
+            "data": {
+              "state": "messaged"
+            }
+          },
+          "sentMsgs": [
+            {
+              "to": "Rohan Malhotra",
+              "text": "Hi Rohan, I am applying for PM Intern at PhonePe. Could we chat?",
+              "at": 1796159474277
+            }
+          ]
+        },
+        {
+          "id": "B03b-chrome",
+          "surface": "B_linkedin_window_clash",
+          "ok": true,
+          "res": {
+            "requestId": "83cb0c9c-871d-4a59-8ec1-0550e4e7ab09",
+            "ok": false,
+            "error": "More than one LinkedIn message window matched this person, so it was not clear which one to use. Nothing was sent."
+          },
+          "sentMsgs": []
+        },
+        {
+          "id": "B04a-chrome",
+          "surface": "B_gmail_wrong_chip_guard",
+          "ok": true,
+          "res": {
+            "requestId": "87a5fbee-4f53-4ade-a290-5143145ce7f3",
+            "ok": false,
+            "error": "The recipient in Gmail is wrong.person@evil.com, not ananya@razorpay.com. Nothing was sent."
+          },
+          "gmailSentWrong": []
+        },
+        {
+          "id": "B04b-chrome",
+          "surface": "B_gmail_signature_compose",
+          "ok": true,
+          "res": {
+            "requestId": "a254dfa4-8b01-470a-8b77-255d7cdfa242",
+            "ok": true,
+            "data": {
+              "sent": true,
+              "evidence": "Message sent. Undo View message"
+            }
+          },
+          "gmailSentSig": [
+            {
+              "chips": [
+                "ananya@razorpay.com"
+              ],
+              "toRaw": "",
+              "sub": "PM Intern referral",
+              "body": "Hi Ananya, applying for PM Intern.",
+              "at": 1796159498282
+            }
+          ]
+        },
+        {
+          "id": "B05a-chrome",
+          "surface": "B_chatgpt_dom",
+          "ok": true,
+          "res": {
+            "ok": true,
+            "text": "{\"text\":\"Hi Ananya, exploring PM Intern at Razorpay. Happy to connect.\"}"
+          }
+        },
+        {
+          "id": "B05b-chrome",
+          "surface": "B_chatgpt_rate_limit",
+          "ok": true
+        }
+      ]
+    },
+    "edge": {
+      "exe": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+      "total": 8,
+      "passed": 8,
+      "checks": [
+        {
+          "id": "B01-edge",
+          "surface": "B_linkedin_connect",
+          "ok": true,
+          "res": {
+            "requestId": "0bc42ec3-7804-4b1e-877e-b71d3cd85e32",
+            "ok": true,
+            "data": {
+              "state": "pending",
+              "noteSent": true
+            }
+          },
+          "sentInvites": [
+            {
+              "url": "https://www.linkedin.com/in/ananya-sharma-rp/",
+              "note": "Hi Ananya, I’m Arpit, exploring PM roles at Razorpay. Would value connecting!",
+              "noteSent": true,
+              "button": "Send"
+            }
+          ]
+        },
+        {
+          "id": "B02-edge",
+          "surface": "B_linkedin_connect_require_halt",
+          "ok": true,
+          "res": {
+            "requestId": "9687e5a5-eca4-47c5-beaf-ffc70d9190be",
+            "ok": false,
+            "error": "HALT: LinkedIn is not offering a note field (free accounts get only a few notes a month). No invitation was sent. Switch notes to “when available” to keep going without them."
+          },
+          "sentInvites": []
+        },
+        {
+          "id": "B03a-edge",
+          "surface": "B_linkedin_shadow_message",
+          "ok": true,
+          "res": {
+            "requestId": "8d3cd1ed-7144-469b-9f40-7826b541f0f2",
+            "ok": true,
+            "data": {
+              "state": "messaged"
+            }
+          },
+          "sentMsgs": [
+            {
+              "to": "Rohan Malhotra",
+              "text": "Hi Rohan, I am applying for PM Intern at PhonePe. Could we chat?",
+              "at": 1796159515864
+            }
+          ]
+        },
+        {
+          "id": "B03b-edge",
+          "surface": "B_linkedin_window_clash",
+          "ok": true,
+          "res": {
+            "requestId": "76992db0-0fa9-4d35-8c5d-5c07825c62d3",
+            "ok": false,
+            "error": "More than one LinkedIn message window matched this person, so it was not clear which one to use. Nothing was sent."
+          },
+          "sentMsgs": []
+        },
+        {
+          "id": "B04a-edge",
+          "surface": "B_gmail_wrong_chip_guard",
+          "ok": true,
+          "res": {
+            "requestId": "7101a6bd-6f9d-4790-9a6e-cfbf1b4d4d7f",
+            "ok": false,
+            "error": "The recipient in Gmail is wrong.person@evil.com, not ananya@razorpay.com. Nothing was sent."
+          },
+          "gmailSentWrong": []
+        },
+        {
+          "id": "B04b-edge",
+          "surface": "B_gmail_signature_compose",
+          "ok": true,
+          "res": {
+            "requestId": "1b757f67-9cd5-4843-8dfa-5c1d9d6a66ff",
+            "ok": true,
+            "data": {
+              "sent": true,
+              "evidence": "Message sent. Undo View message"
+            }
+          },
+          "gmailSentSig": [
+            {
+              "chips": [
+                "ananya@razorpay.com"
+              ],
+              "toRaw": "",
+              "sub": "PM Intern referral",
+              "body": "Hi Ananya, applying for PM Intern.",
+              "at": 1796159540000
+            }
+          ]
+        },
+        {
+          "id": "B05a-edge",
+          "surface": "B_chatgpt_dom",
+          "ok": true,
+          "res": {
+            "ok": true,
+            "text": "{\"text\":\"Hi Ananya, exploring PM Intern at Razorpay. Happy to connect.\"}"
+          }
+        },
+        {
+          "id": "B05b-edge",
+          "surface": "B_chatgpt_rate_limit",
+          "ok": true
+        }
+      ]
+    }
+  }
+}

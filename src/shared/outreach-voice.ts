@@ -89,7 +89,49 @@ export function selfIntro(headline: string | undefined, maxWords = 16): string {
   return parts.join(', ');
 }
 
-export const firstNameOf = (name: string): string => name.trim().split(/\s+/)[0] ?? '';
+const HONORIFIC_RE = /^(?:dr|mr|mrs|ms|miss|prof|mx|sir|madam|er|ca|adv|col|maj|capt|lt|hon)\.?$/i;
+const CREDENTIAL_STOP_RE = /^(?:ph\.?d|md|mbbs|mba|pgdm|pmp|cfa|cpa|iim|iit|xlri|isb|ex|she|he|they)$/i;
+
+/**
+ * Extracts a clean, human-readable given/preferred name for greetings:
+ * strips honorifics ("Dr.", "Prof.", "Ms."), leading emojis/symbols, comma-credentials,
+ * leading single-letter initials ("A. K. Verma" -> "Verma"), and normalizes ALL-CAPS names.
+ */
+export function firstNameOf(name: string): string {
+  const beforeComma =
+    String(name ?? '')
+      .replace(/\([^)]*\)/g, ' ')
+      .split(',')[0] ?? '';
+  const cleaned = beforeComma
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u200D\uFE0F]/gu, ' ')
+    .replace(/[|•·*~`"“”'<>]/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+
+  const tokens = cleaned
+    .split(/\s+/)
+    .map(t => t.replace(/^[^A-Za-z\u00C0-\u024F]+|[^A-Za-z\u00C0-\u024F.-]+$/g, ''))
+    .filter(Boolean);
+
+  // Drop leading honorifics ("Dr.", "Prof.", "MS.", etc.) and trailing periodless initials/suffixes.
+  let idx = 0;
+  while (idx < tokens.length && HONORIFIC_RE.test(tokens[idx]!)) idx++;
+  const remaining = tokens.slice(idx);
+  if (!remaining.length) return '';
+
+  // Skip leading bare single-letter initials ("A.", "K.") if a full name token follows ("A. K. Verma" -> "Verma").
+  const nonInitial = remaining.find(t => {
+    const alpha = t.replace(/[^A-Za-z\u00C0-\u024F]/g, '');
+    return alpha.length >= 2 && !CREDENTIAL_STOP_RE.test(alpha);
+  });
+  let chosen = (nonInitial ?? remaining[0]!).replace(/\.+$/, '');
+
+  // Convert ALL-CAPS tokens ("RAHUL", "KAVITA") to Title Case while preserving mixed-case ("McKinsey", "DeShawn").
+  if (chosen.length >= 2 && chosen === chosen.toUpperCase() && chosen !== chosen.toLowerCase()) {
+    chosen = chosen.charAt(0).toUpperCase() + chosen.slice(1).toLowerCase();
+  }
+  return chosen;
+}
 
 /** Phrases that mark a draft as written by a tool. Shared by the prompts and by the tests that guard the templates. */
 export const TOOL_PHRASES = [

@@ -3,6 +3,9 @@ import { suggestSpecializationsFromProfile } from '../shared/seeker';
 import { sameJob } from '../shared/jobsearch';
 import { extractJson } from '../parsers/json';
 import { replyPrompt } from '../shared/referral';
+import { validateOutboundMessage } from '../shared/outreach-validator';
+import { firstNameOf } from '../shared/outreach-voice';
+import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
 import { z } from 'zod';
 import {
   feedContextMessage,
@@ -430,8 +433,29 @@ export function registerNetworkMessages(): void {
             }
           return '';
         };
-        const text = z.string().trim().min(5).parse(pickReply(answer).slice(0, 1500));
-        return { ok: true, text };
+        const rawText = z.string().trim().min(5).parse(pickReply(answer).slice(0, 1500));
+        const allowedUrls = [directJob?.url, ...topMatched.map(j => j.url)].filter((u): u is string => !!u);
+        const validated = validateOutboundMessage(rawText, {
+          surface: 'thread_reply_ai',
+          maxChars: 1500,
+          allowLinks: allowedUrls.length > 0,
+          ...(allowedUrls.length ? { allowedUrls } : {}),
+          allowAttachmentClaim: includeCv ?? !analysis.cvSharedInChat,
+          rejectToolPhrases: true,
+        });
+        void appendOutreachWhy({
+          surface: 'thread_reply_ai',
+          recipientKey: anonymizeRecipientKey(person?.url ?? thread.data.name),
+          ok: validated.ok,
+          fallbackUsed: false,
+          checksPassed: validated.checksPassed,
+          reasons: validated.reasons,
+          graphemes: validated.cleaned.length,
+        });
+        if (!validated.ok) {
+          throw new Error(`Reply draft blocked by safety checks (${validated.reasons[0] ?? 'invalid draft'}).`);
+        }
+        return { ok: true, text: validated.cleaned };
       })()
         .then(respond)
         .catch((error: unknown) =>
@@ -540,7 +564,8 @@ export function registerNetworkMessages(): void {
       void (async (): Promise<FeedUserContext> => {
         const [s, camp] = await Promise.all([getNetwork(), activeCampaign().catch(() => null)]);
         const rawName = (s.profile?.name ?? '').trim();
-        const firstName = rawName.split(/\s+/)[0] ?? '';
+        const firstName = firstNameOf(rawName) || rawName.split(/\s+/)[0] || '';
+        const hasCv = Boolean(s.cv?.name || s.cv?.text?.trim());
         const headline = s.profile?.headline && !/^verify\b|verification/i.test(s.profile.headline) ? s.profile.headline.trim() : '';
         const targetRoles = [
           ...new Set(
@@ -614,6 +639,7 @@ export function registerNetworkMessages(): void {
           targetRoles,
           skills,
           fresherHint,
+          hasCv,
           savedPosts,
           contactsByUrl,
         };
@@ -1032,20 +1058,56 @@ export function registerNetworkMessages(): void {
           await chrome.alarms.create('network-tick', { periodInMinutes: 1 });
         }
         if (req.action === 'approve') {
-          // Approving never blocks: the message joins a short send queue and outreach sends it in turn, a few seconds apart.
+          // Approving validates every draft against placeholders, links, length caps & identity before entering send queue.
           await updateNetwork(s => {
             const waiting = s.contacts.filter(
               p => p.state === 'review' && p.approvalKind && !p.approved && (req.url === '*' || p.url === req.url),
             );
             if (!waiting.length) throw new Error('There is no message waiting for approval here.');
+            let approvedCount = 0;
+            const rejectedNames: string[] = [];
             for (const p of waiting) {
+              const isConnect = p.approvalKind === 'connect';
+              const body = isConnect ? (p.invitationNote ?? '') : (p.message ?? '');
+              const job = p.referralJob ? s.referralJobs?.find(j => j.url === p.referralJob) : undefined;
+              const check = validateOutboundMessage(body, {
+                surface: isConnect ? 'approve_invitation' : 'approve_message',
+                maxChars: isConnect ? 200 : 2000,
+                allowLinks: !isConnect && !!job,
+                ...(!isConnect && job?.url ? { allowedUrls: [job.url] } : {}),
+                allowAttachmentClaim: false,
+                recipientName: p.name,
+                rejectToolPhrases: false,
+              });
+              void appendOutreachWhy({
+                surface: isConnect ? 'approve_invitation' : 'approve_message',
+                recipientKey: anonymizeRecipientKey(p.url),
+                ok: check.ok,
+                fallbackUsed: false,
+                checksPassed: check.checksPassed,
+                reasons: check.reasons,
+                graphemes: check.cleaned.length,
+              });
+              if (!check.ok) {
+                if (req.url !== '*') throw new Error(check.reasons[0] ?? 'Draft failed validation before approval.');
+                p.state = 'attention';
+                p.reason = `Held from approval: ${check.reasons[0] ?? 'failed validation'}`;
+                rejectedNames.push(p.name);
+                continue;
+              }
+              if (isConnect) p.invitationNote = check.cleaned;
+              else p.message = check.cleaned;
               p.approved = true;
               p.reason = 'Approved. It will be sent in turn, a few seconds after the previous one.';
+              approvedCount++;
+            }
+            if (!approvedCount && rejectedNames.length) {
+              throw new Error(`No draft passed validation (${rejectedNames.join(', ')} moved to Attention).`);
             }
             s.status =
-              waiting.length === 1
-                ? `Approved for ${waiting[0]!.name}. Sending shortly.`
-                : `${waiting.length} messages approved. They are sent one after another.`;
+              approvedCount === 1
+                ? `Approved for ${waiting.find(w => w.approved)?.name ?? waiting[0]!.name}. Sending shortly.`
+                : `${approvedCount} messages approved.${rejectedNames.length ? ` ${rejectedNames.length} held for edits.` : ' They are sent one after another.'}`;
             return s;
           });
           void updateNetwork(s => {
@@ -1101,10 +1163,27 @@ export function registerNetworkMessages(): void {
                     : forMessage
                       ? introduction(s, p, s.profile.name)
                       : renderNote(s.settings ?? defaultSettings, s.target, p, s.profile.name);
-            if (!forMessage && text.length > 200)
-              throw new Error(`LinkedIn allows 200 characters in an invitation note; this is ${text.length}.`);
-            if (forMessage) p.message = text;
-            else p.invitationNote = text;
+            const check = validateOutboundMessage(text, {
+              surface: req.action,
+              maxChars: forMessage ? 2000 : 200,
+              allowLinks: forMessage && !!job,
+              ...(forMessage && job?.url ? { allowedUrls: [job.url] } : {}),
+              allowAttachmentClaim: false,
+              recipientName: p.name,
+              rejectToolPhrases: false,
+            });
+            if (!check.ok) throw new Error(check.reasons[0] ?? 'Edited message failed safety checks.');
+            if (forMessage) p.message = check.cleaned;
+            else p.invitationNote = check.cleaned;
+            void appendOutreachWhy({
+              surface: req.action,
+              recipientKey: anonymizeRecipientKey(p.url),
+              ok: true,
+              fallbackUsed: req.action === 'templateDraft',
+              checksPassed: check.checksPassed,
+              reasons: [],
+              graphemes: check.cleaned.length,
+            });
             return s;
           });
         if (req.action === 'askReferral')

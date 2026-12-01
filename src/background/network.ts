@@ -74,6 +74,8 @@ import { extractJson } from '../parsers/json';
 import { networkCommand, networkTab, closeWorkWindow, readPagesInParallel, PARALLEL_PAGES } from './network-browser';
 import { paceMultiplier } from './memory-governor';
 import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai';
+import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
+import { validateOutboundMessage } from '../shared/outreach-validator';
 import { rankBatchesFor, perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
 import { publishActiveMission } from '../shared/progress-store';
@@ -1510,6 +1512,69 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
               () => prepareIntroduction(fresh, p, signal),
               () => introduction(fresh, p, me),
             );
+
+  // Validate ALL outbound drafts identically before entering review/approved/send (AI, job, wording, or template).
+  const candidateBody = kind === 'connect' ? (p.invitationNote ?? '') : p.message;
+  if (kind === 'message' || settings.noteMode !== 'none') {
+    const check = validateOutboundMessage(candidateBody, {
+      surface: kind === 'connect' ? 'process_invitation' : 'process_message',
+      maxChars: kind === 'connect' ? 200 : 2000,
+      allowLinks: kind === 'message' && !!job,
+      ...(kind === 'message' && job?.url ? { allowedUrls: [job.url] } : {}),
+      allowAttachmentClaim: false,
+      rejectToolPhrases: settings.aiMode === 'chatgpt' && !wording,
+    });
+    if (check.ok) {
+      if (kind === 'connect') p.invitationNote = check.cleaned;
+      else p.message = check.cleaned;
+      void appendOutreachWhy({
+        surface: kind === 'connect' ? 'process_invitation' : 'process_message',
+        recipientKey: anonymizeRecipientKey(p.url),
+        ok: true,
+        fallbackUsed: false,
+        checksPassed: check.checksPassed,
+        reasons: [],
+        graphemes: check.cleaned.length,
+      });
+    } else {
+      const safeFallback =
+        kind === 'connect'
+          ? job
+            ? fitNote(referralNote(job, p, me, 200, fresh.profile?.headline))
+            : renderNote(settings, fresh.target, p, me)
+          : job
+            ? referralAsk(job, p, me, !p.direct, fresh.profile?.headline)
+            : p.direct
+              ? directMessage(fresh, p, me, fresh.profile?.headline)
+              : introduction(fresh, p, me);
+      const recheck = validateOutboundMessage(safeFallback, {
+        surface: kind === 'connect' ? 'process_invitation_fallback' : 'process_message_fallback',
+        maxChars: kind === 'connect' ? 200 : 2000,
+        allowLinks: kind === 'message' && !!job,
+        ...(kind === 'message' && job?.url ? { allowedUrls: [job.url] } : {}),
+        allowAttachmentClaim: false,
+        recipientName: p.name,
+        rejectToolPhrases: false,
+      });
+      void appendOutreachWhy({
+        surface: kind === 'connect' ? 'process_invitation' : 'process_message',
+        recipientKey: anonymizeRecipientKey(p.url),
+        ok: recheck.ok,
+        fallbackUsed: true,
+        checksPassed: recheck.checksPassed,
+        reasons: check.reasons,
+        graphemes: recheck.cleaned.length,
+      });
+      if (!recheck.ok) {
+        p.state = 'attention';
+        p.reason = `Draft failed safety validation (${check.reasons[0] ?? recheck.reasons[0] ?? 'invalid text'}). Edit manually before sending.`;
+        await saveContact(p);
+        return;
+      }
+      if (kind === 'connect') p.invitationNote = recheck.cleaned;
+      else p.message = recheck.cleaned;
+    }
+  }
   // A direct message to someone already in your network always waits for your approval, whatever the follow-up
   // setting: messaging an existing connection is higher-stakes than a note or a post-acceptance follow-up.
   const review = kind === 'connect' ? settings.outreachMode === 'review' : p.direct ? true : settings.followupMode === 'review';

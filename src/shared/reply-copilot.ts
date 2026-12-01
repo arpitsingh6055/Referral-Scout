@@ -14,6 +14,9 @@ export const REPLY_INTENTS = [
 export type ReplyIntent = (typeof REPLY_INTENTS)[number];
 export type ReplyTweak = 'shorter' | 'warmer';
 
+import { firstNameOf } from './outreach-voice';
+import { sanitizeEntityText } from './outreach-validator';
+
 export interface ReplyMessage {
   mine: boolean;
   text: string;
@@ -138,7 +141,7 @@ const AGREED_RE =
 const REDIRECT_RE =
   /\b(?:reach\s+out\s+to|contact|connect\s+with|message|write\s+to|careers?\s*(?:page|portal|site)|apply\s+(?:on|via|through|at))\b/i;
 const DECLINE_RE =
-  /\b(?:no\s+(?:openings?|vacancies|roles)|not\s+hiring|currently\s+(?:full|frozen|paused)|position\s+(?:has\s+been\s+)?filled|already\s+(?:referred|submitted)|can'?t\s+(?:help|refer)|cannot\s+(?:help|refer))\b/i;
+  /\b(?:no\s+(?:openings?|vacancies|roles)|not\s+hiring|currently\s+(?:full|frozen|paused)|position\s+(?:has\s+been\s+)?filled|already\s+(?:referred|submitted)|can'?t\s+(?:help|refer)|cannot\s+(?:help|refer)|koi\s+opening\s+nahi|abhi\s+hiring\s+nahi|vacancy\s+nahi|position\s+filled)\b/i;
 
 /** Analyzes live messages and metadata to produce stage-aware pills, wait warnings, and prompt signals. */
 export function analyzeThreadState(
@@ -266,7 +269,16 @@ export function fallbackReply(input: {
   tweak?: ReplyTweak | undefined;
 }): string {
   const { firstName, company, intent, job, cvSharedInChat, includeCv, tweak } = input;
-  const co = company || job?.company || '';
+  const cleanFirst = firstNameOf(firstName) || firstName.trim() || 'there';
+  const rawCo = company || job?.company || '';
+  const co = sanitizeEntityText(rawCo)
+    .replace(/\s*\([^)]*\)/g, ' ')
+    .replace(
+      /[,.]?\s*\b(?:private\s+limited|pvt\.?\s*ltd\.?|limited|ltd\.?|inc\.?|incorporated|llc|llp|corp\.?|corporation|gmbh|technologies|solutions|services|logistics)\b\.?$/gi,
+      '',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
   const at = co ? ` at ${co}` : '';
   const rolePhrase = job ? `the ${job.title} role${at}` : `openings${at}`;
   const idPart = job?.id ? ` (job ${job.id})` : '';
@@ -277,25 +289,25 @@ export function fallbackReply(input: {
 
   switch (intent) {
     case 'Share Job Link / ID':
-      if (job) return `Thanks ${firstName}. It's ${rolePhrase}${idPart}.${cv}${link}`;
-      return `Thanks ${firstName}. It's the [role title]${at}: [job link].${cv}`;
+      if (job) return `Thanks ${cleanFirst}. It's ${rolePhrase}${idPart}.${cv}${link}`;
+      return `Thanks ${cleanFirst}, I'll share the exact role details and link right away.${cv}`;
 
     case 'Ask Who to Contact':
       return shorter
         ? `Who handles hiring for ${job ? job.title : 'this team'}${at}?`
-        : `${warmer ? `Thanks for getting back, ${firstName}.` : `Thanks ${firstName}.`} Do you know who handles hiring for ${rolePhrase}? Happy to reach out to them directly.`;
+        : `${warmer ? `Thanks for getting back, ${cleanFirst}.` : `Thanks ${cleanFirst}.`} Do you know who handles hiring for ${rolePhrase}? Happy to reach out to them directly.`;
 
     case 'Gentle Follow-up':
       return shorter
-        ? `Hi ${firstName}, one more on ${rolePhrase}: is there someone else I should ask?`
-        : `Hi ${firstName}, one more on ${rolePhrase}${idPart}. If a referral isn't possible, is there someone on the team I could talk to instead?`;
+        ? `Hi ${cleanFirst}, one more on ${rolePhrase}: is there someone else I should ask?`
+        : `Hi ${cleanFirst}, one more on ${rolePhrase}${idPart}. If a referral isn't possible, is there someone on the team I could talk to instead?`;
 
     case 'Thank & Close':
-      return warmer ? `Thanks a lot, ${firstName}. Really appreciate you taking the time.` : `Thanks ${firstName}, appreciate it.`;
+      return warmer ? `Thanks a lot, ${cleanFirst}. Really appreciate you taking the time.` : `Thanks ${cleanFirst}, appreciate it.`;
 
     case 'Ask for Referral':
     default:
       if (shorter) return `Would you be open to referring me for ${rolePhrase}${idPart}?${cv}${link}`;
-      return `${warmer ? `Good to connect, ${firstName}. ` : ''}I'm applying for ${rolePhrase}${idPart}. Would you be open to referring me, or pointing me to whoever's hiring?${cv}${link}`;
+      return `${warmer ? `Good to connect, ${cleanFirst}. ` : ''}I'm applying for ${rolePhrase}${idPart}. Would you be open to referring me, or pointing me to whoever's hiring?${cv}${link}`;
   }
 }

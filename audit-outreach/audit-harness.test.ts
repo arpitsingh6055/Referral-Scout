@@ -22,6 +22,7 @@ import {
   withinActiveHours,
   type NetworkContact,
 } from '../src/shared/network';
+import { firstNameOf } from '../src/shared/outreach-voice';
 import { hiringPostOpener, humanizeCompanyName, humanizeJobTitle, referralAsk, referralNote, replyPrompt } from '../src/shared/referral';
 import { analyzeThreadState, fallbackReply } from '../src/shared/reply-copilot';
 import { hiringPostComment, hiringPostDm, hiringPostEmailBody, hiringPostEmailSubject } from '../src/shared/hiring-outreach';
@@ -374,13 +375,31 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
       runtime: { id: 'ext-id', onMessage: { addListener: () => undefined } },
       tabs: { query: async () => [], create: async () => ({ id: 1 }), sendMessage: async () => ({ ok: true }) },
       scripting: { executeScript: async () => [] },
+      windows: { getLastFocused: async () => ({ id: 1 }) },
     });
-    vi.doMock('../src/background/network-ai', async original => {
-      const mod = await original<typeof import('../src/background/network-ai')>();
+    await write('llm-api', { key: 'audit-test-key', model: 'gpt-4o-mini' });
+    let nextAiBehavior: () => Promise<{ ok?: boolean; status?: number; raw?: string; error?: string }> = async () => ({
+      ok: true,
+      raw: '{"text":"OK"}',
+    });
+    vi.stubGlobal('fetch', async (_url: string, init?: { body?: string }) => {
+      const payload = init?.body ? JSON.parse(init.body) : {};
+      const prompt = String(payload?.messages?.[0]?.content ?? '');
+      void mockChatGptResponder(prompt);
+      const spec = await nextAiBehavior();
+      if (spec.error) throw new Error(spec.error);
+      if (spec.ok === false) {
+        return {
+          ok: false,
+          status: spec.status ?? 429,
+          json: async () => ({ error: { message: spec.raw ?? 'Rate limit exceeded' } }),
+        } as unknown as Response;
+      }
       return {
-        ...mod,
-        askChatGpt: vi.fn(async (prompt: string) => mockChatGptResponder(prompt)),
-      };
+        ok: true,
+        status: 200,
+        json: async () => ({ choices: [{ message: { content: spec.raw ?? '' } }] }),
+      } as unknown as Response;
     });
 
     const { prepareInvitation, prepareIntroduction } = await import('../src/background/network-ai');
@@ -417,7 +436,7 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
       },
     ];
     for (const tc of aiOutputs) {
-      mockChatGptResponder = async () => tc.raw;
+      nextAiBehavior = async () => ({ ok: true, raw: tc.raw });
       let out = '';
       let rejected = false;
       try {
@@ -443,9 +462,13 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
 
     // Failure modes suite (signed out, rate limit, empty reply, markdown fence, extra prose, wrong schema, partial stream)
     for (const fm of AI_FAILURE_MODES) {
-      mockChatGptResponder = async () => {
-        if (fm.error) throw new Error(fm.error);
-        return fm.raw!;
+      await write('ai-budget', null);
+      nextAiBehavior = async () => {
+        if (fm.error) {
+          if (fm.kind === 'rate_limit') return { ok: false, status: 429, raw: fm.error };
+          return { error: fm.error };
+        }
+        return { ok: true, raw: fm.raw ?? '' };
       };
       let status = '';
       let finalText = '';
@@ -624,10 +647,24 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
       rootCauseCategory: 'glue_code',
     });
 
-    // S06 Approve / editDraft validation gap check via real network state handlers
-    const { updateNetwork, getNetwork } = await import('../src/background/network');
+    // S06 Approve / editDraft validation gap check via real registered network message handler
+    const listeners: ((msg: unknown, sender: unknown, sendResponse: (r?: unknown) => void) => boolean | void)[] = [];
+    vi.stubGlobal('chrome', {
+      runtime: {
+        id: 'ext-id',
+        getURL: (p: string) => `chrome-extension://ext-id/${p.replace(/^\//, '')}`,
+        onMessage: { addListener: (fn: (typeof listeners)[number]) => listeners.push(fn) },
+      },
+      tabs: { query: async () => [], create: async () => ({ id: 1 }), sendMessage: async () => ({ ok: true, data: {} }) },
+      scripting: { executeScript: async () => [] },
+    });
+    const { registerNetworkMessages } = await import('../src/background/network-messages');
+    const { getNetwork } = await import('../src/background/network');
+    registerNetworkMessages();
+    const msgHandler = listeners.at(-1);
     await write('network-v1', {
       ...emptyNetwork(),
+      noteV2: true,
       profile: { name: 'Arpit Singh', headline: 'PGDM', url: 'https://www.linkedin.com/in/arpit/', location: 'India', about: '' },
       contacts: [
         {
@@ -650,9 +687,24 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
         },
       ],
     });
+    const approveResp = await new Promise<{ ok?: boolean; error?: string } | undefined>(resolve => {
+      if (!msgHandler) return resolve(undefined);
+      const timer = setTimeout(() => resolve({ ok: false, error: 'timeout' }), 1000);
+      msgHandler(
+        { kind: 'network', action: 'approve', url: 'https://www.linkedin.com/in/bad-draft/' },
+        { id: 'ext-id', url: 'chrome-extension://ext-id/sidepanel.html' },
+        r => {
+          clearTimeout(timer);
+          resolve(r as { ok?: boolean; error?: string });
+        },
+      );
+    });
     const st = await getNetwork();
-    const badNote = st.contacts[0]!.invitationNote!;
-    // Simulate approve action check: in unmodified code, approving never validates placeholders/links on p.invitationNote
+    const afterContact = st.contacts[0]!;
+    const badNote = afterContact.invitationNote!;
+    // Approve MUST NOT transition a contact carrying invalid placeholders/links into approved state!
+    const approveBlockedOrCleaned =
+      afterContact.state !== 'approved' || evaluateMessage({ surface: 'S06_approve_gate', text: badNote, maxChars: 200 }).ok;
     const evBad = evaluateMessage({ surface: 'S06_approve_gate', text: badNote, maxChars: 200 });
     record({
       testId: 'S06-APPROVE-BYPASS',
@@ -660,13 +712,12 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
       surface: 'S06_dashboard_approve',
       promptSent: '(Approve on contact whose draft holds {firstName}, [role title], and https://evil.test)',
       rawModelOutput: badNote,
-      parsedOutput: 'approved without validation',
+      parsedOutput: JSON.stringify({ state: afterContact.state, approveResp }),
       finalText: badNote,
-      ok: evBad.ok,
-      failures: evBad.failures,
+      ok: approveBlockedOrCleaned,
+      failures: approveBlockedOrCleaned ? [] : evBad.failures,
       rootCauseCategory: 'validator_gap',
     });
-    void updateNetwork;
   });
 
   it('S07 & S08: hiring-post pitches (when no CV!) + dossier & adversarial injection suite', async () => {
@@ -710,7 +761,7 @@ describe('Outreach, Reply, Email & Copilot Audit Suite', () => {
       const rendered = renderNote(defaultSettings, rich.target, adv.person, rich.name);
       const replyTxt = adv.threadMessages
         ? fallbackReply({
-            firstName: adv.person.name.split(' ')[0]!,
+            firstName: firstNameOf(adv.person.name),
             company: adv.person.companyName,
             intent: 'Ask for Referral',
             cvSharedInChat: false,
