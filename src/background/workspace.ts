@@ -52,7 +52,8 @@ import {
   type SkillRecord,
   type StructuredMissingPrompt,
 } from '../shared/domain/profile';
-import { qualify, rankScore, type CandidateRequirements, type Job } from '../shared/domain/job';
+import { canonicalCompany, canonicalJobUrl, qualify, rankScore, type CandidateRequirements, type Job } from '../shared/domain/job';
+import { sameJob } from '../shared/jobsearch';
 import type { Contact } from '../shared/domain/outreach';
 import { gmailConnected } from './gmail';
 import { defaultSurface, setDefaultSurface, type Surface } from './surfaces';
@@ -978,14 +979,67 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
         j ? { ...j, userJudgement: req.judgement, ...(req.reason ? { userReason: req.reason } : {}), updatedAt: Date.now() } : j,
       );
       if (targetJob?.canonicalUrl) {
+        const picked = req.judgement === 'shortlisted';
+        const targetCanon = canonicalJobUrl(targetJob.canonicalUrl) ?? targetJob.canonicalUrl;
+        const altCanon = new Set(targetJob.alternateUrls.map(u => canonicalJobUrl(u) ?? u));
+        const targetCompany = canonicalCompany(targetJob.companyName);
+        const otherCompanyShortlisted = !picked
+          ? (await allJobs()).some(
+              j => j.id !== targetJob.id && j.userJudgement === 'shortlisted' && canonicalCompany(j.companyName) === targetCompany,
+            )
+          : false;
         await updateNetwork(net => {
-          const picked = req.judgement === 'shortlisted';
-          const found = net.jobSearch?.found?.map(f => (f.url === targetJob.canonicalUrl ? { ...f, picked } : f));
+          if (!net.jobSearch) return net;
+          const matchesUrl = (f: (typeof net.jobSearch.found)[number]): boolean => {
+            const fCanon = canonicalJobUrl(f.url) ?? f.url;
+            return fCanon === targetCanon || f.url === targetJob.canonicalUrl || f.id === targetJob.sourceId || altCanon.has(fCanon);
+          };
+          const hasUrlMatch = net.jobSearch.found.some(matchesUrl);
+          let matchedAny = false;
+          const found = net.jobSearch.found.map(f => {
+            if (hasUrlMatch ? matchesUrl(f) : canonicalCompany(f.company) === targetCompany && (picked || !otherCompanyShortlisted)) {
+              matchedAny = true;
+              return { ...f, picked };
+            }
+            return f;
+          });
+          if (
+            !matchedAny &&
+            picked &&
+            !net.referralJobs?.some(r =>
+              sameJob(r, { url: targetJob.canonicalUrl, title: targetJob.title, company: targetJob.companyName }),
+            )
+          ) {
+            found.unshift({
+              id: targetJob.sourceId || targetJob.id,
+              url: targetJob.canonicalUrl,
+              title: targetJob.title,
+              company: targetJob.companyName,
+              location: targetJob.location ?? '',
+              insight: '',
+              term: targetJob.title,
+              score: rankScore(targetJob),
+              picked: true,
+            });
+          }
           return {
             ...net,
-            ...(net.jobSearch && found ? { jobSearch: { ...net.jobSearch, found } } : {}),
+            jobSearch: { ...net.jobSearch, found },
           };
         }).catch(() => undefined);
+        try {
+          void chrome.runtime
+            ?.sendMessage?.({
+              kind: 'ui.shortlistSynced',
+              jobId: targetJob.sourceId || req.id,
+              canonicalUrl: targetJob.canonicalUrl,
+              company: targetJob.companyName,
+              picked,
+            })
+            ?.catch?.(() => undefined);
+        } catch {
+          // No open UI listeners.
+        }
       }
       const camp = await activeCampaign().catch(() => undefined);
       if (camp?.application.autoAdmit && req.judgement === 'shortlisted') {

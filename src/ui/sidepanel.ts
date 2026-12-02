@@ -30,7 +30,7 @@ import {
 } from './core';
 import { runStatus, usage, journey, meter, tick, live, readyToContact, runSummaryCard } from './live';
 import { welcome, buildSetup } from './setup';
-import { buildSaved, buildReferrals, jobChooser } from './jobs';
+import { buildSaved, buildReferrals, jobChooser, syncChosenFromExternal } from './jobs';
 import { buildPeople } from './people';
 import { buildActivity } from './activity';
 import { applyHome, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
@@ -757,8 +757,8 @@ function render(s: NetworkState): void {
 }
 
 /* ---------- refresh ---------- */
-async function refresh(): Promise<void> {
-  if (flags.busy || flags.dirty || shouldSkipRenderWhileEditing(page)) return; // never throw away what the user is typing
+async function refresh(force = false): Promise<void> {
+  if (flags.busy || (!force && flags.dirty) || shouldSkipRenderWhileEditing(page)) return; // never throw away what the user is typing
   const [current, campReply, tasks] = await Promise.all([
     request({ kind: 'network', action: 'status' }),
     chrome.runtime?.sendMessage?.({ kind: 'campaign', action: 'view' })?.catch?.(() => undefined) as Promise<
@@ -881,6 +881,22 @@ chrome.runtime?.onMessage?.addListener((message: unknown, sender, sendResponse) 
     sendResponse({ shown: document.visibilityState === 'visible' });
     void refresh().catch(showLoadError);
     void refreshCard(true).catch(() => undefined);
+    return false;
+  }
+  if (payload.kind === 'ui.shortlistSynced') {
+    const m = message as { jobId?: unknown; canonicalUrl?: unknown; company?: unknown; picked?: unknown };
+    if (typeof m.picked === 'boolean' && flags.last?.jobSearch?.found) {
+      syncChosenFromExternal(
+        {
+          ...(typeof m.jobId === 'string' ? { jobId: m.jobId } : {}),
+          ...(typeof m.canonicalUrl === 'string' ? { canonicalUrl: m.canonicalUrl } : {}),
+          ...(typeof m.company === 'string' ? { company: m.company } : {}),
+          picked: m.picked,
+        },
+        flags.last.jobSearch.found,
+      );
+    }
+    void refresh(true).catch(showLoadError);
     return false;
   }
   if (payload.kind !== 'ui.toast' || typeof payload.message !== 'string') return false;

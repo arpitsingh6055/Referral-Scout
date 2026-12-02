@@ -382,3 +382,145 @@ it('renders Opportunity Workspace, Today Priorities, and People Conversations ta
   expect(document.body.textContent).toContain('Sync Gmail Replies');
   expect(document.body.textContent).toContain('Assign: PM Intern');
 });
+
+it('syncs Workbench Shortlist/Unshortlist into Side Panel Find Referrers list even across tracking URLs and stale chosen state', async () => {
+  document.body.innerHTML = '<div id="app"></div>';
+  const sentMessages: unknown[] = [];
+  let listener!: (input: unknown, sender: unknown, respond: (r: unknown) => void) => boolean | void;
+  vi.stubGlobal('chrome', {
+    runtime: {
+      id: 'ext-id',
+      onMessage: {
+        addListener: (fn: typeof listener) => {
+          listener = fn;
+        },
+      },
+      sendMessage: vi.fn(async (msg: unknown) => {
+        sentMessages.push(msg);
+      }),
+    },
+    tabs: {
+      query: vi.fn().mockResolvedValue([]),
+      sendMessage: vi.fn().mockResolvedValue(undefined),
+      onActivated: { addListener: vi.fn() },
+      onUpdated: { addListener: vi.fn() },
+    },
+    sidePanel: {},
+  });
+  const { chosen, syncChosenFromExternal } = await import('../src/ui/jobs');
+  const { registerWorkspaceMessages } = await import('../src/background/workspace');
+  const { saveJobs } = await import('../src/shared/persistence/campaign-store');
+  const { updateNetwork, getNetwork } = await import('../src/background/network');
+
+  registerWorkspaceMessages();
+
+  await updateNetwork(net => ({
+    ...net,
+    jobSearch: {
+      cursor: 0,
+      startedAt: Date.now(),
+      status: 'choosing',
+      found: [
+        {
+          id: '4123456789',
+          url: 'https://www.linkedin.com/jobs/view/4123456789/?trackingId=abc123',
+          title: 'Delivery Manager Intern',
+          company: 'Peakflo (YC W22)',
+          location: 'India (Remote)',
+          insight: '',
+          term: 'PM Intern',
+          score: 90,
+          picked: false,
+        },
+        {
+          id: '4999999999',
+          url: 'https://www.linkedin.com/jobs/view/4999999999/',
+          title: 'Associate PM',
+          company: 'Alchemic',
+          location: 'India (Remote)',
+          insight: '',
+          term: 'PM Intern',
+          score: 88,
+          picked: false,
+        },
+      ],
+    },
+  }));
+
+  await saveJobs([
+    {
+      id: 'job:linkedin:4123456789',
+      sourceId: '4123456789',
+      sourceName: 'LinkedIn Jobs',
+      canonicalUrl: 'https://www.linkedin.com/jobs/view/4123456789/',
+      alternateUrls: [],
+      duplicateGroupId: 'k:peakflo|delivery manager|india',
+      companyName: 'Peakflo (YC W22)',
+      title: 'Delivery Manager Intern',
+      normalizedTitle: 'delivery manager',
+      seniority: 'intern',
+      employmentType: 'internship',
+      location: 'India (Remote)',
+      workMode: 'remote',
+      availability: 'open',
+      observedAt: Date.now(),
+      requirements: [],
+      responsibilities: [],
+      applyType: 'unknown',
+      userJudgement: 'none',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    },
+    {
+      id: 'job:linkedin:4777777777',
+      sourceId: '4777777777',
+      sourceName: 'LinkedIn Jobs',
+      canonicalUrl: 'https://www.linkedin.com/jobs/view/4777777777/',
+      alternateUrls: [],
+      duplicateGroupId: 'k:ab studio|digital product|delhi',
+      companyName: 'AB Studio',
+      title: 'Digital Product Associate',
+      normalizedTitle: 'digital product associate',
+      seniority: 'entry',
+      employmentType: 'full-time',
+      location: 'New Delhi (Remote)',
+      workMode: 'remote',
+      availability: 'open',
+      observedAt: Date.now(),
+      requirements: [],
+      responsibilities: [],
+      applyType: 'unknown',
+      userJudgement: 'none',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    },
+  ]);
+
+  // Simulate stale side-panel manual override before Workbench shortlist click
+  chosen.set('4123456789', false);
+
+  const sendWs = (req: Record<string, unknown>) =>
+    new Promise<Record<string, unknown>>(resolve => {
+      listener(req, { id: 'ext-id', url: 'chrome-extension://ext-id/workbench.html' }, r => resolve(r as Record<string, unknown>));
+    });
+
+  await sendWs({ kind: 'workspace', action: 'judgeJob', id: 'job:linkedin:4123456789', judgement: 'shortlisted' });
+  await sendWs({ kind: 'workspace', action: 'judgeJob', id: 'job:linkedin:4777777777', judgement: 'shortlisted' });
+
+  const after = await getNetwork();
+  expect(after.jobSearch?.found.find(f => f.id === '4123456789')?.picked).toBe(true);
+  expect(after.jobSearch?.found.find(f => f.company === 'AB Studio')?.picked).toBe(true);
+  expect(
+    sentMessages.some(
+      m => (m as { kind?: string; picked?: boolean }).kind === 'ui.shortlistSynced' && (m as { picked?: boolean }).picked === true,
+    ),
+  ).toBe(true);
+
+  syncChosenFromExternal(
+    { jobId: '4123456789', canonicalUrl: 'https://www.linkedin.com/jobs/view/4123456789/', company: 'Peakflo (YC W22)', picked: true },
+    after.jobSearch!.found,
+  );
+  expect(chosen.get('4123456789')).toBe(true);
+  chosen.clear();
+  vi.unstubAllGlobals();
+});

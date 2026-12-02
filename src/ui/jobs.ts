@@ -11,7 +11,8 @@ import {
   SAFE,
 } from '../shared/network';
 import { referralAsk, referralNote, referralPlan } from '../shared/referral';
-import { fill, type JobSearch } from '../shared/jobsearch';
+import { fill, type FoundJob, type JobSearch } from '../shared/jobsearch';
+import { canonicalCompany, canonicalJobUrl } from '../shared/domain/job';
 import { resolveJobApplyStatus, STRATEGY_ORDER_LABELS, type StrategyOrder } from '../shared/apply-status';
 import { node, link, button, act, kit, accordion, flags, ui, stateLabels, confirmPanelAction } from './core';
 import { latestApplyDetect, startApplyForJob } from './apply';
@@ -222,6 +223,27 @@ export function buildSaved(s: NetworkState): HTMLElement {
 /* The shortlist: one job per company, best first, the top ones ticked. The person confirms; nothing is contacted before that. */
 export const chosen = new Map<string, boolean>();
 export let perCompanyChoice = 3;
+
+export function syncChosenFromExternal(
+  match: { jobId?: string; canonicalUrl?: string; company?: string; picked: boolean },
+  found: readonly FoundJob[],
+): void {
+  const targetCanon = match.canonicalUrl ? (canonicalJobUrl(match.canonicalUrl) ?? match.canonicalUrl) : '';
+  const targetCompany = match.company ? canonicalCompany(match.company) : '';
+  let matchedByUrl = false;
+  for (const j of found) {
+    const fCanon = canonicalJobUrl(j.url) ?? j.url;
+    if ((match.jobId && j.id === match.jobId) || (targetCanon && fCanon === targetCanon)) {
+      chosen.set(j.id, match.picked);
+      matchedByUrl = true;
+    }
+  }
+  if (!matchedByUrl && targetCompany) {
+    for (const j of found) {
+      if (canonicalCompany(j.company) === targetCompany) chosen.set(j.id, match.picked);
+    }
+  }
+}
 export function jobChooser(search: JobSearch): HTMLElement {
   const card = node('section', '', 'card'),
     list = node('div', '', 'job-list');
