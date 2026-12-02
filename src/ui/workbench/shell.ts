@@ -617,19 +617,22 @@ function render(force = false): void {
       render(true);
     },
     runNetwork: async request => {
-      if (busyAction) {
+      const isLightweightPref = request.action === 'consent' || request.action === 'revokeConsent';
+      if (busyAction && !isLightweightPref) {
         floatingToasts.show('info', 'Another task is still finishing.');
         return;
       }
-      busyAction = `network:${request.action}`;
-      busyStartedAt = Date.now();
-      busyMessage =
-        request.action === 'import'
-          ? 'Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters Profile & Answers.'
-          : actionProgress(request.action);
-      note = '';
-      error = '';
-      render(true);
+      if (!isLightweightPref) {
+        busyAction = `network:${request.action}`;
+        busyStartedAt = Date.now();
+        busyMessage =
+          request.action === 'import'
+            ? 'Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters Profile & Answers.'
+            : actionProgress(request.action);
+        note = '';
+        error = '';
+        render(true);
+      }
       try {
         const result = await sendNetwork(request);
         if (request.action === 'import') {
@@ -672,12 +675,15 @@ function render(force = false): void {
             : `${result.profile!.name || 'LinkedIn'} saved · Add CV next.`;
         }
         error = '';
+        if (isLightweightPref) floatingToasts.show('success', note);
       } catch (e) {
         error = e instanceof Error ? e.message : 'Something went wrong.';
       } finally {
-        busyAction = '';
-        busyMessage = '';
-        busyStartedAt = 0;
+        if (!isLightweightPref) {
+          busyAction = '';
+          busyMessage = '';
+          busyStartedAt = 0;
+        }
       }
       render(true);
     },
