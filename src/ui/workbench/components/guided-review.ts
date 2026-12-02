@@ -1240,7 +1240,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
               disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
               'aria-busy': ctx.busyAction === 'workspace:approveAiProfileDraft',
               'data-busy-label': 'Applying to profile…',
-              'data-progress': 'Saving verified details to your Candidate Profile…',
+              'data-progress': 'Saving verified details to Profile & Answers…',
             },
           ),
           conflicts.length

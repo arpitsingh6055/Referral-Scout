@@ -31,6 +31,8 @@ function manageCvButton(label = 'Manage CV in dashboard'): HTMLElement {
 /* ---------- the Home card ---------- */
 const card = node('section', '', 'card apply-card');
 card.hidden = true;
+card.setAttribute('role', 'region');
+card.setAttribute('aria-label', 'Application assistant');
 /** Applications sent from the panel, with where each referral search stands. Kept next to the card on Home. */
 const historyBox = node('div');
 const homeBox = node('div');
@@ -110,7 +112,7 @@ const setupSkipped = (): boolean => {
 function setupBox(d: Detect): HTMLElement {
   const box = node('div', '', 'apply-ask');
   box.append(
-    node('h4', 'Before your first application', 'group-title'),
+    node('h3', 'Before your first application', 'group-title'),
     node('p', 'Most forms ask these. Pre-filled where possible; answer once and change anytime in Settings.', 'fine'),
   );
   const det = d.profile.details;
@@ -126,22 +128,34 @@ function setupBox(d: Detect): HTMLElement {
     city: field({ label: 'Current city', value: inferredCity }),
   };
   for (const x of Object.values(f)) box.append(x.wrap);
-  const row = node('div', '', 'row');
+  const saveSetupDetails = async (): Promise<void> => {
+    await applyRequest({
+      kind: 'apply',
+      action: 'saveProfile',
+      details: { ...det, ...Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x.input.value.trim()])) },
+      eeo: d.profile.eeo,
+    });
+    flags.dirty = false;
+  };
+  const row = node('div', '', 'row wrap apply-actions');
   row.append(
     button(
       'Save and fill this application',
       async () => {
-        await applyRequest({
-          kind: 'apply',
-          action: 'saveProfile',
-          details: { ...det, ...Object.fromEntries(Object.entries(f).map(([k, x]) => [k, x.input.value.trim()])) },
-          eeo: d.profile.eeo,
-        });
-        flags.dirty = false;
+        await saveSetupDetails();
         await startFill(d);
       },
       'btn primary',
       'Saved. Filling…',
+    ),
+    button(
+      'Preview first',
+      async () => {
+        await saveSetupDetails();
+        await startFill(d, false, true);
+      },
+      'btn sm ghost',
+      'Saved. Preparing preview…',
     ),
     button(
       'Ask me later',
@@ -254,6 +268,10 @@ function testAiButton(): HTMLElement {
   );
 }
 function draw(d: Detect): void {
+  drawInner(d);
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rs-apply-card-updated'));
+}
+function drawInner(d: Detect): void {
   last = d;
   drawHistory(d);
   const s = d.session;
@@ -271,7 +289,7 @@ function draw(d: Detect): void {
   if (d.kind === 'other' && !s && d.cv) {
     // An ordinary website: one quiet line. Nothing on the page is read until the person presses the button.
     card.className = 'card apply-card quiet';
-    const row = node('div', '', 'row');
+    const row = node('div', '', 'row wrap apply-actions');
     row.append(
       node('p', 'Is this page a job application?', 'card-sub'),
       button(d.permission ? 'Fill this page' : `Allow on ${host(d.origin)} and fill`, () => startFill(d), 'btn sm'),
@@ -282,7 +300,7 @@ function draw(d: Detect): void {
   }
   card.className = `card apply-card${d.kind === 'other' && !s ? ' quiet' : ''}`;
   const head = node('div', '', 'apply-head');
-  head.append(node('span', 'Application', 'eyebrow'), node('h3', s?.summary || 'Fill this application', 'card-title'));
+  head.append(node('span', 'Application', 'eyebrow'), node('h2', s?.summary || 'Fill this application', 'card-title'));
   card.append(head);
   const health = aiHealthNote(d);
   if (health) card.append(health);
@@ -290,7 +308,7 @@ function draw(d: Detect): void {
     card.append(
       node(
         'p',
-        'Applications need your CV file. Add it once in Candidate profile in the dashboard; it stays on this device and is attached only to forms you choose to fill.',
+        'Applications need your CV file. Add it once in Profile & Answers in the dashboard; it stays on this device and is attached only to forms you choose to fill.',
         'card-sub',
       ),
       manageCvButton('Add CV in dashboard'),
@@ -318,7 +336,7 @@ function draw(d: Detect): void {
       card.append(setupBox(d));
       return;
     }
-    const row = node('div', '', 'row');
+    const row = node('div', '', 'row wrap apply-actions');
     const ext = d.external;
     row.append(
       ext
@@ -340,6 +358,7 @@ function draw(d: Detect): void {
             d.kind === 'other' ? 'btn sm' : 'btn primary',
           ),
     );
+    if (!ext) row.append(button('Preview first', () => startFill(d, false, true), 'btn sm ghost'));
     card.append(row);
     if (ext && !ext.permission)
       card.append(
@@ -439,9 +458,12 @@ function draw(d: Detect): void {
     return;
   }
   if (s.step) card.append(node('p', `Step ${s.stepCount}${s.step ? ` · ${s.step}` : ''}`, 'fine'));
-  card.append(node('p', s.message, s.stage === 'error' ? 'apply-msg bad' : 'apply-msg'));
+  const msgNode = node('p', s.message, s.stage === 'error' ? 'apply-msg bad' : 'apply-msg');
+  msgNode.setAttribute('role', s.stage === 'error' ? 'alert' : 'status');
+  msgNode.setAttribute('aria-live', 'polite');
+  card.append(msgNode);
   if (s.preview) {
-    const bar = node('div', '', 'row apply-actions');
+    const bar = node('div', '', 'row wrap apply-actions');
     bar.append(
       button(
         'Fill these in',
@@ -462,14 +484,14 @@ function draw(d: Detect): void {
   const fine = s.filled.filter(f => !check.includes(f) && !written.includes(f));
   if (written.length) {
     const box = node('div', '', 'apply-list');
-    box.append(node('h4', final ? 'Your written answers: read them before you submit' : 'Written answers', 'group-title'));
+    box.append(node('h3', final ? 'Your written answers: read them before you submit' : 'Written answers', 'group-title'));
     for (const f of written)
       box.append(item(f.label, f.value, f.why, f.confidence === 'low' ? 'check' : 'done', tools(f.id), true, s.counters[f.id] ?? ''));
     card.append(box);
   }
   if (check.length) {
     const box = node('div', '', 'apply-list');
-    box.append(node('h4', 'Check these on the page', 'group-title'));
+    box.append(node('h3', 'Check these on the page', 'group-title'));
     for (const f of check)
       box.append(
         item(
@@ -501,7 +523,7 @@ function draw(d: Detect): void {
   }
   if (s.leftForYou.length) {
     const box = node('div', '', 'apply-list');
-    box.append(node('h4', 'Left for you', 'group-title'));
+    box.append(node('h3', 'Left for you', 'group-title'));
     for (const f of s.leftForYou) box.append(item(f.label, '', f.reason, 'you'));
     card.append(box);
   }
@@ -509,7 +531,7 @@ function draw(d: Detect): void {
   if (s.topChoice && !s.topChoice.checked && s.topChoice.remaining !== 0 && s.hasSubmit && !s.hasNext && s.stage === 'review') {
     const box = node('div', '', 'apply-ask');
     box.append(
-      node('h4', 'Mark this job as a top choice?', 'group-title'),
+      node('h3', 'Mark this job as a top choice?', 'group-title'),
       node(
         'p',
         `LinkedIn says top-choice applicants are more likely to hear back.${s.topChoice.remaining !== undefined ? ` You have ${s.topChoice.remaining} left this month.` : ''} ChatGPT (thinking) writes the message from your CV, profile and this job, within LinkedIn\u2019s 400 characters.`,
@@ -524,7 +546,7 @@ function draw(d: Detect): void {
     );
     card.append(box);
   }
-  const actions = node('div', '', 'row apply-actions');
+  const actions = node('div', '', 'row wrap apply-actions');
   if (s.hasNext && !s.ask.length && s.stage !== 'error' && s.stage !== 'done')
     actions.append(
       button(
@@ -537,7 +559,11 @@ function draw(d: Detect): void {
   if (!s.preview)
     actions.append(
       button(
-        s.waitSignIn ? 'Resume Fill' : s.stage === 'error' || s.stage === 'done' ? 'Fill again' : 'Refill this step',
+        s.waitSignIn || s.ask.length || s.leftForYou.length || s.captcha
+          ? 'Resume fill'
+          : s.stage === 'error' || s.stage === 'done'
+            ? 'Retry fill'
+            : 'Refill step',
         () => startFill(d, s.stage === 'review'),
         'btn sm',
       ),
@@ -730,7 +756,7 @@ function item(
 function askBox(s: ApplySession): HTMLElement {
   const box = node('div', '', 'apply-ask');
   box.append(
-    node('h4', s.ask.length === 1 ? 'One question only you can answer' : `${s.ask.length} questions only you can answer`, 'group-title'),
+    node('h3', s.ask.length === 1 ? 'One question only you can answer' : `${s.ask.length} questions only you can answer`, 'group-title'),
     node('p', 'Answer here and the rest of the application carries on by itself.', 'fine'),
   );
   // Each answer is read through a getter, so short choices can be buttons and long ones a list.
@@ -811,6 +837,7 @@ function askBox(s: ApplySession): HTMLElement {
         input = node('input', '', 'input');
         input.type = q.kind === 'date' ? 'date' : q.kind === 'number' ? 'number' : 'text';
       }
+      if (q.draftValue && (input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)) input.value = q.draftValue;
       input.id = id;
       wrap.append(input);
       answers.push({ id: q.id, value: () => input.value });

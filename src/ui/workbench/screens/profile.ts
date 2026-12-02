@@ -66,7 +66,7 @@ function educationForm(record: Partial<EducationRecord>, ctx: Ctx): HTMLElement 
   institution.addEventListener('input', () => setFieldError(institution));
 
   return div('card', [
-    text('div', 'card-title', record.id ? 'Edit qualification' : 'Add a qualification'),
+    text('h2', 'card-title', record.id ? 'Edit qualification' : 'Add a qualification'),
     div('form-grid', [
       field('Level', level),
       field('Institution', institution),
@@ -132,7 +132,7 @@ function employmentForm(record: Partial<EmploymentRecord>, ctx: Ctx): HTMLElemen
   title.addEventListener('input', () => setFieldError(title));
 
   return div('card', [
-    text('div', 'card-title', record.id ? 'Edit role' : 'Add a role'),
+    text('h2', 'card-title', record.id ? 'Edit role' : 'Add a role'),
     div('form-grid', [
       field('Employer', employer),
       field('Title', title),
@@ -206,7 +206,7 @@ function projectForm(record: Partial<ProjectRecord>, ctx: Ctx): HTMLElement {
   name.addEventListener('input', () => setFieldError(name));
 
   return div('card', [
-    text('div', 'card-title', record.id ? 'Edit project' : 'Add a project'),
+    text('h2', 'card-title', record.id ? 'Edit project' : 'Add a project'),
     div('form-grid', [field('Name', name), field('Your role', role)]),
     field('Summary', summary),
     field('Skills used (comma separated)', skills),
@@ -344,7 +344,9 @@ export function profile(ctx: Ctx): HTMLElement {
   if (reviewBlock) page.append(reviewBlock);
 
   /* identity */
-  const fullName = input(p.identity.fullName ?? '');
+  const prefilledName = !p.identity.fullName && !!w.linkedinProfileName;
+  const prefilledLinkedInUrl = !p.identity.profileUrl && !!w.linkedinProfileUrl;
+  const fullName = input(p.identity.fullName || w.linkedinProfileName || '');
   const email = input(p.identity.email ?? '', { type: 'email' });
   const phone = input(p.identity.phone ?? '');
   const city = input(p.identity.city ?? '');
@@ -352,14 +354,16 @@ export function profile(ctx: Ctx): HTMLElement {
   const country = input(p.identity.country ?? '');
   const address = input(p.identity.address ?? '');
   const postalCode = input(p.identity.postalCode ?? '');
-  const profileUrl = input(p.identity.profileUrl ?? '', { placeholder: 'https://www.linkedin.com/in/…' });
+  const profileUrl = input(p.identity.profileUrl || w.linkedinProfileUrl || '', {
+    placeholder: 'https://www.linkedin.com/in/…',
+  });
   const portfolioLinks = input((p.identity.portfolioLinks ?? []).join(', '), { placeholder: 'https://github.com/…, https://…' });
 
   const identityCard = card('Identity and contact', {
     sub: 'Core fields every job application needs first.',
     body: [
       div('form-grid', [
-        field('Full name', fullName),
+        field('Full name', fullName, prefilledName ? { help: 'Pre-filled from LinkedIn — click Save to confirm.' } : {}),
         field('Email', email),
         field('Phone', phone),
         field('Current city', city),
@@ -367,7 +371,11 @@ export function profile(ctx: Ctx): HTMLElement {
         field('Country', country),
         field('Address', address),
         field('PIN / postal code', postalCode),
-        field('LinkedIn profile URL', profileUrl),
+        field(
+          'LinkedIn profile URL',
+          profileUrl,
+          prefilledLinkedInUrl ? { help: 'Pre-filled from LinkedIn — click Save to confirm.' } : {},
+        ),
         field('Portfolio or GitHub links (comma separated)', portfolioLinks),
       ]),
       div('inline', [

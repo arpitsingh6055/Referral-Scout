@@ -207,6 +207,24 @@ describe('answers are measured, not trusted', () => {
       { id: 'e', label: essay.label, rule: 'ungrounded_number', measured: '12', allowed: 'a number from your background' },
     ]);
   });
+  it('treats comma-grouped numbers (4,000 vs 4000) as grounded equivalents', () => {
+    const plan: Pick<FillPlan, 'fill'> = {
+      fill: [
+        {
+          id: 'e',
+          frame: 0,
+          kind: 'textarea',
+          label: essay.label,
+          value: 'I scaled throughput to 4,000 requests per minute across 47 clusters.',
+          confidence: 'high',
+          why: '',
+          source: 'generated',
+          evidence: ['Scaled throughput to 4000 requests per minute across 47 clusters'],
+        },
+      ],
+    };
+    expect(verifyPlan(plan, [essay], 'Scaled throughput to 4000 requests per minute across 47 clusters')).toEqual([]);
+  });
   it('asks for a correction in numbers, not adjectives', () => {
     const prompt = regeneratePrompt({
       fields: [
@@ -329,6 +347,14 @@ describe('the IMT address, end to end', () => {
     const byId = Object.fromEntries(localPlan(form, both, { linkedinUrl: '', photo: false }).fill.map(x => [x.id, x.value]));
     expect(byId['pa']).toBe('12 Gandhi Road');
     expect(byId['ca']).toBe('The Institute of Management Technology (IMT)');
+  });
+  it('flags omitted PO Box in low confidence instead of green when no PO Box field exists', () => {
+    const form: FormField[] = [f({ id: 'l1', label: 'Address line 1' }), f({ id: 'l2', label: 'Address line 2' })];
+    const items = localPlan(form, profile(), { linkedinUrl: '', photo: false }).fill;
+    const line2 = items.find(i => i.id === 'l2')!;
+    expect(line2.value).toBe('Raj Nagar, Hapur Road');
+    expect(line2.confidence).toBe('low');
+    expect(line2.why).toContain('Post Box No. 137');
   });
 });
 

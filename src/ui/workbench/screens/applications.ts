@@ -14,12 +14,15 @@ import {
   div,
   emptyState,
   externalLink,
+  field,
+  input,
   metric,
   paginateControls,
   pill,
   plural,
   progress,
   searchBar,
+  setFieldError,
   text,
 } from '../dom';
 import type { Ctx } from '../shell';
@@ -124,6 +127,71 @@ function rowFor(row: QueueRow, ctx: Ctx): HTMLElement {
   return rowEl;
 }
 
+function addJobLinkCard(ctx: Ctx): HTMLElement {
+  const urlInput = input('', {
+    type: 'url',
+    'aria-label': 'Job application URL',
+    placeholder: 'https://company.com/careers/role',
+  });
+  const companyInput = input('', {
+    'aria-label': 'Company (optional)',
+    placeholder: 'Optional — inferred from link if left blank',
+  });
+  const titleInput = input('', {
+    'aria-label': 'Role title (optional)',
+    placeholder: 'Optional — defaults to External application',
+  });
+  urlInput.addEventListener('input', () => setFieldError(urlInput, ''));
+
+  const submit = async (): Promise<void> => {
+    const raw = urlInput.value.trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(raw);
+      if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('protocol');
+    } catch {
+      setFieldError(urlInput, 'Paste a valid job application link starting with https:// or http://.');
+      urlInput.focus();
+      return;
+    }
+    const hostLabel = parsed.hostname.replace(/^www\./i, '') || 'External site';
+    const company = companyInput.value.trim() || hostLabel;
+    const title = titleInput.value.trim() || 'External application';
+    const route = /linkedin\.com$/i.test(parsed.hostname) ? 'easy-apply' : 'external';
+    await ctx.run({
+      kind: 'campaign',
+      action: 'enqueue',
+      jobs: [
+        {
+          jobId: `manual:${raw.slice(0, 180)}`,
+          url: parsed.href,
+          company,
+          title,
+          location: '',
+          fit: 75,
+          route,
+          source: 'manual',
+        },
+      ],
+    });
+    urlInput.value = '';
+    companyInput.value = '';
+    titleInput.value = '';
+  };
+
+  return card('Add job application link', {
+    sub: 'Paste any job form URL (LinkedIn, Workday, Greenhouse, Lever, Google Forms, Typeform, or company careers) to queue it directly.',
+    body: [
+      div('form-grid', [
+        field('Job application URL', urlInput),
+        field('Company (optional)', companyInput),
+        field('Role title (optional)', titleInput),
+      ]),
+      div('inline', [button('Add to queue', 'btn btn-primary', submit)]),
+    ],
+  });
+}
+
 export function applications(ctx: Ctx): HTMLElement {
   const { counts, queue, campaign, workers } = ctx.view;
   if (!campaign)
@@ -137,30 +205,33 @@ export function applications(ctx: Ctx): HTMLElement {
     const discoveredJobs = ctx.workspace?.jobs ?? [];
     const discoveredCount = discoveredJobs.length;
     const shortlistedCount = discoveredJobs.filter(j => j.judgement === 'shortlisted').length;
-    return emptyState({
-      icon: 'list',
-      title: shortlistedCount ? `${plural(shortlistedCount, 'shortlisted job')} ready to queue` : 'The queue is empty',
-      description: shortlistedCount
-        ? 'Add your shortlisted jobs to the application queue so Referral Scout can prepare and fill them one by one.'
-        : discoveredCount
-          ? `You have ${plural(discoveredCount, 'discovered job')} ready to review in Jobs. Shortlist the ones you want, then add them to the queue.`
-          : 'Shortlist jobs from the Jobs screen, or paste a job link. Each one becomes a durable task that survives a browser restart.',
-      action: shortlistedCount
-        ? div('inline', [
-            button(`Queue ${shortlistedCount} shortlisted`, 'btn btn-primary', () =>
-              ctx.run({ kind: 'workspace', action: 'enqueueShortlisted' }),
-            ),
-            button(`Review ${discoveredCount} jobs`, 'btn', () => ctx.go('jobs')),
-          ])
-        : discoveredCount
+    return div('stack', [
+      emptyState({
+        icon: 'list',
+        title: shortlistedCount ? `${plural(shortlistedCount, 'shortlisted job')} ready to queue` : 'The queue is empty',
+        description: shortlistedCount
+          ? 'Add your shortlisted jobs to the application queue so Referral Scout can prepare and fill them one by one.'
+          : discoveredCount
+            ? `You have ${plural(discoveredCount, 'discovered job')} ready to review in Jobs. Shortlist the ones you want, then add them to the queue.`
+            : 'Shortlist jobs from the Jobs screen, or paste a job link below. Each one becomes a durable task that survives a browser restart.',
+        action: shortlistedCount
           ? div('inline', [
-              button(`Review ${discoveredCount} discovered ${discoveredCount === 1 ? 'job' : 'jobs'}`, 'btn btn-primary', () =>
-                ctx.go('jobs'),
+              button(`Queue ${shortlistedCount} shortlisted`, 'btn btn-primary', () =>
+                ctx.run({ kind: 'workspace', action: 'enqueueShortlisted' }),
               ),
-              button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
+              button(`Review ${discoveredCount} jobs`, 'btn', () => ctx.go('jobs')),
             ])
-          : button('Find jobs on LinkedIn', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
-    });
+          : discoveredCount
+            ? div('inline', [
+                button(`Review ${discoveredCount} discovered ${discoveredCount === 1 ? 'job' : 'jobs'}`, 'btn btn-primary', () =>
+                  ctx.go('jobs'),
+                ),
+                button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
+              ])
+            : button('Find jobs on LinkedIn', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
+      }),
+      addJobLinkCard(ctx),
+    ]);
   }
 
   const page = div('stack');
@@ -240,6 +311,7 @@ export function applications(ctx: Ctx): HTMLElement {
 
   const running = campaign.status === 'running' || campaign.status === 'stopping';
   const side = div('stack', [
+    addJobLinkCard(ctx),
     card('Queue status', {
       body: [
         div('spread', [

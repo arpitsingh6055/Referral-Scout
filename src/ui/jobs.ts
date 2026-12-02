@@ -165,7 +165,7 @@ export function buildSaved(s: NetworkState): HTMLElement {
     due = dueReminders(s),
     stale = staleRequests(s);
   const section = (title: string, help: string): void => {
-    panel.append(node('h3', title, 'section-title'));
+    panel.append(node('h2', title, 'section-title'));
     if (help) panel.append(node('p', help, 'field-help section-help'));
   };
   if (due.length) {
@@ -620,7 +620,7 @@ export function buildReferrals(s: NetworkState): HTMLElement {
     for (const [label, test] of groups) {
       const members = people.filter(p => !placed.has(p.url) && test(p));
       if (!members.length) continue;
-      body.append(node('h4', `${label} (${members.length})`, 'group-title'));
+      body.append(node('h3', `${label} (${members.length})`, 'group-title'));
       for (const p of members) {
         placed.add(p.url);
         const row = node('details', '', 'person-row'),

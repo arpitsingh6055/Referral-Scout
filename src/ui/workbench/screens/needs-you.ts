@@ -159,10 +159,35 @@ export function needsYou(ctx: Ctx): HTMLElement {
     });
 
   const choosingJobs = ctx.workspace?.jobSearch?.status === 'choosing' && (ctx.workspace?.jobs?.length ?? 0) > 0;
+  const applyTask = ctx.persistedTasks?.apply_autofill;
+  const activeTabBlocker = !!applyTask && (applyTask.status === 'waiting' || applyTask.status === 'error');
+  const openCount = inboxCounts.open + (activeTabBlocker ? 1 : 0);
   const inboxCard = card('Needs you inbox', {
     sub: 'Exceptions are isolated; unrelated applications carry on.',
-    link: inboxCounts.open ? pill(`${inboxCounts.open} open`, 'amber') : pill('All clear', 'green'),
+    link: openCount ? pill(`${openCount} open`, 'amber') : pill('All clear', 'green'),
     body: [
+      activeTabBlocker
+        ? div('inbox-item urgent', [
+            div('inbox-item-head', [pill(applyTask.status === 'error' ? 'Paused on tab' : 'Needs input on page', 'amber')]),
+            div('', [text('div', 'rule-name', applyTask.label), applyTask.detail ? text('div', 'rule-note', applyTask.detail) : null]),
+            div('inline', [
+              button('Inspect active tab →', 'btn btn-primary btn-sm', () => {
+                if (applyTask.tabId !== undefined || applyTask.tabUrl) {
+                  void chrome.runtime
+                    .sendMessage({
+                      kind: 'surface',
+                      action: 'focus-tab',
+                      ...(applyTask.tabId !== undefined ? { tabId: applyTask.tabId } : {}),
+                      ...(applyTask.tabUrl ? { url: applyTask.tabUrl } : {}),
+                    })
+                    .catch(() => {
+                      if (applyTask.tabUrl) ctx.openExternal(applyTask.tabUrl);
+                    });
+                }
+              }),
+            ]),
+          ])
+        : null,
       choosingJobs
         ? div('banner banner-note', [
             pill('Outreach search', 'violet'),
@@ -175,11 +200,13 @@ export function needsYou(ctx: Ctx): HTMLElement {
             '',
             inbox.map(i => itemCard(i, ctx)),
           )
-        : emptyState({
-            icon: 'check',
-            title: 'Nothing is waiting on you',
-            description: 'The queue will bring anything it cannot decide for itself here.',
-          }),
+        : !activeTabBlocker
+          ? emptyState({
+              icon: 'check',
+              title: 'Nothing is waiting on you',
+              description: 'The queue will bring anything it cannot decide for itself here.',
+            })
+          : null,
     ],
   });
 

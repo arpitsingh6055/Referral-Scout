@@ -209,7 +209,7 @@ export function setup(ctx: Ctx): HTMLElement {
           employmentTypes: preferredEmployment,
         });
       } catch {
-        warnings.push('Candidate profile search preferences could not be synchronised.');
+        warnings.push('Profile & Answers search preferences could not be synchronised.');
       }
       try {
         const previous = await sendNetwork({ kind: 'network', action: 'status' });

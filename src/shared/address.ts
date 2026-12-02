@@ -150,11 +150,22 @@ export function buildAddressRecord(fields: {
   const pin = fields.postalCode?.trim() || fields.pincode?.trim();
   const state = fields.state?.trim();
   const country = fields.country?.trim();
+  let { line1, line2, locality } = parsed;
+  if (city) {
+    // When fields.address omitted its city/state tail, parseAddress placed the final street segment in locality.
+    if (locality && locality.toLowerCase() !== city.toLowerCase()) {
+      if (!line1) line1 = locality;
+      else line2 = line2 ? `${line2}, ${locality}` : locality;
+    }
+    locality = city;
+  }
   return {
     ...parsed,
+    ...(line1 ? { line1 } : {}),
+    ...(line2 ? { line2 } : {}),
     ...(state ? { state } : {}),
     ...(pin ? { postalCode: pin } : {}),
-    ...(city ? { locality: city } : {}),
+    ...(locality ? { locality } : {}),
     ...(country ? { country } : {}),
   };
 }

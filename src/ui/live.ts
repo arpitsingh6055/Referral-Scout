@@ -226,7 +226,7 @@ export function live(s: NetworkState, stage: number): HTMLElement | null {
   const blockedOnly = steps.some(st => st[0] === 'you') && !steps.some(st => st[0] === 'now');
   head.append(
     node('span', '', blockedOnly ? 'spinner waiting' : 'spinner'),
-    node('h3', blockedOnly ? 'Waiting for your answer' : title, 'live-title'),
+    node('h2', blockedOnly ? 'Waiting for your answer' : title, 'live-title'),
   );
   if (since) {
     const timer = node('span', clock(Date.now() - since), 'live-clock');
@@ -323,7 +323,7 @@ export function runSummaryCard(
       : 'No new referrers were found here, but you can still apply directly to your shortlisted jobs.';
   }
 
-  card.append(node('p', 'Run summary', 'eyebrow'), node('h3', headline, 'card-title'), node('p', sub, 'card-sub'));
+  card.append(node('p', 'Run summary', 'eyebrow'), node('h2', headline, 'card-title'), node('p', sub, 'card-sub'));
 
   // Key metrics strip
   if (run.outcome !== 'empty') {

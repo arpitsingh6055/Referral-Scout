@@ -374,7 +374,7 @@ export function settings(ctx: Ctx): HTMLElement {
             w.connections.cv ? 'green' : 'grey',
             w.cvName
               ? `${w.cvName} is saved in this browser.`
-              : 'Add a PDF or DOCX in your Candidate profile. This is optional for browsing jobs.',
+              : 'Add a PDF or DOCX in Profile & Answers. This is optional for browsing jobs.',
             [button('Manage CV', 'btn btn-sm', () => ctx.go('profile'))],
           ),
         ],

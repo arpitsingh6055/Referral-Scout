@@ -12,7 +12,7 @@ export function welcome(s?: NetworkState): HTMLElement {
   const steps = node('ol', '', 'steps');
   for (const [i, title, detail, done] of [
     ['1', 'Read your LinkedIn profile', 'Use your existing LinkedIn sign-in. Referral Scout never asks for your password.', hasProfile],
-    ['2', 'Add your CV and review it', 'Optional, but helpful for matching and application forms.', false],
+    ['2', 'Add your CV and review it', 'Required for application forms — add your PDF or DOCX in Profile & Answers.', false],
     ['3', 'Choose your target role', 'Set the role, location and work type in the dashboard.', hasTarget],
   ] as const) {
     const li = node('li', '', `step${done ? ' is-done' : ''}`);
@@ -320,8 +320,8 @@ export function buildChatGpt(s: NetworkState): HTMLElement {
     node(
       'p',
       s.cv
-        ? `Your CV (${s.cv.name}) is saved on this device. Open Candidate profile to replace it, review extracted details or delete it.`
-        : 'Add and manage your CV in Candidate profile. It is optional for browsing jobs, and useful for matching and application forms.',
+        ? `Your CV (${s.cv.name}) is saved on this device. Open Profile & Answers to replace it, review extracted details or delete it.`
+        : 'Add and manage your CV in Profile & Answers. It is optional for browsing jobs, and useful for matching and application forms.',
       'card-sub',
     ),
     button('Manage CV in dashboard', () => openDashboard('profile'), 'btn sm primary'),

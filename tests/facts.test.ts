@@ -220,4 +220,23 @@ describe('smart student inference, defaults & profile hydration', () => {
     );
     expect(r).toEqual({ complete: 2, total: 5, missing: ['work_authorization', 'notice_period', 'relocate'] });
   });
+
+  it('syncs confirmed Identity & contact edits (including address and pincode) into Answer Bank when overwriteConfirmed is set', () => {
+    const p = emptyProfile(NOW);
+    p.identity.fullName = 'Arpit Singh';
+    p.identity.email = 'arpit@example.com';
+    p.identity.phone = '+91 9876543210';
+    p.identity.city = 'Ghaziabad';
+    p.identity.state = 'Uttar Pradesh';
+    p.identity.country = 'India';
+    p.identity.address = 'IMT Raj Nagar, Hapur Road';
+    p.identity.postalCode = '201001';
+    const existing = [fact({ canonicalKey: 'city', value: 'Old City' })];
+    const saved = factsFromProfileSnapshot(p, existing, { now: NOW, identityConfirmed: true, overwriteConfirmed: true });
+    const keys = new Map(saved.map(f => [f.canonicalKey, f]));
+    expect(keys.get('full_name')?.source).toBe('user');
+    expect(keys.get('city')?.value).toBe('Ghaziabad');
+    expect(keys.get('address')?.value).toBe('IMT Raj Nagar, Hapur Road');
+    expect(keys.get('pincode')?.value).toBe('201001');
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseAddress, formatAddress, addressPartFor, addressKindFor, addressValue } from '../src/shared/address';
+import { parseAddress, formatAddress, addressPartFor, addressKindFor, addressValue, buildAddressRecord } from '../src/shared/address';
 
 const IMT =
   'The Institute of Management Technology (IMT), Raj Nagar, Hapur Road, Ghaziabad, Uttar Pradesh 201001, India (Post Box No. 137)';
@@ -73,5 +73,18 @@ describe('taking one piece out of a record', () => {
     expect(addressValue(record, 'line1')).toBe('The Institute of Management Technology (IMT)');
     expect(addressValue(record, 'postalCode')).toBe('201001');
     expect(addressValue(record, 'district')).toBe('');
+  });
+  it('preserves trailing street segments when explicit city differs in buildAddressRecord', () => {
+    const rec = buildAddressRecord({
+      address: 'The Institute of Management Technology (IMT), Raj Nagar, Hapur Road, Post Box No. 137',
+      city: 'Ghaziabad',
+      state: 'Uttar Pradesh',
+      postalCode: '201001',
+      country: 'India',
+    });
+    expect(rec.line1).toBe('The Institute of Management Technology (IMT)');
+    expect(rec.line2).toBe('Raj Nagar, Hapur Road');
+    expect(rec.locality).toBe('Ghaziabad');
+    expect(rec.poBox).toBe('Post Box No. 137');
   });
 });

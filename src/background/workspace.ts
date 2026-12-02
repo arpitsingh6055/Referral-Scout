@@ -27,6 +27,7 @@ import {
   completeness,
   detectCandidateMode,
   essentialReadiness,
+  factsFromProfileSnapshot,
   LEGACY_DETAIL_KEYS,
   makeFact,
   matchLabel,
@@ -187,6 +188,7 @@ export interface WorkspaceView {
   /** When the signed-in LinkedIn profile was last captured, for freshness and trust cues in the UI. */
   linkedinProfileCapturedAt?: number;
   linkedinProfileName?: string;
+  linkedinProfileUrl?: string;
   connections: {
     linkedin: boolean;
     ai: boolean;
@@ -273,6 +275,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     profile: me,
     ...(network?.profileCapturedAt ? { linkedinProfileCapturedAt: network.profileCapturedAt } : {}),
     ...(network?.profile?.name ? { linkedinProfileName: network.profile.name } : {}),
+    ...(network?.profile?.url ? { linkedinProfileUrl: network.profile.url } : {}),
     ...(network?.dossier
       ? (() => {
           try {
@@ -577,8 +580,8 @@ export async function processProfileWithChatGPT(): Promise<void> {
       dossier: JSON.stringify(draft),
       dossierSavedAt: Date.now(),
       status: latest.profile
-        ? 'ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to your candidate profile.'
-        : 'ChatGPT structured your CV into a draft. Review it before adding anything to your candidate profile.',
+        ? 'ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to Profile & Answers.'
+        : 'ChatGPT structured your CV into a draft. Review it before adding anything to Profile & Answers.',
     }));
     await publishProgressTask({
       id: 'cv_ai_review',
@@ -598,7 +601,7 @@ export async function processProfileWithChatGPT(): Promise<void> {
     await publishProgressTask({
       id: 'cv_ai_review',
       status: 'error',
-      percent: 100,
+      percent: 65,
       label: 'AI CV review interrupted',
       detail: msg,
       error: msg,
@@ -626,7 +629,7 @@ async function approveAiProfileDraft(options?: {
     ...s,
     dossier: '',
     dossierSavedAt: 0,
-    status: 'ChatGPT profile draft approved and verified in your Candidate Profile.',
+    status: 'ChatGPT profile draft approved and verified in Profile & Answers.',
   }));
   try {
     void chrome.runtime?.sendMessage?.({ kind: 'ui.profileSynced', snapshot: result.snapshot })?.catch?.(() => undefined);
@@ -762,6 +765,15 @@ export interface WorkspaceResult {
 }
 
 async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: string }> {
+  const syncFactsFromProfile = async (
+    profile?: CandidateProfile,
+    options: { identityConfirmed?: boolean; overwriteConfirmed?: boolean } = {},
+  ): Promise<void> => {
+    const resolved = profile ?? (await getProfile());
+    const existingFacts = await allFacts().catch(() => []);
+    const toSave = factsFromProfileSnapshot(resolved, existingFacts, { now: Date.now(), ...options });
+    if (toSave.length) await saveFacts(toSave).catch(() => undefined);
+  };
   let message = '';
   switch (req.action) {
     case 'view':
@@ -792,6 +804,7 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
           ...(hasAddress(current) ? { addresses: { ...legacy.addresses, current } } : {}),
         }).catch(() => undefined);
         void syncProfileSnapshotToLocalStorage(updatedProfile).catch(() => undefined);
+        await syncFactsFromProfile(updatedProfile, { identityConfirmed: true, overwriteConfirmed: true });
       }
       break;
     }
@@ -810,6 +823,7 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
       }));
       // Preferences change which jobs qualify, so the shortlist is recomputed rather than left stale.
       await requalify();
+      await syncFactsFromProfile();
       break;
     case 'eligibility':
       await changeProfile(p => ({
@@ -822,13 +836,16 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
         },
       }));
       await requalify();
+      await syncFactsFromProfile();
       break;
     case 'education':
       await upsert('education', req.record);
+      await syncFactsFromProfile();
       break;
     case 'employment':
       await upsert('employment', req.record);
       await requalify();
+      await syncFactsFromProfile();
       break;
     case 'project':
       await upsert('projects', req.record);
@@ -844,10 +861,12 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
         return { ...p, skills };
       });
       await requalify();
+      await syncFactsFromProfile();
       break;
     case 'removeRecord':
       await changeProfile(p => ({ ...p, [req.list]: (p[req.list] as { id: string }[]).filter(r => r.id !== req.id) }) as CandidateProfile);
       await requalify();
+      await syncFactsFromProfile();
       break;
     case 'saveFact': {
       const camp = await activeCampaign().catch(() => undefined);
@@ -1052,7 +1071,7 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
     }
     case 'finalizeProfile': {
       await finalizeProfileReview();
-      message = 'Candidate profile finalized and ready for applications.';
+      message = 'Profile & Answers finalized and ready for applications.';
       break;
     }
     case 'reopenProfileReview': {

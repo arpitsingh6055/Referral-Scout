@@ -852,7 +852,7 @@ export function essentialReadiness(
 export function factsFromProfileSnapshot(
   profile: CandidateProfile,
   existingFacts: readonly CandidateFact[],
-  options: { now?: number; identityConfirmed?: boolean } = {},
+  options: { now?: number; identityConfirmed?: boolean; overwriteConfirmed?: boolean } = {},
 ): CandidateFact[] {
   const now = options.now ?? Date.now();
   const byId = new Map(existingFacts.map(f => [f.id, f]));
@@ -860,31 +860,34 @@ export function factsFromProfileSnapshot(
   const emp = currentEmployment(profile.employment);
   const years = yearsOfExperience(profile.employment, now);
   const country = profile.identity.country?.trim() || profile.eligibility.authorisedIn[0]?.trim();
+  const identitySource: FactSource = options.identityConfirmed ? 'user' : 'profile';
 
   const pairs: { key: string; value: string | undefined; scopeValue?: string; source?: FactSource; provenance: string }[] = [
     {
       key: 'full_name',
       value: profile.identity.fullName,
       source: options.identityConfirmed ? 'user' : 'model',
-      provenance: 'From your Candidate Profile',
+      provenance: 'From your Profile & Answers',
     },
     {
       key: 'email',
       value: profile.identity.email,
       source: options.identityConfirmed ? 'user' : 'model',
-      provenance: 'From your Candidate Profile',
+      provenance: 'From your Profile & Answers',
     },
     {
       key: 'phone',
       value: profile.identity.phone,
       source: options.identityConfirmed ? 'user' : 'model',
-      provenance: 'From your Candidate Profile',
+      provenance: 'From your Profile & Answers',
     },
-    { key: 'city', value: profile.identity.city, source: 'profile', provenance: 'From your Candidate Profile' },
-    { key: 'state', value: profile.identity.state, source: 'profile', provenance: 'From your Candidate Profile' },
-    { key: 'country', value: profile.identity.country, source: 'profile', provenance: 'From your Candidate Profile' },
-    { key: 'linkedin_url', value: profile.identity.profileUrl, source: 'profile', provenance: 'Your LinkedIn profile' },
-    { key: 'portfolio_url', value: profile.identity.portfolioLinks[0], source: 'profile', provenance: 'From your Candidate Profile' },
+    { key: 'city', value: profile.identity.city, source: identitySource, provenance: 'From your Profile & Answers' },
+    { key: 'state', value: profile.identity.state, source: identitySource, provenance: 'From your Profile & Answers' },
+    { key: 'country', value: profile.identity.country, source: identitySource, provenance: 'From your Profile & Answers' },
+    { key: 'address', value: profile.identity.address, source: identitySource, provenance: 'From your Profile & Answers' },
+    { key: 'pincode', value: profile.identity.postalCode, source: identitySource, provenance: 'From your Profile & Answers' },
+    { key: 'linkedin_url', value: profile.identity.profileUrl, source: identitySource, provenance: 'Your LinkedIn profile' },
+    { key: 'portfolio_url', value: profile.identity.portfolioLinks[0], source: identitySource, provenance: 'From your Profile & Answers' },
     {
       key: 'highest_qualification',
       value: edu ? [edu.qualification || edu.level, edu.field].filter(Boolean).join(' in ') : undefined,
@@ -935,7 +938,7 @@ export function factsFromProfileSnapshot(
     if (!clean) continue;
     const factId = `fact:${item.key}:${item.scopeValue ?? 'global'}`;
     const existing = byId.get(factId);
-    if (existing && existing.source === 'user' && existing.value.trim()) continue;
+    if (!options.overwriteConfirmed && existing && existing.source === 'user' && existing.value.trim()) continue;
     if (existing && existing.value === clean && existing.source === (item.source ?? 'profile')) continue;
     toSave.push(
       makeFact({

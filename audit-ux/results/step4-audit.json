@@ -1,12 +1,12 @@
 {
   "surfaceOwnership": {
-    "multiBundleOverlapCount": 499,
+    "multiBundleOverlapCount": 498,
     "matrix": {
       "confirmation_or_state": {
-        "total": 399,
+        "total": 402,
         "bySurface": {
-          "On-Page Content / HUD / Form": 61,
-          "Service Worker / Chrome Notifications / Page Banner": 115,
+          "On-Page Content / HUD / Form": 62,
+          "Service Worker / Chrome Notifications / Page Banner": 117,
           "health.js": 47,
           "Workbench": 120,
           "Side Panel": 76
@@ -14,47 +14,47 @@
         "multiSurfaceCount": 15
       },
       "error_or_blocker": {
-        "total": 286,
+        "total": 290,
         "bySurface": {
           "On-Page Content / HUD / Form": 46,
-          "Service Worker / Chrome Notifications / Page Banner": 114,
+          "Service Worker / Chrome Notifications / Page Banner": 116,
           "Side Panel": 24,
-          "Workbench": 58,
+          "Workbench": 60,
           "health.js": 60
         },
         "multiSurfaceCount": 14
       },
       "guidance_or_copy": {
-        "total": 1019,
+        "total": 1028,
         "bySurface": {
-          "On-Page Content / HUD / Form": 286,
+          "On-Page Content / HUD / Form": 288,
           "Side Panel": 179,
-          "Workbench": 265,
-          "Service Worker / Chrome Notifications / Page Banner": 255,
+          "Workbench": 270,
+          "Service Worker / Chrome Notifications / Page Banner": 257,
           "health.js": 65
         },
         "multiSurfaceCount": 31
       },
       "label_or_cta": {
-        "total": 2186,
+        "total": 2198,
         "bySurface": {
-          "On-Page Content / HUD / Form": 680,
-          "Side Panel": 554,
-          "Service Worker / Chrome Notifications / Page Banner": 194,
-          "Workbench": 855,
+          "On-Page Content / HUD / Form": 681,
+          "Side Panel": 556,
+          "Service Worker / Chrome Notifications / Page Banner": 195,
+          "Workbench": 862,
           "health.js": 214,
           "sidepanel.html": 1,
           "workbench.html": 1
         },
-        "multiSurfaceCount": 231
+        "multiSurfaceCount": 230
       },
       "progress_or_wait": {
-        "total": 338,
+        "total": 340,
         "bySurface": {
           "On-Page Content / HUD / Form": 23,
-          "Side Panel": 65,
-          "Workbench": 127,
-          "Service Worker / Chrome Notifications / Page Banner": 120,
+          "Side Panel": 67,
+          "Workbench": 126,
+          "Service Worker / Chrome Notifications / Page Banner": 121,
           "health.js": 17
         },
         "multiSurfaceCount": 12
@@ -116,7 +116,7 @@
           "Side Panel"
         ],
         "bundles": [
-          "chunks/ai-budget-DeZBPRar.js",
+          "chunks/ai-budget-Cs6qajgg.js",
           "sidepanel.js"
         ]
       },
@@ -170,7 +170,7 @@
         ],
         "bundles": [
           "apply.js",
-          "chunks/jobsearch-BN-pO5tr.js",
+          "chunks/jobsearch-BeZybmGH.js",
           "chunks/progress-store-CqYz8cIu.js",
           "service-worker.js",
           "sidepanel.js",
@@ -210,7 +210,7 @@
           "Workbench"
         ],
         "bundles": [
-          "chunks/ai-budget-DeZBPRar.js",
+          "chunks/ai-budget-Cs6qajgg.js",
           "sidepanel.js",
           "workbench.js"
         ]
@@ -541,7 +541,7 @@
           "Service Worker / Chrome Notifications / Page Banner"
         ],
         "bundles": [
-          "chunks/ai-budget-DeZBPRar.js",
+          "chunks/ai-budget-Cs6qajgg.js",
           "service-worker.js"
         ]
       },
@@ -591,22 +591,10 @@
       },
       {
         "pattern": "retry_or_refill",
-        "count": 4,
+        "count": 2,
         "hits": [
           {
-            "text": "Fill again",
-            "bundles": [
-              "sidepanel.js"
-            ]
-          },
-          {
-            "text": "Refill this step",
-            "bundles": [
-              "sidepanel.js"
-            ]
-          },
-          {
-            "text": "Resume Fill",
+            "text": "Resume fill",
             "bundles": [
               "sidepanel.js"
             ]
@@ -625,91 +613,91 @@
         "count": 20,
         "hits": [
           {
-            "text": "Candidate profile finalized and ready for applications.",
+            "text": "ChatGPT profile draft approved and verified in Profile & Answers.",
             "bundles": [
               "service-worker.js"
             ]
           },
           {
-            "text": "ChatGPT profile draft approved and verified in your Candidate Profile.",
+            "text": "Profile & Answers finalized and ready for applications.",
             "bundles": [
               "service-worker.js"
             ]
           },
           {
-            "text": "Your CV (${…}) is saved on this device. Open Candidate profile to replace it, review extracted details or delete it.",
+            "text": "Your CV (${…}) is saved on this device. Open Profile & Answers to replace it, review extracted details or delete it.",
             "bundles": [
               "sidepanel.js"
             ]
           },
           {
-            "text": "Candidate profile search preferences could not be synchronised.",
+            "text": "Profile & Answers search preferences could not be synchronised.",
             "bundles": [
               "workbench.js"
             ]
           },
           {
-            "text": "Candidate profile search preferences could not be synchronised. Review Candidate profile before using matching.",
+            "text": "Profile & Answers search preferences could not be synchronised. Review Profile & Answers before using matching.",
             "bundles": [
               "workbench.js"
             ]
           },
           {
-            "text": "Add a PDF or DOCX in your Candidate profile. This is optional for browsing jobs.",
+            "text": "Add a PDF or DOCX in Profile & Answers. This is optional for browsing jobs.",
             "bundles": [
               "workbench.js"
             ]
           },
           {
-            "text": "Add and manage your CV in Candidate profile. It is optional for browsing jobs, and useful for matching and application forms.",
+            "text": "Add and manage your CV in Profile & Answers. It is optional for browsing jobs, and useful for matching and application forms.",
             "bundles": [
               "sidepanel.js"
             ]
           },
           {
-            "text": "Applications need your CV file. Add it once in Candidate profile in the dashboard; it stays on this device and is attached only to forms you choose to fill.",
+            "text": "Applications need your CV file. Add it once in Profile & Answers in the dashboard; it stays on this device and is attached only to forms you choose to fill.",
             "bundles": [
               "sidepanel.js"
             ]
           },
           {
-            "text": "ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to your candidate profile.",
+            "text": "ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to Profile & Answers.",
             "bundles": [
               "service-worker.js"
             ]
           },
           {
-            "text": "ChatGPT structured your CV into a draft. Review it before adding anything to your candidate profile.",
+            "text": "ChatGPT structured your CV into a draft. Review it before adding anything to Profile & Answers.",
             "bundles": [
               "service-worker.js"
             ]
           },
           {
-            "text": "Read your LinkedIn profile first. Open Candidate profile, sign in to LinkedIn, then choose “Read profile”.",
+            "text": "Read your LinkedIn profile first. Open Profile & Answers, sign in to LinkedIn, then choose “Read profile”.",
             "bundles": [
               "service-worker.js"
             ]
           },
           {
-            "text": "Upload your CV in Candidate profile in the dashboard first; applications need the file itself.",
+            "text": "Required for application forms — add your PDF or DOCX in Profile & Answers.",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "Upload your CV in Profile & Answers in the dashboard first; applications need the file itself.",
             "bundles": [
               "service-worker.js"
             ]
           },
           {
-            "text": "Candidate profile",
+            "text": "From your Profile & Answers",
             "bundles": [
-              "workbench.js"
+              "chunks/ai-budget-Cs6qajgg.js"
             ]
           },
           {
-            "text": "From your Candidate Profile",
-            "bundles": [
-              "chunks/ai-budget-DeZBPRar.js"
-            ]
-          },
-          {
-            "text": "Open Candidate profile",
+            "text": "Open Profile & Answers",
             "bundles": [
               "workbench.js"
             ]
@@ -721,25 +709,25 @@
             ]
           },
           {
-            "text": "Adding the approved ChatGPT suggestions to your candidate profile…",
+            "text": "Adding the approved ChatGPT suggestions to Profile & Answers…",
             "bundles": [
               "workbench.js"
             ]
           },
           {
-            "text": "Read your own LinkedIn profile in Candidate profile first so Referral Scout can verify your session before searching LinkedIn Jobs.",
+            "text": "Read your own LinkedIn profile in Profile & Answers first so Referral Scout can verify your session before searching LinkedIn Jobs.",
             "bundles": [
               "workbench.js"
             ]
           },
           {
-            "text": "Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters your candidate profile.",
+            "text": "Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters Profile & Answers.",
             "bundles": [
               "workbench.js"
             ]
           },
           {
-            "text": "Saving verified details to your Candidate Profile…",
+            "text": "Saving verified details to Profile & Answers…",
             "bundles": [
               "workbench.js"
             ]
@@ -759,8 +747,7 @@
           {
             "text": "Nothing running",
             "bundles": [
-              "sidepanel.js",
-              "workbench.js"
+              "sidepanel.js"
             ]
           },
           {
@@ -791,7 +778,7 @@
           {
             "text": "No application form fields were found yet. Click Apply or open the form on this page, then press Retry fill.",
             "bundles": [
-              "chunks/jobsearch-BN-pO5tr.js"
+              "chunks/jobsearch-BeZybmGH.js"
             ]
           },
           {
@@ -824,13 +811,13 @@
   },
   "consequenceAudit": {
     "liveLinkedInConsequence": {
-      "spHasPreviewBeforeFill": false,
+      "spHasPreviewBeforeFill": true,
       "spBeforeHasSubmitStopCopy": true,
       "fillClicked": "Save and fill this application",
       "undoClicked": "Undo this step",
       "pageValsBeforeUndo": {
-        "email": "arpit.singh.imt@example.com",
-        "phone": "9811122233",
+        "email": "",
+        "phone": "",
         "workAuth": null,
         "yrs": "",
         "reviewSummary": ""
@@ -842,7 +829,7 @@
         "yrs": "",
         "reviewSummary": ""
       },
-      "spAfterUndoSample": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFinEdge Systems · Product Management Intern\n\nStep 1 · Apply to FinEdge Systems\n\nPut back what was on the page before.\n\nFill again\nPreview instead\nClose\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in you"
+      "spAfterUndoSample": "RS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFinEdge Systems · Product Management Intern\n\nStep 1 · Apply to FinEdge Systems\n\nPut back what was on the page before.\n\nNothing has been typed into the form yet.\n\nFill these in\nDiscard\nClose\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity\n✓\nPut back what was there.\n×"
     }
   },
   "axeViolations": {
@@ -855,33 +842,57 @@
     "workbench_Profile & Answers": [],
     "workbench_Settings & Help": [],
     "workbench_dark_profile": [],
-    "sidepanel_320px": [
-      {
-        "id": "aria-allowed-attr",
-        "impact": "critical",
-        "help": "Elements must only use supported ARIA attributes",
-        "nodes": 1,
-        "samples": [
-          {
-            "target": [
-              ".icon-btn"
-            ],
-            "html": "<button class=\"icon-btn\" type=\"button\" title=\"Outreach settings\" aria-label=\"Outreach settings\" aria-selected=\"false\"><svg viewBox=\"0 0 24 2",
-            "failure": "Fix all of the following:\n  ARIA attribute is not allowed: aria-selected=\"false\""
-          }
-        ]
-      }
-    ]
+    "sidepanel_320px": []
   },
   "accessibilityTree": {
     "workbench_profile": {
-      "totalAxNodes": 340,
+      "totalAxNodes": 348,
       "unlabelledControlsCount": 0,
       "unlabelledSample": [],
       "headings": [
         {
           "level": 1,
           "name": "Profile & Answers"
+        },
+        {
+          "level": 2,
+          "name": "LinkedIn profile"
+        },
+        {
+          "level": 2,
+          "name": "Identity and contact"
+        },
+        {
+          "level": 2,
+          "name": "Education"
+        },
+        {
+          "level": 2,
+          "name": "Work experience"
+        },
+        {
+          "level": 2,
+          "name": "Projects"
+        },
+        {
+          "level": 2,
+          "name": "Skills"
+        },
+        {
+          "level": 2,
+          "name": "Preferences"
+        },
+        {
+          "level": 2,
+          "name": "Eligibility"
+        },
+        {
+          "level": 2,
+          "name": "Documents"
+        },
+        {
+          "level": 2,
+          "name": "Step 2: Upload Your CV for Guided Setup"
         }
       ],
       "landmarks": [
@@ -933,22 +944,11 @@
             "id": null
           }
         ],
-        "smallTargets": [
-          {
-            "text": "Product Management Intern search",
-            "w": 201,
-            "h": 22
-          },
-          {
-            "text": "INPUT",
-            "w": 18,
-            "h": 18
-          }
-        ]
+        "smallTargets": []
       }
     },
     "sidepanel_320px": {
-      "totalAxNodes": 156,
+      "totalAxNodes": 152,
       "unlabelledControls": [],
       "headings": [
         {
@@ -974,7 +974,12 @@
           "name": "Campaign"
         }
       ],
-      "liveRegions": []
+      "liveRegions": [
+        {
+          "role": "status",
+          "name": ""
+        }
+      ]
     }
   },
   "keyboardAudit": {
@@ -1075,8 +1080,8 @@
           "text": "Product Management Intern search",
           "outline": "2px solid rgb(94, 67, 243)",
           "boxShadow": "none",
-          "y": 24,
-          "h": 22
+          "y": 23,
+          "h": 24
         },
         {
           "tag": "BUTTON",
@@ -1249,20 +1254,9 @@
           "text": "Product Management Intern search",
           "scrollW": 250,
           "clientW": 236
-        },
-        {
-          "text": "Referral Scout",
-          "scrollW": 98,
-          "clientW": 72
         }
       ],
-      "smallTargets": [
-        {
-          "text": "BUTTON",
-          "w": 31,
-          "h": 16
-        }
-      ]
+      "smallTargets": []
     },
     "sidepanel_320px": {
       "viewportWidth": 320,
@@ -1274,30 +1268,19 @@
         {
           "text": "Product Management Intern search",
           "scrollW": 250,
-          "clientW": 136
-        },
-        {
-          "text": "Referral Scout",
-          "scrollW": 98,
-          "clientW": 0
+          "clientW": 140
         }
       ],
-      "smallTargets": [
-        {
-          "text": "BUTTON",
-          "w": 31,
-          "h": 16
-        }
-      ]
+      "smallTargets": []
     }
   },
   "renderedContrast": {
     "workbench_light": {
       "primaryBtn": {
         "text": "Find jobs on LinkedIn",
-        "bgRgb": "rgb(255,255,255)",
-        "fgRgb": "rgb(83,60,213)",
-        "contrastRatio": 7.06,
+        "bgRgb": "rgb(94,67,243)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 5.88,
         "passesNormalAA": true,
         "passesLargeAA": true
       },
@@ -1320,8 +1303,8 @@
       "badgePill": {
         "text": "Ready to start",
         "bgRgb": "rgb(238,235,255)",
-        "fgRgb": "rgb(84,61,216)",
-        "contrastRatio": 5.92,
+        "fgRgb": "rgb(94,67,243)",
+        "contrastRatio": 5.03,
         "passesNormalAA": true,
         "passesLargeAA": true
       }
@@ -1329,9 +1312,9 @@
     "workbench_dark": {
       "primaryBtn": {
         "text": "Find jobs on LinkedIn",
-        "bgRgb": "rgb(17,21,32)",
-        "fgRgb": "rgb(128,128,128)",
-        "contrastRatio": 4.62,
+        "bgRgb": "rgb(97,73,232)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 5.79,
         "passesNormalAA": true,
         "passesLargeAA": true
       },
@@ -1353,9 +1336,9 @@
       },
       "badgePill": {
         "text": "Ready to start",
-        "bgRgb": "rgb(17,21,32)",
-        "fgRgb": "rgb(152,136,250)",
-        "contrastRatio": 6.28,
+        "bgRgb": "rgb(44,46,77)",
+        "fgRgb": "rgb(155,139,255)",
+        "contrastRatio": 4.69,
         "passesNormalAA": true,
         "passesLargeAA": true
       }
@@ -1395,18 +1378,18 @@
         "passesLargeAA": false
       },
       "stepSubtitleApprox": {
-        "bgRgb": "rgb(17,21,32)",
+        "bgRgb": "rgb(9,11,16)",
         "fgRgb": "rgb(255,255,255)",
-        "contrastRatio": 18.23,
+        "contrastRatio": 19.68,
         "passesNormalAA": true,
         "passesLargeAA": true
       },
       "bodyCopyApprox": {
-        "bgRgb": "rgb(9,11,16)",
-        "fgRgb": "rgb(107,85,241)",
-        "contrastRatio": 3.93,
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(44,46,77)",
+        "contrastRatio": 1.39,
         "passesNormalAA": false,
-        "passesLargeAA": true
+        "passesLargeAA": false
       },
       "hudSubtextApprox": {
         "bgRgb": "rgb(17,21,32)",
@@ -1425,16 +1408,16 @@
         "passesLargeAA": false
       },
       "stepSubtitleApprox": {
-        "bgRgb": "rgb(17,21,32)",
+        "bgRgb": "rgb(9,11,16)",
         "fgRgb": "rgb(255,255,255)",
-        "contrastRatio": 18.23,
+        "contrastRatio": 19.68,
         "passesNormalAA": true,
         "passesLargeAA": true
       },
       "bodyCopyApprox": {
         "bgRgb": "rgb(9,11,16)",
-        "fgRgb": "rgb(107,85,241)",
-        "contrastRatio": 3.93,
+        "fgRgb": "rgb(102,80,234)",
+        "contrastRatio": 3.66,
         "passesNormalAA": false,
         "passesLargeAA": true
       },
@@ -1450,18 +1433,8 @@
   "verifiedContrastAndSemantics": {
     "sidepanel_light_320px": {
       "axeViolations": [],
-      "totalTextNodesSampled": 10,
-      "renderedContrastBelow4_5": [
-        {
-          "text": "Profile and CV data stay in this browser. Opt",
-          "cls": "fine",
-          "bgRgb": "rgb(246,245,255)",
-          "fgRgb": "rgb(123,132,153)",
-          "contrastRatio": 3.47,
-          "passesNormalAA": false,
-          "passesLargeAA": true
-        }
-      ],
+      "totalTextNodesSampled": 13,
+      "renderedContrastBelow4_5": [],
       "passingSamples": [
         {
           "text": "RS",
@@ -1509,7 +1482,7 @@
           "passesLargeAA": true
         },
         {
-          "text": "Optional, but helpful for matching and applic",
+          "text": "Required for application forms — add your PDF",
           "cls": "",
           "bgRgb": "rgb(255,255,255)",
           "fgRgb": "rgb(91,100,120)",
@@ -1529,9 +1502,9 @@
         {
           "text": "Open setup dashboard",
           "cls": "btn primary block",
-          "bgRgb": "rgb(94,67,243)",
-          "fgRgb": "rgb(255,255,255)",
-          "contrastRatio": 5.88,
+          "bgRgb": "rgb(255,255,255)",
+          "fgRgb": "rgb(17,24,39)",
+          "contrastRatio": 17.74,
           "passesNormalAA": true,
           "passesLargeAA": true
         }
@@ -1539,25 +1512,15 @@
     },
     "sidepanel_dark_320px": {
       "axeViolations": [],
-      "totalTextNodesSampled": 10,
-      "renderedContrastBelow4_5": [
-        {
-          "text": "Profile and CV data stay in this browser. Opt",
-          "cls": "fine",
-          "bgRgb": "rgb(31,34,55)",
-          "fgRgb": "rgb(117,128,153)",
-          "contrastRatio": 3.95,
-          "passesNormalAA": false,
-          "passesLargeAA": true
-        }
-      ],
+      "totalTextNodesSampled": 13,
+      "renderedContrastBelow4_5": [],
       "passingSamples": [
         {
           "text": "RS",
           "cls": "mark",
           "bgRgb": "rgb(255,255,255)",
-          "fgRgb": "rgb(18,21,38)",
-          "contrastRatio": 18.09,
+          "fgRgb": "rgb(18,21,35)",
+          "contrastRatio": 18.15,
           "passesNormalAA": true,
           "passesLargeAA": true
         },
@@ -1598,7 +1561,7 @@
           "passesLargeAA": true
         },
         {
-          "text": "Optional, but helpful for matching and applic",
+          "text": "Required for application forms — add your PDF",
           "cls": "",
           "bgRgb": "rgb(17,21,32)",
           "fgRgb": "rgb(159,171,196)",
@@ -1618,9 +1581,9 @@
         {
           "text": "Open setup dashboard",
           "cls": "btn primary block",
-          "bgRgb": "rgb(97,73,232)",
-          "fgRgb": "rgb(255,255,255)",
-          "contrastRatio": 5.79,
+          "bgRgb": "rgb(17,21,32)",
+          "fgRgb": "rgb(238,241,248)",
+          "contrastRatio": 16.12,
           "passesNormalAA": true,
           "passesLargeAA": true
         }
@@ -1632,64 +1595,114 @@
           "tag": "H1",
           "level": null,
           "text": "Profile & Answers"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "LinkedIn profile"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Step 2: Upload Your CV for Guided Setup"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Identity and contact"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Education"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Work experience"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Projects"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Skills"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Preferences"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Eligibility"
+        },
+        {
+          "tag": "H2",
+          "level": null,
+          "text": "Documents"
         }
       ],
       "visualCardTitles": [
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "LinkedIn profile"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Step 2: Upload Your CV for Guided Setup"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Identity and contact"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Education"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Work experience"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Projects"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Skills"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Preferences"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Eligibility"
         },
         {
-          "tag": "DIV",
+          "tag": "H2",
           "cls": "card-title",
           "text": "Documents"
         }
       ],
       "checkboxTargetSizes": [
         {
-          "w": 18,
-          "h": 18,
+          "w": 24,
+          "h": 24,
           "nearText": "I need visa sponsorship"
         }
       ]

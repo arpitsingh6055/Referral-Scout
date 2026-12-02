@@ -130,6 +130,7 @@ export function toggleQuickControlDrawer(force?: boolean): boolean {
 }
 
 function ensureHost(): boolean {
+  if (typeof window !== 'undefined' && window !== window.top) return false;
   if (root && document.contains(root.host)) return true;
   if (!document.body || typeof CSSStyleSheet !== 'function') return false;
 
@@ -408,6 +409,7 @@ function ensureHost(): boolean {
 
 /** Shows or updates the isolated page overlay HUD; auto-dismisses cleanly 8s after `done`. */
 export function updatePageHud(payload: PageHudPayload): void {
+  if (typeof window !== 'undefined' && window !== window.top) return;
   clearTimeout(hideTimer);
   currentMode = 'apply';
   hasApplyOverride = payload.status !== 'done';
@@ -476,6 +478,7 @@ export function renderWayfinding(mission: ActiveMissionState): void {
 
 /** Boots the cross-surface in-page wayfinding pill on LinkedIn & supported ATS domains. */
 export function initInPageWayfindingHud(): void {
+  if (typeof window !== 'undefined' && window !== window.top) return;
   if (wayfindingInitialized || typeof document === 'undefined' || typeof location === 'undefined') return;
   if (location.protocol === 'chrome-extension:' || location.protocol === 'about:') return;
   wayfindingInitialized = true;

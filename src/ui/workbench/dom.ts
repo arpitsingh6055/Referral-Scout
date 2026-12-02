@@ -221,7 +221,7 @@ export function card(
 ): HTMLElement {
   return div('card', [
     div('card-head', [
-      div('card-head-copy', [text('div', 'card-title', title), options.sub ? text('div', 'card-sub', options.sub) : null]),
+      div('card-head-copy', [text('h2', 'card-title', title), options.sub ? text('div', 'card-sub', options.sub) : null]),
       options.link ? div('card-link', [options.link]) : null,
     ]),
     ...options.body,
@@ -607,7 +607,7 @@ export function copyLinkButton(rawUrl: string | undefined | null, label = 'Copy 
 export function errorStateWithRetry(title: string, detail: string, onRetry: () => void | Promise<void>): HTMLElement {
   return el('div', { class: 'empty', role: 'status' }, [
     icon('alert', 24),
-    text('h3', 'empty-title', title),
+    text('h2', 'empty-title', title),
     text('p', 'empty-desc', detail || 'Something interrupted loading this view. Try again to refresh your local data.'),
     button('Retry', 'btn btn-primary', onRetry),
   ]);

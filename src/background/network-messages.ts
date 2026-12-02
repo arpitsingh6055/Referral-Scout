@@ -869,7 +869,7 @@ export function registerNetworkMessages(): void {
             await publishProgressTask({
               id: 'linkedin_import',
               status: 'error',
-              percent: 100,
+              percent: 65,
               label: 'LinkedIn profile import paused',
               detail: msg,
               error: msg,
@@ -1209,7 +1209,7 @@ export function registerNetworkMessages(): void {
         };
         if (req.action === 'findJobs') {
           if (!current.profile)
-            throw new Error('Read your LinkedIn profile first. Open Candidate profile, sign in to LinkedIn, then choose “Read profile”.');
+            throw new Error('Read your LinkedIn profile first. Open Profile & Answers, sign in to LinkedIn, then choose “Read profile”.');
           if (current.jobSearch?.status === 'finding')
             throw new Error('Your LinkedIn job search is already running. Check Activity or Jobs for progress.');
           await updateNetwork(s => ({

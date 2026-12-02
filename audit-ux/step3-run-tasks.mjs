@@ -201,7 +201,10 @@ function isSidePanelSettled(spNow) {
   if (!spNow) return false;
   const hasStop = (spNow.buttons || []).some(b => /^Stop$/i.test(b.text));
   const appBlock = (spNow.text || '').match(/APPLICATION[\s\S]{0,450}/)?.[0] || spNow.text || '';
-  const busy = /Reading the application|Asking ChatGPT|ChatGPT is writing|Filling the form|Moving on|Preparing|Applying/i.test(appBlock);
+  const busy =
+    /(?:Reading the application|Asking ChatGPT|ChatGPT is writing|Filling the form|Moving on…|Moving to the next|Preparing)/i.test(
+      appBlock,
+    ) || /\bApplying\b/.test(appBlock);
   return !hasStop && !busy;
 }
 

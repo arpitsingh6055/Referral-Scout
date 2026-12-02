@@ -167,8 +167,15 @@ function buildCommandCenter(ctx: Ctx): HTMLElement | null {
   });
 }
 
-const statusPill = (status: string, needsYou: number): HTMLElement =>
-  needsYou > 0 && status === 'running'
+const statusPill = (
+  status: string,
+  needsYou: number,
+  tasks?: Partial<Record<import('../../../shared/progress-store').ProcessId, import('../../../shared/progress-store').ProgressTask>>,
+): HTMLElement => {
+  const applyTask = tasks?.apply_autofill;
+  if (applyTask?.status === 'waiting' || applyTask?.status === 'error') return pill('Needs you', 'amber');
+  if (applyTask?.status === 'running') return pill('Active', 'green');
+  return needsYou > 0 && status === 'running'
     ? pill('Active · needs you', 'amber')
     : status === 'running'
       ? pill('Active', 'green')
@@ -179,6 +186,7 @@ const statusPill = (status: string, needsYou: number): HTMLElement =>
           : status === 'completed'
             ? pill('Completed', 'green')
             : pill('Ready to start', 'violet');
+};
 
 export function overview(ctx: Ctx): HTMLElement {
   const { campaign, counts, inbox, inboxCounts, queue, stages, events, peopleIdentified } = ctx.view;
@@ -204,7 +212,7 @@ export function overview(ctx: Ctx): HTMLElement {
       div('handoff-bridge', [
         div('card-head', [
           div('', [
-            text('div', 'card-title', 'Searching LinkedIn in another tab'),
+            text('h2', 'card-title', 'Searching LinkedIn in another tab'),
             text('p', 'card-sub', `${pct}. Keep using this dashboard—we’ll surface top matches here automatically.`),
           ]),
           pill('Live on LinkedIn', 'violet'),
@@ -513,7 +521,7 @@ export const overviewHeader = (ctx: Ctx): { title: string; sub: string; status?:
     // The breadcrumb one line above already names the campaign; repeating it here printed it three times
     // within 80px, beside a second, different-sounding name for the same thing.
     sub: `${c.targetRoles.join(' · ')} — ${c.location}`,
-    status: statusPill(c.status, ctx.view.inboxCounts.open),
+    status: statusPill(c.status, ctx.view.inboxCounts.open, ctx.persistedTasks),
     actions: [
       running
         ? button('Pause application queue', 'btn', () => ctx.run({ kind: 'campaign', action: 'control', control: 'pause' }))

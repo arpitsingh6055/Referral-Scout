@@ -82,7 +82,7 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
   root.append(
     div('card-head', [
       div('', [
-        text('div', 'card-title', `${job.title} — ${job.company}`),
+        text('h2', 'card-title', `${job.title} — ${job.company}`),
         text('div', 'card-sub', `${job.location} · ${job.source} · ${job.applyType}`),
       ]),
       div('card-link', [onClose ? button('Close', 'btn-link', onClose) : null]),

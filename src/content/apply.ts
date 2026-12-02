@@ -162,7 +162,10 @@ const textOfIds = (ids: string | null, el: Element): string => {
 function labelOf(el: Element): string {
   const doc = el.ownerDocument;
   const root = rootOf(el);
-  const by = textOfIds(el.getAttribute('aria-labelledby'), el);
+  const rawIds = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
+  const selfId = el.getAttribute('id');
+  const labelIds = selfId && rawIds.length > 1 ? rawIds.filter(i => i !== selfId) : rawIds;
+  const by = textOfIds(labelIds.join(' '), el);
   if (by) return by;
   const id = el.getAttribute('id');
   if (id) {
@@ -319,7 +322,7 @@ function deepQueryAll<T extends Element>(root: ParentNode, selector: string, out
  * complete with half its questions unanswered and pressed Next.
  */
 const WIDGET_SELECTOR =
-  'input, select, textarea, [contenteditable="true"], [role="combobox"], [role="listbox"], [role="radio"], [role="checkbox"], [role="switch"], [role="spinbutton"], [role="slider"], [role="textbox"]';
+  'input, select, textarea, [contenteditable="true"], [role="combobox"], [role="listbox"], [aria-haspopup="listbox"], [role="radio"], [role="checkbox"], [role="switch"], [role="spinbutton"], [role="slider"], [role="textbox"]';
 const roleOf = (el: Element): string => (el.getAttribute('role') ?? '').toLowerCase();
 /** Which ARIA widget this is, or null when it is an ordinary native control. */
 function ariaWidget(el: Element): Widget | null {
@@ -342,6 +345,7 @@ function ariaWidget(el: Element): Widget | null {
     case 'textbox':
       return 'aria-textbox';
     default:
+      if (el.getAttribute('aria-haspopup') === 'listbox') return 'aria-listbox';
       return el.getAttribute('contenteditable') === 'true' ? 'aria-textbox' : null;
   }
 }
@@ -373,7 +377,17 @@ function listboxFor(el: Element): Element | null {
     : null;
   if (byId) return byId;
   if (roleOf(el) === 'listbox') return el;
-  return el.querySelector('[role="listbox"]');
+  const inner = el.querySelector('[role="listbox"]');
+  if (inner) return inner;
+  // Trigger buttons (<button aria-haspopup="listbox">) commonly place the <ul role="listbox"> menu beside them.
+  for (let box = el.parentElement, depth = 0; box && depth < 3; box = box.parentElement, depth++) {
+    if (box.matches('form, body, main, fieldset, [role="radiogroup"]')) break;
+    const triggers = box.querySelectorAll('[role="combobox"], [aria-haspopup="listbox"]');
+    if (triggers.length > 1) break;
+    const found = box.querySelector('[role="listbox"]');
+    if (found && found !== el) return found;
+  }
+  return null;
 }
 /** The choices of a list, read in page order. Capped, with the caller told when more exist. */
 function optionsOf(list: Element, cap = 60): { options: string[]; truncated: boolean } {
@@ -925,8 +939,7 @@ async function pickFromList(input: HTMLElement, value: string): Promise<boolean>
   const doc = input.ownerDocument;
   for (let i = 0; i < 12; i++) {
     await sleep(150);
-    const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
-    const list = listId ? doc.getElementById(listId) : null;
+    const list = listboxFor(input);
     const opts = [...(list ?? doc).querySelectorAll(OPTION)].filter(
       o => visible(o) && !o.querySelector(OPTION) && clean(o.textContent).length > 0,
     ) as HTMLElement[];
@@ -1054,8 +1067,11 @@ async function fillAria(entry: Entry, value: string | string[], one: string): Pr
     case 'aria-listbox':
     case 'aria-combobox': {
       first.focus?.();
-      clickFull(first);
-      await sleep(250);
+      const existingList = listboxFor(first);
+      if (!existingList || !visible(existingList)) {
+        clickFull(first);
+        await sleep(250);
+      }
       // A combobox often holds its own text input; typing narrows a list that loads as you type.
       const typed = first.querySelector<HTMLInputElement>('input:not([type="hidden"])') ?? null;
       if (typed) {
@@ -1074,16 +1090,18 @@ async function fillAria(entry: Entry, value: string | string[], one: string): Pr
             setNative(typed, word);
             fire(typed, 'input');
           } else {
-            clickFull(first);
+            const listNow = listboxFor(first);
+            if (!listNow || !visible(listNow)) clickFull(first);
           }
           picked = await pickFromList(typed ?? first, one);
         }
       }
       if (!picked) return { ok: false, note: 'No option from its list was chosen; choose one on the page.' };
       await sleep(200);
-      const shown = clean((first as HTMLElement).innerText || first.textContent).toLowerCase();
-      const selected = !!listboxFor(first)?.querySelector('[role="option"][aria-selected="true"]');
-      return selected || shown.includes(one.toLowerCase().slice(0, 20))
+      const shownRaw = clean((first as HTMLElement).innerText || first.textContent);
+      const shown = shownRaw.toLowerCase();
+      const selected = !!listboxFor(first)?.querySelector('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]');
+      return selected || shown.includes(one.toLowerCase().slice(0, 20)) || !!matchOption(shownRaw, [one])
         ? { ok: true }
         : { ok: true, note: 'Chosen; check it shows on the page.' };
     }
@@ -1418,7 +1436,7 @@ function create(): ApplyApi {
       // Likewise, a search/filter input nested inside a non-input combobox wrapper belongs to that combobox.
       const ownedLists = new Set<Element>();
       for (const box of controls) {
-        if (roleOf(box) !== 'combobox') continue;
+        if (roleOf(box) !== 'combobox' && roleOf(box) !== 'listbox' && box.getAttribute('aria-haspopup') !== 'listbox') continue;
         const list = listboxFor(box);
         if (list && list !== box) ownedLists.add(list);
         if (!(box instanceof HTMLInputElement)) {
@@ -1561,14 +1579,12 @@ function create(): ApplyApi {
           const chosen = list?.querySelector('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]');
           if (chosen) {
             value = choiceText(chosen);
-          } else if (widget === 'aria-listbox') {
-            value = '';
           } else {
             const rawText = el instanceof HTMLInputElement ? el.value : clean((el as HTMLElement).innerText || el.textContent);
             value = rawText;
           }
           // "Select One" and the like are the empty state, not an answer the person gave.
-          if (/^(select|choose|--|please select|select one|none)/i.test(value)) value = '';
+          if (/^(select|choose|--|please select|select one|pick one|none)$/i.test(value)) value = '';
         } else if (widget === 'aria-spinbutton') {
           // Workday's dates are three of these side by side. Read as one date field, so one answer fills all three.
           const part = datePartOf(clean(el.getAttribute('aria-label')) || labelOf(el));
@@ -1628,7 +1644,14 @@ function create(): ApplyApi {
         const near = textual ? limitsNear(el) : { text: '', note: '' };
         const described = textOfIds(el.getAttribute('aria-describedby'), el);
         const help = [described, near.note].filter(Boolean).join(' · ').slice(0, 200);
-        const sensitive = sensitivity({ kind, label, help, inputType: type, name: el.getAttribute('name') ?? '' });
+        const sensitive = sensitivity({
+          kind,
+          label,
+          help,
+          inputType: type,
+          name: el.getAttribute('name') ?? '',
+          autocomplete: el.getAttribute('autocomplete') ?? '',
+        });
         /*
          * Every limit the page states, from wherever it states it: the attribute, a counter beside the box, and the
          * sentence in the label. "Answer in a maximum of 250 words" was the common case and the one nothing read,
@@ -1682,11 +1705,23 @@ function create(): ApplyApi {
       }
       const found = buttons(root.ownerDocument === doc && root !== doc.body ? root : doc.body);
       // A security check counts only where the application is, not a newsletter box in the footer.
-      const captcha = [
+      const hasCaptchaWidget = [
         ...doc.querySelectorAll(
-          'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare"], .g-recaptcha, .h-captcha, .cf-turnstile',
+          'iframe[src*="recaptcha"], iframe[src*="hcaptcha"], iframe[src*="challenges.cloudflare"], .g-recaptcha, .h-captcha, .cf-turnstile, [data-captcha], [id*="captcha" i], [class*="captcha" i]',
         ),
       ].some(c => !c.closest('footer, [role="contentinfo"]') && (root === doc.body || root.contains(c) || !c.closest('form')));
+      const hasSecurityCanvas = [...doc.querySelectorAll('canvas')].some(c => {
+        if (c.closest('footer, [role="contentinfo"]') || !visible(c)) return false;
+        if (root !== doc.body && !root.contains(c) && c.closest('form')) return false;
+        const r = c.getBoundingClientRect();
+        const width = r.width > 0 ? r.width : Number(c.getAttribute('width') || 0);
+        const height = r.height > 0 ? r.height : Number(c.getAttribute('height') || 0);
+        if (width < 40 || height < 20) return false;
+        const ctxText = `${c.id} ${c.className} ${c.getAttribute('aria-label') ?? ''} ${c.parentElement?.textContent ?? ''}`;
+        if (/\b(captcha|security|verification|human|robot|puzzle|challenge|signature|sign\s+here)\b/i.test(ctxText)) return true;
+        return form.some(f => f.sensitive === 'otp' || f.sensitive === 'captcha' || f.sensitive === 'password');
+      });
+      const captcha = hasCaptchaWidget || hasSecurityCanvas;
       const adds = opts?.linkedin ? [] : addButtons(root.tagName === 'FORM' ? root : (root.closest('main') ?? root));
       const actions = adds.map(b => {
         const near = clean(b.parentElement?.textContent).match(/(?:^|\D)(\d+)\s+of\s+\d+\b/);

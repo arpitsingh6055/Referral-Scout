@@ -96,7 +96,7 @@ export type FieldKind =
   | 'combobox'
   | 'file'
   | 'richtext';
-export type Sensitive = 'password' | 'captcha' | 'eeo' | 'legal' | 'signature';
+export type Sensitive = 'password' | 'captcha' | 'otp' | 'eeo' | 'legal' | 'signature';
 /**
  * How the control is built, which decides how a value is written into it. `native` is an `<input>`, `<select>` or
  * `<textarea>`; everything else is a div wearing an ARIA role, which is what Google Forms, Typeform and half of
@@ -580,7 +580,7 @@ export interface PlanViolation {
 export interface FillPlan {
   fill: FillItem[];
   files: { id: string; frame: number; label: string; file: 'cv' | 'photo' }[];
-  ask: { id: string; frame: number; label: string; question: string; options?: string[] }[];
+  ask: { id: string; frame: number; label: string; question: string; options?: string[]; draftValue?: string }[];
   /** Fields left to the person on purpose (sensitive), with the reason in plain words. */
   leftForYou: { id: string; label: string; reason: string }[];
   summary: string;
@@ -614,9 +614,10 @@ export function fitTo(text: string, max: number): string {
  */
 export const matchOption = (value: string, options: readonly string[]): string | undefined => matchOptionValue(value, options);
 const DECLINE = /prefer not|decline|don.?t wish|do not wish|not to (say|answer|disclose)|rather not/i;
-const reasonFor: Record<Sensitive, string> = {
+export const reasonFor: Record<Sensitive, string> = {
   password: 'Passwords are never filled in for you.',
   captcha: 'Security checks are for you to complete.',
+  otp: 'One-time verification codes must be entered directly on the page.',
   eeo: 'Diversity question, left for you (change this in Settings).',
   legal: 'A declaration or consent is your own decision.',
   signature: 'A signature is your own act.',
@@ -906,10 +907,12 @@ const numbersIn = (text: string): string[] => [...text.matchAll(/\b\d[\d,.]*\b%?
 const UNKNOWN_ID_FIELD =
   /\b(passport(\s*no\.?|\s*number)?|ssn|social\s*security|national\s*id|aadhaar|pan\s*(?:card|number)|tax\s*id|driver'?s?\s*licen[cs]e)\b/i;
 
+const normalizeCommaNumbers = (s: string): string => s.replace(/(?<=\d),(?=\d)/g, '');
+
 export function verifyPlan(plan: Pick<FillPlan, 'fill'>, form: FormField[], evidence = ''): PlanViolation[] {
   const byId = new Map(form.map(f => [f.id, f]));
   const out: PlanViolation[] = [];
-  const haystack = evidence.replace(/[,\s]+/g, ' ');
+  const haystack = normalizeCommaNumbers(evidence).replace(/\s+/g, ' ');
   const haystackLower = haystack.toLowerCase();
   for (const item of plan.fill) {
     const f = byId.get(item.id);
@@ -941,13 +944,14 @@ export function verifyPlan(plan: Pick<FillPlan, 'fill'>, form: FormField[], evid
     const placeholder = PLACEHOLDER_RE.exec(text);
     if (placeholder) out.push({ id: item.id, label: f.label, rule: 'banned_phrase', measured: placeholder[0], allowed: 'no placeholders' });
     if (haystack && (item.source === 'generated' || item.source === 'derived' || !item.source)) {
-      const cited = (item.evidence ?? []).join(' ').replace(/[,\s]+/g, ' ');
-      for (const number of numbersIn(text)) {
+      const cited = normalizeCommaNumbers((item.evidence ?? []).join(' ')).replace(/\s+/g, ' ');
+      for (const rawNumber of numbersIn(text)) {
+        const number = normalizeCommaNumbers(rawNumber);
         // A year, a small count and a percentage of the answer's own making are all common and harmless; only a
         // figure that appears in neither the cited evidence nor the applicant's background is a fabrication risk.
         if (number.length < 2) continue;
         if (haystack.includes(number) || cited.includes(number)) continue;
-        out.push({ id: item.id, label: f.label, rule: 'ungrounded_number', measured: number, allowed: 'a number from your background' });
+        out.push({ id: item.id, label: f.label, rule: 'ungrounded_number', measured: rawNumber, allowed: 'a number from your background' });
       }
     }
   }
@@ -1215,16 +1219,36 @@ const ADDRESSY =
  * and only from values the person gave: nothing here is a guess, which is what makes it safe to run before anything
  * that reads label text.
  */
+function namePart(fullName: string | undefined, which: 'full' | 'first' | 'last'): string {
+  const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '';
+  if (which === 'first') return parts[0] ?? '';
+  if (which === 'last') return parts.length > 1 ? parts.slice(1).join(' ') : '';
+  return parts.join(' ');
+}
+
 function fromAutocomplete(
   f: FormField,
   profile: ApplyProfile,
-  ctx: { linkedinUrl: string; location?: string },
+  ctx: { linkedinUrl: string; location?: string; name?: string },
 ): { value: string; why: string } | undefined {
   const token = (f.autocomplete ?? '').toLowerCase().trim();
   if (!token || token === 'off' || token === 'on') return undefined;
   const has = (...names: string[]): boolean => names.some(name => new RegExp(`(^|\\s)${name}$|(^|\\s)${name}(\\s|$)`).test(token));
   const detail = (key: keyof ApplyProfile['details']): string => (profile.details[key] ?? '').trim();
   const address = () => addressFor(profile, addressKindFor(f.label, f.section ?? ''));
+  if (has('name') && !/\b(company|employer|college|school|university|user|middle|last|family|first|given)\b/i.test(f.label)) {
+    const v = namePart(ctx.name, 'full');
+    if (v) return { value: v, why: 'Your saved name' };
+  }
+  if (has('given-name')) {
+    const v = namePart(ctx.name, 'first');
+    if (v) return { value: v, why: 'Your saved name' };
+  }
+  if (has('family-name')) {
+    const v = namePart(ctx.name, 'last');
+    if (v) return { value: v, why: 'Your saved name' };
+  }
   if (has('email')) return detail('email') ? { value: detail('email'), why: 'Your saved email' } : undefined;
   if (has('tel', 'tel-national')) return detail('phone') ? { value: detail('phone'), why: 'Your saved phone number' } : undefined;
   if (has('url'))
@@ -1267,7 +1291,7 @@ const NON_ADDRESS_PHRASE =
 export function localPlan(
   fields: FormField[],
   profile: ApplyProfile,
-  ctx: { linkedinUrl: string; photo: boolean; location?: string },
+  ctx: { linkedinUrl: string; photo: boolean; location?: string; name?: string },
 ): Pick<FillPlan, 'fill' | 'files'> {
   const out: Pick<FillPlan, 'fill' | 'files'> = { fill: [], files: [] };
   const resolvedParts = fields.map(x => addressPartFor(x.label, x.autocomplete ?? ''));
@@ -1315,6 +1339,31 @@ export function localPlan(
       f.kind !== 'date' &&
       f.kind !== 'textarea' &&
       f.kind !== 'richtext';
+    if (!value && own && !isAddressCandidate && f.kind === 'text' && ctx.name) {
+      const cleanLabel = f.label.replace(/\s*\*\s*$/, '').trim();
+      const nonSelf = /\b(company|employer|college|school|university|user|middle|preferred|nick|legal|maiden|former)\b/i.test(cleanLabel);
+      if (!nonSelf) {
+        if (/^(?:your |applicant |candidate )?first\s*name$/i.test(cleanLabel)) {
+          const v = namePart(ctx.name, 'first');
+          if (v) {
+            value = v;
+            why = 'Your saved name';
+          }
+        } else if (/^(?:your |applicant |candidate )?(?:last|family|sur)\s*name$/i.test(cleanLabel)) {
+          const v = namePart(ctx.name, 'last');
+          if (v) {
+            value = v;
+            why = 'Your saved name';
+          }
+        } else if (/^(?:your |applicant |candidate )?(?:full\s*)?name$/i.test(cleanLabel)) {
+          const v = namePart(ctx.name, 'full');
+          if (v) {
+            value = v;
+            why = 'Your saved name';
+          }
+        }
+      }
+    }
     // Non-overlapping personal details (email, phone, portfolio links) take precedence over substring address guesses
     // so "Email address" is never overwritten by the street address.
     if (!value && own && !isAddressCandidate && f.kind !== 'checkbox' && f.kind !== 'checkboxes')
@@ -1329,7 +1378,8 @@ export function localPlan(
           break;
         }
     // An address is a record, so each field takes only its own piece. When sibling City/State/PIN boxes exist or the
-    // form rejects PO boxes, keep the street box strictly to street lines without dumping the PO box into it.
+    // form rejects PO boxes, keep the street box strictly to street lines without dumping the PO box into it, and
+    // flag any omitted address part (like a PO box when no PO box field exists) so the review list never looks green.
     if (!value && isAddressCandidate) {
       const part = addressPartFor(f.label, f.autocomplete ?? '');
       if (part) {
@@ -1337,13 +1387,21 @@ export function localPlan(
         const rejectsPoBox = /\b(?:no|without|avoid|exclude)\s*p\.?o\.?\s*box|\bstreet\s*address\s*only\b/i.test(
           `${f.label} ${f.help ?? ''}`,
         );
+        const omitPoBox = hasPoBoxField || rejectsPoBox || part === 'full' || part === 'line1' || part === 'line2';
         const piece = addressValue(record, part, {
           hasSiblingParts,
-          omitPoBox: hasPoBoxField || rejectsPoBox,
+          omitPoBox,
         });
         if (piece) {
           value = piece;
           why = addressKindFor(f.label, f.section ?? '') === 'permanent' ? 'Your permanent address' : 'Your current address';
+          if (record.poBox && !hasPoBoxField && !rejectsPoBox && (part === 'line2' || (part === 'full' && !hasSiblingParts))) {
+            confidence = 'low';
+            why = `${why} — shortened: ${record.poBox} omitted (no PO Box field on form)`;
+          } else if (part === 'line1' && record.line2 && !resolvedParts.includes('line2')) {
+            confidence = 'low';
+            why = `${why} — shortened: line 2 (${record.line2}) omitted`;
+          }
         }
       }
     }

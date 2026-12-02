@@ -199,3 +199,51 @@ describe('undo survives advancing a step', () => {
     expect((document.getElementById('a') as HTMLInputElement).value).toBe('old');
   });
 });
+
+describe('ARIA trigger button listboxes, Typeform OK button & OTP gates', () => {
+  it('reads button[aria-haspopup="listbox"] without duplicating self-id in label and selects its sibling listbox option', async () => {
+    const api = await boot(`
+      <form>
+        <div>
+          <label id="st-lbl">State *</label>
+          <button id="st-btn" type="button" aria-haspopup="listbox" aria-labelledby="st-lbl st-btn">Select One</button>
+          <ul role="listbox" style="display:none">
+            <li role="option" data-v="UP">Uttar Pradesh</li>
+            <li role="option" data-v="DL">Delhi</li>
+          </ul>
+        </div>
+        <button type="button">OK ✓</button>
+      </form>`);
+    const btn = document.getElementById('st-btn')!;
+    const ul = document.querySelector('ul[role="listbox"]') as HTMLElement;
+    btn.addEventListener('click', () => {
+      ul.style.display = 'block';
+    });
+    ul.querySelectorAll('[role="option"]').forEach(opt => {
+      opt.addEventListener('click', () => {
+        btn.textContent = opt.textContent;
+        opt.setAttribute('aria-selected', 'true');
+        ul.style.display = 'none';
+      });
+    });
+    const snap = api.scan();
+    expect(snap.form.length).toBe(1);
+    expect(snap.form[0]).toMatchObject({ label: 'State', kind: 'select', widget: 'aria-listbox', options: ['Uttar Pradesh', 'Delhi'] });
+    expect(snap.hasNext).toBe(true);
+    const res = await api.fill([{ id: snap.form[0]!.id, kind: 'select', value: 'Uttar Pradesh' }], []);
+    expect(res[0]!.ok).toBe(true);
+    expect(btn.textContent).toBe('Uttar Pradesh');
+  });
+
+  it('flags one-time verification code fields as otp sensitivity', async () => {
+    const api = await boot(`
+      <form>
+        <label for="otp">Enter verification code</label>
+        <input id="otp" name="otp_code" autocomplete="one-time-code">
+        <canvas width="180" height="60" aria-label="Security challenge canvas"></canvas>
+      </form>`);
+    const snap = api.scan();
+    expect(snap.form[0]?.sensitive).toBe('otp');
+    expect(snap.captcha).toBe(true);
+  });
+});

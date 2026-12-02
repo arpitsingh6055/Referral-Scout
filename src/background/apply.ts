@@ -46,6 +46,7 @@ import {
   detailKeyFor,
   consentTick,
   DAILY_SOFT_CAP,
+  reasonFor,
   type ApplyProfile,
   type FillPlan,
   type FormField,
@@ -224,7 +225,15 @@ export interface ApplySession {
     proposed?: boolean;
   }[];
   files: { id: string; label: string; file: 'cv' | 'photo'; ok: boolean; note?: string }[];
-  ask: { id: string; frame: number; label: string; question: string; options?: string[]; kind?: string | undefined }[];
+  ask: {
+    id: string;
+    frame: number;
+    label: string;
+    question: string;
+    options?: string[];
+    kind?: string | undefined;
+    draftValue?: string | undefined;
+  }[];
   leftForYou: { id: string; label: string; reason: string }[];
   hasNext: boolean;
   hasSubmit: boolean;
@@ -443,7 +452,11 @@ function serial<T>(tabId: number, task: () => Promise<T>): Promise<T> {
   });
   return next;
 }
+const syncSeq = new Map<number, number>();
+
 async function syncApplyProgress(tabId: number, s: ApplySession): Promise<void> {
+  const seq = (syncSeq.get(tabId) ?? 0) + 1;
+  syncSeq.set(tabId, seq);
   const stagePct: Record<ApplyStage, number> = {
     reading: 18,
     opening: 28,
@@ -451,41 +464,75 @@ async function syncApplyProgress(tabId: number, s: ApplySession): Promise<void> 
     filling: 78,
     moving: 88,
     permission: 40,
-    review: 100,
-    done: 100,
+    review: 85,
+    done: 95,
     submitted: 100,
     error: 25,
   };
   const isLoginWait = !!s.waitSignIn;
+  if (/^put back what was on the page before\.?$/i.test(s.message)) {
+    void clearProgressTask('apply_autofill');
+    return;
+  }
+  const hasValidationBlocker =
+    /(not move on|missing|required|highlighted|stopped|fix it|complete all|did not accept|stayed on this step)/i.test(s.message) ||
+    s.filled.some(f => !f.ok && !f.proposed);
+  const hasWorkLeft =
+    s.ask.length > 0 || s.leftForYou.length > 0 || s.captcha || (s.hasNext && !s.hasSubmit) || !!s.preview || hasValidationBlocker;
   const status =
     s.stage === 'error'
       ? ('error' as const)
-      : isLoginWait || (s.stage === 'review' && (s.ask.length > 0 || s.leftForYou.length > 0 || s.captcha))
+      : isLoginWait || s.stage === 'permission' || ((s.stage === 'review' || s.stage === 'done') && hasWorkLeft)
         ? ('waiting' as const)
-        : s.stage === 'submitted' || s.stage === 'done' || s.stage === 'review'
+        : s.stage === 'submitted' || ((s.stage === 'review' || s.stage === 'done') && !hasWorkLeft && s.hasSubmit)
           ? ('done' as const)
-          : s.stage === 'permission'
+          : s.stage === 'done'
             ? ('waiting' as const)
             : ('running' as const);
-  // A stalled fill has made no progress, so it reports the last figure it reached rather than creeping on. The two
-  // numbers people saw side by side ("Step 1 · 25% complete" from the site's own bar, "28%" from this one) measure
-  // different things; the site's counter now wins the step line, and this figure stays on the HUD alone.
-  const percent = isLoginWait ? 35 : s.stage === 'error' ? Math.min(85, Math.max(15, s.lastPercent ?? 25)) : (stagePct[s.stage] ?? 50);
+
+  const percent = isLoginWait
+    ? 35
+    : s.stage === 'error'
+      ? Math.min(85, Math.max(15, s.lastPercent ?? 25))
+      : status === 'waiting' && (s.stage === 'review' || s.stage === 'done')
+        ? s.preview
+          ? 70
+          : hasValidationBlocker
+            ? 65
+            : s.leftForYou.length > 0 && s.hasSubmit && !s.hasNext && !s.ask.length && !s.captcha
+              ? 90
+              : s.ask.length > 0 || s.leftForYou.length > 0 || s.captcha
+                ? 75
+                : 70
+        : (stagePct[s.stage] ?? 50);
+
   const label =
     s.stage === 'error'
-      ? // The panel already carries the full sentence. Repeating it in the HUD put the same words on screen twice at
-        // once, so the HUD names the job and leaves the explanation to the one place that can show it in full.
-        s.job
+      ? s.job
         ? `Autofill needs you \u00b7 ${s.job.title}`
         : 'Autofill needs you'
       : isLoginWait
-        ? 'Sign in on this ATS page, then click Resume Fill'
+        ? 'Sign in on this ATS page, then click Resume fill'
         : status === 'waiting'
-          ? s.ask.length
-            ? `${s.ask.length} form answer${s.ask.length === 1 ? '' : 's'} needed`
-            : s.captcha
-              ? 'Complete verification check on page'
-              : 'Site access permission needed'
+          ? hasValidationBlocker
+            ? 'Required field needs attention on this step'
+            : s.ask.length
+              ? `${s.ask.length} form answer${s.ask.length === 1 ? '' : 's'} needed`
+              : s.captcha
+                ? 'Complete verification check on page'
+                : s.leftForYou.length
+                  ? s.hasSubmit && !s.hasNext
+                    ? 'Confirm consent & submit on page'
+                    : 'Complete left-for-you field on page'
+                  : s.preview
+                    ? 'Preview ready — review before filling'
+                    : s.hasNext && !s.hasSubmit
+                      ? s.step
+                        ? `Paused on ${s.step}`
+                        : `Paused on Step ${s.stepCount}`
+                      : s.stage === 'permission'
+                        ? 'Site access permission needed'
+                        : 'Review step before continuing'
           : status === 'done'
             ? s.stage === 'submitted'
               ? 'Application submitted'
@@ -493,6 +540,10 @@ async function syncApplyProgress(tabId: number, s: ApplySession): Promise<void> 
             : s.stage === 'moving'
               ? s.message || `Step ${s.stepCount} filled — advancing…`
               : s.message || 'Filling application form…';
+
+  const tabInfo = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (syncSeq.get(tabId) !== seq) return;
+  const backgroundTab = status === 'running' && !!tabInfo && tabInfo.active === false;
 
   const payload = {
     kind: 'rs.applyHud' as const,
@@ -510,7 +561,7 @@ async function syncApplyProgress(tabId: number, s: ApplySession): Promise<void> 
     ...(payload.detail ? { detail: payload.detail } : {}),
     ctaLabel: isLoginWait ? 'Sign In & Resume' : status === 'waiting' ? 'Inspect Tab →' : status === 'error' ? 'Retry fill' : 'View form',
     targetRoute: 'overview',
-    backgroundTab: status !== 'done' && status !== 'error',
+    backgroundTab,
     needsIntervention: status === 'waiting',
     tabUrl: s.url,
     tabId,
@@ -539,7 +590,7 @@ async function update(tabId: number, fn: (s: ApplySession) => ApplySession | voi
         filling: 78,
         moving: 88,
         permission: 40,
-        review: 95,
+        review: 85,
         done: 95,
         submitted: 100,
         error: 25,
@@ -1077,7 +1128,7 @@ async function openCompanyApplication(tabId: number, signal: AbortSignal): Promi
         ...x,
         stage: 'review',
         waitSignIn: true,
-        message: `Sign in on ${host}, then click Resume Fill (Referral Scout never types passwords).`,
+        message: `Sign in on ${host}, then click Resume fill (Referral Scout never types passwords).`,
       }));
       return 'signin';
     }
@@ -1346,6 +1397,7 @@ async function correctAnswers(
           frame: f.frame,
           label: f.label,
           question: `Draft included unverified figure${nums.length === 1 ? '' : 's'} (${nums.slice(0, 4).join(', ')}) not found in your CV; write or confirm your answer for “${f.label}”`,
+          draftValue: typeof item.value === 'string' ? item.value : item.value.join(', '),
           ...(f.options?.length ? { options: f.options } : {}),
         });
       }
@@ -1595,7 +1647,12 @@ async function fillStep(
   // answered before: only what is still empty, and cannot be answered from saved answers and details, goes to ChatGPT.
   const todo = needsWork(page.form, linkedin);
   // Saved answers cost nothing, so they also go into empty optional fields (current location, links...).
-  const local = localPlan(needsWork(page.form, false), profile, { linkedinUrl: bg.url, photo: !!photo, location: bg.location });
+  const local = localPlan(needsWork(page.form, false), profile, {
+    linkedinUrl: bg.url,
+    photo: !!photo,
+    location: bg.location,
+    name: bg.name,
+  });
   // List entries just added: their details came with ChatGPT's first answer, so they are typed in without asking again.
   const listed = (await loadSession(tabId))?.listItems ?? [];
   if (listed.length) {
@@ -1610,7 +1667,7 @@ async function fillStep(
     ask: [],
     leftForYou: page.form
       .filter(f => f.sensitive && !(f.sensitive === 'eeo' && profile.eeo === 'decline'))
-      .map(f => ({ id: f.id, label: f.label, reason: 'Left for you to answer.' })),
+      .map(f => ({ id: f.id, label: f.label, reason: reasonFor[f.sensitive!] ?? 'Left for you to answer.' })),
     summary: '',
   };
   // Lists not yet extended on this step: ChatGPT is asked even when no field is empty, to say how many entries the
@@ -1642,7 +1699,18 @@ async function fillStep(
       noModelNeeded: routing.noModelNeeded,
     };
   }
-  if (quick.length || essays.length || openLists.length) {
+  const hasSecurityGate = !linkedin && (page.captcha || page.form.some(f => f.sensitive === 'otp' || f.sensitive === 'captcha'));
+  if (hasSecurityGate && (quick.length || essays.length || openLists.length)) {
+    plan.ask = rest
+      .filter(f => !f.sensitive && f.kind !== 'file')
+      .map(f => ({
+        id: f.id,
+        frame: f.frame,
+        label: f.label,
+        question: f.label,
+        ...(f.options?.length ? { options: f.options } : {}),
+      }));
+  } else if (quick.length || essays.length || openLists.length) {
     let aiDown: 'limit' | 'signed-out' | 'unreachable' | null = null;
     const onStage = (stage: string) => void update(tabId, s => ({ ...s, aiStage: stage, message: `${aiWords[stage] ?? 'Working'}…` }));
     const askOnce = async (
@@ -2379,9 +2447,11 @@ function reviewMessage(plan: FillPlan, failed: number, page: PageSnapshot, lists
       : lists.length
         ? // A list was offered and nothing was added: say which, never "nothing needed filling".
           `ChatGPT found nothing in your background for ${lists.map(l => `\u201c${l.label}\u201d`).join(', ')}. Add entries on the page if you want them, or press Fill again.`
-        : page.hasSubmit && !page.hasNext
+        : page.hasSubmit && !page.hasNext && !plan.ask.length && !plan.leftForYou.length && !page.captcha
           ? 'All steps are filled.'
-          : 'Nothing needed filling here.',
+          : plan.ask.length || plan.leftForYou.length || page.captcha
+            ? 'Review this step before moving on.'
+            : 'Nothing needed filling here.',
   ];
   if (plan.ask.length) parts.push(`${plan.ask.length} need${plan.ask.length === 1 ? 's' : ''} your answer below.`);
   if (failed) parts.push(`${failed} could not be typed; fill ${failed === 1 ? 'it' : 'them'} on the page.`);
@@ -2691,7 +2761,7 @@ async function recoverValidationErrors(
 
   const [bg, profile, photo, cv] = await Promise.all([background(), applyProfile(), photoFile(), cvFile()]);
   const forced = matched.map(f => ({ ...f, value: '' }));
-  const local = localPlan(forced, profile, { linkedinUrl: bg.url, photo: !!photo, location: bg.location });
+  const local = localPlan(forced, profile, { linkedinUrl: bg.url, photo: !!photo, location: bg.location, name: bg.name });
   const allErrText = problems.map(p => p.message).join(' ');
   const toApply: FillItem[] = [];
   for (const item of local.fill) {
@@ -2793,7 +2863,7 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
         const { listItems, nextControl, ...rest } = x;
         void listItems;
         void nextControl;
-        return { ...rest, stepCount: x.stepCount + 1 };
+        return { ...rest, ask: [], leftForYou: [], stepCount: x.stepCount + 1 };
       });
       return true;
     }
@@ -2831,7 +2901,7 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
         const { listItems, nextControl, ...rest } = x;
         void listItems;
         void nextControl;
-        return { ...rest, stepCount: x.stepCount + 1 };
+        return { ...rest, ask: [], leftForYou: [], stepCount: x.stepCount + 1 };
       });
       return true;
     }
@@ -3112,7 +3182,7 @@ export function registerApplyMessages(): void {
           : ((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id ?? -1);
       if (req.action === 'start') {
         if (!(await cvFile()))
-          throw new Error('Upload your CV in Candidate profile in the dashboard first; applications need the file itself.');
+          throw new Error('Upload your CV in Profile & Answers in the dashboard first; applications need the file itself.');
         const requestedTabId = req.tabId ?? tabId;
         const old = await loadSession(requestedTabId);
         const activeTabId = await start(
@@ -3153,7 +3223,7 @@ export function registerApplyMessages(): void {
       }
       if (req.action === 'startForJob') {
         if (!(await cvFile()))
-          throw new Error('Upload your CV in Candidate profile in the dashboard first; applications need the file itself.');
+          throw new Error('Upload your CV in Profile & Answers in the dashboard first; applications need the file itself.');
         const tabs = await chrome.tabs.query({}).catch(() => []);
         const existing = tabs.find(t => t.id !== undefined && t.url && sameApplication(t.url, req.url));
         let targetTabId = existing?.id;

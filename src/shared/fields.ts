@@ -8,10 +8,13 @@ const EEO =
 const LEGAL =
   /\b(i (hereby )?(certify|declare|confirm|acknowledge|agree|consent|attest|understand)|terms (and|&) conditions|terms of (use|service)|privacy (policy|notice|statement)|consent to|attest|true(, accurate)? and (correct|complete)|background (check|verification) (authori|consent)|non-?disclosure)\b/i;
 const SIGNATURE = /\b(signature|sign here|e-?sign|type your (full |legal )?name to sign)\b/i;
-const CAPTCHA = /captcha|recaptcha|hcaptcha|turnstile|i'?m not a robot/i;
+const CAPTCHA = /captcha|recaptcha|hcaptcha|turnstile|i'?m not a robot|security check|human verification/i;
+const OTP =
+  /\b(otp|one[- ]?time[- ]?(?:pass(?:code|word)|pin|code)|2fa|two[- ]?factor|verification code|auth(?:entication)? code|mfa code|security code)\b/i;
 /**
- * Fields the extension must not answer on its own: passwords and CAPTCHAs (never), diversity and identity questions
- * (unless the person chose "Prefer not to say"), and legal declarations and signatures (they are the person's own act).
+ * Fields the extension must not answer on its own: passwords, one-time codes and CAPTCHAs (never), diversity and
+ * identity questions (unless the person chose "Prefer not to say"), and legal declarations and signatures (they are
+ * the person's own act).
  */
 export function sensitivity(f: {
   kind: FieldKind;
@@ -19,10 +22,13 @@ export function sensitivity(f: {
   help?: string;
   inputType?: string;
   name?: string;
+  autocomplete?: string;
 }): Sensitive | undefined {
   const text = `${f.label} ${f.help ?? ''} ${f.name ?? ''}`;
   if (f.inputType === 'password') return 'password';
   if (CAPTCHA.test(text)) return 'captcha';
+  if (f.autocomplete?.toLowerCase().includes('one-time-code') || (['text', 'number', 'tel', 'richtext'].includes(f.kind) && OTP.test(text)))
+    return 'otp';
   if (SIGNATURE.test(text)) return 'signature';
   if ((f.kind === 'checkbox' || f.kind === 'checkboxes' || f.kind === 'radio') && LEGAL.test(text)) return 'legal';
   if (EEO.test(text)) return 'eeo';
@@ -39,7 +45,7 @@ const SUBMIT_LABEL_INTL =
   /^(absenden|bewerbung absenden|senden|einreichen|enviar|enviar solicitud|postular|postularme|soumettre|envoyer|envoyer ma candidature|invia|invia candidatura|verzenden|solliciteer|skicka|skicka ansökan|send|søk|wyślij|aplikuj|отправить|подать заявку|送信|応募する|提交|申请|지원하기|제출)$/i;
 /** Buttons that only move to the next step of a multi-page application. */
 export const NEXT_LABEL =
-  /^(next|continue|save (and|&) continue|save (and|&) next|proceed|review( (application|your application))?|next step)\b/i;
+  /^(next|continue|save (and|&) continue|save (and|&) next|proceed|review( (application|your application))?|next step|verify (and|&) continue|continue to review|save (and|&) proceed)\b/i;
 /**
  * Non-English equivalents of Next, anchored whole-label so a word inside a sentence can never match. Checked after
  * the English rule and after the submit veto, so "Weiter zur Zusammenfassung" moves on and "Absenden" does not.
@@ -51,7 +57,7 @@ const NEXT_LABEL_INTL =
  * a wizard whose last control says "Done". Never read as a submit, and `buttonRole` deliberately does not return
  * them — the page script weighs them against the rest of the page first (see `chooseNext`).
  */
-export const WEAK_NEXT_LABEL = /^(ok|okay|got it|done|confirm|save|save and exit|next\s*[>›→»]*|continue\s*[>›→»]*)$/i;
+export const WEAK_NEXT_LABEL = /^(ok|okay|got it|done|confirm|save|save and exit|next\s*[>›→»✓✔]*|continue\s*[>›→»✓✔]*)(?:\s*[✓✔])?$/i;
 export function buttonRole(label: string): 'next' | 'submit' | null {
   const t = label.replace(/\s+/g, ' ').trim();
   if (!t || t.length > 60) return null;

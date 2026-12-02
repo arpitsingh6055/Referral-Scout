@@ -144,7 +144,7 @@ it('starting a job search lifts a pause; a refused request does not', async () =
   await updateNetwork(s => ({ ...s, profile: null as never, paused: true }));
   expect(await send({ action: 'findJobs' })).toMatchObject({
     ok: false,
-    error: 'Read your LinkedIn profile first. Open Candidate profile, sign in to LinkedIn, then choose “Read profile”.',
+    error: 'Read your LinkedIn profile first. Open Profile & Answers, sign in to LinkedIn, then choose “Read profile”.',
   });
   await new Promise(r => setTimeout(r, 30));
   expect((await getNetwork()).paused).toBe(true);

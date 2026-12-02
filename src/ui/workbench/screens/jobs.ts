@@ -217,7 +217,7 @@ export function jobs(ctx: Ctx): HTMLElement {
             ? 'The search finished without producing jobs to review. Try broadening the role or location in Campaign.'
             : linkedinConnected
               ? 'Start a LinkedIn Jobs search using the roles and location saved in Campaign. Referral Scout searches related titles, reads available descriptions and ranks them against your CV and LinkedIn background.'
-              : 'Read your own LinkedIn profile in Candidate profile first so Referral Scout can verify your session before searching LinkedIn Jobs.',
+              : 'Read your own LinkedIn profile in Profile & Answers first so Referral Scout can verify your session before searching LinkedIn Jobs.',
         action: linkedinConnected
           ? button(
               search?.status === 'finding' ? 'Search is running' : 'Find jobs on LinkedIn',
@@ -225,7 +225,7 @@ export function jobs(ctx: Ctx): HTMLElement {
               () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }),
               { disabled: search?.status === 'finding' },
             )
-          : button('Open Candidate profile', 'btn btn-primary', () => ctx.go('profile')),
+          : button('Open Profile & Answers', 'btn btn-primary', () => ctx.go('profile')),
       }),
     );
     return page;

@@ -140,7 +140,7 @@ export function computeHudState(input: HudInput): HudState | null {
   if (persisted && persisted.status === 'error' && !busyAction) {
     return {
       mode: 'error',
-      percent: persisted.percent,
+      percent: Math.min(85, Math.max(15, persisted.percent || 50)),
       title: persisted.label,
       detail: persisted.detail ?? 'Paused before finishing. Retry with 1 click.',
       ctaLabel: persisted.ctaLabel ?? 'Retry →',
@@ -363,6 +363,7 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
     element.className = `floating-hud is-${state.mode}${state.tone === 'amber' ? ' is-amber' : ''}${collapsed ? ' is-collapsed' : ''}`;
 
     if (collapsed) {
+      const chipLabel = state.mode === 'error' ? 'Paused · Retry' : `${state.percent}% · Next`;
       const existingChip = element.querySelector<HTMLButtonElement>('.hud-chip-expand');
       if (existingChip) {
         const ringFill = existingChip.querySelector<SVGCircleElement>('.hud-ring-fill');
@@ -373,10 +374,10 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
           );
         existingChip.setAttribute('aria-label', `${state.title}. Expand progress tracker.`);
         const textNode = [...existingChip.childNodes].find(n => n.nodeType === Node.TEXT_NODE);
-        if (textNode) textNode.textContent = `${state.percent}% · Next`;
+        if (textNode) textNode.textContent = chipLabel;
         return;
       }
-      const expandBtn = button(`${state.percent}% · Next`, 'hud-chip-expand', () => {
+      const expandBtn = button(chipLabel, 'hud-chip-expand', () => {
         collapsed = false;
         paint();
       });

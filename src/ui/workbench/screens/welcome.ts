@@ -234,7 +234,7 @@ export function welcome(ctx: Ctx): HTMLElement {
               });
             } catch {
               warnings.push(
-                'Candidate profile search preferences could not be synchronised. Review Candidate profile before using matching.',
+                'Profile & Answers search preferences could not be synchronised. Review Profile & Answers before using matching.',
               );
             }
             // Keep the established side-panel referral workflow aligned with the campaign created in the dashboard.

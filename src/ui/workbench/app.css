@@ -315,10 +315,14 @@ html {
 }
 
 .crumb-link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 24px;
+  min-height: 24px;
   border: 0;
   background: none;
-  padding: 2px 4px;
-  margin: -2px -4px;
+  padding: 3px 6px;
+  margin: -3px -6px;
   color: var(--text-muted);
   font: inherit;
   border-radius: var(--radius-sm);
@@ -491,6 +495,8 @@ html {
   background: none;
   color: var(--accent-primary);
   font-weight: 600;
+  min-width: 24px;
+  min-height: 24px;
   padding: 4px 6px;
   margin: -4px -6px;
   border-radius: var(--radius-sm);
@@ -532,6 +538,7 @@ html {
 }
 
 .card-title {
+  margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
   letter-spacing: -0.015em;
@@ -663,6 +670,8 @@ button.pill {
   border: 0;
   cursor: pointer;
   font-family: inherit;
+  min-width: 24px;
+  min-height: 24px;
 }
 
 .pill-green {
@@ -978,6 +987,8 @@ button.pill {
   color: var(--text-muted);
   width: 24px;
   height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   border-radius: var(--radius-sm);
   display: grid;
   place-items: center;
@@ -1130,13 +1141,14 @@ label.field {
 }
 
 .field input[type='checkbox'] {
-  /* The box is 18px, but WCAG 2.2 (2.5.8) asks for a 24px target, so the hit area is grown without moving the box. */
-  width: 18px;
-  height: 18px;
-  min-width: 0;
-  outline-offset: 3px;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  outline-offset: 2px;
   accent-color: var(--accent-primary);
-  margin: 3px;
+  margin: 0;
   padding: 0;
   vertical-align: middle;
 }
@@ -1159,9 +1171,11 @@ label.field:has(input[type='checkbox']) .field-label {
 }
 
 .inbox-answer input[type='checkbox'] {
-  width: 17px;
-  height: 17px;
-  min-width: 0;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   accent-color: var(--accent-primary);
 }
 
@@ -1177,9 +1191,11 @@ details > summary {
 }
 
 details .inline input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  min-width: 0;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   accent-color: var(--accent-primary);
 }
 
@@ -1802,11 +1818,12 @@ details .inline input[type='checkbox'] {
 }
 
 .setup-privacy-choice input[type='checkbox'] {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  min-width: 0;
-  margin: 2px 0 0;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
   padding: 0;
   accent-color: var(--accent-primary);
 }
@@ -1895,14 +1912,21 @@ details .inline input[type='checkbox'] {
 /* ---------- floating toasts ---------- */
 .toasts {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  width: min(400px, calc(100vw - 32px));
+  bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  left: calc(var(--rail-w) + 20px);
+  right: auto;
+  width: min(380px, calc(100vw - 32px));
   z-index: 10000;
   display: flex;
   flex-direction: column;
   gap: 8px;
   pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .toasts {
+    left: 16px;
+  }
 }
 
 .toast {
@@ -1960,6 +1984,8 @@ details .inline input[type='checkbox'] {
   line-height: 1;
   width: 24px;
   height: 24px;
+  min-width: 24px;
+  min-height: 24px;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -2451,11 +2477,12 @@ details .inline input[type='checkbox'] {
     box-shadow var(--dur) var(--ease-out);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .floating-hud {
-    right: 16px;
-    left: 16px;
-    width: auto;
+    position: static;
+    transform: none;
+    width: min(720px, calc(100vw - 32px));
+    margin: 0 auto var(--sp-4);
   }
 }
 
@@ -2617,6 +2644,8 @@ details .inline input[type='checkbox'] {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
+  min-width: 24px;
+  min-height: 28px;
   padding: 5px 12px 5px 6px;
   border: 0;
   background: transparent;
@@ -2812,11 +2841,10 @@ details .inline input[type='checkbox'] {
 
 @media (max-width: 640px) {
   .floating-hud {
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    bottom: max(14px, env(safe-area-inset-bottom, 0px));
+    position: static;
+    transform: none;
     width: calc(100vw - 24px);
+    margin: 0 auto var(--sp-3);
   }
 }
 

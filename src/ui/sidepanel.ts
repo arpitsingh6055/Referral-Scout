@@ -109,7 +109,32 @@ const handlePanelHudAction = (action: PanelHudAction): void => {
   }
 };
 
+const updateTopPill = (pill: HTMLButtonElement, s: NetworkState): void => {
+  const applyTask = cachedProgressTasks.apply_autofill;
+  const applyLive = !!applyTask && (applyTask.status === 'running' || applyTask.status === 'waiting' || applyTask.status === 'error');
+  if (applyLive) {
+    pill.textContent =
+      applyTask.status === 'waiting' ? 'Needs you' : applyTask.status === 'error' ? 'Paused' : `Filling · ${applyTask.percent}%`;
+    pill.className = `pill ${applyTask.status === 'waiting' ? 'warn' : applyTask.status === 'error' ? 'bad' : 'ok'}`;
+    pill.title = applyTask.label;
+    return;
+  }
+  const st = runStatus(s);
+  pill.textContent = st.pill;
+  pill.className = `pill ${st.tone}`;
+  pill.title = st.tone === 'warn' ? 'Show what needs you' : st.title;
+};
+
 const syncPanelHud = (): void => {
+  const activeCardVisible = ui.tab === 'home' && !!document.querySelector('.apply-card:not([hidden])');
+  const activeApplySession = ui.tab === 'home' && !!document.querySelector('.apply-card:not([hidden]):not(.quiet)');
+  document.body?.classList?.toggle('rs-apply-active', activeApplySession);
+  const livePill = document.querySelector<HTMLButtonElement>('.top .pill');
+  if (livePill && flags.last) updateTopPill(livePill, flags.last);
+  if (activeCardVisible) {
+    panelHud.update(null, handlePanelHudAction);
+    return;
+  }
   panelHud.update(
     computePanelHudState({
       network: flags.last,
@@ -154,7 +179,7 @@ function render(s: NetworkState): void {
       activity = buildActivity(s),
       home = node('div'),
       people = node('div');
-    setup.panel.append(node('h3', 'Help and your data', 'section-title'), ...flags.maintenance);
+    setup.panel.append(node('h2', 'Help and your data', 'section-title'), ...flags.maintenance);
     const panels: Record<Tab, HTMLElement> = {
       setup: setup.panel,
       home,
@@ -187,7 +212,8 @@ function render(s: NetworkState): void {
     const setTab = (tab: Tab, top = false): void => {
       ui.tab = tab;
       for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== tab;
-      for (const [name, b] of tabButtons) b.setAttribute('aria-selected', String(name === tab));
+      for (const [name, b] of tabButtons) b.setAttribute(name === 'setup' ? 'aria-pressed' : 'aria-selected', String(name === tab));
+      syncPanelHud();
       if (top) document.scrollingElement?.scrollTo({ top: 0 });
     };
     const toApprove = s.contacts.filter(p => p.state === 'review' && !p.approved).length,
@@ -228,13 +254,21 @@ function render(s: NetworkState): void {
     gear.addEventListener('click', () => setTab(ui.tab === 'setup' ? 'home' : 'setup', true));
     tabButtons.set('setup', gear);
     const top = node('header', '', 'top');
-    const pill = node('button', status.pill, `pill ${status.tone}`);
+    const applyTask = cachedProgressTasks.apply_autofill;
+    const applyLive = !!applyTask && (applyTask.status === 'running' || applyTask.status === 'waiting' || applyTask.status === 'error');
+    const applyDetect = latestApplyDetect();
+    const hasActiveApplyCard = !!(applyDetect?.session && applyDetect.canFill) || applyLive;
+    const pill = node('button', '', 'pill');
     pill.type = 'button';
-    pill.title = status.tone === 'warn' ? 'Show what needs you' : status.title;
+    updateTopPill(pill, s);
     // "Your turn" always leads straight to the thing waiting for the person.
     pill.addEventListener('click', () => {
       setTab('home');
-      (document.querySelector('.home-turn') ?? document.querySelector('.todos'))?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      (
+        (applyLive ? document.querySelector('.apply-card:not([hidden])') : null) ??
+        document.querySelector('.home-turn') ??
+        document.querySelector('.todos')
+      )?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
     // Short enough that the wordmark beside it is not clipped to "Ref…" at the panel's narrowest.
     const dashboard = node('button', 'Open workbench →', 'dashboard-link');
@@ -251,7 +285,7 @@ function render(s: NetworkState): void {
 
     /* ----- home ----- */
     // What is being searched for is the most important setting, so it is shown large, with its own Edit button.
-    const hello = node('div', '', 'view-head'),
+    const hello = node('div', '', 'view-head apply-defer'),
       target = node('div', '', 'target'),
       targetText = node('div'),
       change = node('button', 'Edit campaign', 'btn sm');
@@ -271,10 +305,15 @@ function render(s: NetworkState): void {
     if (firstName) hello.append(node('p', `Hi ${firstName}`, 'view-greeting'));
     hello.append(node('h1', 'Your search', 'view-title'), target);
 
-    const run = node('section', '', `card run ${status.tone}`),
+    const run = node('section', '', `card run apply-defer ${status.tone}`),
       stage = journey(s),
       stepper = node('ol', '', 'journey');
+    run.setAttribute('role', 'status');
     run.setAttribute('aria-live', 'polite');
+    if (hasActiveApplyCard) {
+      hello.hidden = true;
+      run.hidden = true;
+    }
     ['Discover', 'Shortlist', 'Referrers', 'Reach out', 'Apply'].forEach((label, i) => {
       const li = node('li', '', i < stage ? 'done' : i === stage ? 'now' : ''),
         dot = node('i');
@@ -502,7 +541,7 @@ function render(s: NetworkState): void {
         ),
       );
     const needs = todos.childElementCount;
-    todos.prepend(node('h3', needs ? `Needs you (${needs})` : 'Needs you', 'section-title'));
+    todos.prepend(node('h2', needs ? `Needs you (${needs})` : 'Needs you', 'section-title'));
     if (!needs)
       todos.append(
         node(
@@ -541,7 +580,11 @@ function render(s: NetworkState): void {
     }
     if (needs) home.append(todos);
     const tracker = live(s, stage);
-    if (tracker) home.append(tracker);
+    if (tracker) {
+      tracker.classList.add('apply-defer');
+      if (hasActiveApplyCard) tracker.hidden = true;
+      home.append(tracker);
+    }
     if (s.undo && Date.now() - s.undo.at < 10 * 60000) {
       const bar = node('div', '', 'todo info undo');
       bar.append(
@@ -557,7 +600,11 @@ function render(s: NetworkState): void {
         notify('info', `Opening ${job.company} to fill your application…`);
       },
     });
-    if (summaryCard) home.append(summaryCard);
+    if (summaryCard) {
+      summaryCard.classList.add('apply-defer');
+      if (hasActiveApplyCard) summaryCard.hidden = true;
+      home.append(summaryCard);
+    }
     // Suggestions that make the results better, shown on Home instead of sending a new user into Settings.
     const openSetting = (key: string, title: string): void => {
       ui.open.add(key);
@@ -619,8 +666,9 @@ function render(s: NetworkState): void {
         first = queue[0];
       // When reaching out is off and referral contacts are lined up, the status card above already offers it.
       if (!s.paused && (s.active || (queue.length && !readyToContact(s)))) {
-        const card = node('section', '', 'card sending'),
+        const card = node('section', '', 'card sending apply-defer'),
           words = node('div');
+        if (hasActiveApplyCard) card.hidden = true;
         words.append(
           node(
             'b',
@@ -686,7 +734,7 @@ function render(s: NetworkState): void {
       below.push(latest.box);
     } else if (stage < 0) {
       const how = node('section', '', 'card how');
-      how.append(node('h3', 'How it works', 'card-title'));
+      how.append(node('h2', 'How it works', 'card-title'));
       for (const [n, text] of [
         ['1', 'We search LinkedIn jobs for your role and similar titles.'],
         ['2', 'You tick the companies worth going after.'],
@@ -761,7 +809,8 @@ const broadcastMessages: string[] = [];
 function announce(s: NetworkState): void {
   const log = s.log ?? [],
     newest = log.at(-1)?.at ?? 0;
-  if (announcedUpTo >= 0)
+  const activeApplyUi = ui.tab === 'home' && !!document.querySelector('.apply-card:not([hidden])');
+  if (announcedUpTo >= 0 && !activeApplyUi)
     for (const entry of log.filter(e => e.at > announcedUpTo).slice(-3)) {
       const alreadyFloated = broadcastMessages.indexOf(entry.text);
       if (alreadyFloated >= 0) broadcastMessages.splice(alreadyFloated, 1);
@@ -809,6 +858,9 @@ subscribeProgressTasks(tasks => {
   cachedProgressTasks = tasks;
   syncPanelHud();
 });
+if (typeof window !== 'undefined') {
+  window.addEventListener('rs-apply-card-updated', syncPanelHud);
+}
 
 // Important milestones are broadcast by the service worker so the side panel and dashboard share one feedback model.
 chrome.runtime?.onMessage?.addListener((message: unknown, sender, sendResponse) => {
@@ -832,11 +884,14 @@ chrome.runtime?.onMessage?.addListener((message: unknown, sender, sendResponse) 
     return false;
   }
   if (payload.kind !== 'ui.toast' || typeof payload.message !== 'string') return false;
+  const activeApplyUi = ui.tab === 'home' && !!document.querySelector('.apply-card:not([hidden])');
+  const fullToast = `${typeof payload.title === 'string' ? `${payload.title}: ` : ''}${payload.message}`;
+  if (activeApplyUi && !/application|autofill|form/i.test(fullToast)) {
+    sendResponse({ shown: false });
+    return false;
+  }
   broadcastMessages.push(payload.message);
-  toaster.show(
-    payload.tone === 'error' ? 'error' : payload.tone === 'info' ? 'info' : 'success',
-    `${typeof payload.title === 'string' ? `${payload.title}: ` : ''}${payload.message}`,
-  );
+  toaster.show(payload.tone === 'error' ? 'error' : payload.tone === 'info' ? 'info' : 'success', fullToast);
   sendResponse({ shown: document.visibilityState === 'visible' });
   return false;
 });

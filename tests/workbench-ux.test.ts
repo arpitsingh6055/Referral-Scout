@@ -150,12 +150,12 @@ it('overviewHeader suggests queueing shortlisted jobs or reviewing discovered jo
   expect(ctx.go).toHaveBeenCalledWith('needs-you');
 });
 
-it('jobs screen guides disconnected users to Candidate profile and flags queued/dismissed jobs cleanly', async () => {
+it('jobs screen guides disconnected users to Profile & Answers and flags queued/dismissed jobs cleanly', async () => {
   const ctx = makeCtx();
   ctx.workspace!.connections.linkedin = false;
   document.body.replaceChildren(jobs(ctx));
   expect(document.body.textContent).toContain('Connect LinkedIn first');
-  const openProfile = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open Candidate profile');
+  const openProfile = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open Profile & Answers');
   expect(openProfile).toBeTruthy();
 
   ctx.workspace!.connections.linkedin = true;
@@ -1523,4 +1523,65 @@ it('exposes CV upload on both Welcome and Profile screens even when LinkedIn is 
   const profileLabels = [...document.querySelectorAll('label[for="profile-cv-file"]')].map(el => el.textContent ?? '');
   expect(profileLabels.length).toBeGreaterThanOrEqual(2);
   expect(profileLabels.some(t => /Upload.*CV/i.test(t))).toBe(true);
+});
+
+it('renders job application URL input on Pipeline empty state and dispatches campaign enqueue', async () => {
+  const ctx = makeCtx();
+  document.body.replaceChildren(applications(ctx));
+  const urlInput = document.querySelector<HTMLInputElement>('input[aria-label="Job application URL"]');
+  expect(urlInput).toBeTruthy();
+  urlInput!.value = 'https://boards.greenhouse.io/acme/jobs/12345';
+  const addBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Add to queue');
+  expect(addBtn).toBeTruthy();
+  addBtn!.click();
+  await new Promise(r => setTimeout(r, 0));
+  expect(ctx.run).toHaveBeenCalledWith(
+    expect.objectContaining({
+      kind: 'campaign',
+      action: 'enqueue',
+      jobs: [expect.objectContaining({ url: 'https://boards.greenhouse.io/acme/jobs/12345', company: 'boards.greenhouse.io' })],
+    }),
+  );
+});
+
+it('caps error progress below 100% in floating HUD and surfaces active-tab paused state in Needs you inbox', () => {
+  const state = computeHudState({
+    route: 'overview',
+    view: makeCtx().view,
+    workspace: null,
+    busyAction: '',
+    busyMessage: '',
+    persistedTasks: {
+      linkedin_import: {
+        id: 'linkedin_import',
+        status: 'error',
+        percent: 100,
+        label: 'LinkedIn profile import paused',
+        detail: 'Sign in required',
+        targetRoute: 'profile',
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    },
+  });
+  expect(state?.percent).toBeLessThanOrEqual(85);
+
+  const ctx = makeCtx({
+    persistedTasks: {
+      apply_autofill: {
+        id: 'apply_autofill',
+        status: 'waiting',
+        percent: 75,
+        label: 'Required field needs attention on this step',
+        targetRoute: 'overview',
+        tabId: 42,
+        tabUrl: 'http://127.0.0.1:4100/workday',
+        startedAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    },
+  });
+  document.body.replaceChildren(needsYou(ctx));
+  expect(document.body.textContent).not.toContain('Nothing is waiting on you');
+  expect(document.body.textContent).toContain('Required field needs attention on this step');
 });

@@ -106,6 +106,7 @@ export interface Ctx {
   busyMessage?: string;
   cvLiveMessage?: string;
   aiError?: string;
+  persistedTasks?: Partial<Record<ProcessId, ProgressTask>>;
 }
 
 const EXTRA_ROUTES: Route[] = ['welcome', 'referrals', 'activity', 'answers', 'setup'];
@@ -271,7 +272,7 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
     ? NAV
     : [
         { route: 'welcome' as const, label: 'Get started', icon: 'check', section: 'Workspace' as const },
-        { route: 'profile' as const, label: 'Candidate profile', icon: 'person', section: 'Candidate' as const },
+        { route: 'profile' as const, label: 'Profile & Answers', icon: 'person', section: 'Candidate' as const },
         { route: 'setup' as const, label: 'Campaign', icon: 'target', section: 'System' as const },
         { route: 'settings' as const, label: 'Settings', icon: 'gear', section: 'System' as const },
       ];
@@ -331,6 +332,13 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
   );
   closeBtn.replaceChildren(icon('close', 17));
 
+  const railTask = Object.values(ctx.persistedTasks ?? {}).find(
+    t => t && (t.status === 'running' || t.status === 'waiting' || t.status === 'error'),
+  );
+  const taskRunning = running || railTask?.status === 'running' || cachedMission.active;
+  const taskWaiting = ctx.view.inboxCounts.open > 0 || railTask?.status === 'waiting';
+  const taskPaused = c?.status === 'paused' || railTask?.status === 'error';
+
   const aside = el('aside', { class: mobileDrawerOpen ? 'rail is-open' : 'rail' }, [
     div('rail-top', [
       div('brand', [
@@ -341,26 +349,20 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
     ]),
     nav,
     c
-      ? div(running ? 'rail-foot is-running' : 'rail-foot', [
+      ? div(taskRunning ? 'rail-foot is-running' : 'rail-foot', [
           div('rail-foot-label', [
             el('span', {
-              class: running
-                ? 'dot dot-running'
-                : ctx.view.inboxCounts.open
-                  ? 'dot dot-attention'
-                  : c.status === 'paused'
-                    ? 'dot dot-paused'
-                    : 'dot dot-ready',
+              class: taskRunning ? 'dot dot-running' : taskWaiting ? 'dot dot-attention' : taskPaused ? 'dot dot-paused' : 'dot dot-ready',
             }),
-            running
+            taskRunning
               ? 'Working now'
-              : ctx.view.inboxCounts.open
+              : taskWaiting
                 ? 'Needs you'
-                : c.status === 'paused'
+                : taskPaused
                   ? 'Paused'
                   : c.status === 'completed'
                     ? 'Completed'
-                    : 'Nothing running',
+                    : 'Ready to start',
           ]),
           text('div', 'rail-foot-name', c.name),
           text(
@@ -496,7 +498,7 @@ function actionProgress(action: string): string {
     clearApi: 'Removing your OpenAI API key…',
     deleteCv: 'Deleting your CV from this device…',
     processProfileWithChatGPT: 'Asking ChatGPT to reconcile your CV and LinkedIn evidence… Nothing is being added to your profile yet.',
-    approveAiProfileDraft: 'Adding the approved ChatGPT suggestions to your candidate profile…',
+    approveAiProfileDraft: 'Adding the approved ChatGPT suggestions to Profile & Answers…',
     start: 'Starting the application queue…',
     control: 'Updating application queue state…',
     enqueue: 'Adding job to the application queue…',
@@ -601,13 +603,11 @@ function render(force = false): void {
           const [a, b] = await Promise.all([view(), workspace().catch(() => shop)]);
           state = a;
           shop = b;
-          if (note) floatingToasts.show('success', note);
         }
         if (request.action === 'processProfileWithChatGPT') aiError = '';
         error = '';
       } catch (e) {
         error = e instanceof Error ? e.message : 'Something went wrong.';
-        floatingToasts.show('error', error);
         if (request.action === 'processProfileWithChatGPT') aiError = error;
       } finally {
         busyAction = '';
@@ -625,7 +625,7 @@ function render(force = false): void {
       busyStartedAt = Date.now();
       busyMessage =
         request.action === 'import'
-          ? 'Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters your candidate profile.'
+          ? 'Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters Profile & Answers.'
           : actionProgress(request.action);
       note = '';
       error = '';
@@ -640,7 +640,6 @@ function render(force = false): void {
           }
         } else if (request.action === 'findJobs') {
           note = 'Searching LinkedIn jobs in background…';
-          floatingToasts.show('info', 'Searching LinkedIn jobs in background.');
           void publishProgressTask({
             id: 'job_search',
             status: 'running',
@@ -658,7 +657,6 @@ function render(force = false): void {
               : request.action === 'revokeConsent'
                 ? 'Optional usage counting is disabled.'
                 : result.status || 'Connection preference saved.';
-          floatingToasts.show('success', note);
         }
         const [a, b] = await Promise.all([
           view().catch(() => state!),
@@ -672,12 +670,10 @@ function render(force = false): void {
           note = b.failed
             ? `${result.profile!.name || 'LinkedIn'} saved · Reopen Profile to run AI review.`
             : `${result.profile!.name || 'LinkedIn'} saved · Add CV next.`;
-          floatingToasts.show('success', note);
         }
         error = '';
       } catch (e) {
         error = e instanceof Error ? e.message : 'Something went wrong.';
-        floatingToasts.show('error', error);
       } finally {
         busyAction = '';
         busyMessage = '';
@@ -738,6 +734,7 @@ function render(force = false): void {
       render(true);
     },
     busyAction,
+    persistedTasks,
     ...(busyMessage ? { busyMessage } : {}),
     ...(cvProgress.active ? { cvLiveMessage: cvProgress.label } : {}),
     ...(aiError ? { aiError } : {}),
@@ -904,7 +901,13 @@ function render(force = false): void {
           text('span', 'progress-copy', busyMessage),
         ])
       : null,
-    error ? div('banner banner-error', [icon('alert', 18), el('span', { class: 'banner-copy' }, [error]), dismissBanner('error')]) : null,
+    error
+      ? el('div', { class: 'banner banner-error', role: 'alert' }, [
+          icon('alert', 18),
+          el('span', { class: 'banner-copy' }, [error]),
+          dismissBanner('error'),
+        ])
+      : null,
     note ? div('banner banner-note', [icon('check', 18), el('span', { class: 'banner-copy' }, [note]), dismissBanner('note')]) : null,
     body,
   ]);
