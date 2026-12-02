@@ -345,7 +345,7 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
     }),
   ).toEqual({ ok: true, text: 'Thanks! Who on your team handles PM hiring?' });
   const strangerPrompt = vi.mocked(askChatGpt).mock.calls.at(-1)![0];
-  expect(strangerPrompt).toContain('Its job: Ask who handles hiring');
+  expect(strangerPrompt).toContain('Objective guidance: Ask concisely who handles hiring');
   expect(strangerPrompt).toContain('Ask about their growth team');
   expect(strangerPrompt).toContain('Product Lead at Acme');
   expect((await getNetwork()).contacts.some(c => c.name === 'Riya Verma')).toBe(false);
@@ -539,4 +539,141 @@ it('lets the user opt in to usage reporting and revoke that choice independently
   const revoked = await ok({ action: 'revokeConsent' });
   expect(revoked.usageConsent).toBe(false);
   expect(revoked.usageConsentAt).toBeUndefined();
+});
+
+it('routes multi-question founder screening threads through RACE thinking mode, full CV/dossier/verified facts, and accepts >1500-char drafts', async () => {
+  const { askChatGpt } = await import('../src/background/network-ai');
+  const { write } = await import('../src/storage/state');
+  const { PROFILE_KEY } = await import('../src/background/apply');
+  const { saveProfile } = await import('../src/shared/persistence/campaign-store');
+  const { emptyProfile } = await import('../src/shared/domain/profile');
+
+  const longCv = [
+    'WORK EXPERIENCE: Software Developer / Oracle Fusion Cloud ERP Delivery (2023 - 2025) — Owned enterprise cloud workflow rollouts, cross-functional UAT coordination, and process automation across finance and procurement modules.',
+    'PRODUCT & ENTREPRENEURIAL EXECUTION: Led an independent micro-venture validating consumer pricing loops and customer discovery, plus built internal triage tools and won national case competitions.',
+    'EDUCATION: PGDM (2026 - 2028), IMT Ghaziabad — Marketing & Product focus; B.Tech Computer Science.',
+    'VERIFIED AVAILABILITY TEST MARKER BEYOND 1500 CHARS: '.padEnd(1650, '·') + 'TAIL_CV_EVIDENCE_ACTIVE',
+  ].join('\n\n');
+
+  await seed({
+    profileCapturedAt: 1000,
+    cv: { name: 'Candidate_CV.pdf', type: 'application/pdf', text: longCv, savedAt: 1000, characterCount: longCv.length },
+    dossierSavedAt: 2000,
+    dossier: JSON.stringify({
+      schemaVersion: 2,
+      name: 'Arpit Singh',
+      headline: 'PGDM Candidate',
+      summary: 'Ex-Oracle enterprise software engineer transitioning to consumer product and growth execution.',
+      targetRoleStrengths: [{ detail: 'End-to-end feature scoping and B2B workflow delivery', source: 'cv' }],
+      experience: [{ detail: 'Oracle Fusion Cloud ERP Engineer (2023 - 2025)', source: 'cv' }],
+      achievements: [{ detail: 'National Product Case Finalist', source: 'cv' }],
+      education: [{ detail: 'PGDM 2026-2028, IMT Ghaziabad', source: 'both' }],
+      projects: [{ detail: 'Consumer Growth Loop Case Analysis', source: 'cv' }],
+      certifications: [{ detail: 'Oracle Cloud Certified', source: 'cv' }],
+      skills: [{ detail: 'Product Strategy', source: 'cv' }],
+      otherFacts: [{ detail: 'Weekend-flexible during classes; full-time summer availability', source: 'cv' }],
+      missingInformation: [],
+      conflicts: [],
+    }),
+  });
+  const baseProfile = emptyProfile(2000);
+  await saveProfile({
+    ...baseProfile,
+    identity: {
+      ...baseProfile.identity,
+      fullName: 'Arpit Singh',
+      email: 'arpit@example.com',
+      city: 'Ghaziabad',
+      state: 'UP',
+      country: 'India',
+    },
+    preferences: {
+      ...baseProfile.preferences,
+      locations: ['Gurgaon', 'Remote'],
+      workModes: ['hybrid', 'onsite'],
+      employmentTypes: ['internship'],
+      expectedCompensation: 'INR 35,000/month benchmark',
+      willingToRelocate: true,
+    },
+    eligibility: {
+      ...baseProfile.eligibility,
+      authorisedIn: ['India'],
+      needsSponsorship: false,
+      notes: 'Academic classes Mon-Thu; flexible for hybrid/weekend collaboration',
+    },
+  });
+  await write(PROFILE_KEY, {
+    details: { noticePeriod: '2 weeks for part-time; immediate summer slot', startDate: 'May 2027' },
+    answers: {},
+    eeo: 'leave',
+  });
+
+  const yashQuestion = [
+    'Hey Arpit, appreciate you reaching out.',
+    'Quickly checking a few things before we schedule a chat:',
+    '1. What relevant product/execution experience do you have?',
+    '2. What internship duration works with your schedule, and are you open to full-time conversion later?',
+    '3. What is your expected stipend?',
+    '4. When can you join?',
+    '5. This is onsite 5 days/week in Gurgaon — does that work?',
+  ].join('\n');
+
+  const richReply = [
+    'Thanks Yash — happy to lay all five out directly:',
+    '1. Experience (2023 - 2025): Prior to my PGDM, I worked on Oracle Fusion Cloud ERP delivery scoping workflows with stakeholders, automating recurring validation bottlenecks, eliminating manual reconciliation steps across finance and procurement modules, and coordinating cross-functional releases, alongside building consumer growth case analyses, competitive teardowns, and independent product validation experiments across early-stage cohorts during my PGDM.',
+    '2. Duration & Conversion: I am available for a full-time summer window (8 to 10 weeks starting May 2027) and would genuinely value a strong full-time conversion path post-graduation once we prove mutual fit across active sprints.',
+    '3. Stipend: Open to a structure around INR 35,000/month or whatever standard early-team band fits the role scope once we map weekly deliverables and ownership expectations together.',
+    '4. Joining Date: May 2027 for full-time onsite; earlier part-time or hybrid project scoping is feasible with a 2-week transition around academic coursework and exam windows.',
+    '5. Gurgaon Onsite: Comfortable relocating to Gurgaon for full-time onsite once academic terms wrap; during term, classes require on-campus presence in Ghaziabad several days a week, so let us confirm exact overlap if you need immediate 5-day onsite right now.',
+    'If a quick 15-minute call this week works well for you to align on scope, schedule, and team priorities before sharing my CV, let me know what slots suit best.',
+  ].join('\n\n');
+
+  vi.mocked(askChatGpt).mockResolvedValueOnce(
+    JSON.stringify({
+      reply: richReply,
+      strategy: 'Answered all 5 founder questions with 2023-2025 evidence and honest Ghaziabad/Gurgaon constraint framing.',
+    }),
+  );
+
+  const page = {
+    id: ID,
+    frameId: 0,
+    tab: { id: 7 },
+    url: 'https://www.linkedin.com/messaging/thread/2-yash==/',
+    origin: 'https://www.linkedin.com',
+  };
+  const draft = await new Promise<Record<string, unknown>>(resolve => {
+    listener(
+      {
+        kind: 'network.thread',
+        action: 'draft',
+        priority: 'interactive',
+        id: 'ACoAAB-yash-founder',
+        name: 'Yash Jain',
+        headline: 'Co-Founder & CEO at GrowthVenture',
+        messages: [
+          { mine: true, text: 'Hi Yash, thanks for connecting!' },
+          { mine: false, text: yashQuestion },
+        ],
+      },
+      page,
+      r => resolve(r as Record<string, unknown>),
+    );
+  });
+
+  const [sentPrompt, , , , , sentLimits] = vi.mocked(askChatGpt).mock.calls.at(-1)!;
+  expect(sentLimits).toMatchObject({ thinking: true, totalMs: 180_000, priority: 'interactive' });
+  expect(sentPrompt).toContain('RACE DECISION CONTEXT');
+  expect(sentPrompt).toContain('Founder / Executive');
+  expect(sentPrompt).toContain('5 open question(s)/request(s)');
+  expect(sentPrompt).toContain('Q5 [duration, location]');
+  expect(sentPrompt).toContain('TAIL_CV_EVIDENCE_ACTIVE');
+  expect(sentPrompt).toContain('National Product Case Finalist');
+  expect(sentPrompt).toContain('Weekend-flexible during classes');
+  expect(sentPrompt).toContain('INR 35,000/month benchmark');
+  expect(sentPrompt).not.toMatch(/10 to 35 words|30 to 55 words/);
+
+  expect(draft.ok).toBe(true);
+  expect(String(draft.text).length).toBeGreaterThan(1500);
+  expect(draft.strategy).toContain('Answered all 5 founder questions');
 });

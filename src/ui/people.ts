@@ -131,12 +131,12 @@ export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {
     }
     // A draft waiting for approval can be reworded right here before it is sent.
     d.open = true;
-    const limit = p.approvalKind === 'connect' ? 200 : 2000,
+    const limit = p.approvalKind === 'connect' ? 200 : 8000,
       edit = node('textarea', '', 'draft'),
       counter = node('span', '', 'field-help');
     edit.value = text;
     edit.rows = p.approvalKind === 'connect' ? 4 : 6;
-    edit.maxLength = 2000;
+    edit.maxLength = limit;
     edit.setAttribute('aria-label', `${label} for ${p.name}`);
     const save = button(
       'Save changes',

@@ -3,7 +3,12 @@
  * for the LinkedIn Messaging Reply Copilot. Pure functions only so every rule is unit-tested.
  */
 
+import { firstNameOf } from './outreach-voice';
+import { sanitizeEntityText } from './outreach-validator';
+import { classifyRecipientType, extractOpenQuestions, recipientRoleLabelOf, type ExtractedQuestion, type RecipientType } from './race';
+
 export const REPLY_INTENTS = [
+  'Answer Questions',
   'Ask for Referral',
   'Share Job Link / ID',
   'Ask Who to Contact',
@@ -13,9 +18,6 @@ export const REPLY_INTENTS = [
 
 export type ReplyIntent = (typeof REPLY_INTENTS)[number];
 export type ReplyTweak = 'shorter' | 'warmer';
-
-import { firstNameOf } from './outreach-voice';
-import { sanitizeEntityText } from './outreach-validator';
 
 export interface ReplyMessage {
   mine: boolean;
@@ -43,6 +45,9 @@ export interface ThreadAnalysis {
   didTheyDeclineOrClose: boolean;
   hoursSinceLastMine: number | null;
   waitWarning: string | null;
+  openQuestions: ExtractedQuestion[];
+  needsDetailedReply: boolean;
+  recipientType: RecipientType;
   recommendedIntent: ReplyIntent | null;
   visibleIntents: ReplyIntent[];
 }
@@ -130,7 +135,16 @@ export function parseMessageHoursAgo(at: string | undefined, now = new Date()): 
   return null;
 }
 
-const CV_SHARED_RE = /\b(?:cv|résumé|resume)\b|\[sent attachment|\[attachment:/i;
+const CV_ATTACHMENT_RE = /\[sent attachment|\[attachment:/i;
+const CV_FUTURE_OFFER_RE =
+  /\b(?:happy\s+to|glad\s+to|can|could|will|let\s+me|want\s+me\s+to)\s+(?:send|share|attach)\s+(?:my\s+|the\s+)?(?:cv|r[ée]sum[eé]|resume)\b/i;
+const CV_ACTUALLY_SENT_RE =
+  /(?:(?:^|\b)(?:i(?:'ve| have)?|just|already)\s+(?:attached|sent|shared|uploaded|included)\s+(?:my\s+|the\s+)?(?:cv|r[ée]sum[eé]|resume)\b|\b(?:attached|sent|shared)\s+(?:my\s+|the\s+)?(?:cv|r[ée]sum[eé]|resume)\b|\b(?:cv|r[ée]sum[eé]|resume)\s+(?:is\s+)?(?:attached|shared|sent)\b|\b(?:shared|sent|attached)\s+my\s+(?:cv|r[ée]sum[eé]|resume)\b|\bhere(?:'s|\s+is)\s+my\s+(?:cv|r[ée]sum[eé]|resume)\b)/i;
+const isCvSharedMessage = (text: string): boolean => {
+  if (CV_ATTACHMENT_RE.test(text)) return true;
+  if (CV_FUTURE_OFFER_RE.test(text) && !CV_ACTUALLY_SENT_RE.test(text)) return false;
+  return CV_ACTUALLY_SENT_RE.test(text);
+};
 const JOB_LINK_SHARED_RE = /linkedin\.com\/jobs\/view\/\d+|https?:\/\/\S+\/jobs?\b|\b(?:job|req)\s*(?:id|#)\s*[:#-]?\s*[a-z0-9-]{3,}/i;
 const REFERRAL_ASKED_RE = /\b(?:refer(?:ral|ring|red)?|opportunit(?:y|ies)|openings?|internship|apply(?:ing)?|role\s+at)\b/i;
 
@@ -146,14 +160,25 @@ const DECLINE_RE =
 /** Analyzes live messages and metadata to produce stage-aware pills, wait warnings, and prompt signals. */
 export function analyzeThreadState(
   messages: ReplyMessage[],
-  opts: { hasMatchedJob?: boolean; lastContactedDaysAgo?: number | undefined; category?: string | undefined; now?: Date } = {},
+  opts: {
+    hasMatchedJob?: boolean;
+    lastContactedDaysAgo?: number | undefined;
+    category?: string | undefined;
+    headline?: string | undefined;
+    now?: Date;
+  } = {},
 ): ThreadAnalysis {
   const last = messages.at(-1);
   const lastSender: 'me' | 'them' | 'none' = !last ? 'none' : last.mine ? 'me' : 'them';
   const hasTheirReply = messages.some(m => !m.mine);
-  const cvSharedInChat = messages.some(m => m.mine && CV_SHARED_RE.test(m.text));
+  const cvSharedInChat = messages.some(m => m.mine && isCvSharedMessage(m.text));
   const jobLinkSharedInChat = messages.some(m => m.mine && JOB_LINK_SHARED_RE.test(m.text));
   const referralAskedInChat = messages.some(m => m.mine && REFERRAL_ASKED_RE.test(m.text));
+  const recipientType = classifyRecipientType(opts.category, opts.headline ?? '');
+  const openQuestions = lastSender === 'them' ? extractOpenQuestions(messages) : [];
+  const needsDetailedReply =
+    openQuestions.length >= 2 ||
+    openQuestions.some(q => q.topics.some(t => ['duration', 'commitment', 'compensation', 'availability', 'location'].includes(t)));
 
   const theirMessages = messages.filter(m => !m.mine);
   const lastTheirs = theirMessages.at(-1)?.text ?? '';
@@ -187,6 +212,9 @@ export function analyzeThreadState(
   if (didTheyDeclineOrClose) {
     visibleIntents.push('Thank & Close');
   } else {
+    if (openQuestions.length > 0) {
+      visibleIntents.push('Answer Questions');
+    }
     if (!referralAskedInChat || lastSender === 'them') {
       visibleIntents.push('Ask for Referral');
     }
@@ -213,13 +241,15 @@ export function analyzeThreadState(
     recommendedIntent = 'Thank & Close';
   } else if (didTheyAgree && (didTheyAskForJobOrCv || hasJob) && !jobLinkSharedInChat) {
     recommendedIntent = 'Share Job Link / ID';
+  } else if (openQuestions.length >= 2 || (openQuestions.length === 1 && !didTheyAgree && !didTheyRedirect && !didTheyAskForJobOrCv)) {
+    recommendedIntent = 'Answer Questions';
   } else if (didTheyAgree) {
     recommendedIntent = 'Thank & Close';
   } else if (didTheyAskForJobOrCv && visibleIntents.includes('Share Job Link / ID')) {
     recommendedIntent = 'Share Job Link / ID';
   } else if (lastSender === 'me' && hoursSinceLastMine !== null && hoursSinceLastMine >= 72) {
     recommendedIntent = 'Gentle Follow-up';
-  } else if (lastSender === 'them' && (opts.category === 'founder' || !hasJob) && !referralAskedInChat) {
+  } else if (lastSender === 'them' && (recipientType === 'founder' || !hasJob) && !referralAskedInChat) {
     recommendedIntent = 'Ask Who to Contact';
   } else if (lastSender === 'them' && !referralAskedInChat) {
     recommendedIntent = 'Ask for Referral';
@@ -237,6 +267,9 @@ export function analyzeThreadState(
     didTheyDeclineOrClose,
     hoursSinceLastMine,
     waitWarning,
+    openQuestions,
+    needsDetailedReply,
+    recipientType,
     recommendedIntent,
     visibleIntents,
   };
@@ -247,10 +280,7 @@ export const jobIdOf = (url: string): string | undefined => /\/jobs\/view\/(\d+)
 
 /** Infers a concise contact role label from category and headline for the prompt. */
 export function inferRecipientRole(category: string | undefined, headline: string): string {
-  if (category === 'founder' || /\b(?:co-?founder|founder|ceo|managing director)\b/i.test(headline)) return 'Founder / Executive';
-  if (category === 'recruiter' || /\b(?:recruit|talent|hr\b|hrbp|people\s+(?:partner|ops|team))\b/i.test(headline)) return 'Recruiter / TA';
-  if (category === 'leader' || /\b(?:head|director|vp|vice president|manager|lead)\b/i.test(headline)) return 'Hiring / Team Lead';
-  return 'Team Member';
+  return recipientRoleLabelOf(classifyRecipientType(category, headline));
 }
 
 /**
@@ -288,6 +318,9 @@ export function fallbackReply(input: {
   const warmer = tweak === 'warmer';
 
   switch (intent) {
+    case 'Answer Questions':
+      return `Thanks ${cleanFirst}. Happy to share those details${job ? ` for ${rolePhrase}${idPart}` : ''}.${cv}${link}`;
+
     case 'Share Job Link / ID':
       if (job) return `Thanks ${cleanFirst}. It's ${rolePhrase}${idPart}.${cv}${link}`;
       return `Thanks ${cleanFirst}, I'll share the exact role details and link right away.${cv}`;

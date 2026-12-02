@@ -5,6 +5,9 @@ import { extractJson } from '../parsers/json';
 import { replyPrompt } from '../shared/referral';
 import { validateOutboundMessage } from '../shared/outreach-validator';
 import { firstNameOf } from '../shared/outreach-voice';
+import { PLATFORM_LIMITS, buildRaceContext } from '../shared/race';
+import type { ApplyProfile } from '../shared/apply';
+import { read as readState } from '../storage/state';
 import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
 import { z } from 'zod';
 import {
@@ -57,9 +60,9 @@ import {
   saveApiConfig,
 } from './network-ai';
 import { validatedDossier, dossierUsable } from '../shared/dossier';
-import { saveCvFile, CV_FILE_KEY } from './apply';
+import { saveCvFile, CV_FILE_KEY, PROFILE_KEY } from './apply';
 import { clearAllLocalData } from './reset';
-import { activeCampaign, allTasks, changeCampaign, changeTask } from '../shared/persistence/campaign-store';
+import { activeCampaign, allTasks, changeCampaign, changeTask, getProfile } from '../shared/persistence/campaign-store';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
 
 const authorization = z.object({ kind: z.literal('network.authorize'), id: z.uuid(), claim: z.boolean() });
@@ -274,7 +277,7 @@ export function registerNetworkMessages(): void {
         if (dossierUsable(state) && state.dossier) {
           try {
             const d = JSON.parse(state.dossier) as Record<string, unknown>;
-            const list = (k: string, max = 4) =>
+            const list = (k: string, max = 8) =>
               Array.isArray(d[k])
                 ? d[k]
                     .slice(0, max)
@@ -287,19 +290,25 @@ export function registerNetworkMessages(): void {
                     )
                     .filter(Boolean)
                 : [];
-            const strengths = list('targetRoleStrengths', 4);
-            const experience = list('experience', 4);
+            const strengths = list('targetRoleStrengths', 8);
+            const experience = list('experience', 8);
             topStrength = (strengths[0] || experience[0] || '').slice(0, 64);
+            const achievements = list('achievements', 6);
+            const certifications = list('certifications', 6);
+            const otherFacts = list('otherFacts', 10);
             dossierHighlights = JSON.stringify({
-              summary: typeof d.summary === 'string' ? d.summary.slice(0, 300) : '',
+              summary: typeof d.summary === 'string' ? d.summary.slice(0, 800) : '',
               strengths,
               experience,
-              education: list('education', 3),
-              projects: list('projects', 3),
-              skills: list('skills', 8),
-            }).slice(0, 1800);
+              ...(achievements.length ? { achievements } : {}),
+              education: list('education', 4),
+              projects: list('projects', 6),
+              ...(certifications.length ? { certifications } : {}),
+              skills: list('skills', 16),
+              ...(otherFacts.length ? { otherFacts } : {}),
+            }).slice(0, PLATFORM_LIMITS.dossierContextChars);
           } catch {
-            dossierHighlights = state.dossier.slice(0, 1500);
+            dossierHighlights = state.dossier.slice(0, PLATFORM_LIMITS.dossierContextChars);
           }
         }
 
@@ -309,6 +318,7 @@ export function registerNetworkMessages(): void {
           hasMatchedJob: topMatched.length > 0,
           lastContactedDaysAgo,
           category: person?.category,
+          headline: effectiveHeadline,
         });
         const first = (person?.name ?? name).split(/\s+/)[0] ?? name;
         const contextChips: string[] = [];
@@ -377,12 +387,87 @@ export function registerNetworkMessages(): void {
         const me = state.profile?.name ?? 'the sender';
         const profileHeadline =
           state.profile?.headline && !/^verify\b|verification/i.test(state.profile.headline) ? state.profile.headline : '';
-        const aboutText = `${profileHeadline}${profileHeadline ? '. ' : ''}${(state.cv?.text || state.profile?.about || '').slice(0, 1500)}`;
+        const cvPrimary = state.cv?.text?.trim() ?? '';
+        const profileSecondary = state.profile?.about?.trim() ?? '';
+        const [candidateProfile, applyProfile] = await Promise.all([
+          getProfile().catch(() => null),
+          readState<ApplyProfile>(PROFILE_KEY).catch(() => null),
+        ]);
+        const applicantDetails: Record<string, string> = {};
+        if (candidateProfile) {
+          const locParts = [candidateProfile.identity?.city, candidateProfile.identity?.state, candidateProfile.identity?.country].filter(
+            Boolean,
+          );
+          if (locParts.length) applicantDetails.currentLocation = locParts.join(', ');
+          if (candidateProfile.preferences?.locations?.length) {
+            applicantDetails.preferredLocations = candidateProfile.preferences.locations.join(', ');
+          }
+          if (candidateProfile.preferences?.workModes?.length) {
+            applicantDetails.workModes = candidateProfile.preferences.workModes.join(', ');
+          }
+          if (candidateProfile.preferences?.employmentTypes?.length) {
+            applicantDetails.employmentTypes = candidateProfile.preferences.employmentTypes.join(', ');
+          }
+          if (candidateProfile.preferences?.expectedCompensation) {
+            applicantDetails.expectedCompensation = candidateProfile.preferences.expectedCompensation;
+          }
+          if (candidateProfile.preferences?.willingToRelocate !== undefined) {
+            applicantDetails.willingToRelocate = candidateProfile.preferences.willingToRelocate ? 'Yes' : 'No';
+          }
+          if (candidateProfile.eligibility?.authorisedIn?.length) {
+            applicantDetails.authorisedIn = candidateProfile.eligibility.authorisedIn.join(', ');
+          }
+          if (candidateProfile.eligibility?.needsSponsorship !== undefined) {
+            applicantDetails.needsSponsorship = candidateProfile.eligibility.needsSponsorship ? 'Yes' : 'No';
+          }
+          if (candidateProfile.eligibility?.notes) {
+            applicantDetails.eligibilityNotes = candidateProfile.eligibility.notes.slice(0, 400);
+          }
+        }
+        if (applyProfile?.details) {
+          const d = applyProfile.details;
+          if (d.noticePeriod) applicantDetails.noticePeriod = d.noticePeriod;
+          if (d.startDate) applicantDetails.startDate = d.startDate;
+          if (d.expectedCtc && !applicantDetails.expectedCompensation) applicantDetails.expectedCompensation = d.expectedCtc;
+          if (d.workAuthorization && !applicantDetails.authorisedIn) applicantDetails.workAuthorization = d.workAuthorization;
+          if (d.relocate && !applicantDetails.willingToRelocate) applicantDetails.willingToRelocate = d.relocate;
+          if (!applicantDetails.currentLocation && d.city) {
+            applicantDetails.currentLocation = [d.city, d.state, d.country].filter(Boolean).join(', ');
+          }
+        }
+        const primaryBody = cvPrimary
+          ? [
+              cvPrimary.slice(0, PLATFORM_LIMITS.cvContextChars),
+              ...(profileSecondary && profileSecondary !== cvPrimary
+                ? [`Profile summary (secondary if CV differs): ${profileSecondary.slice(0, 2000)}`]
+                : []),
+            ].join('\n\n')
+          : profileSecondary.slice(0, PLATFORM_LIMITS.profileContextChars);
+        const aboutText = [profileHeadline, primaryBody].filter(Boolean).join('\n');
+
+        const race = buildRaceContext({
+          person: {
+            name: person?.name ?? name,
+            headline: effectiveHeadline,
+            ...(inferredCompany ? { companyName: inferredCompany } : {}),
+            ...(person?.category ? { category: person.category } : {}),
+          },
+          messages,
+          analysis,
+          explicitGoal: goal,
+          userContext,
+          tweak,
+          hasMatchedJob: topMatched.length > 0,
+          lastContactedDaysAgo,
+        });
+        const useThinking = race.execution.length.recommendedThinking;
+
         const prompt = replyPrompt({
           me,
           about: aboutText,
           ...(profileHeadline ? { headline: profileHeadline } : {}),
           ...(dossierHighlights ? { dossier: dossierHighlights } : {}),
+          ...(Object.keys(applicantDetails).length ? { applicantDetails } : {}),
           roles: settings?.roles?.length ? settings.roles : state.target ? [state.target] : [],
           hasCv: !!state.cv,
           ...(state.cv?.name ? { cvName: state.cv.name } : {}),
@@ -413,8 +498,9 @@ export function registerNetworkMessages(): void {
           messages,
         });
         const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile?.url ?? '', '', {
-          startMs: 40_000,
-          totalMs: 120_000,
+          startMs: 60_000,
+          totalMs: useThinking ? 180_000 : 120_000,
+          thinking: useThinking,
           priority: thread.data.priority ?? 'interactive',
         });
         let answer: unknown;
@@ -433,11 +519,19 @@ export function registerNetworkMessages(): void {
             }
           return '';
         };
-        const rawText = z.string().trim().min(5).parse(pickReply(answer).slice(0, 1500));
+        const pickStrategy = (a: unknown): string | undefined => {
+          if (a && typeof a === 'object') {
+            const s = (a as Record<string, unknown>).strategy;
+            if (typeof s === 'string' && s.trim()) return s.trim().slice(0, 280);
+          }
+          return undefined;
+        };
+        const rawText = z.string().trim().min(5).parse(pickReply(answer).slice(0, PLATFORM_LIMITS.linkedinMessage));
+        const strategy = pickStrategy(answer);
         const allowedUrls = [directJob?.url, ...topMatched.map(j => j.url)].filter((u): u is string => !!u);
         const validated = validateOutboundMessage(rawText, {
           surface: 'thread_reply_ai',
-          maxChars: 1500,
+          maxChars: PLATFORM_LIMITS.linkedinMessage,
           allowLinks: allowedUrls.length > 0,
           ...(allowedUrls.length ? { allowedUrls } : {}),
           allowAttachmentClaim: includeCv ?? !analysis.cvSharedInChat,
@@ -455,7 +549,7 @@ export function registerNetworkMessages(): void {
         if (!validated.ok) {
           throw new Error(`Reply draft blocked by safety checks (${validated.reasons[0] ?? 'invalid draft'}).`);
         }
-        return { ok: true, text: validated.cleaned };
+        return { ok: true, text: validated.cleaned, ...(strategy ? { strategy } : {}) };
       })()
         .then(respond)
         .catch((error: unknown) =>
@@ -1072,7 +1166,7 @@ export function registerNetworkMessages(): void {
               const job = p.referralJob ? s.referralJobs?.find(j => j.url === p.referralJob) : undefined;
               const check = validateOutboundMessage(body, {
                 surface: isConnect ? 'approve_invitation' : 'approve_message',
-                maxChars: isConnect ? 200 : 2000,
+                maxChars: isConnect ? PLATFORM_LIMITS.linkedinInviteFree : PLATFORM_LIMITS.linkedinMessage,
                 allowLinks: !isConnect && !!job,
                 ...(!isConnect && job?.url ? { allowedUrls: [job.url] } : {}),
                 allowAttachmentClaim: false,
@@ -1165,7 +1259,7 @@ export function registerNetworkMessages(): void {
                       : renderNote(s.settings ?? defaultSettings, s.target, p, s.profile.name);
             const check = validateOutboundMessage(text, {
               surface: req.action,
-              maxChars: forMessage ? 2000 : 200,
+              maxChars: forMessage ? PLATFORM_LIMITS.linkedinMessage : PLATFORM_LIMITS.linkedinInviteFree,
               allowLinks: forMessage && !!job,
               ...(forMessage && job?.url ? { allowedUrls: [job.url] } : {}),
               allowAttachmentClaim: false,

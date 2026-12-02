@@ -70,11 +70,12 @@ it('gives ChatGPT the conversation, the job and the rules for the reply', () => 
     '[Them]: Sure, share your CV',
     '[Me]: Hi Ananya',
     'https://www.linkedin.com/jobs/view/1/',
-    'rather than inventing it',
+    'NEVER invent or extrapolate:',
     '{"reply": "the message"}',
-    '10 to 35 words',
+    'RACE DECISION CONTEXT',
+    '8,000-character message cap',
     'Ananya wrote last and is waiting on a reply',
-    'GOOD (the voice to match',
+    'VOICE CALIBRATION EXAMPLES',
     'BAD (never like this)',
   ])
     expect(prompt).toContain(part);
@@ -138,13 +139,13 @@ it('reads header headline and passes user direction & general-chat framing when 
     person: { name: 'Vikram Mehta', headline: parsed!.headline! },
     messages: parsed!.messages,
   });
-  // The chosen intent becomes the message's one job; the person's own note is passed through verbatim.
-  expect(prompt).toContain('Its job: Ask who handles hiring');
+  // The chosen intent becomes the message's objective; the person's own note is passed through verbatim.
+  expect(prompt).toContain('Objective guidance: Ask concisely who handles hiring');
   expect(prompt).toContain('Ask who handles fintech product internships');
   // A user-chosen intent overrides the "normal chat, don't push a referral" framing.
-  expect(prompt).not.toContain('not a referral campaign');
-  expect(prompt).toContain('CV: Do not mention a CV.');
-  expect(prompt).toContain('At most 25 words');
+  expect(prompt).not.toContain('regular LinkedIn chat rather than a tracked referral outreach');
+  expect(prompt).toContain('CV rule: Do not mention or offer a CV.');
+  expect(prompt).toContain('Keep it crisp and tight: one to two direct sentences.');
 });
 
 it('filters realistic intents dynamically and enforces the "You replied last" guard', () => {
@@ -416,15 +417,15 @@ it('asks for a greeting and a one-line intro on a first message, and neither on 
   const opener = replyPrompt({ ...base, headline: "PGDM '28 @ IMT Ghaziabad | Ex-Accenture", messages: [] });
   expect(opener).toMatch(/FIRST message/);
   expect(opener).toMatch(/"Hi Prerona,"/);
-  expect(opener).toMatch(/say who Arpit Singh is in a few words/);
-  expect(opener).toMatch(/30 to 55 words/);
+  expect(opener).toMatch(/position who Arpit Singh is concisely/);
+  expect(opener).toMatch(/2 to 4 crisp sentences without autobiography or rigid word-count padding/);
   // The headline reaches the model already turned into words, never as the raw "@ ... |" list.
-  expect(opener).toContain(`INTRO (already speakable): "PGDM '28 at IMT Ghaziabad, ex-Accenture"`);
+  expect(opener).toContain(`INTRO (speakable headline summary): "PGDM '28 at IMT Ghaziabad, ex-Accenture"`);
 
   const reply = replyPrompt({ ...base, messages: [{ mine: false, text: 'Sure, send me the role.' }] });
-  expect(reply).toMatch(/No greeting, no re-introduction/);
-  expect(reply).toMatch(/10 to 35 words/);
-  expect(reply).not.toMatch(/30 to 55 words/);
+  expect(reply).toMatch(/without filler greetings or re-introducing yourself from scratch/);
+  expect(reply).toMatch(/8,000-character message cap/);
+  expect(reply).not.toMatch(/10 to 35 words|30 to 55 words/);
 });
 
 it('bans filler and email sign-offs in every draft', () => {

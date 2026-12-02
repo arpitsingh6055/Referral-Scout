@@ -12,6 +12,7 @@
 import { insert, readEditor, send } from './dom';
 import { friendlyError } from '../shared/errors';
 import { REPLY_INTENTS, type MatchedCompanyJob, type ReplyTweak, type ThreadAnalysis } from '../shared/reply-copilot';
+import { PLATFORM_LIMITS } from '../shared/race';
 
 export interface ThreadMessage {
   mine: boolean;
@@ -336,7 +337,7 @@ export function readThread(scope: ParentNode, path: string, chatWindow = false):
     if (text) {
       messages.push({
         mine: !el.classList.contains('msg-s-event-listitem--other'),
-        text: text.slice(0, 800),
+        text: text.slice(0, PLATFORM_LIMITS.historyMessageSliceChars),
         ...(at ? { at: at.slice(0, 60) } : {}),
       });
     }
@@ -346,7 +347,7 @@ export function readThread(scope: ParentNode, path: string, chatWindow = false):
     ...(own ? { url: `https://www.linkedin.com/in/${own}/` } : {}),
     name: name.slice(0, 200),
     ...(headline ? { headline: headline.slice(0, 300) } : {}),
-    messages: messages.slice(-20),
+    messages: messages.slice(-PLATFORM_LIMITS.maxMessagesStored),
   };
 }
 
@@ -567,7 +568,7 @@ const contextInput = make(
   `${FONT};width:100%;min-height:46px;max-height:100px;resize:vertical;border:1px solid #cbd5e1;border-radius:10px;padding:6px 9px;font-size:12px;color:#0f172a;background:#fff;outline:none;margin-bottom:8px`,
 );
 contextInput.placeholder = 'Optional details to include (Ctrl+Enter to draft)';
-contextInput.maxLength = 600;
+contextInput.maxLength = PLATFORM_LIMITS.userContextMax;
 for (const evt of ['keydown', 'keyup', 'keypress'] as const) {
   contextInput.addEventListener(evt, e => {
     e.stopPropagation();
@@ -969,7 +970,7 @@ function runDraft(opts: { tweak?: ReplyTweak; useFallback?: boolean; forceReplac
     ...(opts.tweak ? { tweak: opts.tweak } : {}),
     ...(opts.useFallback ? { useFallback: true } : {}),
   })
-    .then((reply: { ok?: boolean; text?: string; error?: string } | undefined) => {
+    .then((reply: { ok?: boolean; text?: string; strategy?: string; error?: string } | undefined) => {
       const again = current(),
         target = again ? editorIn(again.scope) : null;
       if (!reply?.ok || !reply.text) {
@@ -988,10 +989,11 @@ function runDraft(opts: { tweak?: ReplyTweak; useFallback?: boolean; forceReplac
       });
       tweakRow.style.display = 'flex';
       const mentionsAttach = /\battach(?:ed|ing)?\b|\bcv\b|\br[eé]sum[eé]\b/i.test(reply.text);
+      const strategyNote = reply.strategy ? ` Strategy: ${reply.strategy}` : '';
       say(
         mentionsAttach && includeCv && !currentCvShared
-          ? 'Draft placed! Click the paperclip icon below to attach your CV, then press Send.'
-          : 'Draft placed in the message box. Review it and press Send.',
+          ? `Draft placed! Click the paperclip icon below to attach your CV, then press Send.${strategyNote}`
+          : `Draft placed in the message box. Review it and press Send.${strategyNote}`,
         'ok',
       );
     })

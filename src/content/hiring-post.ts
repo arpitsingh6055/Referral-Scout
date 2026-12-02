@@ -15,6 +15,7 @@
  *   and 3-day follow-up reminder without leaving LinkedIn.
  */
 import { send } from './dom';
+import { PLATFORM_LIMITS } from '../shared/race';
 import { hiringPostDm, hiringPostEmailBody, isLegacyHiringPitch } from '../shared/hiring-outreach';
 import {
   applyEmailMailto,
@@ -552,7 +553,7 @@ export function mountHiringPostUi(
     applyChannel: post.channel,
     applyMethodLabel: post.applyMethodLabel,
     ...(post.warning ? { warning: post.warning.slice(0, 300) } : {}),
-    pitch: pitchDraft.slice(0, 600),
+    pitch: pitchDraft.slice(0, PLATFORM_LIMITS.savedPitch),
     ...(post.email ? { email: post.email } : {}),
     ...(post.applyUrl ? { applyUrl: post.applyUrl } : {}),
     note: [context.author, context.profile, post.email, post.applyUrl].filter(Boolean).join(' · ').slice(0, 300),
