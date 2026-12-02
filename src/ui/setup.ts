@@ -7,13 +7,15 @@ import { node, csv, optional, pad, request, button, act, field, choice, accordio
 /* ---------- screens ---------- */
 export function welcome(s?: NetworkState): HTMLElement {
   const hero = node('section', '', 'hero onboard-launch');
+  const hasPrivacy = s?.usageConsent !== undefined;
   const hasProfile = !!s?.profile;
   const hasTarget = !!s?.targetSet;
   const steps = node('ol', '', 'steps');
   for (const [i, title, detail, done] of [
-    ['1', 'Read your LinkedIn profile', 'Use your existing LinkedIn sign-in. Referral Scout never asks for your password.', hasProfile],
-    ['2', 'Add your CV and review it', 'Required for application forms — add your PDF or DOCX in Profile & Answers.', false],
-    ['3', 'Choose your target role', 'Set the role, location and work type in the dashboard.', hasTarget],
+    ['1', 'Privacy & usage reporting', 'Confirm local-first storage and optional one-time usage counting.', hasPrivacy],
+    ['2', 'Read your LinkedIn profile', 'Use your existing LinkedIn sign-in. Referral Scout never asks for your password.', hasProfile],
+    ['3', 'Add your CV and review it', 'Required for application forms — add your PDF or DOCX in Profile & Answers.', false],
+    ['4', 'Choose your target role', 'Set the role, location and work type in the dashboard.', hasTarget],
   ] as const) {
     const li = node('li', '', `step${done ? ' is-done' : ''}`);
     const body = node('div');

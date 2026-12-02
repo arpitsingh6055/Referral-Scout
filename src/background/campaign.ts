@@ -413,6 +413,7 @@ export interface CampaignView {
   readiness?: ApplicationReadiness;
   analytics?: AnalyticsSummary;
   receipts?: ApplicationReceipt[];
+  shortlisted?: { id: string; title: string; company: string; url: string; fit?: number; why?: string }[];
 }
 
 import { KIND_LABELS, RESOLUTION } from '../shared/domain/exceptions';
@@ -443,6 +444,7 @@ export async function campaignView(): Promise<CampaignView> {
     outreach: [],
     opportunityNotes: {},
     readiness,
+    shortlisted: [],
   };
   if (!campaign) return empty;
 
@@ -485,8 +487,21 @@ export async function campaignView(): Promise<CampaignView> {
     tasks.length;
   const syncedReplies = Math.max(empty.replies, conversations.filter(c => c.status === 'replied' || c.status === 'needs-reply').length);
 
+  const shortlisted = jobs
+    .filter(j => j.userJudgement === 'shortlisted' && j.qualification?.tier !== 'blocked')
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .map(j => ({
+      id: j.sourceId || j.id,
+      title: j.title,
+      company: j.companyName,
+      url: j.canonicalUrl,
+      ...(j.qualification?.fit !== undefined ? { fit: j.qualification.fit } : {}),
+      ...(j.aiWhy ? { why: j.aiWhy } : {}),
+    }));
+
   return {
     ...empty,
+    shortlisted,
     replies: syncedReplies,
     actions,
     conversations: [...conversations].sort((a, b) => b.lastMessageAt - a.lastMessageAt),

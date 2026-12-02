@@ -28,6 +28,7 @@ export function welcome(ctx: Ctx): HTMLElement {
       }),
     ]);
 
+  const privacyConfirmed = w.usageConsentConfirmed ?? w.usageReporting;
   const linkedInReady = w.connections.linkedin;
   const cvReady = w.cv.hasText;
   const target = input(ctx.view.campaign?.targetRoles.join(', ') ?? w.profile.preferences.targetRoleFamilies.join(', '), {
@@ -67,15 +68,21 @@ export function welcome(ctx: Ctx): HTMLElement {
   const steps = div('setup-steps', [
     step(
       '1',
+      'Privacy and usage reporting',
+      'Confirm local-first storage and choose whether optional one-time usage counting is enabled.',
+      privacyConfirmed,
+    ),
+    step(
+      '2',
       'Connect LinkedIn and read your profile',
       'Optional. Use your existing LinkedIn session now or later. LinkedIn does not permit automated activity, so outreach asks you to accept that risk once before anything is sent.',
       linkedInReady,
     ),
-    step('2', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
-    step('3', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
+    step('3', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
+    step('4', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
   ]);
 
-  const profileCard = card('1. Your LinkedIn profile', {
+  const profileCard = card('2. Your LinkedIn profile', {
     sub: linkedInReady
       ? `${w.profile.identity.fullName || 'Your profile'} was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. Refresh it whenever your LinkedIn details change.`
       : 'Sign in to LinkedIn in this browser, then let Referral Scout read your own profile.',
@@ -151,7 +158,7 @@ export function welcome(ctx: Ctx): HTMLElement {
         cvFile.value = '';
       });
   });
-  const cvCard = card('2. Your CV & AI Review', {
+  const cvCard = card('3. Your CV & AI Review', {
     sub: 'The file is stored in this browser and organized step-by-step before anything enters your profile.',
     body: [
       div('inline', [
@@ -179,7 +186,7 @@ export function welcome(ctx: Ctx): HTMLElement {
   cvCard.dataset.hudTarget = 'cv-upload';
   cvFile.id = 'welcome-cv-file';
 
-  const campaignCard = card('3. What are you looking for?', {
+  const campaignCard = card('4. What are you looking for?', {
     sub: 'One clear target is enough to start. Add more role variations later from Mission settings.',
     body: [
       div('form-grid', [
@@ -322,14 +329,20 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   const usageChoice = input('', { type: 'checkbox', ...(w.usageReporting ? { checked: true } : {}) });
-  const privacyCard = card('Your data, your choice', {
-    sub: 'Profile, CV, jobs, contacts, messages and application records are stored locally in this browser.',
+  const privacyCard = card('1. Privacy and usage reporting', {
+    sub: 'Core features do not depend on usage reporting. Review local storage and save your choice to complete Step 1.',
     body: [
-      div('note', [
+      div('inline', [
+        pill(privacyConfirmed ? 'Choice saved' : 'Action needed', privacyConfirmed ? 'green' : 'amber'),
+        privacyConfirmed
+          ? text('span', 'cell-muted', w.usageReporting ? 'One-time usage counting enabled' : 'Local-only (usage counting off)')
+          : null,
+      ]),
+      div('note note-violet', [
         text(
           'p',
           '',
-          'When you use AI features, the relevant profile/CV context is sent to your own signed-in ChatGPT account, or to OpenAI if you configure an API key. Usage counting is a separate, optional setting below.',
+          'Your profile, CV, jobs, contacts, messages and application records are stored locally in this browser. When you use AI features, the relevant context is sent to your own signed-in ChatGPT account, or to OpenAI if you configure an API key.',
         ),
       ]),
       div('setup-privacy-choice', [
@@ -337,10 +350,18 @@ export function welcome(ctx: Ctx): HTMLElement {
         text(
           'span',
           '',
-          'Allow one-time usage counting: sends a random install ID, your display name and LinkedIn profile handle to the developer. No CV, jobs, contacts or messages are included.',
+          'Allow one-time usage counting. If enabled, Referral Scout sends one random install ID to the developer and nothing else: no name, no profile handle, no CV, jobs, contacts or messages. You will be asked to allow the one address it is sent to.',
         ),
       ]),
-      button('Save privacy choice', 'btn', async () => {
+      button('Save privacy choice', privacyConfirmed ? 'btn' : 'btn btn-primary', async () => {
+        if (usageChoice.checked) {
+          const granted = await chrome.permissions?.request?.({ origins: ['https://referral-scout.vercel.app/*'] }).catch(() => false);
+          if (!granted) {
+            usageChoice.checked = false;
+            await ctx.runNetwork({ kind: 'network', action: 'revokeConsent' });
+            return;
+          }
+        }
         await ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' });
       }),
     ],
@@ -377,17 +398,17 @@ export function welcome(ctx: Ctx): HTMLElement {
       text(
         'p',
         'onboarding-intro',
-        'Follow three quick steps once. Referral Scout finds relevant jobs, prepares applications and lines up referrers for you.',
+        'Follow four quick steps once, starting with your privacy choice. Referral Scout finds relevant jobs, prepares applications and lines up referrers for you.',
       ),
       steps,
     ]),
     div('grid split-wide onboarding-columns', [
-      div('stack', [profileCard, cvCard, campaignCard]),
+      div('stack', [privacyCard, profileCard, cvCard, campaignCard]),
       div('stack', [
         next,
         (() => {
           const more = el('details', { class: 'advanced-settings card' });
-          more.append(el('summary', {}, ['Optional: ChatGPT, Gmail & data preferences']), div('stack', [chatCard, privacyCard]));
+          more.append(el('summary', {}, ['Optional: ChatGPT & Gmail connections']), div('stack', [chatCard]));
           return more;
         })(),
       ]),

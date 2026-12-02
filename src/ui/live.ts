@@ -272,6 +272,8 @@ export function runSummaryCard(
   actions: {
     onOpenJobs: () => void;
     onApplyTop: (job: { url: string; title: string; company: string }) => Promise<void>;
+    shortlistedFromWorkbench?: readonly { id: string; title: string; company: string; url: string; fit?: number; why?: string }[];
+    onQueueShortlisted?: () => Promise<void>;
   },
 ): HTMLElement | null {
   const run: RunSummary | undefined = s.lastRun;
@@ -341,14 +343,34 @@ export function runSummaryCard(
     card.append(stats);
   }
 
-  // Top matches with "Why this job"
-  if (run.topMatches?.length && run.outcome !== 'empty') {
+  // Merge Workbench shortlisted jobs + RunSummary picked/referral items so there is zero disparity across panels.
+  const mergedShortlist: NonNullable<RunSummary['shortlisted']> = [];
+  const seenKeys = new Set<string>();
+  for (const m of [...(actions.shortlistedFromWorkbench ?? []), ...(run.shortlisted ?? [])]) {
+    const key = `${m.company.toLowerCase()}::${m.title.toLowerCase()}`;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    mergedShortlist.push(m);
+  }
+
+  const displayList = mergedShortlist.length ? mergedShortlist.slice(0, 5) : (run.topMatches?.slice(0, 2) ?? []);
+  if (displayList.length && run.outcome !== 'empty') {
     const list = node('div', '', 'run-highlights');
-    for (const m of run.topMatches.slice(0, 2)) {
+    list.append(
+      node(
+        'p',
+        mergedShortlist.length
+          ? `Your shortlisted jobs (${mergedShortlist.length}${mergedShortlist.length > 5 ? ' — showing first 5' : ''})`
+          : 'Top matches from scan (shortlist the ones you want to apply to)',
+        'muted small',
+      ),
+    );
+    for (const m of displayList) {
       const item = node('div', '', 'run-highlight');
       const headLine = node('div', '', 'run-highlight-head');
       headLine.append(link(`${m.title} · ${m.company}`, m.url, 'job-title'));
       if (m.fit !== undefined) headLine.append(node('span', `${m.fit}% fit`, 'badge review'));
+      headLine.append(button('Apply', () => actions.onApplyTop(m), 'btn sm primary'));
       item.append(headLine);
       if (m.why) item.append(node('p', `Why: ${m.why}`, 'muted small'));
       list.append(item);
@@ -375,7 +397,9 @@ export function runSummaryCard(
       document.querySelector('.home-turn')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     };
     actionBar.append(button('Review shortlist', scrollShortlist, 'btn sm primary'));
-    if (run.topMatches?.[0]) {
+    if (mergedShortlist.length && actions.onQueueShortlisted) {
+      actionBar.append(button(`Queue ${mergedShortlist.length} shortlisted`, actions.onQueueShortlisted, 'btn sm'));
+    } else if (run.topMatches?.[0]) {
       const top = run.topMatches[0];
       actionBar.append(button('Apply to top match', () => actions.onApplyTop(top), 'btn sm'));
     }
@@ -389,6 +413,11 @@ export function runSummaryCard(
           'btn sm primary',
         ),
         button('Review & apply in Jobs', async () => actions.onOpenJobs(), 'btn sm'),
+      );
+    } else if (mergedShortlist.length && actions.onQueueShortlisted) {
+      actionBar.append(
+        button(`Queue ${mergedShortlist.length} shortlisted`, actions.onQueueShortlisted, 'btn sm primary'),
+        button('Open Jobs', async () => actions.onOpenJobs(), 'btn sm'),
       );
     } else {
       actionBar.append(button('Open Jobs & Apply', async () => actions.onOpenJobs(), 'btn sm primary'));

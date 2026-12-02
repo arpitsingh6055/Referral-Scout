@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyNetwork } from '../src/shared/network';
 import { deriveRunSummary, EMPTY_SEARCH_SUGGESTIONS } from '../src/shared/run-summary';
 import { resolveJobApplyStatus } from '../src/shared/apply-status';
@@ -180,5 +180,62 @@ describe('RunSummary & Unified Apply Status', () => {
 
     const res2 = await migrateV4ToV5(2000);
     expect(res2).toEqual({ syncedApplied: 0, backfilledRun: false });
+  });
+
+  it('displays Workbench shortlisted jobs directly in Run Summary with per-job Apply and Queue actions', async () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    const { runSummaryCard } = await import('../src/ui/live');
+    const s = emptyNetwork();
+    s.jobSearch = {
+      status: 'choosing',
+      cursor: 1,
+      startedAt: 100,
+      found: [
+        {
+          id: '900',
+          url: 'https://www.linkedin.com/jobs/view/900/',
+          title: 'AI PM Intern',
+          company: 'Scaler',
+          location: 'Bengaluru',
+          insight: '',
+          term: 'PM',
+          score: 76,
+          fit: 76,
+          why: 'Onsite conflicts',
+          picked: false,
+        },
+      ],
+    };
+    s.lastRun = deriveRunSummary(s, 500)!;
+
+    const applied: string[] = [];
+    let queued = false;
+    const card = runSummaryCard(s, {
+      onOpenJobs: () => undefined,
+      onApplyTop: async j => {
+        applied.push(`${j.company}::${j.title}`);
+      },
+      shortlistedFromWorkbench: [
+        { id: '1', title: 'Delivery Manager Intern', company: 'Peakflo (YC W22)', url: 'https://www.linkedin.com/jobs/view/1/', fit: 100 },
+        { id: '2', title: 'Product & Process Intern', company: 'Alchemic', url: 'https://www.linkedin.com/jobs/view/2/', fit: 100 },
+      ],
+      onQueueShortlisted: async () => {
+        queued = true;
+      },
+    });
+    expect(card).toBeTruthy();
+    expect(card!.textContent).toContain('Your shortlisted jobs (2)');
+    expect(card!.textContent).toContain('Peakflo (YC W22)');
+    expect(card!.textContent).toContain('Alchemic');
+    expect(card!.textContent).not.toContain('Scaler');
+    const applyBtns = [...card!.querySelectorAll('button')].filter(b => b.textContent === 'Apply');
+    expect(applyBtns).toHaveLength(2);
+    applyBtns[0]!.click();
+    await vi.waitFor(() => expect(applyBtns[0]!.disabled).toBe(false));
+    expect(applied).toEqual(['Peakflo (YC W22)::Delivery Manager Intern']);
+    const queueBtn = [...card!.querySelectorAll('button')].find(b => b.textContent === 'Queue 2 shortlisted');
+    expect(queueBtn).toBeTruthy();
+    queueBtn!.click();
+    await vi.waitFor(() => expect(queued).toBe(true));
   });
 });

@@ -33,6 +33,7 @@ export interface RunSummary {
   appliedCount: number;
   error?: string;
   dismissedAt?: number;
+  shortlisted?: RunMatchHighlight[];
   topMatches?: RunMatchHighlight[];
   suggestions?: string[];
 }
@@ -105,6 +106,33 @@ export function deriveRunSummary(s: NetworkState, now = Date.now()): RunSummary 
   const strongMatches = search
     ? found.filter(j => j.prioritized || (j.fit ?? 0) >= 75).length
     : (prev?.strongMatches ?? jobs.filter(j => !!j.fitNote).length);
+  const pickedFromSearch: RunMatchHighlight[] = found
+    .filter(j => j.picked)
+    .map(j => ({
+      id: j.id,
+      title: j.title,
+      company: j.company,
+      url: j.url,
+      ...(j.fit !== undefined ? { fit: j.fit } : {}),
+      ...(j.why ? { why: j.why } : {}),
+    }));
+  const pickedFromReferrals: RunMatchHighlight[] = jobs.map(j => ({
+    id: j.url,
+    title: j.title,
+    company: j.company,
+    url: j.url,
+    ...(j.fitNote ? { why: j.fitNote } : {}),
+  }));
+  const seenShortlisted = new Set<string>();
+  const shortlistedList: RunMatchHighlight[] = [];
+  for (const item of [...pickedFromSearch, ...pickedFromReferrals]) {
+    const key = `${item.company.toLowerCase()}::${item.title.toLowerCase()}`;
+    if (seenShortlisted.has(key)) continue;
+    seenShortlisted.add(key);
+    shortlistedList.push(item);
+  }
+  const shortlisted: RunMatchHighlight[] | undefined = search || jobs.length ? shortlistedList : prev?.shortlisted;
+
   const topMatches: RunMatchHighlight[] | undefined = found.length
     ? found.slice(0, 3).map(j => ({
         id: j.id,
@@ -133,6 +161,7 @@ export function deriveRunSummary(s: NetworkState, now = Date.now()): RunSummary 
     appliedCount,
     ...(error ? { error } : {}),
     ...(prev?.dismissedAt !== undefined && prev.phase === phase && prev.outcome === outcome ? { dismissedAt: prev.dismissedAt } : {}),
+    ...(shortlisted?.length ? { shortlisted } : {}),
     ...(topMatches?.length ? { topMatches } : {}),
     ...(suggestions?.length ? { suggestions } : {}),
   };

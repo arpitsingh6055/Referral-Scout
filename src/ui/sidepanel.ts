@@ -594,11 +594,23 @@ function render(s: NetworkState): void {
       home.append(bar);
     }
     const summaryCard = runSummaryCard(s, {
-      onOpenJobs: () => setTab('referrals', true),
+      onOpenJobs: () => openDashboard('jobs'),
       onApplyTop: async job => {
         await startApplyForJob(job);
         notify('info', `Opening ${job.company} to fill your application…`);
       },
+      ...(cachedCampaignView?.shortlisted?.length ? { shortlistedFromWorkbench: cachedCampaignView.shortlisted } : {}),
+      ...(cachedCampaignView?.shortlisted?.length
+        ? {
+            onQueueShortlisted: async () => {
+              const res = (await chrome.runtime?.sendMessage?.({ kind: 'workspace', action: 'enqueueShortlisted' })) as
+                { ok?: boolean; message?: string; error?: string } | undefined;
+              if (res && !res.ok && res.error) throw new Error(res.error);
+              notify('success', res?.message || 'Shortlisted jobs added to application queue.');
+              await refresh(true);
+            },
+          }
+        : {}),
     });
     if (summaryCard) {
       summaryCard.classList.add('apply-defer');

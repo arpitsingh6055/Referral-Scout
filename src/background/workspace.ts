@@ -213,6 +213,8 @@ export interface WorkspaceView {
   };
   /** Optional, opt-in usage reporting preference. */
   usageReporting: boolean;
+  /** True once the user has explicitly saved their privacy & usage reporting choice in onboarding or Settings. */
+  usageConsentConfirmed?: boolean;
   /** Whether automated ChatGPT tasks use Incognito (Temporary chat) or normal chat history. */
   chatgptMode?: ChatGptMode;
   /**
@@ -391,6 +393,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     },
     ...(me.review ? { reviewMeta: me.review } : {}),
     usageReporting: network?.usageConsent === true,
+    usageConsentConfirmed: network?.usageConsent !== undefined,
     outreachAutomatic: network?.settings?.outreachMode === 'automatic',
     ...(network?.outreachRiskAckAt ? { outreachRiskAckAt: network.outreachRiskAckAt } : {}),
     chatgptMode: await chatGptMode(),

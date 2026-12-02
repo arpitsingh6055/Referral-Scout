@@ -67,7 +67,8 @@ afterEach(() => {
 
 it('uses the side panel as a clear first-run launcher and hands profile setup to the dashboard', async () => {
   await open({ profile: null as never, targetSet: false, usageConsent: false });
-  expect(document.querySelectorAll('.step')).toHaveLength(3);
+  expect(document.querySelectorAll('.step')).toHaveLength(4);
+  expect(document.querySelector('.step')?.textContent).toContain('Privacy & usage reporting');
   expect(byText('button', 'Open setup dashboard')).toBeTruthy();
   expect(byText('button', 'Open LinkedIn sign-in')).toBeTruthy();
   byText('button', 'Open setup dashboard')!.click();
