@@ -1,0 +1,297 @@
+{
+  "pipelineDom": {
+    "text": "R\nReferral Scout\nAPPLY · CONNECT · REFER\nWORKSPACE\nOverview\nJobs\nPeople\nPipeline\nNeeds you\nCANDIDATE\nProfile & Answers\nSYSTEM\nSettings & Help\nNOTHING RUNNING\nProduct Management Intern search\nGhaziabad, India · 1 source\nAuto\nLight\nDark\nProduct Management Intern search\nPipeline\nPipeline\n\nShortlisted jobs move step-by-step from queue to submitted application.\n\nArpit Singh saved · Add CV next.\n×\nThe queue is empty\n\nShortlist jobs from the Jobs screen, or paste a job link. Each one becomes a durable task that survives a browser restart.\n\nFind jobs on LinkedIn\n✓\nLinkedIn profile imported: Your LinkedIn profile is saved.\n×\n✓\nArpit Singh saved · Add CV next.\n×\n25% · Next",
+    "controls": [
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": ""
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Overview"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Jobs"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "People"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Pipeline"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Needs you"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Profile & Answers"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Settings & Help"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Auto"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Light"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Dark"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Product Management Intern search"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "×"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "Find jobs on LinkedIn"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "×"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "×"
+      },
+      {
+        "tag": "BUTTON",
+        "type": "button",
+        "placeholder": null,
+        "text": "25% · Next"
+      }
+    ]
+  },
+  "liInjected": {
+    "title": "Product Management Intern | FinEdge | LinkedIn",
+    "bodyButtons": [
+      {
+        "text": "Easy Apply",
+        "id": "li-ea-open",
+        "cls": "jobs-apply-button"
+      }
+    ],
+    "shadowHosts": []
+  },
+  "spOpenRes": {
+    "ok": true,
+    "targetTabId": 1123929650
+  },
+  "spTarget": {
+    "targetId": "42AE3F2B5A082CAC0D3943E239127A3D",
+    "type": "page",
+    "title": "Referral Scout",
+    "url": "chrome-extension://joffdhhoakghlabfjjhofgceedggdedn/sidepanel.html",
+    "attached": false,
+    "canAccessOpener": false,
+    "browserContextId": "13A0B3F715F9850DED97327D7660D91C"
+  },
+  "playPages": [
+    {
+      "url": "about:blank"
+    },
+    {
+      "url": "chrome-extension://joffdhhoakghlabfjjhofgceedggdedn/workbench.html#applications"
+    },
+    {
+      "url": "https://www.linkedin.com/in/arpit-ux/"
+    },
+    {
+      "url": "https://www.linkedin.com/jobs/view/9001001/"
+    }
+  ],
+  "sidepanelSnapshot": {
+    "onLinkedInJob": {
+      "url": "chrome-extension://joffdhhoakghlabfjjhofgceedggdedn/sidepanel.html",
+      "text": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFill this application\n\nApplications need your CV file. Add it once in Candidate profile in the dashboard; it stays on this device and is attached only to forms you choose to fill.\n\nAdd CV in dashboard\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n3\nAdd your CV\nChatGPT can then mention your real background when it writes to people. It stays on this device.\nAdd CV\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity",
+      "buttons": [
+        {
+          "text": "Find jobs",
+          "cls": "btn primary"
+        },
+        {
+          "text": "Mission",
+          "cls": "btn"
+        },
+        {
+          "text": "Open workbench →",
+          "cls": "dashboard-link"
+        },
+        {
+          "text": "Ready",
+          "cls": "pill idle"
+        },
+        {
+          "text": "",
+          "cls": "icon-btn"
+        },
+        {
+          "text": "Add CV in dashboard",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Edit campaign",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Find jobs and referrals",
+          "cls": "btn primary block"
+        },
+        {
+          "text": "Add CV",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Review",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Set up",
+          "cls": "btn sm"
+        },
+        {
+          "text": "",
+          "cls": "linkish"
+        },
+        {
+          "text": "Home",
+          "cls": "tab"
+        },
+        {
+          "text": "Jobs",
+          "cls": "tab"
+        },
+        {
+          "text": "People",
+          "cls": "tab"
+        },
+        {
+          "text": "Saved",
+          "cls": "tab"
+        },
+        {
+          "text": "Activity",
+          "cls": "tab"
+        }
+      ],
+      "inputs": []
+    },
+    "onWorkday": {
+      "text": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFill this application\n\nApplications need your CV file. Add it once in Candidate profile in the dashboard; it stays on this device and is attached only to forms you choose to fill.\n\nAdd CV in dashboard\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n3\nAdd your CV\nChatGPT can then mention your real background when it writes to people. It stays on this device.\nAdd CV\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity",
+      "buttons": [
+        {
+          "text": "Find jobs",
+          "cls": "btn primary"
+        },
+        {
+          "text": "Mission",
+          "cls": "btn"
+        },
+        {
+          "text": "Open workbench →",
+          "cls": "dashboard-link"
+        },
+        {
+          "text": "Ready",
+          "cls": "pill idle"
+        },
+        {
+          "text": "",
+          "cls": "icon-btn"
+        },
+        {
+          "text": "Add CV in dashboard",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Edit campaign",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Find jobs and referrals",
+          "cls": "btn primary block"
+        },
+        {
+          "text": "Add CV",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Review",
+          "cls": "btn sm"
+        },
+        {
+          "text": "Set up",
+          "cls": "btn sm"
+        },
+        {
+          "text": "",
+          "cls": "linkish"
+        },
+        {
+          "text": "Home",
+          "cls": "tab"
+        },
+        {
+          "text": "Jobs",
+          "cls": "tab"
+        },
+        {
+          "text": "People",
+          "cls": "tab"
+        },
+        {
+          "text": "Saved",
+          "cls": "tab"
+        },
+        {
+          "text": "Activity",
+          "cls": "tab"
+        }
+      ]
+    }
+  }
+}

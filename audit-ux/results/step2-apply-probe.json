@@ -1,0 +1,380 @@
+{
+  "wbTextAfterRead": "R\nReferral Scout\nAPPLY · CONNECT · REFER\nWORKSPACE\nOverview\nJobs\nPeople\nPipeline\nNeeds you\nCANDIDATE\nProfile & Answers\nSYSTEM\nSettings & Help\nNOTHING RUNNING\nProduct Management Intern search\nGhaziabad, India · 1 source\nAuto\nLight\nDark\nProduct Management Intern search\nProfile & Answers\nProfile & Answers\n\nReview the information Referral Scout uses before it matches jobs or prepares applications.\n\nAnswer Bank\nArpit Singh saved · Add CV next.\n×\nQualifications\n0\nadd your degree\nRoles\n0\nadd your experience\nSkills\n0\nneeded for matching\nCore answers\n0/15\nsome still missing\nLinkedIn profile\nYour profile was last captured just now from the LinkedIn session in this browser. Refresh it when your LinkedIn details change.\nProfile read\nLast available profile: Arpit Singh\nRefresh LinkedIn profile\nOpen LinkedIn\nStep 2: Upload Your CV for Guided Setup\nAdd a PDF or DOCX CV and AI will highlight improvements, fix discrepancies, and fill your profile in 1 click.\nOptional · Recommended\nStored strictly on this device in your browser\nInstant side-by-side Before / After diff review\nUpload PDF or DOCX CV →\nIdentity and contact\nCore fields every job application needs first.\nFull name\nEmail\nPhone\nCurrent city",
+  "panelObs": {
+    "text": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n3\nAdd your CV\nChatGPT can then mention your real background when it writes to people. It stays on this device.\nAdd CV\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity",
+    "buttons": [
+      {
+        "tag": "BUTTON",
+        "text": "Find jobs",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Mission",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Open workbench →",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Ready",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Edit campaign in dashboard",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "on",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "on",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "on",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "on",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "on",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "on",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "SELECT",
+        "text": "Ask me to approve each oneSend automatically",
+        "placeholder": null,
+        "id": "f3",
+        "disabled": false
+      },
+      {
+        "tag": "SELECT",
+        "text": "Ask me to approve each oneSend automatically after acceptance",
+        "placeholder": null,
+        "id": "f4",
+        "disabled": false
+      },
+      {
+        "tag": "SELECT",
+        "text": "Add a note when LinkedIn allowsAlways add a note (skip if not possible)Never add a note",
+        "placeholder": null,
+        "id": "f5",
+        "disabled": false
+      },
+      {
+        "tag": "SELECT",
+        "text": "Any time of day (default)Only 08:00 to 22:00",
+        "placeholder": null,
+        "id": "f6",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "30",
+        "placeholder": null,
+        "id": "f8",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "80",
+        "placeholder": null,
+        "id": "f9",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "20",
+        "placeholder": null,
+        "id": "f10",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "100",
+        "placeholder": null,
+        "id": "f11",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "30",
+        "placeholder": null,
+        "id": "f7",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "",
+        "placeholder": null,
+        "id": "f12",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "",
+        "placeholder": null,
+        "id": "f13",
+        "disabled": false
+      },
+      {
+        "tag": "SELECT",
+        "text": "From my template (default)Let ChatGPT lightly adapt my template for each person",
+        "placeholder": null,
+        "id": "f14",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Manage CV in dashboard",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "SELECT",
+        "text": "Incognito / Temporary chat (default)Normal chat history",
+        "placeholder": null,
+        "id": "f15",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Manage AI connection in dashboard",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Start general outreach",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Save changes",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Check this LinkedIn page",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Refresh ChatGPT task details",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Export saved data",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Delete everything",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Edit campaign",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Find jobs and referrals",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Add CV",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Review",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Set up",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "All",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "INPUT",
+        "text": "",
+        "placeholder": "Search by name, role, or company",
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Home",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Jobs",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "People",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Saved",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      },
+      {
+        "tag": "BUTTON",
+        "text": "Activity",
+        "placeholder": null,
+        "id": "",
+        "disabled": false
+      }
+    ]
+  },
+  "hasFillBtn": false,
+  "afterFillText": "",
+  "capturedPrompts": [],
+  "externalRequests": [
+    {
+      "at": 1796205274731,
+      "url": "https://www.linkedin.com/in/me/",
+      "method": "GET"
+    },
+    {
+      "at": 1796205274742,
+      "url": "https://www.linkedin.com/in/arpit-ux/",
+      "method": "GET"
+    },
+    {
+      "at": 1796205274803,
+      "url": "https://www.linkedin.com/favicon.ico",
+      "method": "GET"
+    }
+  ],
+  "snap": {
+    "rs_live_progress_v1": {},
+    "rs_active_mission_v1": {
+      "active": false,
+      "activeRoute": "overview",
+      "activeTabId": 5058561,
+      "activeTabUrl": "https://www.linkedin.com/in/me/",
+      "currentStage": "overview",
+      "isSidePanelOpen": true,
+      "liveSummary": "Your LinkedIn profile is saved. Next: say what you are looking for.",
+      "pendingBlockerCount": 0,
+      "percent": 100,
+      "recommendedSurface": "workbench",
+      "stageLabel": "Campaign Ready",
+      "updatedAt": 1796205280417
+    },
+    "applications": [],
+    "exceptions": [],
+    "eventsCount": 0,
+    "recentEvents": [],
+    "aiJobs": [],
+    "profilesCount": 1,
+    "campaignsCount": 1
+  },
+  "trace": {
+    "totalDurationMs": 12,
+    "eventCount": 0,
+    "stallsOver10s": [],
+    "events": []
+  }
+}

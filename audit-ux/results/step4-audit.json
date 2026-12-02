@@ -1,0 +1,1698 @@
+{
+  "surfaceOwnership": {
+    "multiBundleOverlapCount": 499,
+    "matrix": {
+      "confirmation_or_state": {
+        "total": 399,
+        "bySurface": {
+          "On-Page Content / HUD / Form": 61,
+          "Service Worker / Chrome Notifications / Page Banner": 115,
+          "health.js": 47,
+          "Workbench": 120,
+          "Side Panel": 76
+        },
+        "multiSurfaceCount": 15
+      },
+      "error_or_blocker": {
+        "total": 286,
+        "bySurface": {
+          "On-Page Content / HUD / Form": 46,
+          "Service Worker / Chrome Notifications / Page Banner": 114,
+          "Side Panel": 24,
+          "Workbench": 58,
+          "health.js": 60
+        },
+        "multiSurfaceCount": 14
+      },
+      "guidance_or_copy": {
+        "total": 1019,
+        "bySurface": {
+          "On-Page Content / HUD / Form": 286,
+          "Side Panel": 179,
+          "Workbench": 265,
+          "Service Worker / Chrome Notifications / Page Banner": 255,
+          "health.js": 65
+        },
+        "multiSurfaceCount": 31
+      },
+      "label_or_cta": {
+        "total": 2186,
+        "bySurface": {
+          "On-Page Content / HUD / Form": 680,
+          "Side Panel": 554,
+          "Service Worker / Chrome Notifications / Page Banner": 194,
+          "Workbench": 855,
+          "health.js": 214,
+          "sidepanel.html": 1,
+          "workbench.html": 1
+        },
+        "multiSurfaceCount": 231
+      },
+      "progress_or_wait": {
+        "total": 338,
+        "bySurface": {
+          "On-Page Content / HUD / Form": 23,
+          "Side Panel": 65,
+          "Workbench": 127,
+          "Service Worker / Chrome Notifications / Page Banner": 120,
+          "health.js": 17
+        },
+        "multiSurfaceCount": 12
+      },
+      "risk_or_guardrail": {
+        "total": 63,
+        "bySurface": {
+          "On-Page Content / HUD / Form": 17,
+          "Service Worker / Chrome Notifications / Page Banner": 5,
+          "Side Panel": 12,
+          "Workbench": 28,
+          "health.js": 1
+        },
+        "multiSurfaceCount": 0
+      }
+    },
+    "sampleMultiSurfaceStrings": [
+      {
+        "category": "confirmation_or_state",
+        "text": "${…}.value !== undefined || ${…}_present",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "An answer came back in an unexpected format, so it was not used. Try again; nothing was sent.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/toast-BR0rgyyt.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Application submitted",
+        "surfaces": [
+          "Service Worker / Chrome Notifications / Page Banner",
+          "Workbench"
+        ],
+        "bundles": [
+          "service-worker.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Applied",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "Side Panel"
+        ],
+        "bundles": [
+          "chunks/ai-budget-DeZBPRar.js",
+          "sidepanel.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Campaign Ready",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js",
+          "Service Worker / Chrome Notifications / Page Banner"
+        ],
+        "bundles": [
+          "apply.js",
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js",
+          "service-worker.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "const ${…}_present = ${…}; if (!${…}.issues.length || ${…}_present) { if (${…}.issues.length) {${…} } if (${…}) { newResult[${…}] = ${…}.value; } }",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Copied ✓",
+        "surfaces": [
+          "health.js",
+          "Workbench"
+        ],
+        "bundles": [
+          "health.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "done",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "Service Worker / Chrome Notifications / Page Banner",
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "apply.js",
+          "chunks/jobsearch-BN-pO5tr.js",
+          "chunks/progress-store-CqYz8cIu.js",
+          "service-worker.js",
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Done",
+        "surfaces": [
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Ready",
+        "surfaces": [
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Saved",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "chunks/ai-budget-DeZBPRar.js",
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Saved ${…}",
+        "surfaces": [
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Submitted",
+        "surfaces": [
+          "Service Worker / Chrome Notifications / Page Banner",
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "service-worker.js",
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "The extension was just updated or reloaded. Refresh the LinkedIn tab and try again. Nothing was sent.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/toast-BR0rgyyt.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "confirmation_or_state",
+        "text": "Updated engine",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Action failed",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js",
+          "Service Worker / Chrome Notifications / Page Banner"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js",
+          "service-worker.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Cannot parse a reference cycle that closes through a transform",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Cannot specify both `message` and `error` params",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Could not draft an invitation note.",
+        "surfaces": [
+          "health.js",
+          "Service Worker / Chrome Notifications / Page Banner"
+        ],
+        "bundles": [
+          "health.js",
+          "service-worker.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Could not open Referrers",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Could not open Workbench",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Could not send connection request.",
+        "surfaces": [
+          "health.js",
+          "Service Worker / Chrome Notifications / Page Banner"
+        ],
+        "bundles": [
+          "health.js",
+          "service-worker.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Could not start scan",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Error converting schema to JSON.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "No response from background",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Paused",
+        "surfaces": [
+          "health.js",
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "health.js",
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Schema is missing an `id` property",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Toggle failed",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "error_or_blocker",
+        "text": "Unmergable intersection. Error path: ${…}",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "All local data deleted.",
+        "surfaces": [
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Async schemas not supported in object keys currently",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "apply.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "const newResult = memo.alloc(inst, payload, {}, ctx);",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Cycle detected: #/${…}/ Set the `cycles` parameter to `\"ref\"` to resolve cyclical schemas with defs.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Delete everything from this device?",
+        "surfaces": [
+          "Side Panel",
+          "Workbench"
+        ],
+        "bundles": [
+          "sidepanel.js",
+          "workbench.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Encountered Promise during synchronous parse. Use .parseAsync() instead.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Encountered unidirectional transform during encode: ${…}",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Fit ${…} is below your minimum of ${…}.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "Service Worker / Chrome Notifications / Page Banner"
+        ],
+        "bundles": [
+          "chunks/ai-budget-DeZBPRar.js",
+          "service-worker.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Hi {firstName}, I’m {myFirstName}, exploring {target} opportunities. {ask}",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "health.js"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "health.js"
+        ]
+      },
+      {
+        "category": "guidance_or_copy",
+        "text": "Hi {firstName}, I’m {myFirstName}, exploring {target} opportunities. Would love to connect and learn about your work at {company}.",
+        "surfaces": [
+          "On-Page Content / HUD / Form",
+          "Service Worker / Chrome Notifications / Page Banner"
+        ],
+        "bundles": [
+          "chunks/progress-store-CqYz8cIu.js",
+          "service-worker.js"
+        ]
+      }
+    ],
+    "nearDuplicateChecks": [
+      {
+        "pattern": "paused_queue",
+        "count": 2,
+        "hits": [
+          {
+            "text": "Application queue paused",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Application queue paused.",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          }
+        ]
+      },
+      {
+        "pattern": "retry_or_refill",
+        "count": 4,
+        "hits": [
+          {
+            "text": "Fill again",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "Refill this step",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "Resume Fill",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "Retry fill",
+            "bundles": [
+              "service-worker.js",
+              "sidepanel.js"
+            ]
+          }
+        ]
+      },
+      {
+        "pattern": "profile_naming",
+        "count": 20,
+        "hits": [
+          {
+            "text": "Candidate profile finalized and ready for applications.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "ChatGPT profile draft approved and verified in your Candidate Profile.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Your CV (${…}) is saved on this device. Open Candidate profile to replace it, review extracted details or delete it.",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "Candidate profile search preferences could not be synchronised.",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Candidate profile search preferences could not be synchronised. Review Candidate profile before using matching.",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Add a PDF or DOCX in your Candidate profile. This is optional for browsing jobs.",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Add and manage your CV in Candidate profile. It is optional for browsing jobs, and useful for matching and application forms.",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "Applications need your CV file. Add it once in Candidate profile in the dashboard; it stays on this device and is attached only to forms you choose to fill.",
+            "bundles": [
+              "sidepanel.js"
+            ]
+          },
+          {
+            "text": "ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to your candidate profile.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "ChatGPT structured your CV into a draft. Review it before adding anything to your candidate profile.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Read your LinkedIn profile first. Open Candidate profile, sign in to LinkedIn, then choose “Read profile”.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Upload your CV in Candidate profile in the dashboard first; applications need the file itself.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Candidate profile",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "From your Candidate Profile",
+            "bundles": [
+              "chunks/ai-budget-DeZBPRar.js"
+            ]
+          },
+          {
+            "text": "Open Candidate profile",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Profile & Answers",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Adding the approved ChatGPT suggestions to your candidate profile…",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Read your own LinkedIn profile in Candidate profile first so Referral Scout can verify your session before searching LinkedIn Jobs.",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters your candidate profile.",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Saving verified details to your Candidate Profile…",
+            "bundles": [
+              "workbench.js"
+            ]
+          }
+        ]
+      },
+      {
+        "pattern": "action_running",
+        "count": 3,
+        "hits": [
+          {
+            "text": "Another Referral Scout action is still running. Please wait for it to finish.",
+            "bundles": [
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Nothing running",
+            "bundles": [
+              "sidepanel.js",
+              "workbench.js"
+            ]
+          },
+          {
+            "text": "Working in background tab (${…}%)…",
+            "bundles": [
+              "sidepanel.js",
+              "workbench.js"
+            ]
+          }
+        ]
+      },
+      {
+        "pattern": "no_form_found",
+        "count": 7,
+        "hits": [
+          {
+            "text": "${…} No way to apply was found here. Open the application form, then press Fill again.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Clicked “${…}”, but no application form opened on this page. Open the form yourself, then press Fill again.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "No application form fields were found yet. Click Apply or open the form on this page, then press Retry fill.",
+            "bundles": [
+              "chunks/jobsearch-BN-pO5tr.js"
+            ]
+          },
+          {
+            "text": "No application form is open on this page.",
+            "bundles": [
+              "apply.js"
+            ]
+          },
+          {
+            "text": "No application form is open. Press Easy Apply (or Apply) on the job first.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "No application form or Apply button was found on this page. Open the form, then press Fill again.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          },
+          {
+            "text": "Several pages were opened and no application form appeared. Open the form on the page yourself, then press Fill again.",
+            "bundles": [
+              "service-worker.js"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "consequenceAudit": {
+    "liveLinkedInConsequence": {
+      "spHasPreviewBeforeFill": false,
+      "spBeforeHasSubmitStopCopy": true,
+      "fillClicked": "Save and fill this application",
+      "undoClicked": "Undo this step",
+      "pageValsBeforeUndo": {
+        "email": "arpit.singh.imt@example.com",
+        "phone": "9811122233",
+        "workAuth": null,
+        "yrs": "",
+        "reviewSummary": ""
+      },
+      "pageValsAfterUndo": {
+        "email": "",
+        "phone": "",
+        "workAuth": null,
+        "yrs": "",
+        "reviewSummary": ""
+      },
+      "spAfterUndoSample": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFinEdge Systems · Product Management Intern\n\nStep 1 · Apply to FinEdge Systems\n\nPut back what was on the page before.\n\nFill again\nPreview instead\nClose\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in you"
+    }
+  },
+  "axeViolations": {
+    "workbench_cold_start": [],
+    "workbench_Overview": [],
+    "workbench_Jobs": [],
+    "workbench_People": [],
+    "workbench_Pipeline": [],
+    "workbench_Needs you": [],
+    "workbench_Profile & Answers": [],
+    "workbench_Settings & Help": [],
+    "workbench_dark_profile": [],
+    "sidepanel_320px": [
+      {
+        "id": "aria-allowed-attr",
+        "impact": "critical",
+        "help": "Elements must only use supported ARIA attributes",
+        "nodes": 1,
+        "samples": [
+          {
+            "target": [
+              ".icon-btn"
+            ],
+            "html": "<button class=\"icon-btn\" type=\"button\" title=\"Outreach settings\" aria-label=\"Outreach settings\" aria-selected=\"false\"><svg viewBox=\"0 0 24 2",
+            "failure": "Fix all of the following:\n  ARIA attribute is not allowed: aria-selected=\"false\""
+          }
+        ]
+      }
+    ]
+  },
+  "accessibilityTree": {
+    "workbench_profile": {
+      "totalAxNodes": 340,
+      "unlabelledControlsCount": 0,
+      "unlabelledSample": [],
+      "headings": [
+        {
+          "level": 1,
+          "name": "Profile & Answers"
+        }
+      ],
+      "landmarks": [
+        {
+          "role": "region",
+          "name": "Notifications"
+        },
+        {
+          "role": "region",
+          "name": "Overall progress and next step"
+        },
+        {
+          "role": "main",
+          "name": ""
+        },
+        {
+          "role": "navigation",
+          "name": "Sections"
+        }
+      ],
+      "liveRegions": [
+        {
+          "role": "status",
+          "name": ""
+        },
+        {
+          "role": "status",
+          "name": ""
+        }
+      ],
+      "wbDomA11y": {
+        "ariaLiveNodes": [
+          {
+            "tag": "DIV",
+            "role": "region",
+            "ariaLive": "polite",
+            "id": "rs-toast-root"
+          },
+          {
+            "tag": "DIV",
+            "role": "status",
+            "ariaLive": null,
+            "id": null
+          },
+          {
+            "tag": "DIV",
+            "role": "status",
+            "ariaLive": null,
+            "id": null
+          }
+        ],
+        "smallTargets": [
+          {
+            "text": "Product Management Intern search",
+            "w": 201,
+            "h": 22
+          },
+          {
+            "text": "INPUT",
+            "w": 18,
+            "h": 18
+          }
+        ]
+      }
+    },
+    "sidepanel_320px": {
+      "totalAxNodes": 156,
+      "unlabelledControls": [],
+      "headings": [
+        {
+          "level": 1,
+          "name": "Your search"
+        },
+        {
+          "level": 2,
+          "name": "All caught up"
+        }
+      ],
+      "landmarks": [
+        {
+          "role": "main",
+          "name": ""
+        },
+        {
+          "role": "region",
+          "name": "Notifications"
+        },
+        {
+          "role": "region",
+          "name": "Campaign"
+        }
+      ],
+      "liveRegions": []
+    }
+  },
+  "keyboardAudit": {
+    "workbench_first30Tabs": {
+      "tabCount": 30,
+      "zeroOutlineOrShadowStops": 0,
+      "sampleStops": [
+        {
+          "tag": "BUTTON",
+          "text": "Close navigation menu",
+          "outline": "2px solid rgb(94, 67, 243)",
+          "boxShadow": "none",
+          "y": 22,
+          "h": 32
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Overview",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 102,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Jobs",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 140,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "People",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 178,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Pipeline",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 216,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Needs you",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 254,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Profile & Answers",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "present",
+          "y": 326,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Settings & Help",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 399,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Auto",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 810,
+          "h": 26
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Light",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 810,
+          "h": 26
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Dark",
+          "outline": "2px solid rgb(255, 255, 255)",
+          "boxShadow": "none",
+          "y": 810,
+          "h": 26
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Product Management Intern search",
+          "outline": "2px solid rgb(94, 67, 243)",
+          "boxShadow": "none",
+          "y": 24,
+          "h": 22
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Answer Bank",
+          "outline": "2px solid rgb(94, 67, 243)",
+          "boxShadow": "none",
+          "y": 52,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Refresh LinkedIn profile",
+          "outline": "2px solid rgb(94, 67, 243)",
+          "boxShadow": "present",
+          "y": 396,
+          "h": 36
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Open LinkedIn",
+          "outline": "2px solid rgb(94, 67, 243)",
+          "boxShadow": "none",
+          "y": 396,
+          "h": 36
+        }
+      ]
+    },
+    "sidepanel_first20Tabs": {
+      "tabCount": 20,
+      "zeroOutlineOrShadowStops": 0,
+      "sampleStops": [
+        {
+          "tag": "BUTTON",
+          "text": "Find jobs",
+          "outline": "2px solid",
+          "boxShadow": "present"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Mission",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Open workbench →",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Ready",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Outreach settings",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Edit campaign",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Find jobs and referrals",
+          "outline": "2px solid",
+          "boxShadow": "present"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Before you start (optional)\n2",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Review",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Set up",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "SUMMARY",
+          "text": "Latest activity\njust now",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Home",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Jobs",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "People",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Saved",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Activity",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BODY",
+          "text": "Product Management Intern search\nPaused ",
+          "outline": "3px none",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Find jobs",
+          "outline": "2px solid",
+          "boxShadow": "present"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Mission",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        },
+        {
+          "tag": "BUTTON",
+          "text": "Open workbench →",
+          "outline": "2px solid",
+          "boxShadow": "none"
+        }
+      ]
+    }
+  },
+  "responsiveReflowAndOverlap": {
+    "workbench_640px_zoom200": {
+      "scrollWidth": 640,
+      "clientWidth": 640,
+      "hasHorizontalOverflow": false,
+      "clippedControls": []
+    },
+    "sidepanel_420px": {
+      "viewportWidth": 420,
+      "scrollWidth": 405,
+      "clientWidth": 405,
+      "hasHorizontalOverflow": false,
+      "overlappedByBottomNav": [],
+      "truncatedTextElements": [
+        {
+          "text": "Product Management Intern search",
+          "scrollW": 250,
+          "clientW": 236
+        },
+        {
+          "text": "Referral Scout",
+          "scrollW": 98,
+          "clientW": 72
+        }
+      ],
+      "smallTargets": [
+        {
+          "text": "BUTTON",
+          "w": 31,
+          "h": 16
+        }
+      ]
+    },
+    "sidepanel_320px": {
+      "viewportWidth": 320,
+      "scrollWidth": 305,
+      "clientWidth": 305,
+      "hasHorizontalOverflow": false,
+      "overlappedByBottomNav": [],
+      "truncatedTextElements": [
+        {
+          "text": "Product Management Intern search",
+          "scrollW": 250,
+          "clientW": 136
+        },
+        {
+          "text": "Referral Scout",
+          "scrollW": 98,
+          "clientW": 0
+        }
+      ],
+      "smallTargets": [
+        {
+          "text": "BUTTON",
+          "w": 31,
+          "h": 16
+        }
+      ]
+    }
+  },
+  "renderedContrast": {
+    "workbench_light": {
+      "primaryBtn": {
+        "text": "Find jobs on LinkedIn",
+        "bgRgb": "rgb(255,255,255)",
+        "fgRgb": "rgb(83,60,213)",
+        "contrastRatio": 7.06,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "navLink": {
+        "text": "Overview",
+        "bgRgb": "rgb(94,67,243)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 5.88,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "mutedCopy": {
+        "text": "Product Management Intern — Ghaziabad, India",
+        "bgRgb": "rgb(246,247,251)",
+        "fgRgb": "rgb(91,100,120)",
+        "contrastRatio": 5.54,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "badgePill": {
+        "text": "Ready to start",
+        "bgRgb": "rgb(238,235,255)",
+        "fgRgb": "rgb(84,61,216)",
+        "contrastRatio": 5.92,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      }
+    },
+    "workbench_dark": {
+      "primaryBtn": {
+        "text": "Find jobs on LinkedIn",
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(128,128,128)",
+        "contrastRatio": 4.62,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "navLink": {
+        "text": "Overview",
+        "bgRgb": "rgb(97,73,232)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 5.79,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "mutedCopy": {
+        "text": "Product Management Intern — Ghaziabad, India",
+        "bgRgb": "rgb(9,11,16)",
+        "fgRgb": "rgb(151,162,187)",
+        "contrastRatio": 7.69,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "badgePill": {
+        "text": "Ready to start",
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(152,136,250)",
+        "contrastRatio": 6.28,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      }
+    },
+    "sidepanel_320px": {
+      "readyPill": {
+        "text": "Ready",
+        "bgRgb": "rgb(239,241,247)",
+        "fgRgb": "rgb(91,100,120)",
+        "contrastRatio": 5.25,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "heroBtn": {
+        "text": "Find jobs",
+        "bgRgb": "rgb(94,67,243)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 5.88,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "activeTabLabel": {
+        "text": "Home",
+        "bgRgb": "rgb(255,255,255)",
+        "fgRgb": "rgb(94,67,243)",
+        "contrastRatio": 5.88,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      }
+    },
+    "sidepanel_dark_google_form_filled": {
+      "kickerApprox": {
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(34,41,61)",
+        "contrastRatio": 1.26,
+        "passesNormalAA": false,
+        "passesLargeAA": false
+      },
+      "stepSubtitleApprox": {
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 18.23,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "bodyCopyApprox": {
+        "bgRgb": "rgb(9,11,16)",
+        "fgRgb": "rgb(107,85,241)",
+        "contrastRatio": 3.93,
+        "passesNormalAA": false,
+        "passesLargeAA": true
+      },
+      "hudSubtextApprox": {
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(238,241,248)",
+        "contrastRatio": 16.12,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      }
+    },
+    "sidepanel_dark_otp_clipped": {
+      "kickerApprox": {
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(34,41,61)",
+        "contrastRatio": 1.26,
+        "passesNormalAA": false,
+        "passesLargeAA": false
+      },
+      "stepSubtitleApprox": {
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(255,255,255)",
+        "contrastRatio": 18.23,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      },
+      "bodyCopyApprox": {
+        "bgRgb": "rgb(9,11,16)",
+        "fgRgb": "rgb(107,85,241)",
+        "contrastRatio": 3.93,
+        "passesNormalAA": false,
+        "passesLargeAA": true
+      },
+      "hudSubtextApprox": {
+        "bgRgb": "rgb(17,21,32)",
+        "fgRgb": "rgb(238,241,248)",
+        "contrastRatio": 16.12,
+        "passesNormalAA": true,
+        "passesLargeAA": true
+      }
+    }
+  },
+  "verifiedContrastAndSemantics": {
+    "sidepanel_light_320px": {
+      "axeViolations": [],
+      "totalTextNodesSampled": 10,
+      "renderedContrastBelow4_5": [
+        {
+          "text": "Profile and CV data stay in this browser. Opt",
+          "cls": "fine",
+          "bgRgb": "rgb(246,245,255)",
+          "fgRgb": "rgb(123,132,153)",
+          "contrastRatio": 3.47,
+          "passesNormalAA": false,
+          "passesLargeAA": true
+        }
+      ],
+      "passingSamples": [
+        {
+          "text": "RS",
+          "cls": "mark",
+          "bgRgb": "rgb(255,255,255)",
+          "fgRgb": "rgb(82,58,222)",
+          "contrastRatio": 6.96,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "REFERRAL SCOUT",
+          "cls": "eyebrow",
+          "bgRgb": "rgb(253,253,255)",
+          "fgRgb": "rgb(94,67,243)",
+          "contrastRatio": 5.79,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Finish setting up your workspace.",
+          "cls": "",
+          "bgRgb": "rgb(252,252,255)",
+          "fgRgb": "rgb(17,24,39)",
+          "contrastRatio": 17.32,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Your search goal is saved. Read your LinkedIn",
+          "cls": "lede",
+          "bgRgb": "rgb(252,251,255)",
+          "fgRgb": "rgb(91,100,120)",
+          "contrastRatio": 5.76,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Use your existing LinkedIn sign-in. Referral ",
+          "cls": "",
+          "bgRgb": "rgb(255,255,255)",
+          "fgRgb": "rgb(91,100,120)",
+          "contrastRatio": 5.93,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Optional, but helpful for matching and applic",
+          "cls": "",
+          "bgRgb": "rgb(255,255,255)",
+          "fgRgb": "rgb(91,100,120)",
+          "contrastRatio": 5.93,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Set the role, location and work type in the d",
+          "cls": "",
+          "bgRgb": "rgb(231,247,240)",
+          "fgRgb": "rgb(91,100,120)",
+          "contrastRatio": 5.36,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Open setup dashboard",
+          "cls": "btn primary block",
+          "bgRgb": "rgb(94,67,243)",
+          "fgRgb": "rgb(255,255,255)",
+          "contrastRatio": 5.88,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        }
+      ]
+    },
+    "sidepanel_dark_320px": {
+      "axeViolations": [],
+      "totalTextNodesSampled": 10,
+      "renderedContrastBelow4_5": [
+        {
+          "text": "Profile and CV data stay in this browser. Opt",
+          "cls": "fine",
+          "bgRgb": "rgb(31,34,55)",
+          "fgRgb": "rgb(117,128,153)",
+          "contrastRatio": 3.95,
+          "passesNormalAA": false,
+          "passesLargeAA": true
+        }
+      ],
+      "passingSamples": [
+        {
+          "text": "RS",
+          "cls": "mark",
+          "bgRgb": "rgb(255,255,255)",
+          "fgRgb": "rgb(18,21,38)",
+          "contrastRatio": 18.09,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "REFERRAL SCOUT",
+          "cls": "eyebrow",
+          "bgRgb": "rgb(20,24,37)",
+          "fgRgb": "rgb(155,139,255)",
+          "contrastRatio": 6.34,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Finish setting up your workspace.",
+          "cls": "",
+          "bgRgb": "rgb(21,25,39)",
+          "fgRgb": "rgb(238,241,248)",
+          "contrastRatio": 15.47,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Your search goal is saved. Read your LinkedIn",
+          "cls": "lede",
+          "bgRgb": "rgb(22,26,41)",
+          "fgRgb": "rgb(159,171,196)",
+          "contrastRatio": 7.49,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Use your existing LinkedIn sign-in. Referral ",
+          "cls": "",
+          "bgRgb": "rgb(17,21,32)",
+          "fgRgb": "rgb(159,171,196)",
+          "contrastRatio": 7.9,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Optional, but helpful for matching and applic",
+          "cls": "",
+          "bgRgb": "rgb(17,21,32)",
+          "fgRgb": "rgb(159,171,196)",
+          "contrastRatio": 7.9,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Set the role, location and work type in the d",
+          "cls": "",
+          "bgRgb": "rgb(25,55,56)",
+          "fgRgb": "rgb(159,171,196)",
+          "contrastRatio": 5.53,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        },
+        {
+          "text": "Open setup dashboard",
+          "cls": "btn primary block",
+          "bgRgb": "rgb(97,73,232)",
+          "fgRgb": "rgb(255,255,255)",
+          "contrastRatio": 5.79,
+          "passesNormalAA": true,
+          "passesLargeAA": true
+        }
+      ]
+    },
+    "workbench_profile_semantics": {
+      "headings": [
+        {
+          "tag": "H1",
+          "level": null,
+          "text": "Profile & Answers"
+        }
+      ],
+      "visualCardTitles": [
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "LinkedIn profile"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Step 2: Upload Your CV for Guided Setup"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Identity and contact"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Education"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Work experience"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Projects"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Skills"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Preferences"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Eligibility"
+        },
+        {
+          "tag": "DIV",
+          "cls": "card-title",
+          "text": "Documents"
+        }
+      ],
+      "checkboxTargetSizes": [
+        {
+          "w": 18,
+          "h": 18,
+          "nearText": "I need visa sponsorship"
+        }
+      ]
+    }
+  }
+}

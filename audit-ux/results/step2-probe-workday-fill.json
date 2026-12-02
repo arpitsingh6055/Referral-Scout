@@ -1,0 +1,21 @@
+{
+  "permGrantResult": {
+    "ok": true
+  },
+  "spBefore": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\n\nIs this page a job application?\n\nAllow on 127.0.0.1:60053 and fill\nPreview first\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity",
+  "clickedBtn": null,
+  "timeline": [
+    {
+      "t": 500,
+      "prompts": 0,
+      "appCard": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\n\nIs this page a job application?\n\nAllow on 127.0.0.1:60053 and fill\nPreview first\n\nHi Arpit\n\nYour search\nYOU ARE ",
+      "wdState": {
+        "city": "",
+        "pin": "",
+        "essay": "",
+        "wc": "0 / 150 words"
+      }
+    }
+  ],
+  "prompts": []
+}

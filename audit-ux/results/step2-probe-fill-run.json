@@ -1,0 +1,366 @@
+{
+  "fillProfileStatus": {
+    "email": true,
+    "phone": true,
+    "city": true,
+    "state": true,
+    "country": true,
+    "address": true,
+    "pin": true
+  },
+  "profileTextAfterCv": "R\nReferral Scout\nAPPLY · CONNECT · REFER\nWORKSPACE\nOverview\nJobs\nPeople\nPipeline\nNeeds you\nCANDIDATE\nProfile & Answers\nSYSTEM\nSettings & Help\nNOTHING RUNNING\nProduct Management Intern search\nGhaziabad, India · 1 source\nAuto\nLight\nDark\nProduct Management Intern search\nProfile & Answers\nProfile & Answers\n\nReview the information Referral Scout uses before it matches jobs or prepares applications.\n\nAnswer Bank\nSaved sample-cv.pdf. Next: start Guided AI Review to organize your profile.\n×\nQualifications\n0\nadd your degree\nRoles\n0\nadd your experience\nSkills\n0\nneeded for matching\nCore answers\n0/15\nsome still missing\nLinkedIn profile\nYour profile was last captured just now from the LinkedIn session in this browser. Refresh it when your LinkedIn details change.\nProfile read\nLast available profile: Arpit Singh\nRefresh LinkedIn profile\nOpen LinkedIn\nCV Ready: sample-cv.pdf\nNext step: run a 1-click AI check to compare your CV with LinkedIn and prepare side-by-side improvements.\nStep 1 of 3\nNothing is auto-overwritten without your click\nExact Before / After changes highlighted\nTakes ~20–45s via your ChatGPT session\nStart Guided AI Review →\nIdentity and contact\nCore fields every job application needs first.\nFull name\nEmail\nPhone\nCurrent city\nState\nCountry\nAddress\nPIN / postal code\nLinkedIn profile URL\nPortfolio or GitHub links (comma separated)\nSave\nEducation\nKeep each qualification separate; ",
+  "spStateOnWorkdayWithCv": {
+    "text": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\n\nIs this page a job application?\n\nAllow on 127.0.0.1:64667 and fill\nPreview first\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity",
+    "buttons": [
+      {
+        "text": "Find jobs",
+        "cls": "btn primary"
+      },
+      {
+        "text": "Mission",
+        "cls": "btn"
+      },
+      {
+        "text": "Open workbench →",
+        "cls": "dashboard-link"
+      },
+      {
+        "text": "Ready",
+        "cls": "pill idle"
+      },
+      {
+        "text": "",
+        "cls": "icon-btn"
+      },
+      {
+        "text": "Allow on 127.0.0.1:64667 and fill",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Preview first",
+        "cls": "btn sm ghost"
+      },
+      {
+        "text": "Edit campaign",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Find jobs and referrals",
+        "cls": "btn primary block"
+      },
+      {
+        "text": "Review",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Set up",
+        "cls": "btn sm"
+      },
+      {
+        "text": "",
+        "cls": "linkish"
+      },
+      {
+        "text": "Home",
+        "cls": "tab"
+      },
+      {
+        "text": "Jobs",
+        "cls": "tab"
+      },
+      {
+        "text": "People",
+        "cls": "tab"
+      },
+      {
+        "text": "Saved",
+        "cls": "tab"
+      },
+      {
+        "text": "Activity",
+        "cls": "tab"
+      }
+    ]
+  },
+  "clickAllowOrFill": "Allow on 127.0.0.1:64667 and fill",
+  "spAfterWorkdayClick": {
+    "text": "This function must be called during a user gesture\nDismiss\nProduct Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\n\nIs this page a job application?\n\nAllow on 127.0.0.1:64667 and fill\nPreview first\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity\n!\nThis function must be called during a user gesture\n×",
+    "buttons": [
+      {
+        "text": "Dismiss",
+        "cls": "btn sm ghost"
+      },
+      {
+        "text": "Find jobs",
+        "cls": "btn primary"
+      },
+      {
+        "text": "Mission",
+        "cls": "btn"
+      },
+      {
+        "text": "Open workbench →",
+        "cls": "dashboard-link"
+      },
+      {
+        "text": "Ready",
+        "cls": "pill idle"
+      },
+      {
+        "text": "",
+        "cls": "icon-btn"
+      },
+      {
+        "text": "Allow on 127.0.0.1:64667 and fill",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Preview first",
+        "cls": "btn sm ghost"
+      },
+      {
+        "text": "Edit campaign",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Find jobs and referrals",
+        "cls": "btn primary block"
+      },
+      {
+        "text": "Review",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Set up",
+        "cls": "btn sm"
+      },
+      {
+        "text": "",
+        "cls": "linkish"
+      },
+      {
+        "text": "Home",
+        "cls": "tab"
+      },
+      {
+        "text": "Jobs",
+        "cls": "tab"
+      },
+      {
+        "text": "People",
+        "cls": "tab"
+      },
+      {
+        "text": "Saved",
+        "cls": "tab"
+      },
+      {
+        "text": "Activity",
+        "cls": "tab"
+      },
+      {
+        "text": "×",
+        "cls": "toast-close"
+      }
+    ]
+  },
+  "spStateOnLiBeforeFill": {
+    "text": "This function must be called during a user gesture\nDismiss\nProduct Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFill this application\n\nFills every Easy Apply step and moves on by itself, using what LinkedIn already has, your saved answers and ChatGPT for the rest. It stops at the final review: you press Submit.\n\nBEFORE YOUR FIRST APPLICATION\n\nMost forms ask these. Pre-filled where possible; answer once and change anytime in Settings.\n\nNotice period\n\nFor example \"Immediate\" or \"30 days\".\n\nExpected salary / stipend\n\nAs you would write it, for example \"6 LPA\" or \"₹25,000/month\".\n\nWork authorization\n\nFor example \"Indian citizen\".\n\nCurrent city\nSave and fill this application\nAsk me later\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity\n!\nThis function must be called during a user gesture\n×",
+    "buttons": [
+      {
+        "text": "Dismiss",
+        "cls": "btn sm ghost"
+      },
+      {
+        "text": "Find jobs",
+        "cls": "btn primary"
+      },
+      {
+        "text": "Mission",
+        "cls": "btn"
+      },
+      {
+        "text": "Open workbench →",
+        "cls": "dashboard-link"
+      },
+      {
+        "text": "Ready",
+        "cls": "pill idle"
+      },
+      {
+        "text": "",
+        "cls": "icon-btn"
+      },
+      {
+        "text": "Save and fill this application",
+        "cls": "btn primary"
+      },
+      {
+        "text": "Ask me later",
+        "cls": "btn sm ghost"
+      },
+      {
+        "text": "Edit campaign",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Find jobs and referrals",
+        "cls": "btn primary block"
+      },
+      {
+        "text": "Review",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Set up",
+        "cls": "btn sm"
+      },
+      {
+        "text": "",
+        "cls": "linkish"
+      },
+      {
+        "text": "Home",
+        "cls": "tab"
+      },
+      {
+        "text": "Jobs",
+        "cls": "tab"
+      },
+      {
+        "text": "People",
+        "cls": "tab"
+      },
+      {
+        "text": "Saved",
+        "cls": "tab"
+      },
+      {
+        "text": "Activity",
+        "cls": "tab"
+      },
+      {
+        "text": "×",
+        "cls": "toast-close"
+      }
+    ]
+  },
+  "clickLiNoModal": "Save and fill this application",
+  "spAfterLiFill": {
+    "text": "Product Management Intern search\nPaused · Guided\n\nNothing left in the queue.\n\nFind jobs\nMission\nRS\nReferral Scout\nOpen workbench →\nReady\nAPPLICATION\nFill this application\nAsking ChatGPT · instant · 2 questions\n\nStep 2 · Apply to FinEdge Systems · 3 filled so far\n\nStop\n\nHi Arpit\n\nYour search\nYOU ARE LOOKING FOR\nProduct Management Intern\nin India\nEdit campaign\n1\nDiscover\n2\nShortlist\n3\nReferrers\n4\nReach out\n5\nApply\nAll caught up\n\nNothing is running. Find more jobs, or check who accepted and replied.\n\nFind jobs and referrals\nInvitations today\n0 / 30\nThis week\n0 / 80\nBefore you start (optional)\n2\nCheck your messages\nThe connection note and the follow-up sent in your name. Read them once before anything goes out.\nReview\nUse your OpenAI API key\nOptional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.\nSet up\nLatest activity\njust now\nHome\nJobs\nPeople\nSaved\nActivity\n!\nThis function must be called during a user gesture\n×\n88%\nWorking in background tab (88%)…\nFinEdge · Product Management Intern\nView form\n×",
+    "buttons": [
+      {
+        "text": "Find jobs",
+        "cls": "btn primary"
+      },
+      {
+        "text": "Mission",
+        "cls": "btn"
+      },
+      {
+        "text": "Open workbench →",
+        "cls": "dashboard-link"
+      },
+      {
+        "text": "Ready",
+        "cls": "pill idle"
+      },
+      {
+        "text": "",
+        "cls": "icon-btn"
+      },
+      {
+        "text": "Stop",
+        "cls": "btn sm ghost"
+      },
+      {
+        "text": "Edit campaign",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Find jobs and referrals",
+        "cls": "btn primary block"
+      },
+      {
+        "text": "Review",
+        "cls": "btn sm"
+      },
+      {
+        "text": "Set up",
+        "cls": "btn sm"
+      },
+      {
+        "text": "",
+        "cls": "linkish"
+      },
+      {
+        "text": "Home",
+        "cls": "tab"
+      },
+      {
+        "text": "Jobs",
+        "cls": "tab"
+      },
+      {
+        "text": "People",
+        "cls": "tab"
+      },
+      {
+        "text": "Saved",
+        "cls": "tab"
+      },
+      {
+        "text": "Activity",
+        "cls": "tab"
+      },
+      {
+        "text": "×",
+        "cls": "toast-close"
+      },
+      {
+        "text": "View form",
+        "cls": "btn sm"
+      },
+      {
+        "text": "×",
+        "cls": "sp-hud-min"
+      }
+    ]
+  },
+  "liDomAfterFill": {
+    "modalOpen": false,
+    "values": [
+      {
+        "id": "ea-email",
+        "name": "",
+        "value": "arpit.singh.imt@example.com"
+      },
+      {
+        "id": "ea-cc",
+        "name": "",
+        "value": "+91"
+      },
+      {
+        "id": "ea-phone",
+        "name": "",
+        "value": "9811122233"
+      },
+      {
+        "id": "",
+        "name": "work_auth",
+        "value": "Yes"
+      },
+      {
+        "id": "",
+        "name": "work_auth",
+        "value": "No"
+      },
+      {
+        "id": "ea-yrs",
+        "name": "",
+        "value": ""
+      }
+    ]
+  },
+  "capturedPrompts": []
+}

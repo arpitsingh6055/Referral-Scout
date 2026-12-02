@@ -1,0 +1,13 @@
+{
+  "name": "referral-scout-ux-audit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated UX, accessibility, trace & fixture instrumentation harness for Referral Scout dist/ builds",
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.1",
+    "acorn": "^8.19.0",
+    "axe-core": "^4.10.3",
+    "playwright": "^1.52.0"
+  }
+}

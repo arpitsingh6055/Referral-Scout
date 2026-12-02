@@ -1,0 +1,150 @@
+{
+  "fixtureBaseUrl": "http://127.0.0.1:60401",
+  "fixtureChecks": [
+    {
+      "path": "/workday",
+      "title": "FinEdge Systems — Product Management Intern (Workday)",
+      "ok": true
+    },
+    {
+      "path": "/greenhouse",
+      "title": "FinEdge Careers — Product Intern (Embedded Greenhouse)",
+      "ok": true
+    },
+    {
+      "path": "/google-form",
+      "title": "Case Competition Registration (Google Form)",
+      "ok": true
+    },
+    {
+      "path": "/typeform",
+      "title": "Quick Apply — Typeform One-Question-Per-Screen",
+      "ok": true
+    },
+    {
+      "path": "/failure-login-wall",
+      "title": "Workday Candidate Sign In",
+      "ok": true
+    },
+    {
+      "path": "/failure-unfillable",
+      "title": "FinEdge Verification Step",
+      "ok": true
+    }
+  ],
+  "profileInputs": [
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "email"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": "https://www.linkedin.com/in/…",
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": "https://github.com/…, https://…",
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": "SQL, product analytics, user research, Figma",
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": "Bengaluru, Gurugram, Remote",
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": "₹25,000 / month",
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": "India",
+      "label": "",
+      "type": "input"
+    },
+    {
+      "id": "",
+      "name": null,
+      "placeholder": null,
+      "label": "",
+      "type": "checkbox"
+    },
+    {
+      "id": "profile-cv-file",
+      "name": null,
+      "placeholder": null,
+      "label": "Upload CV",
+      "type": "file"
+    }
+  ],
+  "capturedPrompts": []
+}

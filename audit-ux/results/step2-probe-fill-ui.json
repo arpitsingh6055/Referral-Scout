@@ -1,0 +1,1536 @@
+{
+  "wbProfileControls": {
+    "inputs": [
+      {
+        "i": 0,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Full name",
+        "parentText": "Full name"
+      },
+      {
+        "i": 1,
+        "tag": "INPUT",
+        "type": "email",
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Email",
+        "parentText": "Email"
+      },
+      {
+        "i": 2,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Phone",
+        "parentText": "Phone"
+      },
+      {
+        "i": 3,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Current city",
+        "parentText": "Current city"
+      },
+      {
+        "i": 4,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "State",
+        "parentText": "State"
+      },
+      {
+        "i": 5,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Country",
+        "parentText": "Country"
+      },
+      {
+        "i": 6,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Address",
+        "parentText": "Address"
+      },
+      {
+        "i": 7,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "PIN / postal code",
+        "parentText": "PIN / postal code"
+      },
+      {
+        "i": 8,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": "https://www.linkedin.com/in/…",
+        "value": "",
+        "prevLabel": "LinkedIn profile URL",
+        "parentText": "LinkedIn profile URL"
+      },
+      {
+        "i": 9,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": "https://github.com/…, https://…",
+        "value": "",
+        "prevLabel": "Portfolio or GitHub links (comma separated)",
+        "parentText": "Portfolio or GitHub links (comma separated)"
+      },
+      {
+        "i": 10,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": "SQL, product analytics, user research, Figma",
+        "value": "",
+        "prevLabel": "Skills (comma separated)",
+        "parentText": "Skills (comma separated)"
+      },
+      {
+        "i": 11,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": "Bengaluru, Gurugram, Remote",
+        "value": "Ghaziabad, India",
+        "prevLabel": "Preferred locations (comma separated)",
+        "parentText": "Preferred locations (comma separated)"
+      },
+      {
+        "i": 12,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": "₹25,000 / month",
+        "value": "",
+        "prevLabel": "Expected salary or stipend",
+        "parentText": "Expected salary or stipend"
+      },
+      {
+        "i": 13,
+        "tag": "INPUT",
+        "type": null,
+        "id": null,
+        "placeholder": "India",
+        "value": "",
+        "prevLabel": "Countries you can work in (comma separated)",
+        "parentText": "Countries you can work in (comma separated)"
+      },
+      {
+        "i": 14,
+        "tag": "INPUT",
+        "type": "checkbox",
+        "id": null,
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "I need visa sponsorship",
+        "parentText": "I need visa sponsorship"
+      },
+      {
+        "i": 15,
+        "tag": "INPUT",
+        "type": "file",
+        "id": "profile-cv-file",
+        "placeholder": null,
+        "value": "",
+        "prevLabel": "Upload CV",
+        "parentText": "Upload CV"
+      }
+    ],
+    "buttons": [
+      {
+        "text": "",
+        "visible": true
+      },
+      {
+        "text": "Overview",
+        "visible": true
+      },
+      {
+        "text": "Jobs",
+        "visible": true
+      },
+      {
+        "text": "People",
+        "visible": true
+      },
+      {
+        "text": "Pipeline",
+        "visible": true
+      },
+      {
+        "text": "Needs you",
+        "visible": true
+      },
+      {
+        "text": "Profile & Answers",
+        "visible": true
+      },
+      {
+        "text": "Settings & Help",
+        "visible": true
+      },
+      {
+        "text": "Auto",
+        "visible": true
+      },
+      {
+        "text": "Light",
+        "visible": true
+      },
+      {
+        "text": "Dark",
+        "visible": true
+      },
+      {
+        "text": "",
+        "visible": false
+      },
+      {
+        "text": "Product Management Intern search",
+        "visible": true
+      },
+      {
+        "text": "Answer Bank",
+        "visible": true
+      },
+      {
+        "text": "Open LinkedIn to sign in",
+        "visible": true
+      },
+      {
+        "text": "Reading profile…",
+        "visible": true
+      },
+      {
+        "text": "Save",
+        "visible": true
+      },
+      {
+        "text": "Add",
+        "visible": true
+      },
+      {
+        "text": "Add",
+        "visible": true
+      },
+      {
+        "text": "Add",
+        "visible": true
+      },
+      {
+        "text": "Save skills",
+        "visible": true
+      },
+      {
+        "text": "Re-check my jobs",
+        "visible": true
+      },
+      {
+        "text": "Save preferences",
+        "visible": true
+      },
+      {
+        "text": "Save eligibility",
+        "visible": true
+      },
+      {
+        "text": "×",
+        "visible": true
+      },
+      {
+        "text": "26% · Next",
+        "visible": true
+      }
+    ]
+  },
+  "fileCount": 1,
+  "spDomMap": {
+    "bodyClass": "",
+    "sections": [],
+    "navButtons": [
+      {
+        "text": "Find jobs",
+        "id": null,
+        "cls": "btn primary",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 29,
+          "y": 66,
+          "w": 170,
+          "h": 36
+        },
+        "visible": true
+      },
+      {
+        "text": "Mission",
+        "id": null,
+        "cls": "btn",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 207,
+          "y": 66,
+          "w": 170,
+          "h": 36
+        },
+        "visible": true
+      },
+      {
+        "text": "Open workbench →",
+        "id": null,
+        "cls": "dashboard-link",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 138,
+          "y": 143,
+          "w": 134,
+          "h": 32
+        },
+        "visible": true
+      },
+      {
+        "text": "Ready",
+        "id": null,
+        "cls": "pill idle",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 282,
+          "y": 147,
+          "w": 61,
+          "h": 24
+        },
+        "visible": true
+      },
+      {
+        "text": "",
+        "id": null,
+        "cls": "icon-btn",
+        "ariaLabel": "Outreach settings",
+        "dataAttrs": {},
+        "rect": {
+          "x": 353,
+          "y": 141,
+          "w": 36,
+          "h": 36
+        },
+        "visible": true
+      },
+      {
+        "text": "Edit campaign in dashboard",
+        "id": null,
+        "cls": "btn sm primary",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Manage CV in dashboard",
+        "id": null,
+        "cls": "btn sm primary",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Manage AI connection in dashboard",
+        "id": null,
+        "cls": "btn sm primary",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Start general outreach",
+        "id": null,
+        "cls": "btn block",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Save changes",
+        "id": null,
+        "cls": "btn primary block savebar",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Check this LinkedIn page",
+        "id": null,
+        "cls": "btn",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Refresh ChatGPT task details",
+        "id": null,
+        "cls": "btn sm",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Export saved data",
+        "id": null,
+        "cls": "btn",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Delete everything",
+        "id": null,
+        "cls": "btn ghost danger",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Edit campaign",
+        "id": null,
+        "cls": "btn sm",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 269,
+          "y": 294,
+          "w": 105,
+          "h": 32
+        },
+        "visible": true
+      },
+      {
+        "text": "Find jobs and referrals",
+        "id": null,
+        "cls": "btn primary block",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 32,
+          "y": 562,
+          "w": 341,
+          "h": 40
+        },
+        "visible": true
+      },
+      {
+        "text": "Add CV",
+        "id": null,
+        "cls": "btn sm",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 307,
+          "y": 778,
+          "w": 67,
+          "h": 32
+        },
+        "visible": true
+      },
+      {
+        "text": "Review",
+        "id": null,
+        "cls": "btn sm",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 310,
+          "y": 874,
+          "w": 64,
+          "h": 32
+        },
+        "visible": true
+      },
+      {
+        "text": "Set up",
+        "id": null,
+        "cls": "btn sm",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 314,
+          "y": 980,
+          "w": 60,
+          "h": 32
+        },
+        "visible": true
+      },
+      {
+        "text": "",
+        "id": null,
+        "cls": "linkish",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 31,
+          "y": 1235,
+          "w": 31,
+          "h": 16
+        },
+        "visible": true
+      },
+      {
+        "text": "All",
+        "id": null,
+        "cls": "filter",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "visible": false
+      },
+      {
+        "text": "Home",
+        "id": null,
+        "cls": "tab",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 6,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "visible": true
+      },
+      {
+        "text": "Jobs",
+        "id": null,
+        "cls": "tab",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 85,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "visible": true
+      },
+      {
+        "text": "People",
+        "id": null,
+        "cls": "tab",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 163,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "visible": true
+      },
+      {
+        "text": "Saved",
+        "id": null,
+        "cls": "tab",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 242,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "visible": true
+      },
+      {
+        "text": "Activity",
+        "id": null,
+        "cls": "tab",
+        "ariaLabel": null,
+        "dataAttrs": {},
+        "rect": {
+          "x": 320,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "visible": true
+      }
+    ],
+    "hiddenPanels": [
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "",
+        "display": "none",
+        "hiddenAttr": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 14,
+          "y": 0,
+          "w": 377,
+          "h": 1136
+        },
+        "textSample": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready Hi Ar"
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "rs-campaign",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 14,
+          "y": 0,
+          "w": 377,
+          "h": 117
+        },
+        "textSample": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission"
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "view-head",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Outreach settingsYour messages, qualification signals and outreach limits. Version 0.62.0."
+      },
+      {
+        "tag": "H1",
+        "id": null,
+        "cls": "view-title",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Outreach settings"
+      },
+      {
+        "tag": "P",
+        "id": null,
+        "cls": "view-sub",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Your messages, qualification signals and outreach limits. Version 0.62.0."
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "card",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Campaign targetingTarget roles and location are managed in the dashboard Campaign screen so job search and referrals stay aligned.Product Ma"
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "preview",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Preview for Priya, a recruiter at Acme138/200Hi Priya, I’m Arpit, exploring Product Management Intern opportunities. Would love to connect i"
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "preview",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Preview for Priya at AcmeHi Priya, thanks for connecting! I’m exploring Product Management Intern opportunities and would love to hear about"
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "card",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "ToolsIf something stops working after LinkedIn changes its layout, start here.Check this LinkedIn pageOpen a LinkedIn people search or a pro"
+      },
+      {
+        "tag": "PRE",
+        "id": null,
+        "cls": "source-preview",
+        "display": "none",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "card",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Your dataEverything stays on this device.Export saved dataDelete everything"
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "card apply-card",
+        "display": "none",
+        "hiddenAttr": true,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "view-head",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 14,
+          "y": 187,
+          "w": 377,
+          "h": 193
+        },
+        "textSample": "Hi Arpit Your search YOU ARE LOOKING FOR Product Management Intern in India Edit campaign"
+      },
+      {
+        "tag": "P",
+        "id": null,
+        "cls": "view-greeting",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 16,
+          "y": 193,
+          "w": 373,
+          "h": 20
+        },
+        "textSample": "Hi Arpit"
+      },
+      {
+        "tag": "H1",
+        "id": null,
+        "cls": "view-title",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 16,
+          "y": 215,
+          "w": 373,
+          "h": 29
+        },
+        "textSample": "Your search"
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "card run idle",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 14,
+          "y": 380,
+          "w": 377,
+          "h": 284
+        },
+        "textSample": "1 Discover 2 Shortlist 3 Referrers 4 Reach out 5 Apply All caught up Nothing is running. Find more jobs, or check who accepted and replied. "
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "view-head",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "JobsThe companies you chose and who can refer you at each."
+      },
+      {
+        "tag": "H1",
+        "id": null,
+        "cls": "view-title",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Jobs"
+      },
+      {
+        "tag": "P",
+        "id": null,
+        "cls": "view-sub",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "The companies you chose and who can refer you at each."
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "view-head",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "PeopleEveryone queued, invited or contacted."
+      },
+      {
+        "tag": "H1",
+        "id": null,
+        "cls": "view-title",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "People"
+      },
+      {
+        "tag": "P",
+        "id": null,
+        "cls": "view-sub",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Everyone queued, invited or contacted."
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "view-head",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "SavedFeed hiring posts, jobs and people you remembered on LinkedIn."
+      },
+      {
+        "tag": "H1",
+        "id": null,
+        "cls": "view-title",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Saved"
+      },
+      {
+        "tag": "P",
+        "id": null,
+        "cls": "view-sub",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Feed hiring posts, jobs and people you remembered on LinkedIn."
+      },
+      {
+        "tag": "DIV",
+        "id": null,
+        "cls": "view-head",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "ActivityEverything the extension did for you."
+      },
+      {
+        "tag": "H1",
+        "id": null,
+        "cls": "view-title",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Activity"
+      },
+      {
+        "tag": "P",
+        "id": null,
+        "cls": "view-sub",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "Everything the extension did for you."
+      },
+      {
+        "tag": "SECTION",
+        "id": null,
+        "cls": "card",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        "textSample": "What happenedNewest first.Your LinkedIn profile is saved. Next: say what you are looking for.just nowSettings saved.just now"
+      },
+      {
+        "tag": "NAV",
+        "id": null,
+        "cls": "tabs",
+        "display": "grid",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 0,
+          "y": 756,
+          "w": 405,
+          "h": 64
+        },
+        "textSample": "Home Jobs People Saved Activity"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "tab",
+        "display": "flex",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 6,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "textSample": "Home"
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-ico",
+        "display": "grid",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 19,
+          "y": 764,
+          "w": 52,
+          "h": 28
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-label",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 29,
+          "y": 794,
+          "w": 33,
+          "h": 17
+        },
+        "textSample": "Home"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "tab",
+        "display": "flex",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 85,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "textSample": "Jobs"
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-ico",
+        "display": "grid",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 98,
+          "y": 764,
+          "w": 52,
+          "h": 28
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-label",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 112,
+          "y": 794,
+          "w": 23,
+          "h": 17
+        },
+        "textSample": "Jobs"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "tab",
+        "display": "flex",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 163,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "textSample": "People"
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-ico",
+        "display": "grid",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 176,
+          "y": 764,
+          "w": 52,
+          "h": 28
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-label",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 185,
+          "y": 794,
+          "w": 35,
+          "h": 17
+        },
+        "textSample": "People"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "tab",
+        "display": "flex",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 242,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "textSample": "Saved"
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-ico",
+        "display": "grid",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 255,
+          "y": 764,
+          "w": 52,
+          "h": 28
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-label",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 266,
+          "y": 794,
+          "w": 31,
+          "h": 17
+        },
+        "textSample": "Saved"
+      },
+      {
+        "tag": "BUTTON",
+        "id": null,
+        "cls": "tab",
+        "display": "flex",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 320,
+          "y": 763,
+          "w": 79,
+          "h": 49
+        },
+        "textSample": "Activity"
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-ico",
+        "display": "grid",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 334,
+          "y": 764,
+          "w": 52,
+          "h": 28
+        },
+        "textSample": ""
+      },
+      {
+        "tag": "SPAN",
+        "id": null,
+        "cls": "tab-label",
+        "display": "block",
+        "hiddenAttr": false,
+        "rect": {
+          "x": 340,
+          "y": 794,
+          "w": 39,
+          "h": 17
+        },
+        "textSample": "Activity"
+      }
+    ]
+  },
+  "clickResults": {
+    "Home": {
+      "activeButtons": [
+        {
+          "text": "All",
+          "cls": "filter"
+        },
+        {
+          "text": "Home",
+          "cls": "tab"
+        }
+      ],
+      "visibleButtons": [
+        "Find jobs",
+        "Mission",
+        "Open workbench →",
+        "Ready",
+        "Edit campaign",
+        "Find jobs and referrals",
+        "Add CV",
+        "Review",
+        "Set up",
+        "Home",
+        "Jobs",
+        "People",
+        "Saved",
+        "Activity"
+      ],
+      "visibleText": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready Hi Arpit Your search YOU ARE LOOKING FOR Product Management Intern in India Edit campaign 1 Discover 2 Shortlist 3 Referrers 4 Reach out 5 Apply All caught up Nothing is running. Find more jobs, or check who accepted and replied. Find jobs and referrals Invitations today 0 / 30 This week 0 / 80 Before you start (optional) 3 Add your CV ChatGPT can then mention yo",
+      "clickMeta": {
+        "found": true,
+        "id": "",
+        "cls": "tab"
+      }
+    },
+    "Jobs": {
+      "activeButtons": [
+        {
+          "text": "All",
+          "cls": "filter"
+        },
+        {
+          "text": "Jobs",
+          "cls": "tab"
+        }
+      ],
+      "visibleButtons": [
+        "Find jobs",
+        "Mission",
+        "Open workbench →",
+        "Ready",
+        "Home",
+        "Jobs",
+        "People",
+        "Saved",
+        "Activity"
+      ],
+      "visibleText": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready Jobs The companies you chose and who can refer you at each. No jobs yet Press “Find jobs and referrals” on Home to search LinkedIn for your target roles. Or open any job on LinkedIn and use “Ask for referrals” or “My connections here” at the bottom left of the page. Home Jobs People Saved Activity",
+      "clickMeta": {
+        "found": true,
+        "id": "",
+        "cls": "tab"
+      }
+    },
+    "People": {
+      "activeButtons": [
+        {
+          "text": "All",
+          "cls": "filter"
+        },
+        {
+          "text": "People",
+          "cls": "tab"
+        }
+      ],
+      "visibleButtons": [
+        "Find jobs",
+        "Mission",
+        "Open workbench →",
+        "Ready",
+        "All",
+        "Home",
+        "Jobs",
+        "People",
+        "Saved",
+        "Activity"
+      ],
+      "visibleText": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready People Everyone queued, invited or contacted. All No people yet Press “Find jobs and referrals” on Home. The people who can refer you are listed here, best matches first. Home Jobs People Saved Activity",
+      "clickMeta": {
+        "found": true,
+        "id": "",
+        "cls": "tab"
+      }
+    },
+    "Saved": {
+      "activeButtons": [
+        {
+          "text": "All",
+          "cls": "filter"
+        },
+        {
+          "text": "Saved",
+          "cls": "tab"
+        }
+      ],
+      "visibleButtons": [
+        "Find jobs",
+        "Mission",
+        "Open workbench →",
+        "Ready",
+        "Home",
+        "Jobs",
+        "People",
+        "Saved",
+        "Activity"
+      ],
+      "visibleText": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready Saved Feed hiring posts, jobs and people you remembered on LinkedIn. Nothing remembered yet Save real hiring posts directly from your LinkedIn feed or “Remember” a profile/job. Copy tailored pitches, respect author caveats, and track follow-ups here. Home Jobs People Saved Activity",
+      "clickMeta": {
+        "found": true,
+        "id": "",
+        "cls": "tab"
+      }
+    },
+    "Activity": {
+      "activeButtons": [
+        {
+          "text": "All",
+          "cls": "filter"
+        },
+        {
+          "text": "Activity",
+          "cls": "tab"
+        }
+      ],
+      "visibleButtons": [
+        "Find jobs",
+        "Mission",
+        "Open workbench →",
+        "Ready",
+        "Home",
+        "Jobs",
+        "People",
+        "Saved",
+        "Activity"
+      ],
+      "visibleText": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready Activity Everything the extension did for you. What happened Newest first. Your LinkedIn profile is saved. Next: say what you are looking for. just now Settings saved. just now Home Jobs People Saved Activity",
+      "clickMeta": {
+        "found": true,
+        "id": "",
+        "cls": "tab"
+      }
+    }
+  },
+  "mainWinInfo": {
+    "workdayTab": {
+      "id": 50110421,
+      "windowId": 50110415,
+      "url": "http://127.0.0.1:63211/workday"
+    },
+    "popupWinId": 50110422,
+    "allTabs": [
+      {
+        "id": 50110416,
+        "windowId": 50110415,
+        "active": false,
+        "url": "about:blank"
+      },
+      {
+        "id": 50110417,
+        "windowId": 50110415,
+        "active": false,
+        "url": "chrome-extension://joffdhhoakghlabfjjhofgceedggdedn/workbench.html#profile"
+      },
+      {
+        "id": 50110420,
+        "windowId": 50110415,
+        "active": false,
+        "url": "chrome-extension://joffdhhoakghlabfjjhofgceedggdedn/sidepanel.html"
+      },
+      {
+        "id": 50110421,
+        "windowId": 50110415,
+        "active": true,
+        "url": "http://127.0.0.1:63211/workday"
+      },
+      {
+        "id": 50110419,
+        "windowId": 50110418,
+        "active": true,
+        "url": "https://www.linkedin.com/in/arpit-ux/"
+      }
+    ]
+  },
+  "popupApplyState": {
+    "visibleButtons": [
+      "Find jobs",
+      "Mission",
+      "Open workbench →",
+      "Ready",
+      "Home",
+      "Jobs",
+      "People",
+      "Saved",
+      "Activity"
+    ],
+    "visibleText": "Product Management Intern search Paused · Guided Nothing left in the queue. Find jobs Mission RS Referral Scout Open workbench → Ready Jobs The companies you chose and who can refer you at each. No jobs yet Press “Find jobs and referrals” on Home to search LinkedIn for your target roles. Or open any job on LinkedIn and use “Ask for referrals” or “My connections here” at the bottom left of the page. Home Jobs People Saved Activity",
+    "allApplyLikeButtons": [
+      {
+        "text": "Save changes",
+        "display": "flex",
+        "parentId": "app"
+      },
+      {
+        "text": "Export saved data",
+        "display": "inline-flex",
+        "parentId": "app"
+      },
+      {
+        "text": "Saved",
+        "display": "flex",
+        "parentId": "app"
+      }
+    ]
+  },
+  "wbJobsText": {
+    "text": "R\nReferral Scout\nAPPLY · CONNECT · REFER\nWORKSPACE\nOverview\nJobs\nPeople\nPipeline\nNeeds you\nCANDIDATE\nProfile & Answers\nSYSTEM\nSettings & Help\nNOTHING RUNNING\nProduct Management Intern search\nGhaziabad, India · 1 source\nAuto\nLight\nDark\nProduct Management Intern search\nJobs\nJobs\n\nLinkedIn Jobs discovery, ranked against your CV and LinkedIn background. Each result shows why it matches and what is uncertain.\n\nFind jobs on LinkedIn\nOpen application queue\nProfile\nNo jobs discovered yet\n\nStart a LinkedIn Jobs search using the roles and location saved in Campaign. Referral Scout searches related titles, reads available descriptions and ranks them against your CV and LinkedIn background.\n\nFind jobs on LinkedIn\n!\nAnother Referral Scout action is still running.\n×\n25% · Next",
+    "buttons": [
+      "",
+      "Overview",
+      "Jobs",
+      "People",
+      "Pipeline",
+      "Needs you",
+      "Profile & Answers",
+      "Settings & Help",
+      "Auto",
+      "Light",
+      "Dark",
+      "Product Management Intern search",
+      "Find jobs on LinkedIn",
+      "Open application queue",
+      "Profile",
+      "Find jobs on LinkedIn",
+      "×",
+      "25% · Next"
+    ]
+  }
+}
