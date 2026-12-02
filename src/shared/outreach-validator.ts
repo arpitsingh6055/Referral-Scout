@@ -197,8 +197,11 @@ export function validateOutboundMessage(text: string, opts: OutreachValidationOp
     checksPassed.push('no_email');
   }
 
-  // Strip URLs and LinkedIn job-reference IDs before scanning for phone numbers so 10-digit job IDs are never flagged.
-  const withoutUrlsAndJobIds = cleaned.replace(/https?:\/\/\S+|www\.\S+|\bjob\s*#?\s*\d{6,}/gi, '');
+  // Strip URLs, year ranges (e.g. "2023 - 2026"), and LinkedIn job-reference IDs before scanning for phone numbers so dates/IDs are never flagged.
+  const withoutUrlsAndJobIds = cleaned.replace(
+    /https?:\/\/\S+|www\.\S+|\bjob\s*#?\s*\d{6,}|\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b/gi,
+    '',
+  );
   if (PHONE_RE.test(withoutUrlsAndJobIds)) {
     reasons.push('Contains a phone number.');
   } else {

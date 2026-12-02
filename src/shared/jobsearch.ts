@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { functionWords, geoFor, normalizeCompany } from './targeting';
+import { EVIDENCE_DISCIPLINE_RULES, PLATFORM_LIMITS, RACE_FRAMEWORK, VOICE_DISCIPLINE_RULES, professionalJudgementBlock } from './race';
 
 /*
  * Job search and referral pipeline.
@@ -139,16 +140,24 @@ export function sizeOf(text: string | undefined): CompanySize {
 /* ---------- the one ChatGPT prompt ---------- */
 export function planPrompt(roles: string[], location: string, about: string): string {
   return [
-    'You are helping a job seeker plan a job search and referral requests on LinkedIn. Reply with ONLY one JSON object, no prose.',
+    'You are helping a job seeker plan a job search and RACE-grounded referral outreach templates on LinkedIn. Reply with ONLY one JSON object, no prose.',
+    `RACE PRINCIPLES: ${RACE_FRAMEWORK.R} | ${RACE_FRAMEWORK.A} | ${RACE_FRAMEWORK.C} | ${RACE_FRAMEWORK.E}`,
     `TARGET ROLES: ${JSON.stringify(roles)}`,
     `LOCATION: ${JSON.stringify(location)}`,
-    `ABOUT THE SEEKER: ${JSON.stringify(about.slice(0, 1500))}`,
+    `ABOUT THE SEEKER (verified profile / CV source — prioritize concrete substance without inventing unverified claims): ${JSON.stringify(about.slice(0, PLATFORM_LIMITS.planAboutChars))}`,
+    '',
+    professionalJudgementBlock('plan', 'unknown'),
+    '',
+    EVIDENCE_DISCIPLINE_RULES,
+    '',
+    VOICE_DISCIPLINE_RULES,
+    '',
     'Return exactly these keys:',
     `"searchTerms": up to ${MAX_TERMS} job titles to search for on LinkedIn Jobs. Include the target role and its real parallel titles (for example an "operations intern" search should also try "supply chain intern", "logistics intern", "business operations intern"). Keep the seniority of the target (intern stays intern). 2 to 4 words each.`,
     '"referralTitles": {"large": [...], "mid": [...], "small": [...]} with up to 8 job titles each: the people at a company of that size whose referral for these roles carries weight AND who are likely to answer a polite stranger. For large companies (over 1,000 staff) do NOT list founders, CEOs, directors or VPs: list recruiters, HR/HRBP, campus hiring, team leads, senior consultants, senior associates and managers in the relevant function. For small companies (under 200) founders and heads of function belong on the list. Titles as they appear in LinkedIn headlines, 1 to 3 words each.',
-    '"note": a LinkedIn connection note, at most 170 characters, using the placeholders {firstName}, {myFirstName}, {title}, {company}. Friendly, plain, says the seeker is applying for the role and would like to connect. No flattery, no list of achievements, no request for a job.',
-    '"ask": a message to someone the seeker ALREADY knows at the company, 40 to 70 words, placeholders {firstName}, {myFirstName}, {title}, {company}, {jobUrl}. Warm and direct: they are applying for this role, would the person be open to referring them or pointing them to the right person; offer to share the CV.',
-    '"followUp": the same request for someone who has just accepted a connection request: opens by thanking them for connecting. 40 to 70 words, same placeholders.',
+    '"note": a LinkedIn connection note, at most 170 characters (platform connection-note cap), using the placeholders {firstName}, {myFirstName}, {title}, {company}. Friendly, plain, says the seeker is applying for the role and would like to connect. No flattery, no list of achievements, no request for a job.',
+    '"ask": a concise, natural outreach message to someone the seeker ALREADY knows at the company, matching length to clear context (typically 2 to 4 crisp sentences; let clarity and relevance govern length rather than a rigid word ceiling), placeholders {firstName}, {myFirstName}, {title}, {company}, {jobUrl}. Direct and respectful: share relevant role context and ask whether they would be open to referring them or pointing them to the right person; offer to share the CV without claiming it is attached.',
+    '"followUp": the post-acceptance follow-up message for a new connection who just accepted: opens by thanking them for connecting, connects smoothly in 2 to 4 natural sentences, same placeholders.',
     'Use the placeholders literally. Do not invent facts about the seeker. No links other than {jobUrl}, no emails, no phone numbers.',
   ].join('\n');
 }
@@ -160,15 +169,15 @@ const reply = z.object({
     small: z.array(z.string().trim().min(2).max(50)).max(12),
   }),
   note: z.string().max(400).optional(),
-  ask: z.string().max(900).optional(),
-  followUp: z.string().max(900).optional(),
+  ask: z.string().max(PLATFORM_LIMITS.planTemplateMax).optional(),
+  followUp: z.string().max(PLATFORM_LIMITS.planTemplateMax).optional(),
 });
 const unsafe = /https?:\/\/|www\.|[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s().-]{8,}\d/i;
 const usable = (text: string | undefined, needs: string[], max: number): string | undefined =>
   text &&
   text.length <= max &&
   needs.every(n => text.includes(n)) &&
-  !unsafe.test(text.replace(/\{jobUrl\}/g, '')) &&
+  !unsafe.test(text.replace(/\{jobUrl\}/g, '').replace(/\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b/g, '')) &&
   !/\{(?!firstName\}|myFirstName\}|title\}|company\}|jobUrl\})[^}]*\}/.test(text)
     ? text.trim()
     : undefined;
@@ -187,8 +196,8 @@ export function planFromReply(json: unknown, roles: string[], now = Date.now()):
     terms = clean([...roles, ...parsed.searchTerms.filter(t => !lower.includes(t.toLowerCase()))], MAX_TERMS);
   const big = clean(parsed.referralTitles.large, 8).filter(t => !/founder|\bceo\b|chief|director|vice president|\bvp\b|president/i.test(t)); // never trust the model on this point
   const note = usable(parsed.note, ['{firstName}'], 190),
-    ask = usable(parsed.ask, ['{firstName}', '{company}'], 700),
-    followUp = usable(parsed.followUp, ['{firstName}', '{company}'], 700);
+    ask = usable(parsed.ask, ['{firstName}', '{company}'], PLATFORM_LIMITS.planUsableMax),
+    followUp = usable(parsed.followUp, ['{firstName}', '{company}'], PLATFORM_LIMITS.planUsableMax);
   return {
     forRoles: roles.join('|'),
     terms,
@@ -322,7 +331,7 @@ export function companyPlanPrompt(
     '- Match the LEVEL. For an internship or entry-level job, people one to three levels above (senior associate, senior consultant, assistant manager, manager, team lead) are right. Do not list interns, trainees or other entry-level staff.',
     '- Recruiters and HR are always worth approaching; you do not need to list them, they are added automatically. Spend your list on the function-specific people.',
     '',
-    `THE SEEKER wants: ${JSON.stringify(roles)}. About them: ${JSON.stringify(about.slice(0, 1200))}`,
+    `THE SEEKER wants: ${JSON.stringify(roles)}. About them (verified CV / profile context): ${JSON.stringify(about.slice(0, PLATFORM_LIMITS.planAboutChars))}`,
     `COMPANIES AND JOBS: ${JSON.stringify(companies.map(c => ({ company: c.company, job: c.title, ...(c.size ? { sizeHint: c.size } : {}), ...(c.fit ? { seekerFit: c.fit } : {}) })))}`,
     ...(companies.some(c => c.fit)
       ? [
@@ -330,9 +339,15 @@ export function companyPlanPrompt(
         ]
       : []),
     '',
+    professionalJudgementBlock('plan', 'unknown'),
+    '',
+    EVIDENCE_DISCIPLINE_RULES,
+    '',
+    VOICE_DISCIPLINE_RULES,
+    '',
     'Reply with ONLY one JSON object: {"companies":[ ... ]} with one entry per company above, in the same order, each exactly:',
-    '{"company": the name exactly as given, "type": "enterprise" | "mid" | "scaleup" | "startup", "why": one short sentence on why these people, "searchTitles": 4 to 7 job titles to search for at this company, most valuable first, written as they appear in LinkedIn headlines, 1 to 3 words each, no company names, "avoid": up to 5 titles NOT to approach at this company as a stranger, "note": a connection note of at most 170 characters using {firstName}, {myFirstName}, {title}, {company}, "ask": a 40 to 70 word message to someone the seeker ALREADY knows there, using {firstName}, {myFirstName}, {title}, {company}, {jobUrl}, asking whether they would refer them or point them to the right person, "followUp": the same request for a stranger who has just accepted the connection request, opening with thanks for connecting}',
-    'Wording rules for note, ask and followUp: plain, warm, specific to the job; never include parentheses, locations, remote/paid tags, accelerator batches (like YC W22), or job codes in role/company names; no flattery, no list of achievements, no invented facts, no links except {jobUrl}, no emails or phone numbers. Use the placeholders literally.',
+    '{"company": the name exactly as given, "type": "enterprise" | "mid" | "scaleup" | "startup", "why": one short sentence on why these people, "searchTitles": 4 to 7 job titles to search for at this company, most valuable first, written as they appear in LinkedIn headlines, 1 to 3 words each, no company names, "avoid": up to 5 titles NOT to approach at this company as a stranger, "note": a connection note of at most 170 characters using {firstName}, {myFirstName}, {title}, {company}, "ask": a natural, well-scoped message to someone the seeker ALREADY knows there (match depth to company context and seeker fit — typically 2 to 4 crisp sentences; no rigid word ceiling), using {firstName}, {myFirstName}, {title}, {company}, {jobUrl}, asking whether they would refer them or point them to the right person, "followUp": the same request for a new connection who just accepted, opening warmly with thanks for connecting}',
+    'Wording rules for note, ask and followUp: adapt positioning naturally for enterprise vs startup; never include parentheses, locations, remote/paid tags, accelerator batches (like YC W22), or job codes in role/company names; no flattery, no resume dumps, no invented facts, no links except {jobUrl}, no emails or phone numbers. Use the placeholders literally.',
   ].join('\n');
 }
 const strategyReply = z.object({
@@ -345,8 +360,8 @@ const strategyReply = z.object({
         searchTitles: z.array(z.string().trim().min(2).max(50)).min(1).max(12),
         avoid: z.array(z.string().trim().min(2).max(50)).max(10).default([]),
         note: z.string().max(400).optional(),
-        ask: z.string().max(900).optional(),
-        followUp: z.string().max(900).optional(),
+        ask: z.string().max(PLATFORM_LIMITS.planTemplateMax).optional(),
+        followUp: z.string().max(PLATFORM_LIMITS.planTemplateMax).optional(),
       }),
     )
     .min(1)
@@ -369,8 +384,8 @@ export function strategiesFromReply(json: unknown): Map<string, CompanyStrategy>
     if (!titles.length) continue;
     const avoid = tidy([...c.avoid, ...(c.type === 'enterprise' ? ['CEO', 'CFO', 'founder', 'vice president', 'director'] : [])], 8);
     const note = usable(c.note, ['{firstName}'], 190),
-      ask = usable(c.ask, ['{firstName}', '{company}'], 700),
-      followUp = usable(c.followUp, ['{firstName}', '{company}'], 700);
+      ask = usable(c.ask, ['{firstName}', '{company}'], PLATFORM_LIMITS.planUsableMax),
+      followUp = usable(c.followUp, ['{firstName}', '{company}'], PLATFORM_LIMITS.planUsableMax);
     out.set(normalizeCompany(c.company), {
       type: c.type,
       why: c.why.trim().slice(0, 300),

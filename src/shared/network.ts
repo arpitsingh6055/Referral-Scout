@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { classify, suggestTarget } from './targeting';
 import { firstNameOf, selfIntro } from './outreach-voice';
 import { sliceByGraphemeAndUtf16 } from './outreach-validator';
+import { PLATFORM_LIMITS } from './race';
 import { humanizeCompanyName, type ReferralJob } from './referral';
 import type { JobSearch, SearchPlan } from './jobsearch';
 import type { RunSummary } from './run-summary';
@@ -51,7 +52,7 @@ export const savedItemSchema = z
     applyChannel: z.enum(['dm', 'email', 'link', 'comment', 'unknown']).optional(),
     applyMethodLabel: z.string().max(60).optional(),
     warning: z.string().max(300).optional(),
-    pitch: z.string().max(600).optional(),
+    pitch: z.string().max(PLATFORM_LIMITS.savedPitch).optional(),
     email: z.string().max(200).optional(),
     applyUrl: z.string().max(400).optional(),
   })
@@ -495,7 +496,7 @@ export const networkRequest = z.discriminatedUnion('action', [
     action: z.literal('save'),
     target: z.string().trim().min(2).max(160),
     location: z.string().trim().max(160),
-    template: z.string().trim().min(10).max(1500),
+    template: z.string().trim().min(10).max(PLATFORM_LIMITS.planTemplateMax),
     settings: outreachSettingsSchema.optional(),
   }),
   z.object({
@@ -558,7 +559,12 @@ export const networkRequest = z.discriminatedUnion('action', [
     remindDays: z.number().min(0).max(365).nullable().optional(),
     note: z.string().max(300).optional(),
   }),
-  z.object({ kind: z.literal('network'), action: z.literal('editDraft'), url: z.string(), text: z.string().trim().min(1).max(2000) }),
+  z.object({
+    kind: z.literal('network'),
+    action: z.literal('editDraft'),
+    url: z.string(),
+    text: z.string().trim().min(1).max(PLATFORM_LIMITS.linkedinMessage),
+  }),
   z.object({ kind: z.literal('network'), action: z.literal('templateDraft'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('removeContact'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('dismissRunSummary') }),
@@ -680,7 +686,7 @@ export const threadMessage = z.object({
   /** Optional realistic intent selected by the user in the reply card. */
   goal: z.string().max(120).optional(),
   /** Optional free-text instructions/context provided by the user for this reply. */
-  userContext: z.string().max(600).optional(),
+  userContext: z.string().max(PLATFORM_LIMITS.userContextMax).optional(),
   /** Explicit user toggle for whether to share/mention their CV in this draft. */
   includeCv: z.boolean().optional(),
   /** Quick refinement modifier ("shorter" | "warmer") applied when regenerating. */
@@ -689,7 +695,11 @@ export const threadMessage = z.object({
   useFallback: z.boolean().optional(),
   /** Interactive user clicks bypass background automation daily limits. */
   priority: z.enum(['interactive', 'background']).optional(),
-  messages: z.array(z.object({ mine: z.boolean(), text: z.string().max(800), at: z.string().max(60).optional() })).max(20),
+  messages: z
+    .array(
+      z.object({ mine: z.boolean(), text: z.string().max(PLATFORM_LIMITS.historyMessageSliceChars), at: z.string().max(60).optional() }),
+    )
+    .max(PLATFORM_LIMITS.maxMessagesStored),
 });
 /** The person a conversation belongs to: by LinkedIn's messaging id once known, otherwise by a name only one of them has. */
 export function contactForThread(contacts: NetworkContact[], id: string, name: string, url?: string): NetworkContact | undefined {

@@ -76,6 +76,7 @@ import { paceMultiplier } from './memory-governor';
 import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai';
 import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
 import { validateOutboundMessage } from '../shared/outreach-validator';
+import { PLATFORM_LIMITS } from '../shared/race';
 import { rankBatchesFor, perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
 import { publishActiveMission } from '../shared/progress-store';
@@ -632,7 +633,11 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       plan = planFromReply(
         extractJson(
           await askChatGpt(
-            planPrompt(roles, s.location, `${headlineOf(s)}. ${(s.cv?.text || s.profile?.about || '').slice(0, 1200)}`),
+            planPrompt(
+              roles,
+              s.location,
+              `${headlineOf(s)}. ${(s.cv?.text || s.profile?.about || '').slice(0, PLATFORM_LIMITS.planAboutChars)}`,
+            ),
             signal,
             'LEGACY',
             s.profile!.url,
@@ -905,7 +910,7 @@ async function planCompanies(s: NetworkState, jobs: ReferralJob[], signal: Abort
           companyPlanPrompt(
             jobs.map(j => ({ company: j.company, title: j.title, size: j.sizeText, fit: j.fitNote })),
             roles,
-            `${headlineOf(s)}. ${(s.cv?.text || s.profile?.about || '').slice(0, 1000)}`,
+            `${headlineOf(s)}. ${(s.cv?.text || s.profile?.about || '').slice(0, PLATFORM_LIMITS.planAboutChars)}`,
           ),
           signal,
           'LEGACY',
@@ -1518,7 +1523,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   if (kind === 'message' || settings.noteMode !== 'none') {
     const check = validateOutboundMessage(candidateBody, {
       surface: kind === 'connect' ? 'process_invitation' : 'process_message',
-      maxChars: kind === 'connect' ? 200 : 2000,
+      maxChars: kind === 'connect' ? PLATFORM_LIMITS.linkedinInviteFree : PLATFORM_LIMITS.linkedinMessage,
       allowLinks: kind === 'message' && !!job,
       ...(kind === 'message' && job?.url ? { allowedUrls: [job.url] } : {}),
       allowAttachmentClaim: false,
@@ -1549,7 +1554,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
               : introduction(fresh, p, me);
       const recheck = validateOutboundMessage(safeFallback, {
         surface: kind === 'connect' ? 'process_invitation_fallback' : 'process_message_fallback',
-        maxChars: kind === 'connect' ? 200 : 2000,
+        maxChars: kind === 'connect' ? PLATFORM_LIMITS.linkedinInviteFree : PLATFORM_LIMITS.linkedinMessage,
         allowLinks: kind === 'message' && !!job,
         ...(kind === 'message' && job?.url ? { allowedUrls: [job.url] } : {}),
         allowAttachmentClaim: false,
