@@ -6,6 +6,8 @@ const manifest = JSON.parse(await readFile('dist/manifest.json', 'utf8'));
 
 assert.equal(manifest.manifest_version, 3);
 assert.equal(manifest.version, pkg.version, `Version mismatch: dist/manifest.json (${manifest.version}) !== package.json (${pkg.version})`);
+assert.ok(!('key' in manifest), 'manifest.json must not include a hardcoded public "key" for Store publishing');
+assert.ok(manifest.homepage_url && /^https:\/\//.test(manifest.homepage_url), 'manifest homepage_url must be an https:// URL');
 assert.ok(manifest.minimum_chrome_version, 'minimum_chrome_version must be set');
 assert.ok(manifest.name && manifest.name.length <= 75, 'manifest name must be <= 75 chars');
 assert.ok(
@@ -39,7 +41,14 @@ assert.deepEqual(
 assert.ok(!(manifest.host_permissions ?? []).some(h => h.includes('*://*') || h === '<all_urls>'), 'Broad access must never be required');
 
 for (const size of ['16', '32', '48', '128']) {
-  assert.ok(manifest.icons?.[size], `Missing icon size ${size} in manifest.json`);
+  const iconRel = manifest.icons?.[size];
+  assert.ok(iconRel, `Missing icon size ${size} in manifest.json`);
+  const iconBuf = await readFile(`dist/${iconRel}`);
+  assert.ok(iconBuf.length >= 24 && iconBuf.toString('ascii', 1, 4) === 'PNG', `Icon ${iconRel} must be a valid PNG`);
+  const w = iconBuf.readUInt32BE(16);
+  const h = iconBuf.readUInt32BE(20);
+  const expected = Number(size);
+  assert.ok(w === expected && h === expected, `Icon ${iconRel} must be ${expected}x${expected} px (got ${w}x${h})`);
 }
 
 for (const file of [
@@ -70,10 +79,12 @@ async function inspect(dir) {
     if (file.endsWith('.js')) {
       const code = await readFile(file, 'utf8');
       assert(!/\beval\s*\(|new\s+Function\s*\(|import\s*\(\s*['"]https?:/.test(code), `Unsafe code in ${file}`);
+      assert(!/https?:\/\/(?:localhost|127\.0\.0\.1)\b/i.test(code), `Dev localhost URL leaked into ${file}`);
     }
     if (file.endsWith('.html')) {
       const html = await readFile(file, 'utf8');
       assert(!/<script[^>]+src=["']https?:/i.test(html), `External remote script tag forbidden in MV3: ${file}`);
+      assert(!/https?:\/\/(?:localhost|127\.0\.0\.1)\b/i.test(html), `Dev localhost URL leaked into ${file}`);
     }
   }
 }

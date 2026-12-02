@@ -1,31 +1,31 @@
 {
-  "timestamp": "2026-12-02T17:30:00.726Z",
+  "timestamp": "2026-12-02T18:12:27.836Z",
   "dist": {
     "version": "0.62.0",
     "shortName": "Ref Scout",
     "fileCount": 21,
     "hashes": {
-      "apply.js": "2021bd16a76506e225061be4554261de2e2efda38b43ea25fea1b4221c16e8c4",
+      "apply.js": "7b8890f8509a7634e0f89e3a173a20262fe81dfc57b95c6c264444c7b960739f",
       "assets/pdf.worker.min-CIqJB0yW.mjs": "1e64c8240e54735ec5913b37acd5134747799cb8c6bb3777c70adbc01232d2aa",
-      "assets/sidepanel-Bka8X_vZ.css": "5d84aa746e0321cfe2dc62812e3dd7d0d51c7017b46dac7772697465ee414a49",
-      "assets/workbench-C3Um__Sv.css": "432b200870fe39245c8664fc7b261a9bbe98ef026f0097b5b9b9e46f521d17f3",
-      "chunks/ai-budget-wmlUZtvh.js": "cdce63218c55e05a2ed2947eb691261e4346e68e4818056e8a4e54057ec769f9",
-      "chunks/jobsearch-DB1OdJOg.js": "e43e3e0f583e18c51f7c0a9dcd89ddd7283c0d24dbf940cd7a6f771639923da1",
+      "assets/sidepanel-BUHO2fV1.css": "a7daa5a71928030d6bba73575729eccdd6757524275d1b67da2c8a6b08802416",
+      "assets/workbench-BoV5nKMG.css": "1b99b793eb31722b9ae289622660a1fb11bb7665351ec3f4f1ca929f00096e3a",
+      "chunks/ai-budget-DiqYtnkP.js": "840cc9d61db18712d746f718c2d69180f291733db6e7d2932c4c681d72ee901a",
+      "chunks/jobsearch-MC6cdApZ.js": "6d842516cdcd6ac5ba2b56e95df3c1372fbdb28f5f18039ad2d511c01488ac52",
       "chunks/pdf-YwugTw7Y.js": "8f279b49f5b212e72e2bbec385697bc6d41097adb0517a735a7f2983a4940b45",
       "chunks/pdf.worker.min-v9BWBcd1.js": "be6c2e3c56367402d3b7655639119f068826ba35975c82ce93faf6cdf6cc9c88",
       "chunks/progress-store-CiEnUG0U.js": "00ce55b760ed45acb61748d328f17b029cc86504d55734d2077ce3cf9c918927",
       "chunks/toast-BR0rgyyt.js": "f63b126a67c103cba55dd4fb06d7ed624e2dd9ea1bfca6e02eb66c02ef0bc408",
-      "health.js": "89e377c9ee5a8f85a68f7f49d23e8552c6a52866db665fba2566a681fc7a19fe",
+      "health.js": "d7f7193e4c79e104a6095d51567d469e4718fade5e4499695846c554d4b049db",
       "icons/icon128.png": "ac54a0e946092f822c0bed0e41cf485212197abd077cb87440ac507fb639fa71",
       "icons/icon16.png": "ba9b4b3717fd0b29686a6443c01e615a683d214d05cc73d2ecb1d1601aa3fc36",
       "icons/icon32.png": "d8061d7d49cd188b7efc5571d1348c2ee61b65bcae64c9ae47c847ba350affea",
       "icons/icon48.png": "1b64c4f5a5c266631e6bcafa66136bca45e283dd2084f83a8be9f69c44513968",
       "manifest.json": "e2ddb32856ee7486d640c657db56b2c4bcc4d6def21327840ece873c9adfe350",
-      "service-worker.js": "85e90aac06f241a3aae0965bc5e113baf00eded5ac5e3b8718e418199b75a7bd",
-      "sidepanel.html": "ee3ebafd9d99add6d53249820e1c42ac4db09ea13207deadc1705d8b18db9f44",
-      "sidepanel.js": "39138d52de4e24422cf5f0df14ddabc8423b80780ae0545ccd3e03a90aa597b9",
-      "workbench.html": "d5f9ac98c268ad3b32268bd0146879627ba811c9d654b3e5bc75be746bf142a6",
-      "workbench.js": "b75bd05e5fc9ab38d2544eaee250fcb433d950e8dd6ea4efcfe0a12451f902fe"
+      "service-worker.js": "7e0487471b97830fa2936ee90082558b283c9c9b040eda4ff1677a11dd2a94e8",
+      "sidepanel.html": "2050e7b25cf55f155dd6ba665691239d7cbdb85b5f16ffb50d4b5a5bfdf91e35",
+      "sidepanel.js": "6a2a42ccdbd451054908c213462ff5317c19187b310c3b44629408af4bd3b689",
+      "workbench.html": "be6064c19c0ed647e60ac673d7fc243947a788f8dd30675cce5aac879acf7a05",
+      "workbench.js": "6cee2a91e37b83d4f94ca0454482f7e78bd8bf3c3092960873d936cdf79c89ae"
     }
   },
   "browsersTested": [
@@ -50,7 +50,7 @@
           "surface": "B_linkedin_connect",
           "ok": true,
           "res": {
-            "requestId": "57976acf-12c5-48de-bfb8-b5f82a5e9a3e",
+            "requestId": "8996aeb7-54a3-49db-83f8-cb69a67eb654",
             "ok": true,
             "data": {
               "state": "pending",
@@ -71,7 +71,7 @@
           "surface": "B_linkedin_connect_require_halt",
           "ok": true,
           "res": {
-            "requestId": "4c729dfd-4dad-4591-9e66-7d2360c0165c",
+            "requestId": "8616b6a6-c7ab-4123-89d0-bd48871e343f",
             "ok": false,
             "error": "HALT: LinkedIn is not offering a note field (free accounts get only a few notes a month). No invitation was sent. Switch notes to “when available” to keep going without them."
           },
@@ -82,7 +82,7 @@
           "surface": "B_linkedin_shadow_message",
           "ok": true,
           "res": {
-            "requestId": "d83b8f0d-0904-484f-af57-e5f4a15475f1",
+            "requestId": "e1b59856-7618-417b-b3a0-f22978699b5f",
             "ok": true,
             "data": {
               "state": "messaged"
@@ -92,7 +92,7 @@
             {
               "to": "Rohan Malhotra",
               "text": "Hi Rohan, I am applying for PM Intern at PhonePe. Could we chat?",
-              "at": 1796232528193
+              "at": 1796235077182
             }
           ]
         },
@@ -101,7 +101,7 @@
           "surface": "B_linkedin_window_clash",
           "ok": true,
           "res": {
-            "requestId": "1328e1d1-d8df-40c7-a37d-ad94b5c3bec2",
+            "requestId": "ab2f283f-6a72-426c-914f-45af366a7fd5",
             "ok": false,
             "error": "More than one LinkedIn message window matched this person, so it was not clear which one to use. Nothing was sent."
           },
@@ -112,7 +112,7 @@
           "surface": "B_gmail_wrong_chip_guard",
           "ok": true,
           "res": {
-            "requestId": "e93860df-af9f-45b6-ac69-3001ded3fc0a",
+            "requestId": "b4a24bd0-d234-416c-8914-815eaadc753b",
             "ok": false,
             "error": "The recipient in Gmail is wrong.person@evil.com, not ananya@razorpay.com. Nothing was sent."
           },
@@ -123,7 +123,7 @@
           "surface": "B_gmail_signature_compose",
           "ok": true,
           "res": {
-            "requestId": "65ff57e1-5091-4188-ba61-cb8492a473a8",
+            "requestId": "2a60eb80-737b-4d6f-8961-a940dcd0aa29",
             "ok": true,
             "data": {
               "sent": true,
@@ -138,7 +138,7 @@
               "toRaw": "",
               "sub": "PM Intern referral",
               "body": "Hi Ananya, applying for PM Intern.",
-              "at": 1796232552436
+              "at": 1796235101162
             }
           ]
         },
@@ -168,7 +168,7 @@
           "surface": "B_linkedin_connect",
           "ok": true,
           "res": {
-            "requestId": "25c13645-4339-4b52-9e85-71361deedff7",
+            "requestId": "36b6e8bf-2792-4366-9e98-1ea0fa65d528",
             "ok": true,
             "data": {
               "state": "pending",
@@ -189,7 +189,7 @@
           "surface": "B_linkedin_connect_require_halt",
           "ok": true,
           "res": {
-            "requestId": "be261cc4-ae07-4649-b335-aed92e28398c",
+            "requestId": "3692a65a-3dd5-465c-87ff-e7479599bd59",
             "ok": false,
             "error": "HALT: LinkedIn is not offering a note field (free accounts get only a few notes a month). No invitation was sent. Switch notes to “when available” to keep going without them."
           },
@@ -200,7 +200,7 @@
           "surface": "B_linkedin_shadow_message",
           "ok": true,
           "res": {
-            "requestId": "05d827ee-bec0-498d-99fe-42934aa0defc",
+            "requestId": "325f28be-6f59-42e3-ae24-2ca72d46673f",
             "ok": true,
             "data": {
               "state": "messaged"
@@ -210,7 +210,7 @@
             {
               "to": "Rohan Malhotra",
               "text": "Hi Rohan, I am applying for PM Intern at PhonePe. Could we chat?",
-              "at": 1796232571044
+              "at": 1796235118770
             }
           ]
         },
@@ -219,7 +219,7 @@
           "surface": "B_linkedin_window_clash",
           "ok": true,
           "res": {
-            "requestId": "965f137a-41df-409e-b30c-9d13d68f79b7",
+            "requestId": "86143e46-6eed-4d5a-a0ff-256565b796ad",
             "ok": false,
             "error": "More than one LinkedIn message window matched this person, so it was not clear which one to use. Nothing was sent."
           },
@@ -230,7 +230,7 @@
           "surface": "B_gmail_wrong_chip_guard",
           "ok": true,
           "res": {
-            "requestId": "a0ab9290-849e-47ba-b45d-9d4a1b2f1af2",
+            "requestId": "8487cc75-de23-479e-a2a7-f2c2d80717bb",
             "ok": false,
             "error": "The recipient in Gmail is wrong.person@evil.com, not ananya@razorpay.com. Nothing was sent."
           },
@@ -241,7 +241,7 @@
           "surface": "B_gmail_signature_compose",
           "ok": true,
           "res": {
-            "requestId": "ac592c7a-d33c-438d-8baa-369b762e6bda",
+            "requestId": "19ded29e-fb68-4c5b-9b7d-b0a87292ed10",
             "ok": true,
             "data": {
               "sent": true,
@@ -256,7 +256,7 @@
               "toRaw": "",
               "sub": "PM Intern referral",
               "body": "Hi Ananya, applying for PM Intern.",
-              "at": 1796232595312
+              "at": 1796235142800
             }
           ]
         },
