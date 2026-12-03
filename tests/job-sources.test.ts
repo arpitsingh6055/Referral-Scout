@@ -119,10 +119,12 @@ describe('apply routes', () => {
 
 describe('the LinkedIn adapter', () => {
   it('searches each planned term and drops repeats of one job', async () => {
+    // The same two cards on every page: the first page is kept, the second adds nothing and stops that term. One
+    // probe per term is the cost of discovering a term is exhausted, and it is paid once rather than per page.
     const collect = vi.fn(async () => [card(), card({ url: 'https://www.linkedin.com/jobs/view/456' })]);
     const a = linkedinAdapter(collect, ready);
     const found = await a.search({ terms: ['product intern', 'ops intern'], location: 'India' }, signal);
-    expect(collect).toHaveBeenCalledTimes(2);
+    expect(collect).toHaveBeenCalledTimes(4); // 2 terms x (page 0 read + page 1 recognised as the same page)
     expect(found).toHaveLength(2);
   });
 

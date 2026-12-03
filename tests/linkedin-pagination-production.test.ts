@@ -1,0 +1,168 @@
+/*
+ * Proof that the PRODUCTION LinkedIn search path goes through the registered adapter and actually paginates.
+ *
+ * The unit tests in source-orchestration.test.ts exercise the adapter directly, which would pass just as well if
+ * the production engine still had its own private scrape loop. These run the real engine tick and assert on the
+ * URLs the browser layer was asked to open, which is the only evidence that the new path is the one in use.
+ */
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { defaultSettings, emptyNetwork } from '../src/shared/network';
+import { getNetwork, networkTick, updateNetwork } from '../src/background/network';
+import { networkCommand, networkTab } from '../src/background/network-browser';
+import { clearDatabase, closeDatabase } from '../src/storage/database';
+import { LINKEDIN_PAGE_SIZE } from '../src/shared/jobsearch';
+
+vi.mock('../src/background/network-ai', () => ({
+  askChatGpt: vi.fn().mockRejectedValue(new Error('not available')),
+  clearAiJobs: vi.fn(),
+  prepareInvitation: vi.fn().mockResolvedValue('note'),
+  prepareIntroduction: vi.fn().mockResolvedValue('intro'),
+  prepareDossier: vi.fn().mockResolvedValue('dossier'),
+}));
+vi.mock('../src/background/network-browser', () => ({
+  closeWorkWindow: vi.fn().mockResolvedValue(undefined),
+  networkCommand: vi.fn(),
+  networkTab: vi.fn().mockResolvedValue(9),
+  readyNetworkTab: vi.fn(),
+  showWorkTab: vi.fn(),
+  openWorkTab: vi.fn().mockResolvedValue(9),
+  PARALLEL_PAGES: 2,
+  readPagesInParallel: vi.fn(async () => new Map()),
+}));
+
+const me = { name: 'Arpit Singh', url: 'https://www.linkedin.com/in/arpit45/', headline: 'PGDM', location: 'India', about: '' };
+const row = (id: string, company: string) => ({
+  id,
+  title: 'Operations Intern',
+  company,
+  location: 'Bengaluru',
+  insight: '',
+});
+/** Every URL the engine asked the browser layer to open, in order. */
+const opened = () => vi.mocked(networkTab).mock.calls.map(c => new URL(String(c[0])));
+const startsOf = () => opened().map(u => u.searchParams.get('start'));
+
+async function seed(settings: Partial<typeof defaultSettings> = {}) {
+  return updateNetwork(() => ({
+    ...emptyNetwork(),
+    active: true,
+    outreachRiskAckAt: 1,
+    profile: me,
+    ownerVerifiedAt: Date.now(),
+    dossier: '',
+    location: 'India',
+    jobSearch: { status: 'finding' as const, cursor: 0, found: [], startedAt: 1 },
+    // One term keeps the assertions about page offsets unambiguous.
+    plan: {
+      forRoles: 'Operations intern',
+      terms: ['operations intern'],
+      titles: { large: [], mid: [], small: [] },
+      source: 'rules' as const,
+      at: 1,
+    },
+    settings: { ...defaultSettings, roles: ['Operations intern'], ...settings },
+  }));
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 10, 9, 11, 0, 0));
+  vi.mocked(networkCommand).mockReset();
+  vi.mocked(networkTab).mockReset().mockResolvedValue(9);
+  vi.stubGlobal('chrome', {
+    runtime: { id: 'abc', onMessage: { addListener: vi.fn() } },
+    tabs: { sendMessage: vi.fn().mockResolvedValue({}), update: vi.fn().mockResolvedValue({}) },
+    alarms: { create: vi.fn() },
+  });
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await closeDatabase();
+  await clearDatabase().catch(() => undefined);
+});
+
+it('the production tick opens page 2 and page 3 of a search term, not page 1 alone', async () => {
+  await seed({ jobPages: 3 });
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce([row('11', 'Stripe'), row('12', 'Lane')])
+    .mockResolvedValueOnce([row('13', 'Zepto')])
+    .mockResolvedValueOnce([row('14', 'Meesho')]);
+  await networkTick();
+
+  // Three real navigations for one term: the first with no offset, then LinkedIn's own 25-per-page offsets.
+  expect(startsOf()).toEqual([null, String(LINKEDIN_PAGE_SIZE), String(2 * LINKEDIN_PAGE_SIZE)]);
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.found.map(j => j.id)).toEqual(['11', '12', '13', '14']);
+  expect(saved.jobSearch!.cursor).toBe(1); // the term is finished and the tick advanced
+});
+
+it('honours the page setting, so one page is still one navigation', async () => {
+  await seed({ jobPages: 1 });
+  vi.mocked(networkCommand).mockResolvedValueOnce([row('21', 'Stripe')]);
+  await networkTick();
+  expect(startsOf()).toEqual([null]);
+  expect((await getNetwork()).jobSearch!.found).toHaveLength(1);
+});
+
+it('stops paginating when LinkedIn serves the same page again', async () => {
+  await seed({ jobPages: 4 });
+  vi.mocked(networkCommand).mockResolvedValue([row('31', 'Stripe')]);
+  await networkTick();
+  expect(opened()).toHaveLength(2); // page 1, then page 2 recognised as the same listings
+  expect((await getNetwork()).jobSearch!.found.map(j => j.id)).toEqual(['31']);
+});
+
+it('keeps the listings it read when a later page fails to open', async () => {
+  await seed({ jobPages: 3 });
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce([row('41', 'Stripe'), row('42', 'Lane')])
+    .mockRejectedValueOnce(new Error('LinkedIn did not open job search.'));
+  await networkTick();
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.found.map(j => j.id)).toEqual(['41', '42']);
+  expect(saved.jobSearch!.cursor).toBe(1);
+});
+
+it('names a failed term instead of reporting it as zero jobs found', async () => {
+  await seed({ jobPages: 2 });
+  vi.mocked(networkCommand).mockRejectedValue(new Error('LinkedIn did not open job search.'));
+  await networkTick();
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.found).toEqual([]);
+  expect(saved.status).toContain('could not be read');
+  expect(saved.status).not.toMatch(/0 listings read/);
+  expect(saved.jobSearch!.cursor).toBe(1); // the search moves on rather than stalling
+});
+
+it('carries the promoted flag and LinkedIn insight through the adapter round trip', async () => {
+  await seed({ jobPages: 1 });
+  vi.mocked(networkCommand).mockResolvedValueOnce([{ ...row('51', 'Stripe'), insight: '3 connections work here', promoted: true }]);
+  await networkTick();
+  const found = (await getNetwork()).jobSearch!.found[0]!;
+  expect(found.promoted).toBe(true);
+  expect(found.insight).toBe('3 connections work here');
+  expect(found.url).toBe('https://www.linkedin.com/jobs/view/51/');
+  expect(found.term).toBe('operations intern');
+  expect(typeof found.score).toBe('number');
+});
+
+it('an account-level problem still stops the search instead of being swallowed as a source failure', async () => {
+  await seed({ jobPages: 2 });
+  vi.mocked(networkCommand).mockRejectedValue(new Error('Your LinkedIn account needs verification before continuing.'));
+  await networkTick();
+  const saved = await getNetwork();
+  // The engine's own error handling takes over: the run is not quietly reported as an empty term.
+  expect(saved.jobSearch?.found ?? []).toEqual([]);
+  expect(String(saved.status ?? '')).not.toMatch(/listings read/);
+});
+
+it('does not search the same term twice in one tick', async () => {
+  await seed({ jobPages: 1 });
+  vi.mocked(networkCommand).mockResolvedValueOnce([row('61', 'Stripe')]);
+  await networkTick();
+  // India resolves to a geoId, so the term stays the keywords and the place is a facet rather than text.
+  expect(opened().map(u => u.searchParams.get('keywords'))).toEqual(['operations intern']);
+  expect(opened().map(u => u.searchParams.get('geoId'))).toEqual(['102713980']);
+  expect(vi.mocked(networkCommand).mock.calls.filter(c => (c[1] as { action?: string }).action === 'jobs')).toHaveLength(1);
+});

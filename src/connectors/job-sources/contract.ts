@@ -23,11 +23,21 @@ export interface SearchQuery {
   postedWithinDays?: number;
   /** How many results this source should return at most, so one board cannot swamp the pool. */
   limit?: number;
+  /**
+   * How many result pages to walk per search term. Bounded on purpose: an unbounded crawl is both slow and the
+   * kind of traffic pattern a job board notices. Adapters clamp this to their own ceiling.
+   */
+  maxPages?: number;
 }
 
 /** What a board gives before normalisation: whatever it happens to carry, nothing assumed. */
 export interface RawJobCard {
   sourceJobId?: string;
+  /**
+   * The employer's own requisition number, where the board publishes one. Distinct from `sourceJobId`, which is the
+   * board's id for its own listing: two boards carrying one vacancy disagree on the latter and agree on this.
+   */
+  employerRequisitionId?: string;
   title: string;
   company: string;
   location?: string;
@@ -80,8 +90,22 @@ export interface ApplyRoute {
   effort: 'low' | 'medium' | 'high' | 'unknown';
 }
 
+/**
+ * How an adapter does its work, which is what the orchestrator schedules on.
+ *
+ * `fetch` adapters make HTTP requests from the service worker and cost nothing but network, so they run together.
+ * `tab` adapters need a real rendered page in a browser tab, and tabs are the scarcest resource this extension
+ * has: each one is a renderer process, the ceiling is two or three depending on free memory, and the ranking pass
+ * already competes for them. Running several tab adapters at once would thrash, so they are queued instead.
+ */
+export type AdapterKind = 'fetch' | 'tab';
+
 export interface SourceAdapter {
   id: SourceId;
+  /** What this adapter needs to run. The orchestrator will not schedule a `tab` adapter as if it were free. */
+  kind: AdapterKind;
+  /** Tabs one search occupies at a time. Only meaningful for `kind: 'tab'`; defaults to 1. */
+  tabCost?: number;
   name: string;
   /** Hosts this adapter needs access to, requested only when the person turns the source on. */
   hosts: string[];
@@ -184,36 +208,178 @@ export const notImplemented = (name: string, now = Date.now()): Health => ({
 });
 
 /* ---------- running several sources at once ---------- */
+/**
+ * What happened to one source in one search. `outcome` exists because an empty `cards` array means two completely
+ * different things — a board that genuinely has nothing, and a board that failed — and reporting both as success
+ * is how a broken adapter turns into "no jobs found" and nobody notices for a month.
+ */
+export type RunOutcome = 'ok' | 'skipped' | 'error' | 'timeout' | 'cancelled';
+
 export interface SourceRun {
   source: SourceId;
+  kind: AdapterKind;
   cards: RawJobCard[];
   health: Health;
+  outcome: RunOutcome;
   error?: string;
+  /** Wall-clock milliseconds this source took, for the per-source yield reporting on the sources screen. */
+  tookMs: number;
+}
+
+export interface SearchAllOptions {
+  /**
+   * How many `tab` adapters may hold a tab at once. The caller passes the live worker ceiling, which is recomputed
+   * from free memory, so this module never has to know about the memory governor. Defaults to 1, the safe value.
+   */
+  tabConcurrency?: number;
+  /** Per-source ceiling. A board that hangs must not hold up the ones that answered. */
+  timeoutMs?: number;
+  /** Called as each source settles, so the UI can show results arriving rather than waiting for the slowest. */
+  onRun?: (run: SourceRun) => void;
+}
+
+const DEFAULT_TIMEOUT_MS = 90_000;
+
+/** Resolves to `'timeout'` rather than throwing, so a hung source is distinguishable from a broken one. */
+async function withTimeout<T>(work: Promise<T>, ms: number): Promise<{ ok: true; value: T } | { ok: false }> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<{ ok: false }>(resolve => {
+    timer = setTimeout(() => resolve({ ok: false }), ms);
+  });
+  try {
+    return await Promise.race([work.then(value => ({ ok: true as const, value })), expiry]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
- * Searches every enabled source and returns what each one gave. A thrown adapter becomes a failed run with its
- * message, never a rejected promise: the campaign must survive one board being down, which is the whole reason
- * these sit behind a contract.
+ * Searches every enabled source and returns what each one gave, in the order the adapters were passed regardless of
+ * which finished first, so a caller can rely on the shape of the result.
+ *
+ * Scheduling is by capability, not uniform. `fetch` adapters all start at once because they cost only network.
+ * `tab` adapters queue behind a permit count the caller supplies from the live worker ceiling: a tab is a renderer
+ * process, two or three is the whole budget, and the description-ranking pass wants them too. A uniform
+ * `Promise.all` over four tab adapters would open eight tabs and read none of them reliably, which is the specific
+ * failure this replaces.
+ *
+ * A thrown adapter becomes a failed run carrying its message. This function never rejects, because one board being
+ * down must not end the search.
  */
-export async function searchAll(adapters: readonly SourceAdapter[], query: SearchQuery, signal: AbortSignal): Promise<SourceRun[]> {
-  return Promise.all(
-    adapters.map(async (adapter): Promise<SourceRun> => {
-      const now = Date.now();
-      try {
-        const health = await adapter.healthCheck();
-        if (health.state !== 'ready') return { source: adapter.id, cards: [], health };
-        const cards = await adapter.search(query, signal);
-        return { source: adapter.id, cards, health: { ...health, lastSuccessAt: now } };
-      } catch (e) {
-        const message = e instanceof Error ? e.message : 'This source could not be searched.';
-        return {
-          source: adapter.id,
-          cards: [],
-          health: { state: 'unavailable', message, lastCheckedAt: now },
-          error: message,
-        };
+export async function searchAll(
+  adapters: readonly SourceAdapter[],
+  query: SearchQuery,
+  signal: AbortSignal,
+  options: SearchAllOptions = {},
+): Promise<SourceRun[]> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const permits = Math.max(1, Math.floor(options.tabConcurrency ?? 1));
+  const runs = new Array<SourceRun>(adapters.length);
+
+  const settle = (index: number, run: SourceRun): void => {
+    runs[index] = run;
+    try {
+      options.onRun?.(run);
+    } catch {
+      /* a reporting callback must never fail a search */
+    }
+  };
+
+  const runOne = async (adapter: SourceAdapter, index: number): Promise<void> => {
+    const started = Date.now();
+    const base = { source: adapter.id, kind: adapter.kind, cards: [] as RawJobCard[] };
+    const fail = (outcome: RunOutcome, state: HealthState, message: string): void =>
+      settle(index, {
+        ...base,
+        health: { state, message, lastCheckedAt: Date.now() },
+        outcome,
+        error: message,
+        tookMs: Date.now() - started,
+      });
+
+    if (signal.aborted) {
+      fail('cancelled', 'unavailable', 'The search was stopped.');
+      return;
+    }
+    try {
+      const health = await adapter.healthCheck();
+      if (health.state !== 'ready') {
+        // Not an error: the source told us it cannot run, and its own message is the one worth showing.
+        settle(index, { ...base, health, outcome: 'skipped', tookMs: Date.now() - started });
+        return;
       }
-    }),
-  );
+      const result = await withTimeout(adapter.search(query, signal), timeoutMs);
+      if (!result.ok) {
+        fail('timeout', 'unavailable', `${adapter.name} did not answer in time.`);
+        return;
+      }
+      settle(index, {
+        ...base,
+        cards: result.value,
+        health: { ...health, lastSuccessAt: Date.now() },
+        outcome: 'ok',
+        tookMs: Date.now() - started,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'This source could not be searched.';
+      if (signal.aborted) fail('cancelled', 'unavailable', message);
+      else fail('error', 'unavailable', message);
+    }
+  };
+
+  const indexed = adapters.map((adapter, index) => ({ adapter, index }));
+  const fetchers = indexed.filter(x => x.adapter.kind !== 'tab');
+  const tabbed = indexed.filter(x => x.adapter.kind === 'tab');
+
+  // Fetch adapters: all at once. Tab adapters: a fixed number of workers draining a shared queue, so the tab
+  // ceiling holds however many tab adapters are enabled, and a cancelled search starts no further ones.
+  const queue = [...tabbed];
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const next = queue.shift();
+      if (!next) return;
+      if (signal.aborted) {
+        settle(next.index, {
+          source: next.adapter.id,
+          kind: next.adapter.kind,
+          cards: [],
+          health: { state: 'unavailable', message: 'The search was stopped.', lastCheckedAt: Date.now() },
+          outcome: 'cancelled',
+          error: 'The search was stopped.',
+          tookMs: 0,
+        });
+        continue;
+      }
+      await runOne(next.adapter, next.index);
+    }
+  };
+
+  await Promise.all([
+    ...fetchers.map(x => runOne(x.adapter, x.index)),
+    ...Array.from({ length: Math.min(permits, Math.max(tabbed.length, 1)) }, () => worker()),
+  ]);
+  return runs;
+}
+
+/** Totals for the status line: what was searched, what answered, what broke. */
+export function summariseRuns(runs: readonly SourceRun[]): {
+  cards: number;
+  ok: number;
+  failed: number;
+  skipped: number;
+  bySource: Record<string, number>;
+} {
+  const bySource: Record<string, number> = {};
+  let cards = 0,
+    ok = 0,
+    failed = 0,
+    skipped = 0;
+  for (const run of runs) {
+    bySource[run.source] = run.cards.length;
+    cards += run.cards.length;
+    if (run.outcome === 'ok') ok += 1;
+    else if (run.outcome === 'skipped') skipped += 1;
+    else failed += 1;
+  }
+  return { cards, ok, failed, skipped, bySource };
 }

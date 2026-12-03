@@ -188,6 +188,12 @@ export const outreachSettingsSchema = z.object({
   companyExclusions: z.array(z.string()).default([]),
   workMode: z.enum(['any', 'remote', 'hybrid', 'onsite']).default('any'),
   employmentType: z.enum(['any', 'internship', 'full-time']).default('any'),
+  /*
+   * Result pages to read per search title. One page was the old fixed behaviour and the whole discovery ceiling;
+   * more pages find more openings and cost one tab navigation each, competing with the description-ranking pass.
+   * Bounded at PAGE_CEILING: walking deep into a result list is slow and is the traffic pattern a board notices.
+   */
+  jobPages: z.number().int().min(1).max(5).default(3),
   // Qualifications to PRIORITISE (never exclude): job descriptions are scanned for these and matches rise to the top.
   specializations: z.array(z.string().max(40)).max(12).default([]),
   // True once the seeker has confirmed the list; until then it is pre-filled from their CV and LinkedIn profile.
@@ -231,6 +237,7 @@ export const defaultSettings: OutreachSettings = {
   companyExclusions: [],
   workMode: 'any',
   employmentType: 'any',
+  jobPages: 3,
   specializations: [],
   specializationsChosen: false,
   aiMode: 'template',
@@ -540,7 +547,9 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('testApi') }),
   z.object({ kind: z.literal('network'), action: z.literal('forget'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('askReferral'), url: z.string() }),
-  z.object({ kind: z.literal('network'), action: z.literal('findJobs') }),
+  // `includeSeen` is the person asking for jobs they have already been shown back in this run. Opt-in per search:
+  // a fresh search showing history by default is the behaviour this feature exists to remove.
+  z.object({ kind: z.literal('network'), action: z.literal('findJobs'), includeSeen: z.boolean().optional() }),
   z.object({ kind: z.literal('network'), action: z.literal('resume') }),
   z.object({ kind: z.literal('network'), action: z.literal('cancelJobSearch') }),
   z.object({

@@ -20,6 +20,12 @@
  *   events       - append-only outcome ledger
  *   notifications- what the person was told, and whether they have seen it
  *   audit        - local trace of significant changes
+ *   seenJobs     - discovery memory: one record per opening met, with when it was shown to the person
+ *
+ * Version 5 adds `seenJobs`. It is its own store rather than fields on `jobs` for two reasons. A row in `jobs`
+ * proves the worker retrieved a listing, not that the person ever saw it, and the two facts must stay separable or
+ * suppression starts hiding jobs nobody was shown. And existing `jobs` rows carry no evidence of having been
+ * presented, so an empty new store states that honestly instead of inviting a backfill that would invent history.
  */
 export interface Meta {
   id: string;
@@ -56,6 +62,7 @@ export interface Records {
   conversations: Keyed;
   actionItems: Keyed;
   opportunityNotes: Keyed;
+  seenJobs: Keyed;
 }
 export type Store = keyof Records;
 const stores: Store[] = [
@@ -78,6 +85,7 @@ const stores: Store[] = [
   'conversations',
   'actionItems',
   'opportunityNotes',
+  'seenJobs',
 ];
 export const DB_NAME = 'cold-contact';
 /**
@@ -85,11 +93,12 @@ export const DB_NAME = 'cold-contact';
  * 2 - the campaign layer.
  * 3 - the full entity set of specification 18.
  * 4 - opportunity-centred coordination: conversations, actionItems, opportunityNotes.
+ * 5 - discovery memory: seenJobs, so a repeat search can tell a new opening from one already shown.
  *
  * Upgrades only ever add stores. Nothing existing is rewritten or dropped, so an upgrade cannot lose the person's
  * saved people, answers or history, and rolling back to the previous build leaves their data readable.
  */
-export const DB_VERSION = 4;
+export const DB_VERSION = 5;
 let pending: Promise<IDBDatabase> | undefined;
 let resetGeneration = 0;
 let resettingData = false;

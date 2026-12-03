@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { functionWords, geoFor, normalizeCompany } from './targeting';
 import { EVIDENCE_DISCIPLINE_RULES, PLATFORM_LIMITS, RACE_FRAMEWORK, VOICE_DISCIPLINE_RULES, professionalJudgementBlock } from './race';
+import type { SeenSummary, SeenVerdict } from './domain/job-memory';
 
 /*
  * Job search and referral pipeline.
@@ -37,6 +38,12 @@ export interface FoundJob {
   why?: string | undefined;
   /** True when LinkedIn reports the job is no longer accepting applications. */
   closed?: boolean | undefined;
+  /**
+   * What discovery memory made of this listing. Only `new` and `possible-duplicate` reach the person's list, and the
+   * second is badged rather than hidden: on a job card's evidence a second real requisition is indistinguishable
+   * from a duplicate, and hiding it would cost a job the person would have applied for.
+   */
+  seen?: SeenVerdict | undefined;
 }
 export interface JobSearch {
   status: 'finding' | 'choosing' | 'working';
@@ -49,7 +56,17 @@ export interface JobSearch {
   ranking?: { done: number; total: number } | undefined;
   /** The person asked to choose now: ranking stops after the job in hand and the list is shown with what was ranked. */
   rankStop?: boolean | undefined;
+  /**
+   * What this run's results looked like against everything already shown. Present whenever discovery memory ran, so
+   * an empty list can say "all of these were already shown" instead of looking like a failed search.
+   */
+  seen?: SeenSummary | undefined;
+  /** The person asked for previously shown jobs back in this run. */
+  includeSeen?: boolean | undefined;
+  /** What was kept out, in the person's words. Capped: this travels in extension storage with the rest of the state. */
+  heldBack?: { title: string; company: string; why: string; verdict: SeenVerdict; url: string }[] | undefined;
 }
+export const HELD_BACK_SHOWN = 40;
 export type CompanySize = 'small' | 'mid' | 'large';
 export interface SearchPlan {
   forRoles: string;
@@ -228,11 +245,26 @@ export function fill(
 }
 
 /* ---------- jobs ---------- */
-export function jobsSearchUrl(term: string, location: string): string {
+/** How many results LinkedIn puts on one page of job search. The `start` offset counts in these. */
+export const LINKEDIN_PAGE_SIZE = 25;
+/**
+ * Pages to walk per search term, by default.
+ *
+ * Before this, one page per term was read and the rest of LinkedIn's results were never seen: six terms at
+ * twenty-five cards was the whole discovery ceiling, and `shortlist` then cut that to one job per company. The
+ * bound stays low because every extra page is another tab navigation competing with the description-ranking pass,
+ * and because walking deep into a result list is the traffic pattern a job board notices. A term whose next page
+ * returns nothing new costs one navigation and stops, so the ceiling is only paid where it buys something.
+ */
+export const MAX_PAGES_PER_TERM = 3;
+export const PAGE_CEILING = 5;
+export function jobsSearchUrl(term: string, location: string, page = 0): string {
   const url = new URL('https://www.linkedin.com/jobs/search-results/'),
     geo = geoFor(location);
   url.searchParams.set('keywords', geo || !location.trim() ? term : `${term} ${location.trim()}`);
   if (geo) url.searchParams.set('geoId', geo);
+  // Page 0 keeps the exact URL shape the extension has always used, so the first page is byte-identical to before.
+  if (page > 0) url.searchParams.set('start', String(page * LINKEDIN_PAGE_SIZE));
   return url.href;
 }
 /** How well a job fits the target roles, plus LinkedIn's own hint that the person has a way in ("3 connections work here"). */

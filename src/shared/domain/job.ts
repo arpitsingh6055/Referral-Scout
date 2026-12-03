@@ -73,6 +73,12 @@ export interface JobEvidence {
 export interface Job {
   id: string;
   sourceId: string;
+  /**
+   * The employer's own requisition number, where the source publishes one (Greenhouse returns `requisition_id`,
+   * Workday carries one on the posting detail). It identifies the vacancy inside that employer, not globally: two
+   * employers can both have a "REQ-1024", so it is only ever used together with the employer identity.
+   */
+  employerRequisitionId?: string;
   sourceName: string;
   canonicalUrl: string;
   /** Other boards carrying the same vacancy, kept so the preferred application route can be chosen. */
@@ -132,6 +138,16 @@ const TITLE_NOISE =
 
 export const normalizeTitle = (title: string): string => flatten(title).replace(TITLE_NOISE, ' ').replace(/\s+/g, ' ').trim();
 
+/**
+ * Just the city. Boards write places differently — "Bengaluru" against "Bengaluru, Karnataka, India" — so only
+ * the leading one or two words of the first comma-separated part count.
+ */
+export const cityKey = (location: string): string =>
+  flatten(location.split(',')[0] ?? '')
+    .split(' ')
+    .slice(0, 2)
+    .join(' ');
+
 /* ---------- deduplication ---------- */
 /**
  * One vacancy, however many boards carry it. The source's own id is exact and used when both sides came from that
@@ -145,23 +161,32 @@ export function dedupeKey(job: {
   location: string;
   source?: string;
   sourceJobId?: string;
+  employerRequisitionId?: string;
   canonicalUrl?: string;
   employmentType?: EmploymentType;
   descriptionHash?: string;
 }): string {
+  /*
+   * The employer's own requisition, scoped to the employer.
+   *
+   * This outranks the board's listing id because it is the one identifier that survives the vacancy being posted
+   * in several places: Greenhouse, the company's own careers page and a board syndicating from it all quote the
+   * same requisition while each inventing its own listing id. It is deliberately never used bare — requisition
+   * numbering is per-employer and "REQ-1024" at two companies is two different jobs — so the employer's canonical
+   * name is part of the key. A blank or implausibly short requisition is ignored rather than trusted.
+   */
+  const requisition = job.employerRequisitionId?.trim();
+  const employer = canonicalCompany(job.company);
+  if (requisition && requisition.length >= 2 && employer) return `req:${employer}:${requisition.toLowerCase()}`;
   if (job.sourceJobId && job.source) return `${job.source}:${job.sourceJobId}`;
   if (job.canonicalUrl) {
     const normalised = canonicalJobUrl(job.canonicalUrl);
     if (normalised) return `url:${normalised}`;
   }
-  // Boards write places differently — "Bengaluru" against "Bengaluru, Karnataka, India" — so only the city counts.
-  const place = flatten(job.location.split(',')[0] ?? '')
-    .split(' ')
-    .slice(0, 2)
-    .join(' ');
+  const place = cityKey(job.location);
   const type = job.employmentType && job.employmentType !== 'unknown' ? `|${job.employmentType}` : '';
   const hash = job.descriptionHash ? `|${job.descriptionHash.slice(0, 8)}` : '';
-  return `k:${canonicalCompany(job.company)}|${normalizeTitle(job.title)}|${place}${type}${hash}`;
+  return `k:${employer}|${normalizeTitle(job.title)}|${place}${type}${hash}`;
 }
 
 /** Strips the tracking that makes one job look like several different links. */
