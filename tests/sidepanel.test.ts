@@ -196,6 +196,7 @@ it('shows a live tracker while jobs are searched: the plan done, the title being
 it('when paused, Resume is the main action and the live tracker is hidden; while a search runs, Pause is offered even if sending is off', async () => {
   await open({
     paused: true,
+    outreachRiskAckAt: 1,
     status: 'Paused. Your saved people and progress are kept.',
     jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: Date.now() },
   });
@@ -688,4 +689,20 @@ it('routes all 5 LinkedIn HUD_ACTION_* messages from trustedSite and returns too
     expect(handled).toBe(true);
   });
   expect(spReply).toMatchObject({ ok: true, opened: false, needsToolbarClick: true });
+});
+
+it('offers the acknowledgement, not Resume, when outreach is paused for a risk never accepted', async () => {
+  /*
+   * Resume cannot clear this pause: the engine refuses to contact anyone without the acknowledgement and
+   * re-pauses on the next contact. Offering Resume here is a button that provably does nothing, which is what
+   * sent one person round the same loop until they gave up.
+   */
+  await open({
+    paused: true,
+    status: 'Outreach is paused until you accept that automated LinkedIn activity can get your account restricted.',
+    jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: Date.now() },
+  });
+  expect(byText('button.primary', 'Resume')).toBeFalsy();
+  const accept = byText('button.primary', 'Read and accept LinkedIn terms →');
+  expect(accept).toBeTruthy();
 });

@@ -34,7 +34,7 @@ import { buildSaved, buildReferrals, jobChooser, syncChosenFromExternal } from '
 import { buildPeople } from './people';
 import { buildActivity } from './activity';
 import { applyHome, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
-import { renderCampaignCard } from './side-panel/campaign-card';
+import { openWorkbench, renderCampaignCard } from './side-panel/campaign-card';
 import { computePanelHudState, createSidePanelHud, type PanelHudAction } from './side-panel/floating-hud';
 import type { CampaignView } from '../background/campaign';
 import {
@@ -331,10 +331,28 @@ function render(s: NetworkState): void {
     const extra: HTMLElement[] = [];
     if (s.paused) {
       const left = unfinished(s);
-      run.append(
-        node('p', left.length ? `Resume continues: ${left.join('; ')}.` : 'Nothing was left unfinished.', 'field-help'),
-        button('Resume', () => act({ kind: 'network', action: 'resume' }), 'btn primary block'),
-      );
+      /*
+       * Resume cannot clear an unacknowledged pause, so it must not be the button on offer.
+       *
+       * `processContact` refuses to touch LinkedIn until the risk acknowledgement exists, and resuming only
+       * un-pauses: the very next contact re-pauses with the same sentence. The person presses the one prominent
+       * control, nothing changes, and there is no way out of it from this panel. When the acknowledgement is
+       * missing the only action that leads anywhere is the one shown.
+       */
+      if (!s.outreachRiskAckAt)
+        run.append(
+          node(
+            'p',
+            'This one is not a pause you can resume: outreach stays off until you have read what automated LinkedIn activity risks for your account. It is asked once.',
+            'field-help',
+          ),
+          button('Read and accept LinkedIn terms →', async () => openWorkbench('setup'), 'btn primary block'),
+        );
+      else
+        run.append(
+          node('p', left.length ? `Resume continues: ${left.join('; ')}.` : 'Nothing was left unfinished.', 'field-help'),
+          button('Resume', () => act({ kind: 'network', action: 'resume' }), 'btn primary block'),
+        );
     } else if (search?.status === 'finding') {
       run.append(
         node(

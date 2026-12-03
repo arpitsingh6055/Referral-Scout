@@ -1,7 +1,7 @@
 /** First-run workspace: a guided setup, not a wall of settings. */
 import { ago, button, card, div, el, field, icon, input, pill, setFieldError, text, withActionFeedback } from '../dom';
 import { send, sendGmail, sendNetwork, sendWorkspace } from '../api';
-import { defaultSettings } from '../../../shared/network';
+import { defaultSettings, OUTREACH_RISK_DISCLOSURE } from '../../../shared/network';
 import { uploadCvForWorkbench } from '../cv-upload';
 import { guidedReviewWorkspace } from '../components/guided-review';
 import type { Ctx } from '../shell';
@@ -29,6 +29,7 @@ export function welcome(ctx: Ctx): HTMLElement {
     ]);
 
   const privacyConfirmed = w.usageConsentConfirmed ?? w.usageReporting;
+  const riskAccepted = !!w.outreachRiskAckAt;
   const linkedInReady = w.connections.linkedin;
   const cvReady = w.cv.hasText;
   const target = input(ctx.view.campaign?.targetRoles.join(', ') ?? w.profile.preferences.targetRoleFamilies.join(', '), {
@@ -74,15 +75,16 @@ export function welcome(ctx: Ctx): HTMLElement {
     ),
     step(
       '2',
-      'Connect LinkedIn and read your profile',
-      'Optional. Use your existing LinkedIn session now or later. LinkedIn does not permit automated activity, so outreach asks you to accept that risk once before anything is sent.',
-      linkedInReady,
+      'LinkedIn terms and your account',
+      'Read what automated activity risks for your LinkedIn account and accept it once. Nothing is sent until you do.',
+      riskAccepted,
     ),
-    step('3', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
-    step('4', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
+    step('3', 'Connect LinkedIn and read your profile', 'Optional. Use your existing LinkedIn session now or later.', linkedInReady),
+    step('4', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
+    step('5', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
   ]);
 
-  const profileCard = card('2. Your LinkedIn profile', {
+  const profileCard = card('3. Your LinkedIn profile', {
     sub: linkedInReady
       ? `${w.profile.identity.fullName || 'Your profile'} was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. Refresh it whenever your LinkedIn details change.`
       : 'Sign in to LinkedIn in this browser, then let Referral Scout read your own profile.',
@@ -158,7 +160,7 @@ export function welcome(ctx: Ctx): HTMLElement {
         cvFile.value = '';
       });
   });
-  const cvCard = card('3. Your CV & AI Review', {
+  const cvCard = card('4. Your CV & AI Review', {
     sub: 'The file is stored in this browser and organized step-by-step before anything enters your profile.',
     body: [
       div('inline', [
@@ -186,7 +188,7 @@ export function welcome(ctx: Ctx): HTMLElement {
   cvCard.dataset.hudTarget = 'cv-upload';
   cvFile.id = 'welcome-cv-file';
 
-  const campaignCard = card('4. What are you looking for?', {
+  const campaignCard = card('5. What are you looking for?', {
     sub: 'One clear target is enough to start. Add more role variations later from Mission settings.',
     body: [
       div('form-grid', [
@@ -367,6 +369,43 @@ export function welcome(ctx: Ctx): HTMLElement {
     ],
   });
 
+  /*
+   * The gate that actually blocks the product, moved into the sequence that promises to unblock it.
+   *
+   * Onboarding ran privacy, profile, CV, goal — and the acknowledgement that outreach refuses to run without was
+   * on the Mission screen, in neither the steps nor the cards. Someone could finish every step correctly and
+   * still hit a hard stop at the first send, which is exactly what happened. Mission keeps its copy of the card
+   * for anyone who skipped onboarding; both write the same flag and show the same words.
+   */
+  const riskCheck = input('', { type: 'checkbox', ...(riskAccepted ? { checked: true, disabled: true } : {}) });
+  const riskCard = card('2. LinkedIn terms and your account', {
+    sub: 'Read this before anything is sent on your behalf. It is asked once.',
+    body: [
+      div('inline', [pill(riskAccepted ? 'Accepted' : 'Action needed', riskAccepted ? 'green' : 'amber')]),
+      div(riskAccepted ? 'note' : 'note note-amber', [text('p', '', OUTREACH_RISK_DISCLOSURE)]),
+      riskAccepted
+        ? text('p', 'cell-muted', `Accepted ${new Date(w.outreachRiskAckAt!).toLocaleDateString()}. Outreach can run.`)
+        : el('label', { class: 'inline' }, [
+            riskCheck,
+            text('span', '', 'I understand LinkedIn may restrict my account, and I accept that risk.'),
+          ]),
+      ...(riskAccepted
+        ? []
+        : [
+            button('Accept and allow outreach', 'btn btn-primary', async () => {
+              if (!riskCheck.checked) {
+                ctx.fail('Tick the box to confirm you accept the risk to your LinkedIn account.');
+                riskCheck.focus();
+                return;
+              }
+              await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
+              ctx.inform('Noted. Outreach can now run.');
+              ctx.refresh();
+            }),
+          ]),
+    ],
+  });
+
   const next = card('What happens after setup?', {
     sub: 'You stay in control of the decisions that matter.',
     body: [
@@ -403,7 +442,7 @@ export function welcome(ctx: Ctx): HTMLElement {
       steps,
     ]),
     div('grid split-wide onboarding-columns', [
-      div('stack', [privacyCard, profileCard, cvCard, campaignCard]),
+      div('stack', [privacyCard, riskCard, profileCard, cvCard, campaignCard]),
       div('stack', [
         next,
         (() => {

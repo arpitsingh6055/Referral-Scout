@@ -1329,6 +1329,18 @@ export function registerNetworkMessages(): void {
             etaSeconds: 30,
           });
         }
+        if (req.action === 'resume') {
+          /*
+           * `start` has always refused without the acknowledgement and `resume` never did, so resuming reported
+           * success and the engine re-paused on the next contact with the same message. Refusing here says what
+           * is wrong once, instead of looking like a button that does nothing.
+           */
+          const before = await getNetwork();
+          if (!before.outreachRiskAckAt)
+            throw new Error(
+              'Outreach cannot resume until you accept that automated LinkedIn activity can get your account restricted. Open Mission in the dashboard, read it and accept.',
+            );
+        }
         if (req.action === 'resume')
           await updateNetwork(s => {
             // After a pause, exactly what was running comes back: sending only if it was on, with the same scope. Without a pause this is "Resume sending".

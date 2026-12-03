@@ -73,6 +73,9 @@ const seed = (patch: Partial<NetworkState> = {}) =>
     ...emptyNetwork(),
     profile: me as never,
     ownerVerifiedAt: Date.now(),
+    // A set-up account has accepted the outreach risk once; `start` and `resume` both refuse without it, and
+    // these tests are about pause/resume semantics rather than that gate. The gate has its own tests below.
+    outreachRiskAckAt: 1,
     settings: { ...defaultSettings, roles: ['Ops intern'] },
     ...patch,
   }));
@@ -676,4 +679,20 @@ it('routes multi-question founder screening threads through RACE thinking mode, 
   expect(draft.ok).toBe(true);
   expect(String(draft.text).length).toBeGreaterThan(1500);
   expect(draft.strategy).toContain('Answered all 5 founder questions');
+});
+
+it('resume refuses while the outreach risk is unacknowledged, instead of re-pausing a moment later', async () => {
+  await seed({ paused: true, outreachRiskAckAt: undefined as never });
+  const reply = await send({ action: 'resume' });
+  expect(reply).not.toBe('ignored');
+  expect((reply as { error?: string }).error ?? '').toMatch(/accept that automated LinkedIn activity/i);
+  // Still paused: a refused resume must not half-apply.
+  expect((await getNetwork()).paused).toBe(true);
+});
+
+it('resume works normally once the risk has been acknowledged', async () => {
+  await seed({ paused: true, resumeTo: { active: true, scope: 'all' }, outreachRiskAckAt: 1 });
+  const reply = await send({ action: 'resume' });
+  expect((reply as { error?: string }).error).toBeUndefined();
+  expect((await getNetwork()).paused).toBeUndefined();
 });
