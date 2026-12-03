@@ -12,6 +12,7 @@ import {
 } from '../shared/network';
 import { referralAsk, referralNote, referralPlan } from '../shared/referral';
 import { fill, type FoundJob, type JobSearch } from '../shared/jobsearch';
+import { seenLabels, seenSentence } from '../shared/domain/job-memory';
 import { canonicalCompany, canonicalJobUrl } from '../shared/domain/job';
 import { resolveJobApplyStatus, STRATEGY_ORDER_LABELS, type StrategyOrder } from '../shared/apply-status';
 import { node, link, button, act, kit, accordion, flags, ui, stateLabels, confirmPanelAction } from './core';
@@ -244,6 +245,58 @@ export function syncChosenFromExternal(
     }
   }
 }
+
+/* ---------- discovery memory: what was held back, and why ---------- */
+/** Re-runs the search with history included. Opt-in, one run at a time; it never becomes the default. */
+const includeSeenButton = (): HTMLElement =>
+  button(
+    'Search again including jobs you have seen',
+    () => act({ kind: 'network', action: 'findJobs', includeSeen: true }, 'Searching again, including jobs you have already been shown.'),
+    'btn sm ghost',
+  );
+
+/** The held-back listings, folded away. Shown rather than silently dropped, so suppression can be audited. */
+function heldBackPanel(search: JobSearch): HTMLElement | null {
+  const held = search.heldBack ?? [];
+  if (!held.length) return null;
+  const d = accordion(
+    'held-back',
+    `Previously shown: ${held.length} ${held.length === 1 ? 'opportunity' : 'opportunities'} not repeated here`,
+  );
+  for (const h of held) {
+    const row = node('p', '', 'field-help');
+    row.append(node('span', seenLabels[h.verdict], 'chip'), node('span', ` ${h.title} · ${h.company} — ${h.why} `));
+    row.append(link('View job ↗', h.url, 'job-open'));
+    d.body.append(row);
+  }
+  d.body.append(includeSeenButton());
+  return d.box;
+}
+
+/**
+ * UI state 2 of section 10: everything that matched has been judged before. Rendered in place of the chooser, which
+ * would otherwise show nothing at all and leave the person thinking the search broke.
+ */
+export function allSeenPanel(search: JobSearch): HTMLElement {
+  const card = node('section', '', 'card');
+  const summary = search.seen;
+  card.append(
+    node('p', 'Step 2 of 5 · nothing new', 'eyebrow'),
+    node('h2', 'No new opportunities this time', 'card-title'),
+    node('p', summary ? seenSentence(summary, 0) : 'Everything this search found has already been shown to you.', 'card-sub'),
+    node(
+      'p',
+      'Your discovery history is kept, so nothing has been lost. Widen your target roles or location in Settings, or look back over what was found before.',
+      'field-help',
+    ),
+  );
+  const held = heldBackPanel(search);
+  if (held) card.append(held);
+  else card.append(includeSeenButton());
+  card.append(button('Close this list', () => act({ kind: 'network', action: 'cancelJobSearch' }, 'List closed.'), 'btn sm ghost'));
+  return card;
+}
+
 export function jobChooser(search: JobSearch): HTMLElement {
   const card = node('section', '', 'card'),
     list = node('div', '', 'job-list');
@@ -277,13 +330,18 @@ export function jobChooser(search: JobSearch): HTMLElement {
   const caution = node('p', '', 'callout');
   card.append(
     node('p', 'Step 2 of 5 · your turn', 'eyebrow'),
-    node('h2', 'Shortlist your jobs', 'card-title'),
+    node(
+      'h2',
+      search.seen && !search.seen.includeSeen && search.seen.suppressed ? 'New opportunities' : 'Shortlist your jobs',
+      'card-title',
+    ),
     node(
       'p',
       'One job per company, best match first. Keep the ones you want to pursue for referrals and applying; skip the rest.',
       'card-sub',
     ),
   );
+  if (search.seen) card.append(node('p', seenSentence(search.seen, search.found.length), 'callout'));
   const triageBar = node('div', '', 'triage-bar');
   triageBar.append(
     button(
@@ -339,6 +397,10 @@ export function jobChooser(search: JobSearch): HTMLElement {
       );
     // The reason behind the ranking, so it can be checked rather than taken on trust.
     if (job.prioritized && job.why) text.append(node('span', job.why, 'muted small'));
+    // Flagged rather than hidden: on a job card's evidence a second real requisition at one employer is
+    // indistinguishable from a duplicate, and the person is the one who can tell them apart.
+    if (job.seen === 'possible-duplicate')
+      text.append(node('span', `${seenLabels['possible-duplicate']} — check it is not one you have already seen`, 'badge review'));
     if (job.insight) text.append(node('span', job.insight, 'badge connected'));
     if (job.promoted) text.append(node('span', 'Promoted by the employer', 'badge'));
     row.append(box, text, link('View job ↗', job.url, 'job-open'));
@@ -369,6 +431,8 @@ export function jobChooser(search: JobSearch): HTMLElement {
     for (const x of search.dropped) d.append(node('p', `${x.title} · ${x.company}: ${x.why}`, 'field-help'));
     card.append(d);
   }
+  const held = heldBackPanel(search);
+  if (held) card.append(held);
   card.append(
     list,
     per,
@@ -401,6 +465,8 @@ export function buildReferrals(s: NetworkState): HTMLElement {
     );
   const choosing = !!search && search.status !== 'finding' && search.found.length > 0;
   if (choosing) panel.append(jobChooser(search!));
+  // Nothing new, but something was held back: say so. An empty panel here is what makes suppression look like a bug.
+  else if (search && search.status === 'choosing' && (search.seen?.suppressed ?? 0) > 0) panel.append(allSeenPanel(search));
   // While companies are being chosen, everything already in progress is folded away below the list.
   const rest =
       choosing && jobs.length ? accordion('progress', `Already in progress: ${jobs.length} ${jobs.length === 1 ? 'job' : 'jobs'}`) : null,

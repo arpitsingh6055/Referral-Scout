@@ -27,6 +27,7 @@ import { canonicalCompany, type Company, type Job } from '../domain/job';
 import { emptyProfile, touch, type CandidateProfile } from '../domain/profile';
 import type { Contact, OutreachTask } from '../domain/outreach';
 import type { ActionItem, Conversation, OpportunityNote } from '../domain/opportunity';
+import type { SeenJob } from '../domain/job-memory';
 import type { AIContext, AuditEvent, GmailThread, Notification } from '../domain/system';
 
 type CampaignStore = Extract<
@@ -48,6 +49,7 @@ type CampaignStore = Extract<
   | 'conversations'
   | 'actionItems'
   | 'opportunityNotes'
+  | 'seenJobs'
 >;
 
 /** Read, change and save one record in a single transaction. Returning undefined from `fn` leaves it untouched. */
@@ -296,6 +298,17 @@ export const changeActionItem = (id: string, fn: (a: ActionItem | undefined) => 
 
 export const allOpportunityNotes = (): Promise<OpportunityNote[]> => list<OpportunityNote>('opportunityNotes');
 export const saveOpportunityNote = (n: OpportunityNote): Promise<void> => save('opportunityNotes', n);
+
+/* ---------- discovery memory (v5) ---------- */
+/**
+ * Every opening the extension has met. Read once per search to build the lookup index; written a record at a time
+ * so a service-worker death mid-write cannot corrupt the history of what the person has already been shown.
+ */
+export const allSeenJobs = (): Promise<SeenJob[]> => list<SeenJob>('seenJobs');
+export const getSeenJob = (id: string): Promise<SeenJob | undefined> => one<SeenJob>('seenJobs', id);
+export const saveSeenJobs = (s: readonly SeenJob[]): Promise<void> => putMany('seenJobs', s);
+export const changeSeenJob = (id: string, fn: (s: SeenJob | undefined) => SeenJob | undefined): Promise<SeenJob | undefined> =>
+  change<SeenJob>('seenJobs', id, fn);
 
 export async function outreachForOpportunity(jobId: string): Promise<OutreachTask[]> {
   return (await allOutreach()).filter(t => t.jobId === jobId);

@@ -11,7 +11,7 @@
  * search instead of pretending to be connected.
  */
 
-import { jobsSearchUrl } from '../../shared/jobsearch';
+import { jobsSearchUrl, MAX_PAGES_PER_TERM, PAGE_CEILING } from '../../shared/jobsearch';
 import { normalizeTitle, type Availability, type Job } from '../../shared/domain/job';
 import {
   hashText,
@@ -51,6 +51,7 @@ export function toJob(
   const job: Job = {
     id: `job:${source}:${card.sourceJobId ?? hashText(card.url)}`,
     sourceId: card.sourceJobId ?? hashText(card.url),
+    ...(card.employerRequisitionId ? { employerRequisitionId: card.employerRequisitionId } : {}),
     sourceName,
     canonicalUrl: card.url,
     alternateUrls: [],
@@ -118,16 +119,62 @@ export const linkedinAdapter = (
 ): SourceAdapter => ({
   id: 'linkedin',
   name: 'LinkedIn Jobs',
+  // The search runs in a rendered page in the person's own signed-in session, so it costs a worker tab and must be
+  // queued rather than run alongside other tab sources.
+  kind: 'tab',
+  tabCost: 1,
   hosts: ['https://www.linkedin.com/*'],
+  /**
+   * Walks each term's result pages until a page adds nothing, the page bound is reached, or the caller's limit is
+   * met. Three stop conditions rather than one, because LinkedIn answers an exhausted offset in more than one way:
+   * an empty list, and a repeat of the page already read. Identity is the listing id where there is one, so a card
+   * reached through a different tracking URL is still recognised as already held.
+   */
   async search(query, signal) {
     const cards: RawJobCard[] = [];
     const seen = new Set<string>();
+    const pages = Math.max(1, Math.min(query.maxPages ?? MAX_PAGES_PER_TERM, PAGE_CEILING));
+    const keyOf = (card: RawJobCard): string => card.sourceJobId ?? card.url;
+    /** The set of listings a page held, order-independent, used only to recognise the same page served twice. */
+    const signatureOf = (batch: readonly RawJobCard[]): string => [...batch.map(keyOf)].sort().join('|');
+
     for (const term of query.terms.slice(0, 6)) {
-      signal.throwIfAborted();
-      for (const card of await collect(jobsSearchUrl(term, query.location), query, signal)) {
-        if (seen.has(card.url)) continue;
-        seen.add(card.url);
-        cards.push(card);
+      /*
+       * Exhaustion is judged per term against the previous page of that same term, never against the global set of
+       * everything found so far. The parallel titles a plan generates overlap heavily by design — "product intern"
+       * and "product operations intern" return many of the same listings — so a term whose first page is entirely
+       * jobs another term already found is a normal overlap, not the end of its results. Stopping there would have
+       * left page two of almost every term unread and made pagination worthless.
+       */
+      let previous = '';
+      for (let page = 0; page < pages; page++) {
+        signal.throwIfAborted();
+        /*
+         * A page that fails must not throw away the pages that succeeded.
+         *
+         * The rule is: if nothing at all has been collected yet, the failure is the search's failure and has to
+         * reach the caller, which is how an account-level problem such as a verification demand still surfaces.
+         * Once there is something in hand, a failed page ends that term quietly and the results already read are
+         * returned. A search that found forty listings and then lost a page should present the forty.
+         */
+        let batch: RawJobCard[];
+        try {
+          batch = await collect(jobsSearchUrl(term, query.location, page), query, signal);
+        } catch (error) {
+          if (signal.aborted || !cards.length) throw error;
+          break;
+        }
+        if (!batch.length) break; // no results at this depth: this term is finished
+        const signature = signatureOf(batch);
+        if (signature === previous) break; // LinkedIn served the same page again; there is nothing deeper
+        previous = signature;
+        for (const card of batch) {
+          const key = keyOf(card);
+          if (seen.has(key)) continue;
+          seen.add(key);
+          cards.push(card);
+        }
+        if (query.limit && cards.length >= query.limit) break;
       }
       if (query.limit && cards.length >= query.limit) break;
     }
@@ -158,6 +205,9 @@ function placeholder(id: SourceId, name: string, hosts: string[]): SourceAdapter
   return {
     id,
     name,
+    // Declared as the kind it would be once connected, so enabling one needs no change to the orchestrator.
+    kind: 'tab',
+    tabCost: 1,
     hosts,
     async search() {
       throw new Error(`${name} discovery is not connected yet.`);
@@ -193,6 +243,9 @@ export const wellfoundAdapter = (): SourceAdapter => placeholder('wellfound', 'W
 export const userUrlAdapter = (): SourceAdapter => ({
   id: 'user-url',
   name: 'Job you added',
+  // Reads only the one page the person supplied, through the same tab machinery.
+  kind: 'tab',
+  tabCost: 1,
   hosts: [],
   async search() {
     return [];

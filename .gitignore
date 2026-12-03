@@ -43,3 +43,7 @@ eval/results/traces/
 Claude outputs/
 _rs_transfer_old/
 CLAUDE.md
+
+# runtime verification artefacts (see scripts/runtime-check.mjs)
+runtime-dist/
+runtime-transcript.json

@@ -22,8 +22,10 @@ beforeEach(async () => {
   await clearDatabase().catch(() => undefined);
 });
 
-it('upgrades IndexedDB to v4 with conversations, actionItems, and opportunityNotes stores', async () => {
-  expect(DB_VERSION).toBe(4);
+it('keeps the v4 coordination stores after later upgrades', async () => {
+  // The version moves as stores are added; what must not change is that an upgrade only ever adds. These three
+  // arrived in v4 and an existing user's records live in them, so a later version still has to carry them.
+  expect(DB_VERSION).toBeGreaterThanOrEqual(4);
   const db = await openDatabase();
   expect(db.objectStoreNames.contains('conversations')).toBe(true);
   expect(db.objectStoreNames.contains('actionItems')).toBe(true);

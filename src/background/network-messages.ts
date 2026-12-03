@@ -64,6 +64,7 @@ import { saveCvFile, CV_FILE_KEY, PROFILE_KEY } from './apply';
 import { clearAllLocalData } from './reset';
 import { activeCampaign, allTasks, changeCampaign, changeTask, getProfile } from '../shared/persistence/campaign-store';
 import { clearProgressTask, publishProgressTask } from '../shared/progress-store';
+import { LINKEDIN, markInteraction } from './job-memory';
 
 const authorization = z.object({ kind: z.literal('network.authorize'), id: z.uuid(), claim: z.boolean() });
 
@@ -1308,8 +1309,14 @@ export function registerNetworkMessages(): void {
             throw new Error('Your LinkedIn job search is already running. Check Activity or Jobs for progress.');
           await updateNetwork(s => ({
             ...s,
-            jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: Date.now() },
-            status: 'Starting your job search…',
+            jobSearch: {
+              status: 'finding',
+              cursor: 0,
+              found: [],
+              startedAt: Date.now(),
+              ...(req.includeSeen ? { includeSeen: true } : {}),
+            },
+            status: req.includeSeen ? 'Starting your job search, including jobs you have already been shown…' : 'Starting your job search…',
           }));
           void publishProgressTask({
             id: 'job_search',
@@ -1380,6 +1387,16 @@ export function registerNetworkMessages(): void {
             s.status = `${chosen.length} ${chosen.length === 1 ? 'company' : 'companies'} chosen. Finding who can refer you, one company at a time.`;
             return s;
           });
+        // State E, for the history view only. Suppression already happened when these jobs were presented, so a
+        // failure here loses a badge and never resurrects a job or hides one.
+        if (req.action === 'pickJobs') {
+          const picked = (current.jobSearch?.found ?? []).filter(j => req.ids.includes(j.id));
+          for (const j of picked)
+            await markInteraction(
+              { company: j.company, title: j.title, location: j.location, source: LINKEDIN, sourceJobId: j.id, url: j.url },
+              'pursued',
+            ).catch(() => undefined);
+        }
         if (req.action === 'referralDecision')
           await updateNetwork(s => {
             const job = s.referralJobs?.find(j => j.url === req.url);

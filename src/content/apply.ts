@@ -13,6 +13,16 @@ import { limitsFromText } from '../shared/limits';
 import { matchOption } from '../shared/normalize';
 import { atsSelectors } from '../shared/selectors.config';
 import { updatePageHud, type PageHudPayload } from './floating-hud';
+import { readJobPosting, readJobPostings } from '../shared/domain/job-posting-ld';
+
+/**
+ * JSON-LD descriptions are HTML. In a content script a real parser is available and handles entities and block
+ * breaks properly; the reader falls back to tag-stripping when it is not, so it stays usable outside a page.
+ */
+const htmlToPlainText = (html: string): string =>
+  typeof DOMParser === 'function'
+    ? (new DOMParser().parseFromString(html, 'text/html').body?.textContent ?? '')
+    : html.replace(/<[^>]+>/g, ' ');
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | HTMLElement;
 interface Entry {
@@ -575,24 +585,9 @@ function jobText(doc: Document, form: Element): string {
     const t = clean(copy.textContent);
     if (t.length > 80) parts.push(`APPLICATION WINDOW: ${t.slice(0, 6000)}`);
   }
-  for (const s of doc.querySelectorAll('script[type="application/ld+json"]')) {
-    try {
-      const data = JSON.parse(s.textContent ?? '') as unknown;
-      const list = (Array.isArray(data) ? data : [data]) as Record<string, unknown>[];
-      for (const d of list.flatMap(x => (Array.isArray(x?.['@graph']) ? (x['@graph'] as Record<string, unknown>[]) : [x])))
-        if (d && d['@type'] === 'JobPosting') {
-          const org = d['hiringOrganization'] as { name?: string } | undefined;
-          const rawDescription = String(d['description'] ?? '');
-          const descriptionText =
-            typeof DOMParser === 'function'
-              ? (new DOMParser().parseFromString(rawDescription, 'text/html').body?.textContent ?? '')
-              : rawDescription.replace(/<[^>]+>/g, ' ');
-          parts.push(`TITLE: ${String(d['title'] ?? '')}`, `COMPANY: ${org?.name ?? ''}`, `DESCRIPTION: ${clean(descriptionText)}`);
-        }
-    } catch {
-      /* not JSON */
-    }
-  }
+  // One shared reader for schema.org JobPosting, so this and `jobMeta()` below cannot drift apart.
+  for (const posting of readJobPostings(doc, htmlToPlainText))
+    parts.push(`TITLE: ${posting.title ?? ''}`, `COMPANY: ${posting.company ?? ''}`, `DESCRIPTION: ${clean(posting.description ?? '')}`);
   if (!parts.some(p => p.startsWith('DESCRIPTION'))) {
     const linkedin = doc.querySelector(
       '[componentkey^="JobDetails_AboutTheJob_"], .jobs-description__content, .jobs-box__html-content, #job-details, .jobs-description',
@@ -2005,20 +2000,11 @@ function create(): ApplyApi {
         company = '',
         location = '',
         companyUrl = '';
-      for (const sc of doc.querySelectorAll('script[type="application/ld+json"]')) {
-        try {
-          const data = JSON.parse(sc.textContent ?? '') as unknown;
-          const list = (Array.isArray(data) ? data : [data]) as Record<string, unknown>[];
-          for (const d of list.flatMap(x => (Array.isArray(x?.['@graph']) ? (x['@graph'] as Record<string, unknown>[]) : [x])))
-            if (d?.['@type'] === 'JobPosting') {
-              title ||= clean(String(d['title'] ?? ''));
-              company ||= clean(String((d['hiringOrganization'] as { name?: string } | undefined)?.name ?? ''));
-              const place = (d['jobLocation'] as { address?: { addressLocality?: string } } | undefined)?.address?.addressLocality;
-              location ||= clean(place ?? '');
-            }
-        } catch {
-          /* not JSON */
-        }
+      const posting = readJobPosting(doc, htmlToPlainText);
+      if (posting) {
+        title ||= clean(posting.title ?? '');
+        company ||= clean(posting.company ?? '');
+        location ||= clean(posting.locality ?? posting.location ?? '');
       }
       if (/(^|\.)linkedin\.com$/.test(window.location.hostname) || / \| LinkedIn$/.test(doc.title)) {
         // "Management Intern | QuickFlo | LinkedIn" and the Easy Apply window's "Apply to QuickFlo".

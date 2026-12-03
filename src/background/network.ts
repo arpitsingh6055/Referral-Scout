@@ -46,12 +46,14 @@ import {
   companyPlanPrompt,
   fallbackTitles,
   fill,
-  jobsSearchUrl,
   planFromReply,
   planPrompt,
   rulesPlan,
   scoreJob,
   shortlist,
+  HELD_BACK_SHOWN,
+  MAX_PAGES_PER_TERM,
+  PAGE_CEILING,
   PRETICKED,
   rankPrompt,
   rankFromReply,
@@ -80,6 +82,9 @@ import { PLATFORM_LIMITS } from '../shared/race';
 import { rankBatchesFor, perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
 import { publishActiveMission } from '../shared/progress-store';
+import { hashText, registry, searchAll, type Health, type RawJobCard, type SourceRun } from '../connectors/job-sources';
+import { workerCeiling } from './memory-governor';
+import { loadSeenIndex, markPresented, markReposts, triageFound } from './job-memory';
 
 /** Saved settings with defaults filled in. Templates are the default for the first note; v0.10.0 briefly defaulted to ChatGPT, so existing installs are moved back once. A later choice is kept. */
 function settingsOf(s: NetworkState): NonNullable<NetworkState['settings']> {
@@ -619,6 +624,89 @@ async function saveDescriptions(cache: DescCache): Promise<void> {
     .slice(0, DESC_KEEP);
   await write(DESC_CACHE, Object.fromEntries(fresh));
 }
+/* ---------- LinkedIn as a registered source adapter ---------- */
+/**
+ * The production LinkedIn search, behind the source-adapter contract.
+ *
+ * It used to sit here as a direct `networkTab` + `networkCommand` pair, with the adapter layer in
+ * `connectors/job-sources` fully written, tested, and called from nowhere but its own test file. Two
+ * implementations of one job is how they drift: the adapter grew pagination and a health model that the product
+ * never got. This is now the only path, so a second source is a registry entry rather than a second engine.
+ *
+ * `collect` is the one piece that cannot live in the connector layer: it needs the work window and the content
+ * script. It loads one result page and reads its cards. Everything above it — which terms, how many pages, when a
+ * term is exhausted, how duplicates are dropped — belongs to the adapter and is testable without a browser.
+ */
+const collectLinkedinCards = (
+  onPage: (page: number, count: number) => Promise<unknown> | void,
+): ((url: string, query: unknown, signal: AbortSignal) => Promise<RawJobCard[]>) => {
+  let page = 0;
+  return async (url, _query, signal) => {
+    void _query;
+    const tab = await networkTab(url, signal);
+    const rows = z.array(jobRowSchema).parse(await networkCommand(tab, { action: 'jobs' }, signal));
+    await onPage(page++, rows.length);
+    return rows.map(r => ({
+      sourceJobId: r.id,
+      title: r.title,
+      company: r.company,
+      location: r.location,
+      url: `https://www.linkedin.com/jobs/view/${r.id}/`,
+      snippet: r.insight,
+      // `extra` is the contract's place for a board's own flags. The promoted flag drives `PROMOTED_PENALTY`
+      // downstream, so it has to survive the round trip through the canonical card shape.
+      ...(r.promoted ? { extra: { promoted: 'true' } } : {}),
+    }));
+  };
+};
+
+/**
+ * LinkedIn reports ready without a probe of its own. A sign-in check would cost a tab navigation on every search
+ * to learn what the search itself reveals a moment later, and an unnecessary page load is exactly the traffic this
+ * extension is careful about. A real failure surfaces as the run's own error instead.
+ */
+const linkedinHealth = async (): Promise<Health> => ({
+  state: 'ready',
+  message: 'Searching LinkedIn in your own signed-in session.',
+  lastCheckedAt: Date.now(),
+});
+
+/** A card as the adapter returns it, back in the shape the existing ranking and shortlist pipeline expects. */
+const cardToFound = (card: RawJobCard, term: string, roles: string[], terms: string[]): FoundJob => {
+  const promoted = card.extra?.promoted === 'true';
+  const insight = card.snippet ?? '';
+  return {
+    id: card.sourceJobId ?? hashText(card.url),
+    url: card.url,
+    title: card.title,
+    company: card.company,
+    location: card.location ?? '',
+    insight,
+    term,
+    picked: false,
+    ...(promoted ? { promoted } : {}),
+    score: scoreJob({ title: card.title, insight, ...(promoted ? { promoted } : {}) }, roles, terms),
+  };
+};
+
+/** How many pages to walk per term: the person's setting if they have one, clamped to the hard ceiling. */
+const pagesPerTerm = (s: NetworkState): number => {
+  const wanted = s.settings?.jobPages;
+  if (typeof wanted !== 'number' || !Number.isFinite(wanted)) return MAX_PAGES_PER_TERM;
+  return Math.max(1, Math.min(Math.round(wanted), PAGE_CEILING));
+};
+
+/**
+ * Description hashes for listings already read, so identity resolution can tell a reposted opening from a fresh one
+ * and spot a description that has changed. Only listings whose page has actually been read have one; a job card
+ * carries no description, so most candidates arrive without a hash and are matched on the stronger signals instead.
+ */
+const hashesFrom = (cache: DescCache): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [id, entry] of Object.entries(cache)) if (entry?.text) out[id] = hashText(entry.text);
+  return out;
+};
+
 async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void> {
   const roles = s.settings?.roles?.length ? s.settings.roles : [s.target],
     search = s.jobSearch!;
@@ -663,7 +751,33 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
   }
   const term = s.plan.terms[search.cursor];
   if (term === undefined) {
-    const list = shortlist(search.found, [], s.referralJobs ?? []);
+    /*
+     * Discovery memory, before ranking rather than after.
+     *
+     * This is the fix for repeat exposure. Until now the only history consulted here was `referralJobs` — the jobs
+     * the person ticked — so a job they looked at and walked away from had nothing recording that it had ever been
+     * shown, and came back in every later search. `triageFound` checks what was actually presented.
+     *
+     * It runs before the ranking pass on purpose: reading and scoring a job description costs a page load and a
+     * ChatGPT call, and spending either on a job about to be hidden is waste the person pays for in time.
+     *
+     * `referralJobs` stays in the `shortlist` call below. It answers a different question — which companies are
+     * already being worked — and removing it would resurrect jobs already in the referral pipeline.
+     */
+    const descCacheForMemory: DescCache = (await read<DescCache>(DESC_CACHE)) ?? {};
+    const seenIndex = await loadSeenIndex();
+    const memory = triageFound(search.found, seenIndex, {
+      ...(search.includeSeen ? { includeSeen: true } : {}),
+      descriptionHashes: hashesFrom(descCacheForMemory),
+    });
+    for (const job of memory.fresh) {
+      const verdict = memory.verdicts[job.id];
+      if (verdict === 'possible-duplicate') job.seen = verdict;
+      else delete job.seen;
+    }
+    const list = shortlist(memory.fresh, [], s.referralJobs ?? []);
+    // A repost that was held back still has its history brought forward, so it is never counted as a first sighting.
+    await markReposts(memory.held).catch(() => undefined);
     // The seeker's own choice wins; until they make one, use what their full profile and CV say they hold.
     const chosenSpecs = s.settings?.specializations ?? [];
     const specs =
@@ -849,6 +963,14 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       if (!j || j.status !== 'finding') return c;
       j.found = kept;
       j.dropped = list.filter(x => drop.has(x.id)).map(x => ({ title: x.title, company: x.company, why: drop.get(x.id)! }));
+      j.seen = memory.summary;
+      j.heldBack = memory.held.slice(0, HELD_BACK_SHOWN).map(h => ({
+        title: h.job.title,
+        company: h.job.company,
+        why: h.classification.reason,
+        verdict: h.classification.verdict,
+        url: h.job.url,
+      }));
       j.status = 'choosing';
       delete j.ranking;
       delete j.rankStop;
@@ -864,36 +986,87 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
           : closedNote;
       const prioritizedCount = kept.filter(x => x.prioritized).length;
       const priorityNote = prioritizedCount ? ` ${prioritizedCount} fit your qualification and are at the top.` : '';
+      const heldCount = memory.summary.suppressed;
+      // When a search finds only jobs the person has already judged, saying "nothing found" would be a lie that
+      // reads as a broken search. The count is what makes the empty list make sense.
+      const seenNote = heldCount
+        ? ` ${heldCount} ${heldCount === 1 ? 'was' : 'were'} already shown to you and ${heldCount === 1 ? 'is' : 'are'} not repeated here.`
+        : '';
       c.status = j.found.length
-        ? `Jobs found at ${j.found.length} companies.${checked}${priorityNote} Open Jobs and confirm which ones to pursue.`
-        : 'No matching jobs were found. Try other target roles or a wider location in Settings.';
+        ? `${j.found.length} new ${j.found.length === 1 ? 'opportunity' : 'opportunities'} at ${j.found.length === 1 ? 'a company' : 'separate companies'}.${seenNote}${checked}${priorityNote} Open Jobs and confirm which ones to pursue.`
+        : heldCount
+          ? `No new opportunities this time.${seenNote} Open Jobs to review what was found before, or widen your target roles or location in Settings.`
+          : 'No matching jobs were found. Try other target roles or a wider location in Settings.';
       return c;
     });
+    /*
+     * The one moment a listing becomes "presented" (State C): it is in the list the person was asked to choose from.
+     *
+     * Deliberately after the list is published, not before. A service worker that dies in the gap means a job is
+     * offered twice, which costs a glance; recording first and dying before publishing would hide a job the person
+     * never saw, which costs them the job. Replaying the same run id is a no-op, so the retry that follows a death
+     * mid-write cannot double-count. Nothing is recorded while scraping, so an interrupted search marks nothing.
+     */
+    await markPresented(kept, String(search.startedAt), { descriptionHashes: hashesFrom(descCacheForMemory) }).catch(() => undefined);
     return;
   }
+  const pages = pagesPerTerm(s);
   await note(s, `Searching LinkedIn jobs for “${term}” (${search.cursor + 1} of ${s.plan.terms.length})…`);
-  let rows: z.infer<typeof jobRowSchema>[] = [];
+  /*
+   * One term per engine tick, through the adapter registry.
+   *
+   * The tick model is kept deliberately: `cursor` is persisted, so a service worker that dies mid-search resumes
+   * at the term it was on rather than starting the whole search again. The adapter is therefore handed a
+   * single-term query and walks that term's pages, instead of being asked to loop every term in one call.
+   */
+  const adapters = registry({
+    collectLinkedin: collectLinkedinCards(async (page, count) => {
+      if (page > 0) await note(s, `“${term}”: reading page ${page + 1} of up to ${pages} (${count} more listings)…`);
+    }),
+    linkedinHealth,
+    enabled: ['linkedin'],
+  });
+  // Tab sources queue behind the live worker ceiling, which is recomputed from free memory. One source today, but
+  // the limit is what makes adding a second one safe rather than a cause of tab thrashing.
+  const ceiling = await workerCeiling(0).catch(() => 1);
+  let runs: SourceRun[] = [];
   try {
-    const tab = await networkTab(jobsSearchUrl(term, s.location), signal);
-    rows = z.array(jobRowSchema).parse(await networkCommand(tab, { action: 'jobs' }, signal));
+    runs = await searchAll(adapters, { terms: [term], location: s.location, maxPages: pages }, signal, {
+      tabConcurrency: Math.max(1, ceiling),
+    });
   } catch (error) {
-    const m = error instanceof Error ? error.message : String(error);
-    if (signal.aborted || ACCOUNT_LEVEL.test(m)) throw error;
+    if (signal.aborted) throw error;
+    runs = [];
   }
+  const linkedin = runs.find(r => r.source === 'linkedin');
+  /*
+   * `searchAll` turns a thrown adapter into a failed run so one source cannot end a search. Two failures still
+   * have to escape: an aborted search, and an account-level problem such as LinkedIn demanding verification, which
+   * no amount of retrying other terms will fix and which the person has to be told about.
+   */
+  if (linkedin?.error) {
+    if (signal.aborted) throw new Error(linkedin.error);
+    if (ACCOUNT_LEVEL.test(linkedin.error)) throw new Error(linkedin.error);
+  }
+  const cards = linkedin?.cards ?? [];
+  const failure = linkedin && linkedin.outcome !== 'ok' ? linkedin : undefined;
   await updateNetwork(c => {
     const j = c.jobSearch;
     if (!j || j.status !== 'finding') return c;
-    for (const r of rows)
-      if (!j.found.some(f => f.id === r.id))
-        j.found.push({
-          ...r,
-          url: `https://www.linkedin.com/jobs/view/${r.id}/`,
-          term,
-          picked: false,
-          score: scoreJob(r, roles, c.plan?.terms ?? []),
-        });
+    const terms = c.plan?.terms ?? [];
+    let added = 0;
+    for (const card of cards) {
+      const found = cardToFound(card, term, roles, terms);
+      if (j.found.some(f => f.id === found.id)) continue;
+      j.found.push(found);
+      added++;
+    }
     j.cursor++;
-    c.status = `“${term}”: ${rows.length} ${rows.length === 1 ? 'job' : 'jobs'} read.`;
+    // An empty result and a broken source read the same in a count, so the failure is named rather than implied.
+    c.status = failure
+      ? `“${term}” could not be read: ${failure.health.message} Moving on to the next title.`
+      : `“${term}”: ${cards.length} ${cards.length === 1 ? 'listing' : 'listings'} read` +
+        `${added === cards.length ? '' : `, ${added} new`}.`;
     return c;
   });
 }
