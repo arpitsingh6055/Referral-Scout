@@ -1,0 +1,136 @@
+{
+  "finalMessage": "The site will not move on: Please enter a valid 10-digit phone number without spaces. Fix it on the page, then press Next step.",
+  "finalStage": "review",
+  "finishedAt": 1796155916219,
+  "initialUrl": "http://127.0.0.1:62934/fixtures/validation-errors",
+  "runId": "run-mx54uu7s-nhzef",
+  "startedAt": 1796155915384,
+  "steps": [
+    {
+      "actions": [
+        {
+          "frame": 0,
+          "kind": "next",
+          "result": {
+            "clicked": "Next"
+          }
+        },
+        {
+          "fieldKind": "tel",
+          "frame": 0,
+          "id": "rs934gl3",
+          "intendedValue": "9876543210",
+          "kind": "fill",
+          "label": "Phone number",
+          "result": {
+            "id": "rs934gl3",
+            "ok": true
+          }
+        },
+        {
+          "frame": 0,
+          "kind": "next",
+          "postErrors": [
+            {
+              "label": "Phone number *",
+              "message": "Please enter a valid 10-digit phone number without spaces."
+            }
+          ],
+          "result": {
+            "clicked": "Next"
+          }
+        }
+      ],
+      "attempt": 1,
+      "frameTree": [
+        {
+          "actionsCount": 0,
+          "captcha": false,
+          "controlsCount": 1,
+          "empty": false,
+          "formCount": 3,
+          "frameId": 0,
+          "hasNext": true,
+          "hasSubmit": false,
+          "title": "Validation Error Step Test",
+          "url": "http://127.0.0.1:62934/fixtures/validation-errors"
+        }
+      ],
+      "plan": {
+        "ask": [],
+        "files": [],
+        "fill": [],
+        "leftForYou": [],
+        "summary": ""
+      },
+      "prompts": [],
+      "routing": {
+        "askIds": [],
+        "fastIds": [],
+        "localFileIds": [],
+        "localFillIds": [],
+        "noModelNeeded": true,
+        "openLists": [],
+        "restIds": [],
+        "thinkingIds": [],
+        "todoIds": []
+      },
+      "snapshot": {
+        "actions": [],
+        "captcha": false,
+        "controls": [
+          {
+            "final": false,
+            "frame": 0,
+            "id": "rs934gl4",
+            "kind": "button",
+            "label": "Next"
+          }
+        ],
+        "form": [
+          {
+            "frame": 0,
+            "id": "rs934gl1",
+            "kind": "text",
+            "label": "Full name",
+            "required": true,
+            "section": "Step 1 of 2",
+            "value": "Arpit Singh"
+          },
+          {
+            "frame": 0,
+            "id": "rs934gl2",
+            "kind": "email",
+            "label": "Email",
+            "required": true,
+            "section": "Step 1 of 2",
+            "value": "arpit.audit@example.com"
+          },
+          {
+            "frame": 0,
+            "help": "Please enter a valid 10-digit phone number without spaces.",
+            "id": "rs934gl3",
+            "kind": "tel",
+            "label": "Phone number",
+            "required": true,
+            "section": "Step 1 of 2",
+            "validationError": "Please enter a valid 10-digit phone number without spaces.",
+            "value": "12345"
+          }
+        ],
+        "frames": [],
+        "hasNext": true,
+        "hasSubmit": false,
+        "html": "<h3>Step 1 of 2</h3><div><label for=\"vfn\">Full name *</label><input id=\"vfn\" required=\"\" data-rs-id=\"rs934gl1\"></div><div><label for=\"vem\">Email *</label><input id=\"vem\" type=\"email\" required=\"\" data-rs-id=\"rs934gl2\"></div><div><label for=\"vpn\">Phone number *</label><input id=\"vpn\" type=\"tel\" required=\"\" data-rs-id=\"rs934gl3\"></div><button type=\"button\" id=\"v-next\" data-rs-id=\"rs934gl4\">Next</button>",
+        "job": "TITLE: Product Analyst Application\nPAGE TEXT: Product Analyst ApplicationJoin our analytics team.",
+        "step": "Step 1 of 2 · Step 1 of 2",
+        "title": "Validation Error Step Test",
+        "url": "http://127.0.0.1:62934/fixtures/validation-errors"
+      },
+      "stepIndex": 0,
+      "title": "Validation Error Step Test",
+      "url": "http://127.0.0.1:62934/fixtures/validation-errors"
+    }
+  ],
+  "tabId": 452866240
+}
