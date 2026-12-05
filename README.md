@@ -35,7 +35,8 @@ no connection string, no IP allowlist.
 
 - `api/ping.js`  — the extension POSTs `{ uid, name, id }`; stored as `users/<id>.json` (one file per person).
 - `api/stats.js` — lists those files for the live count and reads each for the table.
-- `index.html`   — the dashboard; shows the count, each person's name + LinkedIn link, and first-seen date.
+- `index.html`   — the public landing page.
+- `dashboard.html` — the private dashboard at `/dashboard`; shows the count, each person's name + LinkedIn link, and first-seen date.
 
 Each person is one blob keyed by their LinkedIn id, so re-pinging never double-counts and
 there are no write races. Fields stored: `uid`, `name`, `linkedin_id`, `at` (first-seen ms).
@@ -63,4 +64,4 @@ LinkedIn display names and handles only — no private data, no credentials.
 ## Privacy page and private dashboard
 
 - The privacy policy is served at `/privacy` (from `privacy.html`; `vercel.json` turns on clean URLs). Use `https://referral-scout.vercel.app/privacy` as the store's privacy policy URL.
-- The user list (`/api/stats` and the dashboard at `/`) holds names and LinkedIn ids, so it is locked behind a secret. In Vercel, add an environment variable `STATS_KEY` with a long random value, then redeploy. Open the dashboard once as `https://referral-scout.vercel.app/#key=YOUR_STATS_KEY`; the key is then remembered in that browser only. Without `STATS_KEY` set, the list is refused to everyone.
+- The user list (`/api/stats` and the dashboard at `/dashboard`) holds names and LinkedIn ids, so it is locked behind a secret. In Vercel, add an environment variable `STATS_KEY` with a long random value, then redeploy. Open the dashboard once as `https://referral-scout.vercel.app/dashboard#key=YOUR_STATS_KEY`; the key is then remembered in that browser only. Without `STATS_KEY` set, the list is refused to everyone.

@@ -3,73 +3,119 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Referral Scout — usage</title>
+    <title>Referral Scout: find jobs that fit you, get referred</title>
+    <meta name="description" content="A free Chrome and Edge extension that ranks LinkedIn jobs against your CV, finds the people whose referral counts, and drafts the messages for you to approve." />
     <style>
-      :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
-      body { margin: 0; display: grid; place-items: center; min-height: 100vh; background: #0e131b; color: #e8edf5; }
-      main { text-align: center; padding: 40px 20px; width: 100%; max-width: 640px; }
-      .count { font-size: 76px; font-weight: 800; letter-spacing: -2px; color: #8ab4f8; line-height: 1; }
-      .label { color: #a3afc0; text-transform: uppercase; letter-spacing: 0.08em; font-size: 13px; margin-top: 6px; }
-      table { margin: 30px auto 0; border-collapse: collapse; width: 100%; font-size: 14px; }
-      td { padding: 8px 12px; border-top: 1px solid #2a3546; text-align: left; vertical-align: top; }
-      td:last-child { text-align: right; color: #75839a; white-space: nowrap; }
-      a { color: #8ab4f8; text-decoration: none; }
+      :root { font: 16px/1.6 system-ui, -apple-system, Segoe UI, sans-serif; --bg:#0e131b; --card:#151c27; --line:#2a3546; --text:#e8edf5; --muted:#a3afc0; --dim:#75839a; --accent:#8ab4f8; --green:#10b981; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); }
+      a { color: var(--accent); text-decoration: none; }
       a:hover { text-decoration: underline; }
-      .handle { color: #75839a; font-size: 12px; }
-      .muted { color: #75839a; font-size: 13px; margin-top: 26px; }
-      .err { color: #f7768e; }
+      .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
+      header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; }
+      .brand { font-weight: 800; font-size: 18px; color: var(--text); }
+      nav a { margin-left: 22px; color: var(--muted); font-size: 15px; }
+      .hero { text-align: center; padding: 64px 0 40px; }
+      h1 { font-size: clamp(36px, 6vw, 58px); line-height: 1.08; letter-spacing: -1.5px; margin: 0 0 18px; }
+      h1 span { color: var(--accent); }
+      .lede { color: var(--muted); font-size: 19px; max-width: 640px; margin: 0 auto 30px; }
+      .btn { display: inline-block; padding: 13px 24px; border-radius: 10px; font-weight: 700; margin: 6px; }
+      .btn.primary { background: var(--accent); color: #0e131b; }
+      .btn.ghost { border: 1px solid var(--line); color: var(--text); }
+      .btn:hover { text-decoration: none; filter: brightness(1.08); }
+      .note { color: var(--dim); font-size: 14px; margin-top: 14px; }
+      .shots { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 30px 0 10px; }
+      .shots img { width: 260px; max-width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0,0,0,.45); }
+      section { padding: 60px 0; border-top: 1px solid var(--line); }
+      h2 { font-size: 30px; letter-spacing: -0.5px; margin: 0 0 8px; }
+      .sub { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+      .card h3 { margin: 0 0 8px; font-size: 17px; }
+      .card p { margin: 0; color: var(--muted); font-size: 15px; }
+      .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(138,180,248,.15); color: var(--accent); font-weight: 800; margin-bottom: 12px; }
+      pre { background: #0a0f16; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 13px; color: #c9d4e3; white-space: pre-wrap; word-break: break-all; }
+      .os { margin-top: 22px; }
+      .os h3 { margin: 0 0 6px; font-size: 16px; }
+      ul.checks { list-style: none; padding: 0; margin: 0; }
+      ul.checks li { padding: 8px 0 8px 28px; position: relative; color: var(--muted); }
+      ul.checks li::before { content: "✓"; position: absolute; left: 0; color: var(--green); font-weight: 800; }
+      ul.checks b { color: var(--text); }
+      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--dim); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+      @media (max-width: 600px) { nav a:not(.keep) { display: none; } }
     </style>
   </head>
   <body>
-    <main>
-      <div class="count" id="count">—</div>
-      <div class="label">people using Referral Scout</div>
-      <table id="list"></table>
-      <p class="muted" id="updated"></p>
-    </main>
-    <script>
-      // The user list is private: open this page as /#key=YOUR_STATS_KEY once; the key is then kept in this browser only.
-      function statsKey() {
-        // Everything after "key=" is the key, so a key containing & or # still works.
-        const at = location.hash.indexOf('key=');
-        if (at !== -1) {
-          const raw = location.hash.slice(at + 4);
-          let value = raw;
-          try { value = decodeURIComponent(raw); } catch { /* not encoded: use as typed */ }
-          localStorage.setItem('rs-stats-key', value);
-          history.replaceState(null, '', location.pathname);
-        }
-        return localStorage.getItem('rs-stats-key') || '';
-      }
-      const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      fetch('/api/stats?t=' + Date.now(), { headers: { 'x-stats-key': statsKey() } })
-        .then(r => r.json())
-        .then(d => {
-          if (d && d.error) {
-            document.getElementById('count').textContent = '!';
-            document.getElementById('updated').innerHTML = '<span class="err">Backend error: ' + esc(d.detail || d.error) + (d.hasToken === false ? ' — BLOB_READ_WRITE_TOKEN is not set (connect a Blob store to the project and redeploy)' : '') + '</span>';
-            return;
-          }
-          const users = d.users || [];
-          document.getElementById('count').textContent = d.count ?? users.length;
-          document.getElementById('list').innerHTML = users
-            .slice()
-            .reverse()
-            .map(u => {
-              const link = 'https://www.linkedin.com/in/' + encodeURIComponent(u.id) + '/';
-              const nameCell = u.name
-                ? '<a href="' + link + '" target="_blank" rel="noopener">' + esc(u.name) + '</a> <span class="handle">@' + esc(u.id) + '</span>'
-                : '<a href="' + link + '" target="_blank" rel="noopener">' + esc(u.id) + '</a>';
-              const when = u.at ? new Date(u.at).toISOString().slice(0, 10) : '';
-              return '<tr><td>' + nameCell + '</td><td>' + when + '</td></tr>';
-            })
-            .join('');
-          document.getElementById('updated').textContent = 'Live · loaded ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
-        })
-        .catch(e => {
-          document.getElementById('count').textContent = '!';
-          document.getElementById('updated').innerHTML = '<span class="err">Could not reach /api/stats: ' + esc(e && e.message) + '</span>';
-        });
-    </script>
+    <div class="wrap">
+      <header>
+        <div class="brand">Referral Scout</div>
+        <nav>
+          <a href="#how">How it works</a>
+          <a href="#install">Install</a>
+          <a href="/privacy" class="keep">Privacy</a>
+        </nav>
+      </header>
+
+      <div class="hero">
+        <h1>Find jobs that fit you.<br /><span>Get referred.</span></h1>
+        <p class="lede">Referral Scout is a free browser extension for Chrome and Edge. It searches LinkedIn for the role you want, ranks every job against your CV and profile, finds the people at each company whose referral counts, and drafts the messages for you to approve.</p>
+        <a class="btn primary" href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Get it for Edge</a>
+        <a class="btn ghost" href="#install">Install on Chrome</a>
+        <p class="note">Runs in your own browser with your own LinkedIn and ChatGPT sign-ins. Nothing is sent without your approval.</p>
+        <div class="shots">
+          <img src="/screenshots/home.png" alt="Referral Scout side panel home" />
+          <img src="/screenshots/jobs.png" alt="Ranked jobs and referrers" />
+          <img src="/screenshots/tracker.png" alt="Live progress and referral tracker" />
+        </div>
+      </div>
+
+      <section id="how">
+        <h2>Five steps from CV to referral</h2>
+        <p class="sub">You set it up once in about ten minutes. After that, the extension does the searching and drafting, and stops whenever it needs a decision from you.</p>
+        <div class="grid">
+          <div class="card"><div class="num">1</div><h3>Connect LinkedIn and upload your CV</h3><p>Your PDF or DOCX is parsed locally in the browser, then compared with your LinkedIn profile.</p></div>
+          <div class="card"><div class="num">2</div><h3>Review your profile once</h3><p>Where your CV and LinkedIn disagree, you see a before/after diff and save everything in one click.</p></div>
+          <div class="card"><div class="num">3</div><h3>Pick the role you want</h3><p>Answer a few core questions (work authorization, start date, relocation). Students get safe defaults automatically.</p></div>
+          <div class="card"><div class="num">4</div><h3>Get jobs ranked by fit</h3><p>Each job's full description is read against your background, and target companies are ranked. Pin a company to push it up.</p></div>
+          <div class="card"><div class="num">5</div><h3>Approve referral messages and applications</h3><p>It finds who to ask, drafts the outreach, and queues applications. Anything uncertain lands in a <b>Needs You</b> inbox.</p></div>
+        </div>
+      </section>
+
+      <section>
+        <h2>What it handles for you</h2>
+        <p class="sub">The repetitive parts of a job search, with you kept in control of anything that gets sent.</p>
+        <ul class="checks">
+          <li><b>Fit-ranked job discovery.</b> Jobs are scored against your real CV, not keyword matches, so the top of the list is worth your time.</li>
+          <li><b>Warm referrer outreach.</b> It picks the people whose referral carries weight at each company and drafts a message you approve before it goes.</li>
+          <li><b>Application autofill on LinkedIn Easy Apply and 27 ATS portals</b>, including Greenhouse, Lever, Workday, Ashby, Workable and Naukri. It pauses for logins, CAPTCHAs, new questions and final review.</li>
+          <li><b>An answer bank that learns.</b> Answer an unfamiliar question once and it is reused on every later form.</li>
+          <li><b>One tracker for every opportunity.</b> People, LinkedIn and Gmail replies, timeline and outcome per job, plus a daily list of what to do next.</li>
+        </ul>
+      </section>
+
+      <section id="install">
+        <h2>Install</h2>
+        <p class="sub">On Edge, install from the <a href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Edge Add-ons store</a>. On Chrome, run the one-line installer for your system.</p>
+        <div class="os">
+          <h3>Windows (PowerShell, not as administrator)</h3>
+          <pre>powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/arpitsingh6055/Referral-Scout/job-search-pipeline/install/install-windows.ps1 | iex"</pre>
+        </div>
+        <div class="os">
+          <h3>macOS (Terminal)</h3>
+          <pre>curl -fsSL https://raw.githubusercontent.com/arpitsingh6055/Referral-Scout/job-search-pipeline/install/install-mac.sh | bash</pre>
+        </div>
+        <p class="sub" style="margin-top:22px">On the extensions page that opens, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and paste the folder path the installer copied for you. You can also download the zip from <a href="https://github.com/arpitsingh6055/Referral-Scout/releases">Releases</a> and load it the same way.</p>
+      </section>
+
+      <section>
+        <h2>Your data stays in your browser</h2>
+        <p class="sub" style="margin-bottom:0">Your CV, profile, jobs and contacts are stored locally in the browser. The extension uses the LinkedIn, ChatGPT and Gmail tabs you are already signed in to, and only opens job sites you allow. The only thing it reports is an anonymous install count with your public LinkedIn name. Read the full <a href="/privacy">privacy policy</a>.</p>
+      </section>
+
+      <footer>
+        <span>Referral Scout is an independent project, not affiliated with LinkedIn or OpenAI.</span>
+        <span><a href="/privacy">Privacy</a> · <a href="https://github.com/arpitsingh6055/Referral-Scout">GitHub</a></span>
+      </footer>
+    </div>
   </body>
 </html>
