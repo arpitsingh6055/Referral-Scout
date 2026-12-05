@@ -22,6 +22,29 @@ export interface FoundJob {
   location: string;
   insight: string;
   term: string;
+  /**
+   * The target roles this job was discovered for.
+   *
+   * Without it the discovered pool has no memory of what it was looking for, so changing the goal from
+   * "Product Management Intern" to "Founder's Office Intern" leaves every job found under the old goal sitting
+   * in the list as though it were a result for the new one. The search terms are re-planned on a role change
+   * (`plan.forRoles`); what was already found was not, because nothing recorded it.
+   */
+  forRoles?: string[] | undefined;
+  /** When the board said the job was posted. */
+  postedAt?: number | undefined;
+  /** What the board's own card said: already applied, poster reading applications, apply route. */
+  signals?:
+    | {
+        applied?: boolean;
+        viewed?: boolean;
+        saved?: boolean;
+        easyApply?: boolean;
+        activelyReviewing?: boolean;
+        earlyApplicant?: boolean;
+        verified?: boolean;
+      }
+    | undefined;
   score: number;
   picked: boolean;
   promoted?: boolean | undefined;
@@ -63,6 +86,8 @@ export interface JobSearch {
   seen?: SeenSummary | undefined;
   /** The person asked for previously shown jobs back in this run. */
   includeSeen?: boolean | undefined;
+  /** Descriptions already gathered from the results pages in this run, against the per-search budget. */
+  harvested?: number | undefined;
   /** What was kept out, in the person's words. Capped: this travels in extension storage with the rest of the state. */
   heldBack?: { title: string; company: string; why: string; verdict: SeenVerdict; url: string }[] | undefined;
 }
@@ -498,12 +523,27 @@ export function reviewFromReply(json: unknown, ids: string[]): Map<string, strin
    it keeps, scores how well it fits the seeker's qualifications - from an explicit degree line where there is one, and
    otherwise from how well the actual work suits their specialisation. Batched so one prompt stays small; the pipeline
    pulls more batches until enough matches are found. ---------- */
-export const RANK_BATCH = 10; // jobs whose full descriptions go into one ChatGPT call, to keep the prompt small
+/*
+ * Jobs whose full descriptions go into one ChatGPT call.
+ *
+ * Ten meant a thirty-job shortlist cost three round trips of up to two minutes each, which dominated the search.
+ * Sixteen covers the same shortlist in two. The ceiling is the prompt, not the model's willingness: sixteen
+ * descriptions at the clamp below is roughly 40k characters, which leaves ChatGPT room for the profile evidence
+ * and its own reply without the request being refused or quietly truncated.
+ */
+export const RANK_BATCH = 16;
 export const RANK_TARGET = 10; // stop pulling batches once this many jobs are prioritised
 export const RANK_MAX_BATCHES = 3; // safety cap on how deep to read
 export const PRIORITY_FIT = 60; // a fit score at or above this ("strong" or close to it) marks a job as prioritised
 /** A job description as plain text, capped, so a batch of full descriptions stays a sane prompt size. */
-export function clampDescription(text: string, max = 3500): string {
+/**
+ * One description, trimmed to what a ranking judgement actually needs.
+ *
+ * Lowered from 3,500 when the batch grew to sixteen. A job description's requirements, responsibilities and
+ * qualifications are almost always in its first couple of thousand characters; past that it is benefits, equal
+ * opportunity boilerplate and company history, which cost prompt room and change no score.
+ */
+export function clampDescription(text: string, max = 2600): string {
   return (text ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 export interface JobRank {

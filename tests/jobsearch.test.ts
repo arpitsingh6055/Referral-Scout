@@ -48,6 +48,8 @@ describe('reading the LinkedIn job list (structure checked live, November 2026)'
         company: 'Stripe',
         location: 'Bengaluru (On-site)',
         insight: '256 company alumni work here',
+        // The fixture's "Posted 1 month ago" is read too: the card's age is the only recency LinkedIn gives.
+        signals: { postedAgeMs: 30 * 24 * 60 * 60 * 1000 },
       },
       {
         id: '4478433477',
@@ -55,8 +57,30 @@ describe('reading the LinkedIn job list (structure checked live, November 2026)'
         company: 'OnGrid',
         location: 'Gurugram (On-site)',
         insight: '2 school alumni work here',
+        signals: { postedAgeMs: 30 * 24 * 60 * 60 * 1000 },
       },
     ]);
+  });
+
+  it('reads the card\u2019s own status lines, which decide whether a job is worth a second look', () => {
+    /*
+     * Counted over a live results page (December 2026), 25 cards carried 11 "Viewed", 9 "Easy Apply", 8 posting
+     * ages, 4 "Actively reviewing applicants", 4 "Be an early applicant" and 2 "Applied". All of it sat in lines
+     * the parser already read and then dropped, while the Jobs screen ranked on a fit score that was present on
+     * 2% of rows. "Applied" matters most: without it the extension offers back a job the person already applied for.
+     */
+    const card = (id: string, title: string, ...tail: string[]) =>
+      `<div><div role="button"><div componentkey="job-card-component-ref-${id}"><p>${title}</p><p>Acme</p><p>India (Remote)</p>${tail.map(t => `<p>${t}</p>`).join('')}</div></div><button aria-label="Dismiss ${title} job">x</button></div>`;
+    const doc = new DOMParser().parseFromString(
+      `<main>${card('100001', 'Product Intern', 'Applied', '·', 'Easy Apply', 'Actively reviewing applicants')}${card('100002', 'Product Intern (Verified job)', 'Viewed', 'Be an early applicant')}${card('100003', 'Applied AI Intern', '3 days ago')}</main>`,
+      'text/html',
+    );
+    const [a, b, c] = jobRows(doc);
+    expect(a!.signals).toEqual({ applied: true, easyApply: true, activelyReviewing: true });
+    expect(b!.signals).toEqual({ viewed: true, earlyApplicant: true, verified: true });
+    // A title containing the word must not read as "you applied": the status lines are matched whole, not loose.
+    expect(c!.signals).toEqual({ postedAgeMs: 3 * 24 * 60 * 60 * 1000 });
+    expect(c!.signals?.applied).toBeUndefined();
   });
 
   it('skips job cards that are no longer accepting applications', () => {
@@ -493,7 +517,8 @@ describe('employment type filtering', () => {
   });
   it('clampDescription flattens whitespace and caps length', () => {
     expect(clampDescription('  a\n\n b\tc  ')).toBe('a b c');
-    expect(clampDescription('x'.repeat(5000)).length).toBe(3500);
+    expect(clampDescription('x'.repeat(5000)).length).toBe(2600);
+    expect(clampDescription('x'.repeat(5000), 900).length).toBe(900);
     expect(clampDescription('')).toBe('');
   });
 });

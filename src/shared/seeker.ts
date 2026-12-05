@@ -6,7 +6,7 @@
  *
  * Each section has its own budget, so a long Experience section cannot push Education or Skills out of the prompt.
  */
-import { detectSpecializations } from './specializations';
+import { detectSpecializations, SPECIALIZATIONS, type Specialization } from './specializations';
 
 export interface SeekerSource {
   headline?: string | undefined;
@@ -71,11 +71,26 @@ export function seekerEvidence(src: SeekerSource, max = 9000): string {
  * Qualifications to pre-tick, read from where people actually list them: the headline, the Education and
  * Certifications sections, and the CV. Experience text is left out on purpose, so "mentored MBA interns" or
  * "worked with CA firms" does not make someone an MBA or a CA.
+ *
+ * Only the highest degree is pre-ticked. A profile that reads PGDM after B.Tech was finding both, and ticking
+ * the engineering one told the ranking pass to push engineering roles up a search the person had set to product
+ * and strategy — a qualification they hold, for a career they have moved on from. Professional qualifications
+ * are different and are all kept: a CA or a CFA sits alongside a later degree rather than behind it.
+ *
+ * This decides the pre-tick only. Everything stays on the Campaign screen for the person to tick back on, and an
+ * explicit choice of theirs always wins over this.
  */
 export function suggestSpecializationsFromProfile(src: SeekerSource): string[] {
   const sections = profileSections(src);
   const study = Object.entries(sections)
     .filter(([key]) => /educat|licen|certif/.test(key))
     .map(([, text]) => text);
-  return detectSpecializations([src.headline ?? '', ...study, src.cvText ?? ''].join('\n'));
+  const found = detectSpecializations([src.headline ?? '', ...study, src.cvText ?? ''].join('\n'));
+  const byId = new Map(SPECIALIZATIONS.map(x => [x.id, x]));
+  const degrees = found.map(id => byId.get(id)).filter((x): x is Specialization => !!x && x.kind === 'degree');
+  const top = degrees.reduce((best, x) => Math.max(best, x.level), 0);
+  return found.filter(id => {
+    const spec = byId.get(id);
+    return !spec || spec.kind !== 'degree' || spec.level >= top;
+  });
 }

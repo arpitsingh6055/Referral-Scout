@@ -165,7 +165,13 @@ export function registerNetworkMessages(): void {
   chrome.runtime.onMessage.addListener((input: unknown, sender, respond) => {
     const auth = authorization.safeParse(input);
     if (auth.success) {
-      if (!trustedSite(sender, chrome.runtime.id) || !profileUrl(sender.url ?? '')) {
+      /*
+       * A send LinkedIn routes to /messaging/compose/ finishes on the composer page, which is not a profile URL.
+       * It is admitted only for a message intent, only in the very tab the engine itself navigated, and still
+       * subject to every other condition below: matching intent id, the 120-second window and the single claim.
+       */
+      const composerPage = /^https:\/\/www\.linkedin\.com\/messaging\/(compose|thread)\//.test(sender.url ?? '');
+      if (!trustedSite(sender, chrome.runtime.id) || (!profileUrl(sender.url ?? '') && !composerPage)) {
         respond({ allowed: false });
         return false;
       }
@@ -179,7 +185,7 @@ export function registerNetworkMessages(): void {
             (i.manual ? true : s.active && i.revision === s.revision) &&
             i.id === auth.data.id &&
             i.tabId === sender.tab?.id &&
-            (i.url === senderProfile || profileUrl(i.url) === senderProfile) &&
+            (i.url === senderProfile || profileUrl(i.url) === senderProfile || (composerPage && i.kind === 'message')) &&
             Date.now() - i.at < 120000 &&
             (auth.data.claim ? !i.claimed : i.claimed);
           if (allowed && i && auth.data.claim) i.claimed = true;

@@ -205,6 +205,32 @@ export function inboxRows(doc: ParentNode): InboxRow[] {
 }
 export const CLOSED_JOB_RE = /(?:not currently|no longer)\s+accepting\s+applications/i;
 
+/**
+ * What LinkedIn's own card says about a job beyond its title, company and location.
+ *
+ * These lines sit in the card already and were being read and thrown away: `jobRows` took the first three lines
+ * and scanned the rest only for "N connections work here". Measured over a live results page (December 2026),
+ * 25 cards carried 11 connection or alumni notes, 11 "Viewed", 9 "Easy Apply", 8 posting ages, 4 "Actively
+ * reviewing applicants", 4 "Be an early applicant" and 2 "Applied" — against a ranking pass that can only score
+ * a job once its description has been read. They answer the questions a person actually asks of a listing: have
+ * I dealt with this already, is anyone reading applications, and is it still open.
+ */
+export interface CardSignals {
+  /** Already applied through LinkedIn. Showing this as a fresh opportunity wastes the person's attention. */
+  applied?: boolean;
+  /** Already opened on LinkedIn, so it is not new to them even if it is new to the extension. */
+  viewed?: boolean;
+  saved?: boolean;
+  /** Applies without leaving LinkedIn. */
+  easyApply?: boolean;
+  /** LinkedIn says the poster is reading applications — the clearest sign the listing is not abandoned. */
+  activelyReviewing?: boolean;
+  earlyApplicant?: boolean;
+  verified?: boolean;
+  /** How old the posting was when the card was read, in milliseconds. Absent when the card did not say. */
+  postedAgeMs?: number;
+}
+
 export interface JobRow {
   id: string;
   title: string;
@@ -212,6 +238,42 @@ export interface JobRow {
   location: string;
   insight: string;
   promoted?: boolean;
+  signals?: CardSignals;
+}
+
+const AGE_UNIT: Record<string, number> = {
+  minute: 60_000,
+  hour: 3_600_000,
+  day: 86_400_000,
+  week: 604_800_000,
+  month: 2_592_000_000,
+  year: 31_536_000_000,
+};
+
+/** "3 days ago" -> 259200000. LinkedIn writes relative ages only, so this is an age and never a date. */
+export function cardAgeMs(text: string): number | undefined {
+  if (/today|just now/i.test(text)) return 0;
+  if (/yesterday/i.test(text)) return AGE_UNIT.day;
+  const m = /(\d+)\s+(minute|hour|day|week|month|year)s?\s+ago/i.exec(text);
+  if (!m) return undefined;
+  const unit = AGE_UNIT[m[2]!.toLowerCase()];
+  return unit === undefined ? undefined : Number(m[1]) * unit;
+}
+
+/** Reads the card's own status lines. `tail` is everything after title, company and location. */
+export function cardSignals(tail: string, whole: string): CardSignals {
+  const on: CardSignals = {};
+  // Word boundaries matter: a title such as "Applied AI Intern" must not read as "you applied".
+  if (/(^|\|)\s*Applied\s*($|\||·)/i.test(tail)) on.applied = true;
+  if (/(^|\|)\s*Viewed\s*($|\||·)/i.test(tail)) on.viewed = true;
+  if (/(^|\|)\s*Saved\s*($|\||·)/i.test(tail)) on.saved = true;
+  if (/Easy Apply/i.test(tail)) on.easyApply = true;
+  if (/Actively reviewing/i.test(tail)) on.activelyReviewing = true;
+  if (/early applicant/i.test(tail)) on.earlyApplicant = true;
+  if (/Verified job/i.test(whole)) on.verified = true;
+  const age = cardAgeMs(whole);
+  if (age !== undefined) on.postedAgeMs = age;
+  return on;
 }
 /**
  * Rows of the LinkedIn job search list (checked live, November 2026). A row is not a link: it is found by its
@@ -234,6 +296,7 @@ export function jobRows(doc: ParentNode): JobRow[] {
       location = lines[2] ?? '';
     if (!title || !company) continue;
     const insight = lines.slice(3).find(l => /work here|alumni|connection/i.test(l)) ?? '';
+    const signals = cardSignals(lines.slice(3).join(' | '), lines.join(' | '));
     // LinkedIn labels paid adverts with the single word "Promoted" in the card footer.
     const promoted = [...row.querySelectorAll('p, span, li')].some(e => /^promoted$/i.test(textOf(e)));
     seen.add(id);
@@ -244,11 +307,59 @@ export function jobRows(doc: ParentNode): JobRow[] {
       location: location.slice(0, 200),
       insight: insight.slice(0, 120),
       ...(promoted ? { promoted } : {}),
+      ...(Object.keys(signals).length ? { signals } : {}),
     });
   }
   return rows;
 }
 /** "Recruiter at LotusFlare" -> "LotusFlare". */
+/**
+ * Proof that the job detail pane is showing job `id`.
+ *
+ * LinkedIn no longer keys the description block by job id; it carries a per-render GUID
+ * (`componentkey="b238c41d-…"`), so the description cannot be addressed by id any more. These sibling blocks in
+ * the same pane are still id-keyed and appear only once the pane has switched, which is what keeps it safe to read
+ * a description on the search page: the pane keeps showing the previously selected card until the new one renders,
+ * so without this gate job A's description is attributed to job B.
+ *
+ * Checked against live LinkedIn (December 2026) across several jobs: every one carried JobMatchRef_<id>,
+ * JobDetailsPeopleWhoCanHelpSlot_<id> and JobDetails_AboutTheCompany_<id> about 1.2s after the card was clicked.
+ */
+export function paneShowsJob(doc: ParentNode, id: string): boolean {
+  return !!doc.querySelector(
+    `[componentkey="JobDetails_AboutTheCompany_${id}"],[componentkey="JobMatchRef_${id}"],[componentkey="JobDetailsPeopleWhoCanHelpSlot_${id}"]`,
+  );
+}
+
+/** Visible text keeping line breaks: paragraph structure is what separates requirements from blurb for the ranker. */
+const blockText = (node: Element): string =>
+  ((node as HTMLElement).innerText ?? node.textContent ?? '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+
+/**
+ * The "About the job" body for the job the pane is showing.
+ *
+ * Found by its own heading, because the block itself no longer carries a stable key: climb from the heading to the
+ * nearest ancestor that holds the body, and accept it only while the text still begins at the heading, so the
+ * sections below ("About the company", applicant insights) stay out. `usable` keeps a hidden copy left over from a
+ * previous render from being read; it defaults to accepting everything so the reader can be tested on a parsed
+ * document, where nothing reports itself as laid out.
+ */
+export function jobDescription(doc: ParentNode, usable: (e: Element) => boolean = () => true): string {
+  for (const head of doc.querySelectorAll('h1,h2,h3,h4,div,span,p')) {
+    if (!/^about the job$/i.test(textOf(head)) || !usable(head)) continue;
+    let node: Element | null = head;
+    for (let up = 0; up < 6 && node?.parentElement; up++) {
+      node = node.parentElement;
+      const text = blockText(node);
+      if (text.length > 400 && /^about the job/i.test(text)) return text;
+    }
+  }
+  return '';
+}
+
 export function companyFromCurrent(current: string | undefined): string | undefined {
   const match = /\bat\s+(.+?)(?:\s+-\s+.*)?$/i.exec(current ?? '');
   return match?.[1]?.replace(/\.{3}.*$/, '').trim() || undefined;

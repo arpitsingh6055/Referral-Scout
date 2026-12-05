@@ -459,6 +459,34 @@ describe('referral audit: people who hire under other titles, and people who can
   it('keeps a campus recruiter whose headline mentions interns', () => {
     expect(rankReferral({ headline: 'Campus Recruiter | Intern hiring', degree: 2 }, job, true)).toMatchObject({ kind: 'recruiter' });
   });
+  it('searches for recruiters even when the planned titles contain none', () => {
+    // The titles come back from a model; nothing guarantees a recruiter is among them, and a recruiter who is
+    // never searched for cannot be ranked first however high the band.
+    const plan = referralPlan(job, ['Product Manager', 'Senior Product Manager', 'Group Product Manager']);
+    expect(plan.some(step => /recruiter/i.test(step.keywords))).toBe(true);
+    expect(plan.filter(step => /recruiter/i.test(step.keywords))).toHaveLength(1);
+  });
+  it('keeps recruiters and the hiring team above everyone else, however well the others are known', () => {
+    // The bug this pins: relationship bonuses used to outweigh the tiers, so an accountant who happened to be a
+    // 1st-degree school alum scored 320 against a recruiter's 300, and the hiring manager for the role came sixth
+    // of seven. Anyone who cannot move an application must stay below anyone who can, whatever the connection.
+    const of = (p: { headline: string; degree?: number; alum?: boolean }) => rankReferral(p, job, true)!;
+    const decide = [of({ headline: 'Talent Acquisition at Dehaat', degree: 3 }), of({ headline: 'Head of Product at Dehaat', degree: 3 })];
+    const bestConnected = [
+      of({ headline: 'Accountant at Dehaat', degree: 1, alum: true }),
+      of({ headline: 'Software Engineer at Dehaat', degree: 1, alum: true }),
+    ];
+    expect(decide.map(v => v.kind)).toEqual(['recruiter', 'leader']);
+    expect(Math.min(...decide.map(v => v.score))).toBeGreaterThan(Math.max(...bestConnected.map(v => v.score)));
+  });
+  it('still lets the connection decide between two people who can both move the application', () => {
+    const cold = rankReferral({ headline: 'Technical Recruiter at Dehaat', degree: 3 }, job, true)!;
+    const known = rankReferral({ headline: 'Technical Recruiter at Dehaat', degree: 1 }, job, true)!;
+    const alumManager = rankReferral({ headline: 'Head of Product at Dehaat', degree: 3, alum: true }, job, true)!;
+    expect(known.score).toBeGreaterThan(cold.score);
+    // A hiring manager from your own school beats a recruiter you have no route to: the top group is one band.
+    expect(alumManager.score).toBeGreaterThan(cold.score);
+  });
   it('puts a school alum ahead of an otherwise equal person and says why', () => {
     const plain = rankReferral({ headline: 'Sales Manager | Dehaat', degree: 2 }, job, true)!,
       alum = rankReferral({ headline: 'Sales Manager | Dehaat', degree: 2, alum: true }, job, true)!;

@@ -12,6 +12,8 @@ import {
   type InboxRow,
   CLOSED_JOB_RE,
   jobRows,
+  paneShowsJob,
+  jobDescription,
 } from '../parsers/network';
 import { pageItem } from './page-item';
 import { visible, wait, sleep, guard, insert, readEditor, sameText, canon, queryAll, send } from './dom';
@@ -147,7 +149,10 @@ async function follow(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
 }
 async function authorize(cmd: NetworkPageCommand, claim: boolean, signal: AbortSignal): Promise<void> {
   guard(signal);
-  topCard(cmd.url);
+  // On a profile this re-asserts that the open profile is still the intended recipient. On LinkedIn's full-page
+  // composer there is no top card; the recipient was confirmed there by openComposeFor, from LinkedIn's own
+  // compose profile link, before anything was typed.
+  if (!location.pathname.startsWith('/messaging/')) topCard(cmd.url);
   const reply: unknown = await send({ kind: 'network.authorize', id: cmd.intentId, claim });
   guard(signal);
   if (!reply || typeof reply !== 'object' || !('allowed' in reply) || reply.allowed !== true)
@@ -329,6 +334,36 @@ export function openThreadFor(root: ParentNode, name: string, loc: { pathname: s
   const encodedId = !!scope.querySelector('a.msg-thread__link-to-profile, a[href*="/in/ACoA"]') || /recipient=ACoA/i.test(loc.search);
   return !!name && headerName === plain(name) && encodedId ? scope : null;
 }
+/**
+ * The open FULL-PAGE compose draft.
+ *
+ * LinkedIn's SDUI profile (live Dec 2026) no longer opens an overlay bubble from "Message": the control is an
+ * anchor to `/messaging/compose/?recipient=…&profileUrn=…`, and the profile page contains no `msg-overlay-*`
+ * markup at all. Every send therefore waited 18s for a bubble that could not appear and reported "the message
+ * window for this person did not open". `openThreadFor` does not cover it, because it requires
+ * `/messaging/thread/` and a `.msg-entity-lockup__entity-title` the compose page does not render.
+ *
+ * The recipient is confirmed from LinkedIn's own compose profile link rather than from a displayed name, which is
+ * exact and cannot be confused by two people sharing a name. The scope must resolve to exactly ONE profile, and
+ * that profile must be the expected one, so a draft can never be typed into somebody else's conversation.
+ * Exported for testing; `loc` is passed in so it can be tested without navigating.
+ */
+export function openComposeFor(root: ParentNode, expected: string, loc: { pathname: string }): HTMLElement | null {
+  if (!/^\/messaging\/compose\//.test(loc.pathname)) return null;
+  const composer = [...root.querySelectorAll<HTMLElement>('.msg-form__contenteditable, [role="textbox"][contenteditable="true"]')].find(
+    visible,
+  );
+  if (!composer) return null;
+  const scope = composer.closest<HTMLElement>(
+    '.msg-compose, .msg-convo-wrapper, .msg-thread, .msg__list-detail, .scaffold-layout__detail, main',
+  );
+  if (!scope) return null;
+  // LinkedIn's own recipient links first; only if it renders none does this fall back to every profile link in scope.
+  const explicit = [...scope.querySelectorAll<HTMLAnchorElement>('a.msg-compose__profile-link, a.msg-thread__link-to-profile')];
+  const links = explicit.length ? explicit : [...scope.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')];
+  const people = new Set(links.map(a => profileUrl(a.href)).filter(Boolean));
+  return people.size === 1 && people.has(expected) ? scope : null;
+}
 async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unknown> {
   const top = topCard(cmd.url);
   if (relationship(top) !== 'connected') throw new Error('A first-degree connection is required before messaging.');
@@ -383,6 +418,16 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
   };
   /** Already in touch. True for any of this person's windows: identifying one exactly only matters for typing. */
   const inTouch = (): boolean => candidates().some(w => !!w.querySelector(HISTORY));
+  /*
+   * On LinkedIn's SDUI profile, "Message" is an anchor to /messaging/compose/ rather than a button that opens an
+   * overlay, and a synthetic click on it does nothing at all (verified against the live page, Dec 2026). Clicking
+   * and then waiting could only ever time out, so the navigation is handed back to the background, which drives
+   * the tab and re-issues the send on the composer page. Only done when no conversation is already open here.
+   */
+  const link = open instanceof HTMLAnchorElement ? open.getAttribute('href') : null;
+  const to = link ? new URL(link, location.origin) : null;
+  if (!conversations(cmd.url, name).length && to && /^\/messaging\/(compose|thread)\//.test(to.pathname))
+    return { state: 'compose', to: to.pathname + to.search };
   if (!conversations(cmd.url, name).length) open.click();
   const resolved = await wait<HTMLElement | 'history'>(() => (inTouch() ? 'history' : pick()), signal, 18000).catch((error: unknown) => {
     if (signal.aborted) throw error;
@@ -395,7 +440,21 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
         ? 'More than one LinkedIn message window matched this person, so it was not clear which one to use. Nothing was sent.'
         : 'The message window for this person did not open, so the message was NOT sent.',
     );
-  const conversation = resolved;
+  return typeIntoConversationAndSend(resolved, cmd, signal, name, inTouch);
+}
+
+/**
+ * Types the drafted message into a resolved conversation and sends it. Shared by the overlay path and the
+ * full-page compose path so both obey exactly the same draft, verification, authorization and confirmation
+ * rules; only the way the conversation was found differs.
+ */
+async function typeIntoConversationAndSend(
+  conversation: HTMLElement,
+  cmd: NetworkPageCommand,
+  signal: AbortSignal,
+  name = '',
+  alreadyInTouch: () => boolean = () => !!conversation.querySelector(HISTORY),
+): Promise<unknown> {
   const editor = await wait(
     () =>
       [...conversation.querySelectorAll<HTMLElement>('[role="textbox"][contenteditable="true"], .msg-form__contenteditable')].find(visible),
@@ -407,7 +466,7 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
   // Give an existing thread time to load: its messages appear a moment after the window does.
   await sleep(3000, signal);
   // Already in touch: nothing is typed or sent. The engine files this person as "in conversation", not as a problem.
-  if (inTouch()) return { state: 'conversation' };
+  if (alreadyInTouch()) return { state: 'conversation' };
   if (readEditor(editor).trim()) throw new Error('This conversation has an unsent draft. It has been left untouched.');
   insert(editor, cmd.body);
   if (!sameText(readEditor(editor), cmd.body)) throw new Error('The introduction could not be verified.');
@@ -493,6 +552,50 @@ function selfTest(): { page: string; found?: number; sample?: unknown[]; problem
   }
   return { page: 'Other', problems: ['Open a LinkedIn people search or a profile, then run this check again.'] };
 }
+/** The page plus any same-origin frames: LinkedIn sometimes renders the detail pane inside one. */
+const jobDocs = (): Document[] => {
+  const docs: Document[] = [document];
+  for (const frame of document.querySelectorAll('iframe')) {
+    try {
+      const d = frame.contentDocument;
+      if (d) docs.push(d);
+    } catch {
+      /* cross-origin frame (an ad): skip */
+    }
+  }
+  return docs;
+};
+
+/** Whether the page says this job stopped accepting applications, ignoring the cards in the results list. */
+const jobLooksClosed = (): boolean => {
+  for (const d of jobDocs()) {
+    const main = d.querySelector('main') ?? d.body;
+    if (!main) continue;
+    const clone = main.cloneNode(true) as Element;
+    clone
+      .querySelectorAll('[componentkey^="job-card-component-ref-"], [data-job-id], .jobs-search-results-list, script, style')
+      .forEach(e => e.remove());
+    if (CLOSED_JOB_RE.test(textOf(clone))) return true;
+  }
+  return false;
+};
+
+/**
+ * One job's description and whether it says applications are closed, both read from the pane that is proven to be
+ * showing that job. Reading the two behind one gate is what stops the previous card's state leaking in: on the
+ * search page the pane keeps the last job until the new one renders, so an ungated "closed" check marks the next
+ * job closed because the last one was.
+ */
+const readJob = (id: string): { text: string; closed: boolean } | null => {
+  for (const d of jobDocs()) {
+    if (id && !paneShowsJob(d, id)) continue;
+    const text = jobDescription(d, visible);
+    const closed = jobLooksClosed();
+    if (text || closed) return { text, closed };
+  }
+  return null;
+};
+
 async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unknown> {
   guard(signal);
   if (cmd.action === 'selftest') return selfTest();
@@ -568,6 +671,53 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
     ).catch(() => null);
     return { companyUrl: item?.companyUrl ?? null, location: item?.location ?? '', suggested: item?.suggested ?? [] };
   }
+  if (cmd.action === 'jobTexts') {
+    /*
+     * Read a batch of job descriptions without leaving the search results page.
+     *
+     * The old route opened `/jobs/view/<id>/` in its own tab, two or three at a time, each a full page load with
+     * a deliberate gap between them. Thirty jobs cost thirty navigations and thirty renderer processes, and the
+     * ranking pass waited for all of it — minutes, on the hot path of every search.
+     *
+     * LinkedIn's results page is already a split view: the list on the left, the selected job's full description
+     * on the right. Selecting a card swaps the right pane in place and updates `currentJobId`, with no navigation
+     * at all. So the descriptions are gathered where the list already is, which is both far quicker and closer to
+     * what a person reading the list actually does.
+     *
+     * Only cards present in the rendered list can be selected, so an id that is not on this page is skipped and
+     * reported rather than guessed at; the caller falls back to opening it directly.
+     */
+    if (!location.pathname.startsWith('/jobs/')) throw new Error('LinkedIn did not open job search.');
+    const out: { id: string; text: string; closed?: boolean }[] = [];
+    const cardFor = (id: string): HTMLElement | null =>
+      document.querySelector<HTMLElement>(`[componentkey="job-card-component-ref-${id}"]`);
+    /** The thing that actually responds to a click: the card's own link, or the nearest button-ish ancestor. */
+    const clickTarget = (marker: HTMLElement): HTMLElement => {
+      const link = marker.querySelector<HTMLElement>('a[href*="/jobs/view/"]');
+      if (link) return link;
+      let node: HTMLElement = marker;
+      for (let i = 0; i < 6 && node.parentElement; i++) {
+        if (node.getAttribute('role') === 'button' || node.tagName === 'A') return node;
+        node = node.parentElement;
+      }
+      return marker;
+    };
+    for (const id of cmd.ids) {
+      if (signal.aborted || Date.now() > cmd.deadline - 2000) break;
+      const marker = cardFor(id);
+      if (!marker) {
+        out.push({ id, text: '' }); // not on this page; the caller decides what to do about it
+        continue;
+      }
+      marker.scrollIntoView({ block: 'center' });
+      clickTarget(marker).click();
+      // The pane settles about 1.2s after the click (measured on live LinkedIn, Dec 2026). The budget is headroom
+      // for a slow render, not an expectation: the poll returns as soon as the pane belongs to this job.
+      const found = await wait(() => readJob(id), signal, 5000).catch(() => null);
+      out.push({ id, text: (found?.text ?? '').slice(0, 8000), ...(found?.closed ? { closed: true } : {}) });
+    }
+    return out;
+  }
   if (cmd.action === 'jobText') {
     // The full job description, read from LinkedIn's "About the job" block. Used only to prioritise (never exclude)
     // jobs whose description calls for the seeker's qualification. The block key carries the job id.
@@ -581,49 +731,7 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
       }
     };
     const id = idFrom(location.href) || idFrom(cmd.url);
-    const docsOf = (): Document[] => {
-      const docs: Document[] = [document];
-      for (const frame of document.querySelectorAll('iframe')) {
-        try {
-          const d = frame.contentDocument;
-          if (d) docs.push(d);
-        } catch {
-          /* cross-origin frame (an ad): skip */
-        }
-      }
-      return docs;
-    };
-    const readDesc = (): string => {
-      for (const d of docsOf()) {
-        const el = id
-          ? d.querySelector(`[componentkey="JobDetails_AboutTheJob_${id}"]`)
-          : d.querySelector('[componentkey^="JobDetails_AboutTheJob_"]');
-        const t = textOf(el);
-        if (t) return t;
-      }
-      return '';
-    };
-    const readClosed = (): boolean => {
-      for (const d of docsOf()) {
-        const main = d.querySelector('main') ?? d.body;
-        if (!main) continue;
-        const clone = main.cloneNode(true) as Element;
-        clone
-          .querySelectorAll('[componentkey^="job-card-component-ref-"], [data-job-id], .jobs-search-results-list, script, style')
-          .forEach(e => e.remove());
-        if (CLOSED_JOB_RE.test(textOf(clone))) return true;
-      }
-      return false;
-    };
-    const result = await wait(
-      () => {
-        const text = readDesc();
-        const closed = readClosed();
-        return text || closed ? { text, closed } : null;
-      },
-      signal,
-      12000,
-    ).catch(() => ({ text: '', closed: false }));
+    const result = (await wait(() => readJob(id), signal, 12000).catch(() => null)) ?? { text: '', closed: false };
     return { text: (result.text || '').slice(0, 8000), ...(result.closed ? { closed: true } : {}) };
   }
   if (cmd.action === 'sentInvitations') {
@@ -730,12 +838,22 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
   if (cmd.action === 'relationship') return { state: await inspectRelationship(cmd.url, signal) };
   if (claimed.has(cmd.intentId)) throw new Error('This action has already been attempted. Check the contact in LinkedIn.');
   claimed.add(cmd.intentId);
+  if (cmd.action === 'composeSend') {
+    // Second half of a send that LinkedIn routed to the full-page composer. The background has navigated this tab;
+    // the recipient is re-confirmed from the page itself, never assumed from the URL it was asked to open.
+    const scope = await wait(() => openComposeFor(document, cmd.url, location), signal, 20000).catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      throw new Error('LinkedIn’s message composer did not open for this recipient, so the message was NOT sent.');
+    });
+    return typeIntoConversationAndSend(scope, cmd, signal);
+  }
   return cmd.action === 'connect' ? connect(cmd, signal) : cmd.action === 'follow' ? follow(cmd, signal) : message(cmd, signal);
 }
 const installed = globalThis as typeof globalThis & { __referralScoutNetworkV1?: boolean };
 // chrome.runtime is gone in a content script whose extension was reloaded while the tab stayed open; guarding the
 // registration stops an uncaught "reading 'onMessage' of undefined" from aborting the whole content bundle.
-if (!installed.__referralScoutNetworkV1 && chrome.runtime?.onMessage)
+const canRegister = !installed.__referralScoutNetworkV1 && typeof chrome !== 'undefined' && !!chrome.runtime?.onMessage;
+if (canRegister)
   chrome.runtime.onMessage.addListener((input: unknown, sender, respond) => {
     if (sender.id !== chrome.runtime.id || (sender.url && sender.url !== chrome.runtime.getURL('service-worker.js'))) return false;
     if (
@@ -762,4 +880,11 @@ if (!installed.__referralScoutNetworkV1 && chrome.runtime?.onMessage)
       .catch((e: unknown) => respond({ requestId: cmd.requestId, ok: false, error: e instanceof Error ? e.message : String(e) }));
     return true;
   });
-installed.__referralScoutNetworkV1 = true;
+/*
+ * Only mark the guard when a listener was actually installed. Setting it unconditionally meant that if
+ * `chrome.runtime` was momentarily unavailable (the context is invalidated on extension reload and during some
+ * navigations) the listener was skipped but the page was still flagged as done — so the re-injection
+ * readyNetworkTab performs could never register one either, and that tab stayed permanently deaf. The symptom
+ * was "LinkedIn did not finish loading" and 60s "LinkedIn took too long to respond" on a tab that looked fine.
+ */
+if (canRegister) installed.__referralScoutNetworkV1 = true;

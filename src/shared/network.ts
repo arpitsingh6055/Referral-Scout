@@ -322,6 +322,16 @@ export interface NetworkState {
   log?: { at: number; text: string; kind: 'ok' | 'info' | 'warn' }[];
   searchCursor: number;
   failureStreak?: number;
+  /**
+   * Sending is held off until this time, with `sendBlockedWhy` saying what to do about it.
+   *
+   * Distinct from `paused`, which stops everything. A run of sends failing the same way is almost always LinkedIn
+   * having changed its messaging markup, which pausing the whole engine does not fix and "press Start" cannot
+   * clear -- the next send fails identically. Holding only the sends keeps searching and scanning working, which
+   * is the part that still does.
+   */
+  sendBlockedUntil?: number;
+  sendBlockedWhy?: string;
   nextDiscoveryAt: number;
   nextActionAt: number;
   actions: { at: number; kind: 'connect' | 'message' | 'check'; url: string; confirmed?: boolean; idempotencyKey?: string }[];
@@ -470,7 +480,15 @@ export function nextContact(s: NetworkState, now = Date.now()): NetworkContact |
   // Never draft more than a handful of messages the user has not looked at yet.
   if (s.contacts.filter(p => p.state === 'review' && !p.approved).length >= MAX_REVIEW_QUEUE) return undefined;
   if (permit('message')) {
-    const accepted = s.contacts.find(p => ready(p) && p.state === 'connected' && !p.messagedAt);
+    /*
+     * An invitation that carried a note has already said the thing. LinkedIn shows that note in the thread as a
+     * message from you, so following it up two hours after the person accepts reads, to them, as a second message
+     * with no reply in between -- and the extension's own reply card says as much ("You replied last - wait 2-3
+     * days"). The queue did not know, because the note is recorded as `requestedAt` and only follow-ups set
+     * `messagedAt`. So the opening note counts as contact, and the follow-up waits the same two days the rest of
+     * the product already recommends.
+     */
+    const accepted = s.contacts.find(p => ready(p) && p.state === 'connected' && !p.messagedAt && !openingNoteTooRecent(p, now));
     if (accepted) return accepted;
   }
   const pending = s.contacts.filter(p => p.state === 'pending').length;
@@ -480,6 +498,23 @@ export function nextContact(s: NetworkState, now = Date.now()): NetworkContact |
     .filter(p => ready(p) && p.state === 'shortlisted')
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.addedAt - b.addedAt)[0];
 }
+/** How long an opening note stands as the last word before a follow-up is reasonable. */
+export const FOLLOW_UP_WAIT_MS = 2 * 24 * 60 * 60 * 1000;
+
+/**
+ * Whether this person was already written to, by the note on the invitation, too recently to follow up.
+ *
+ * Returns false once they reply: a reply is the thing the wait exists for.
+ */
+export function openingNoteTooRecent(
+  p: { invitationNote?: string | undefined; requestedAt: number; acceptedAt?: number | undefined; replied?: boolean | undefined },
+  now = Date.now(),
+): boolean {
+  if (!p.invitationNote || p.replied) return false;
+  const sentAt = p.requestedAt || p.acceptedAt || 0;
+  return sentAt > 0 && now - sentAt < FOLLOW_UP_WAIT_MS;
+}
+
 export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('analyze') }),
   z.object({ kind: z.literal('network'), action: z.literal('importDossier'), text: z.string().trim().min(20).max(200000) }),
@@ -602,13 +637,21 @@ export const networkPageCommand = z.object({
     'jobs',
     'jobInfo',
     'jobText',
+    'jobTexts',
     'relationship',
     'connect',
     'follow',
     'message',
+    // Second half of a send LinkedIn routed to /messaging/compose/ instead of an overlay bubble.
+    'composeSend',
     'selftest',
   ]),
   url: z.string().default(''),
+  /**
+   * Job ids to read in one visit, for `jobTexts`. The search results page is a split view: selecting a card
+   * renders that job's description beside the list, so a whole batch is read without leaving the page.
+   */
+  ids: z.array(z.string().regex(/^\d+$/)).max(40).default([]),
   intentId: z.string().default(''),
   body: z.string().default(''),
   noteMode: z.enum(['require', 'preferred', 'none']).default('preferred'),

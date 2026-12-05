@@ -39,6 +39,20 @@ const row = (id: string, company: string) => ({
   location: 'Bengaluru',
   insight: '',
 });
+/**
+ * Answers the page commands by action. Reading a page of results now also gathers that page's descriptions from
+ * the split view, so a test that queued one reply per page would have its page-two reply eaten by the harvest.
+ */
+function respond(pages: Record<string, unknown>[][]): void {
+  let page = 0;
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    const action = (cmd as { action?: string }).action;
+    if (action === 'jobTexts') return []; // nothing harvested; the ranking pass would read them the old way
+    if (action === 'jobs') return pages[page++] ?? [];
+    return [];
+  });
+}
+
 /** Every URL the engine asked the browser layer to open, in order. */
 const opened = () => vi.mocked(networkTab).mock.calls.map(c => new URL(String(c[0])));
 const startsOf = () => opened().map(u => u.searchParams.get('start'));
@@ -84,10 +98,7 @@ afterEach(async () => {
 
 it('the production tick opens page 2 and page 3 of a search term, not page 1 alone', async () => {
   await seed({ jobPages: 3 });
-  vi.mocked(networkCommand)
-    .mockResolvedValueOnce([row('11', 'Stripe'), row('12', 'Lane')])
-    .mockResolvedValueOnce([row('13', 'Zepto')])
-    .mockResolvedValueOnce([row('14', 'Meesho')]);
+  respond([[row('11', 'Stripe'), row('12', 'Lane')], [row('13', 'Zepto')], [row('14', 'Meesho')]]);
   await networkTick();
 
   // Three real navigations for one term: the first with no offset, then LinkedIn's own 25-per-page offsets.
@@ -99,7 +110,7 @@ it('the production tick opens page 2 and page 3 of a search term, not page 1 alo
 
 it('honours the page setting, so one page is still one navigation', async () => {
   await seed({ jobPages: 1 });
-  vi.mocked(networkCommand).mockResolvedValueOnce([row('21', 'Stripe')]);
+  respond([[row('21', 'Stripe')]]);
   await networkTick();
   expect(startsOf()).toEqual([null]);
   expect((await getNetwork()).jobSearch!.found).toHaveLength(1);
@@ -107,7 +118,7 @@ it('honours the page setting, so one page is still one navigation', async () => 
 
 it('stops paginating when LinkedIn serves the same page again', async () => {
   await seed({ jobPages: 4 });
-  vi.mocked(networkCommand).mockResolvedValue([row('31', 'Stripe')]);
+  respond([[row('31', 'Stripe')], [row('31', 'Stripe')], [row('31', 'Stripe')], [row('31', 'Stripe')]]);
   await networkTick();
   expect(opened()).toHaveLength(2); // page 1, then page 2 recognised as the same listings
   expect((await getNetwork()).jobSearch!.found.map(j => j.id)).toEqual(['31']);
@@ -115,9 +126,13 @@ it('stops paginating when LinkedIn serves the same page again', async () => {
 
 it('keeps the listings it read when a later page fails to open', async () => {
   await seed({ jobPages: 3 });
-  vi.mocked(networkCommand)
-    .mockResolvedValueOnce([row('41', 'Stripe'), row('42', 'Lane')])
-    .mockRejectedValueOnce(new Error('LinkedIn did not open job search.'));
+  let seen = 0;
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    const action = (cmd as { action?: string }).action;
+    if (action === 'jobTexts') return [];
+    if (seen++ === 0) return [row('41', 'Stripe'), row('42', 'Lane')];
+    throw new Error('LinkedIn did not open job search.');
+  });
   await networkTick();
   const saved = await getNetwork();
   expect(saved.jobSearch!.found.map(j => j.id)).toEqual(['41', '42']);
@@ -159,10 +174,67 @@ it('an account-level problem still stops the search instead of being swallowed a
 
 it('does not search the same term twice in one tick', async () => {
   await seed({ jobPages: 1 });
-  vi.mocked(networkCommand).mockResolvedValueOnce([row('61', 'Stripe')]);
+  respond([[row('61', 'Stripe')]]);
   await networkTick();
   // India resolves to a geoId, so the term stays the keywords and the place is a facet rather than text.
   expect(opened().map(u => u.searchParams.get('keywords'))).toEqual(['operations intern']);
   expect(opened().map(u => u.searchParams.get('geoId'))).toEqual(['102713980']);
   expect(vi.mocked(networkCommand).mock.calls.filter(c => (c[1] as { action?: string }).action === 'jobs')).toHaveLength(1);
+});
+
+it('gathers descriptions from the results page itself, instead of opening a tab per job', async () => {
+  /*
+   * The point of the change. Descriptions used to be fetched by the ranking pass, one full page load per job in
+   * its own worker tab. They are now read from the split view while the list is already open, so the only
+   * navigations in a search are its result pages.
+   */
+  await seed({ jobPages: 1 });
+  const asked: string[][] = [];
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    const c = cmd as { action?: string; ids?: string[] };
+    if (c.action === 'jobTexts') {
+      asked.push(c.ids ?? []);
+      return (c.ids ?? []).map(id => ({ id, text: `Full description for ${id}. Requires SQL.` }));
+    }
+    if (c.action === 'jobs') return [row('71', 'Stripe'), row('72', 'Lane'), row('73', 'Zepto')];
+    return [];
+  });
+  await networkTick();
+
+  // Every card on the page was read, in one command, on the page that was already open.
+  expect(asked).toEqual([['71', '72', '73']]);
+  // One navigation for the whole term: the results page. No per-job page loads.
+  expect(opened()).toHaveLength(1);
+});
+
+it('a failed harvest costs the search nothing, because the ranking pass can still read pages itself', async () => {
+  await seed({ jobPages: 1 });
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    const c = cmd as { action?: string };
+    if (c.action === 'jobTexts') throw new Error('The detail pane did not render.');
+    if (c.action === 'jobs') return [row('81', 'Stripe')];
+    return [];
+  });
+  await networkTick();
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.found.map(j => j.id)).toEqual(['81']);
+  expect(saved.paused).toBeUndefined();
+});
+
+it('spends its gathering budget once across the whole search, not per term', async () => {
+  await seed({ jobPages: 1 });
+  const asked: string[][] = [];
+  const many = Array.from({ length: 30 }, (_, i) => row(String(900 + i), `Co${i}`));
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    const c = cmd as { action?: string; ids?: string[] };
+    if (c.action === 'jobTexts') {
+      asked.push(c.ids ?? []);
+      return (c.ids ?? []).map(id => ({ id, text: `desc ${id}` }));
+    }
+    if (c.action === 'jobs') return many;
+    return [];
+  });
+  await networkTick();
+  // At most the per-page allowance, never the whole page of thirty.
+  expect(asked[0]!.length).toBeLessThanOrEqual(10);
 });

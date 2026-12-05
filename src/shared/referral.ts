@@ -90,8 +90,6 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   /** Why the seeker suits this job, from the description ranking (e.g. "asks for MBA/PGDM; strategy role"). Used in outreach wording. */
   fitNote?: string;
 }
-/** How many people one "Ask for referrals" click contacts by itself: the strongest few. A whole recruiting team is not messaged at once. */
-export const REFERRAL_AUTO = 8;
 export interface ReferralSearch {
   label: string;
   keywords: string;
@@ -166,9 +164,19 @@ export function referralPlan(
     if (titles?.length) {
       // Planned titles for a company of this size, searched in two groups so each query stays short enough for LinkedIn.
       const groups = [titles.slice(0, 5), titles.slice(5, 10)].filter(g => g.length);
+      // Whoever decides gets searched for by name unless the planned titles already cover them. The plan comes back
+      // from a model and need not contain a single recruiter; when it does not, the people who can actually move an
+      // application are never found, so ranking them first achieves nothing. Contacts are pooled and sorted by score
+      // before anyone is approached (`queueBest`), so this adds a search rather than taking an invitation from
+      // someone better. It is skipped when the titles already name hiring people, where it would spend a page load
+      // on a query returning the same profiles.
+      const hiring: ReferralSearch[] = titles.some(t => HIRING.test(t))
+        ? []
+        : [{ label: `recruiters and the hiring team at ${at}`, keywords: COMPANY_KINDS[0]!, network: ['S', 'O'] }];
       return [
         ...known,
         ...alumni,
+        ...hiring,
         ...groups.map((g, i) => ({
           label: i ? `more likely referrers at ${at}` : `likely referrers at ${at}`,
           keywords: `(${g.map(t => (/\s/.test(t) ? `"${t}"` : t)).join(' OR ')})`,
@@ -214,7 +222,20 @@ export interface ReferralVerdict {
   score: number;
   reason: string;
 }
-const WEIGHT: Record<ReferralKind, number> = { recruiter: 300, leader: 260, founder: 220, senior: 200, peer: 180, employee: 150 };
+/*
+ * Who can actually move an application decides the order; how well you know them only breaks ties.
+ *
+ * These are bands, not points, and the gaps are deliberate. The relationship bonuses below total at most 210
+ * (60 for a 1st-degree connection, 110 for a school alum, 40 for a planned title), so any two bands more than
+ * 210 apart cannot be crossed by knowing someone. With the old 150-point spacing they were crossed constantly:
+ * an accountant who happened to be a 1st-degree alum scored 320 against a recruiter's 300, and the hiring
+ * manager for the role came sixth of seven, below that accountant. The people who decide — recruiters and the
+ * hiring team — now sit in one top group that no amount of familiarity can displace, and they are only 50 apart
+ * from each other, so within that group a hiring manager from your own school still outranks a cold recruiter.
+ *
+ * Anything added here must keep the gap to the next band above 210, or the ordering silently inverts again.
+ */
+const WEIGHT: Record<ReferralKind, number> = { recruiter: 6000, leader: 5950, founder: 4000, senior: 3000, peer: 2000, employee: 1000 };
 const WHY: Record<ReferralKind, string> = {
   recruiter: 'Recruiter',
   leader: 'On the hiring team',

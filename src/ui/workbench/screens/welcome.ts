@@ -69,22 +69,16 @@ export function welcome(ctx: Ctx): HTMLElement {
   const steps = div('setup-steps', [
     step(
       '1',
-      'Privacy and usage reporting',
-      'Confirm local-first storage and choose whether optional one-time usage counting is enabled.',
-      privacyConfirmed,
+      'Permissions and risks',
+      'Where your data lives, what automated LinkedIn activity risks, and the optional settings. Asked once.',
+      riskAccepted && privacyConfirmed,
     ),
-    step(
-      '2',
-      'LinkedIn terms and your account',
-      'Read what automated activity risks for your LinkedIn account and accept it once. Nothing is sent until you do.',
-      riskAccepted,
-    ),
-    step('3', 'Connect LinkedIn and read your profile', 'Optional. Use your existing LinkedIn session now or later.', linkedInReady),
-    step('4', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
-    step('5', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
+    step('2', 'Connect LinkedIn and read your profile', 'Optional. Use your existing LinkedIn session now or later.', linkedInReady),
+    step('3', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
+    step('4', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
   ]);
 
-  const profileCard = card('3. Your LinkedIn profile', {
+  const profileCard = card('2. Your LinkedIn profile', {
     sub: linkedInReady
       ? `${w.profile.identity.fullName || 'Your profile'} was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. Refresh it whenever your LinkedIn details change.`
       : 'Sign in to LinkedIn in this browser, then let Referral Scout read your own profile.',
@@ -160,7 +154,7 @@ export function welcome(ctx: Ctx): HTMLElement {
         cvFile.value = '';
       });
   });
-  const cvCard = card('4. Your CV & AI Review', {
+  const cvCard = card('3. Your CV & AI Review', {
     sub: 'The file is stored in this browser and organized step-by-step before anything enters your profile.',
     body: [
       div('inline', [
@@ -188,7 +182,7 @@ export function welcome(ctx: Ctx): HTMLElement {
   cvCard.dataset.hudTarget = 'cv-upload';
   cvFile.id = 'welcome-cv-file';
 
-  const campaignCard = card('5. What are you looking for?', {
+  const campaignCard = card('4. What are you looking for?', {
     sub: 'One clear target is enough to start. Add more role variations later from Mission settings.',
     body: [
       div('form-grid', [
@@ -330,15 +324,35 @@ export function welcome(ctx: Ctx): HTMLElement {
     ],
   });
 
+  /*
+   * One screen, asked once, with everything it decides visible on it.
+   *
+   * This was two cards and before that two screens: a privacy choice in onboarding and a LinkedIn risk
+   * acknowledgement on Mission, which someone could finish onboarding without ever meeting and then hit as a hard
+   * stop at their first send. Splitting one "what am I agreeing to" moment across two places bought nothing.
+   *
+   * The settings live here rather than being discovered later for the same reason. Usage counting and the
+   * application-form consent tick are the two choices that change what the extension does on the person's behalf,
+   * so they belong beside the disclosure that explains the risk, not three screens away in Mission.
+   *
+   * They stay separate switches rather than one blanket yes. Only the LinkedIn risk is required — it is the one
+   * thing that blocks outreach. Usage counting is optional and off unless chosen, and bundling telemetry into a
+   * mandatory acceptance would be a dark pattern and a store-review problem besides. Ticking terms boxes on an
+   * employer's form is a declaration made in the person's name, so that one is theirs to turn on knowingly too.
+   */
+  const riskCheck = input('', { type: 'checkbox', ...(riskAccepted ? { checked: true, disabled: true } : {}) });
   const usageChoice = input('', { type: 'checkbox', ...(w.usageReporting ? { checked: true } : {}) });
-  const privacyCard = card('1. Privacy and usage reporting', {
-    sub: 'Core features do not depend on usage reporting. Review local storage and save your choice to complete Step 1.',
+  const autoTickChoice = input('', {
+    type: 'checkbox',
+    ...(ctx.view.campaign?.application.allowConsentAutoTick ? { checked: true } : {}),
+  });
+  const settled = riskAccepted && privacyConfirmed;
+  const permissionsCard = card('1. Permissions and risks', {
+    sub: 'Everything the extension needs you to decide, in one place. Asked once; changeable later in Mission.',
     body: [
       div('inline', [
-        pill(privacyConfirmed ? 'Choice saved' : 'Action needed', privacyConfirmed ? 'green' : 'amber'),
-        privacyConfirmed
-          ? text('span', 'cell-muted', w.usageReporting ? 'One-time usage counting enabled' : 'Local-only (usage counting off)')
-          : null,
+        pill(settled ? 'Accepted' : 'Action needed', settled ? 'green' : 'amber'),
+        settled ? text('span', 'cell-muted', w.usageReporting ? 'Usage counting on' : 'Local-only (usage counting off)') : null,
       ]),
       div('note note-violet', [
         text(
@@ -347,15 +361,35 @@ export function welcome(ctx: Ctx): HTMLElement {
           'Your profile, CV, jobs, contacts, messages and application records are stored locally in this browser. When you use AI features, the relevant context is sent to your own signed-in ChatGPT account, or to OpenAI if you configure an API key.',
         ),
       ]),
+      div(riskAccepted ? 'note' : 'note note-amber', [text('p', '', OUTREACH_RISK_DISCLOSURE)]),
+      riskAccepted
+        ? text('p', 'cell-muted', `Risk accepted ${new Date(w.outreachRiskAckAt!).toLocaleDateString()}. Outreach can run.`)
+        : el('label', { class: 'inline' }, [
+            riskCheck,
+            text('span', '', 'I understand LinkedIn may restrict my account, and I accept that risk. (Required)'),
+          ]),
       div('setup-privacy-choice', [
         usageChoice,
         text(
           'span',
           '',
-          'Allow one-time usage counting. If enabled, Referral Scout sends one random install ID to the developer and nothing else: no name, no profile handle, no CV, jobs, contacts or messages. You will be asked to allow the one address it is sent to.',
+          'Optional: allow one-time usage counting. Referral Scout sends one random install ID to the developer and nothing else: no name, no profile handle, no CV, jobs, contacts or messages. You will be asked to allow the one address it is sent to.',
         ),
       ]),
-      button('Save privacy choice', privacyConfirmed ? 'btn' : 'btn btn-primary', async () => {
+      div('setup-privacy-choice', [
+        autoTickChoice,
+        text(
+          'span',
+          '',
+          'Optional: let Referral Scout tick required terms and privacy boxes on employers\u2019 application forms. Off by default, because those are declarations made in your name.',
+        ),
+      ]),
+      button(settled ? 'Save choices' : 'Accept and continue', settled ? 'btn' : 'btn btn-primary', async () => {
+        if (!riskAccepted && !riskCheck.checked) {
+          ctx.fail('Tick the box to confirm you accept the risk to your LinkedIn account.');
+          riskCheck.focus();
+          return;
+        }
         if (usageChoice.checked) {
           const granted = await chrome.permissions?.request?.({ origins: ['https://referral-scout.vercel.app/*'] }).catch(() => false);
           if (!granted) {
@@ -364,45 +398,14 @@ export function welcome(ctx: Ctx): HTMLElement {
             return;
           }
         }
+        if (!riskAccepted) await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
         await ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' });
+        // The form-consent setting lives on the campaign, which may not exist until step 4; saving it then is fine.
+        if (ctx.view.campaign)
+          await ctx.run({ kind: 'campaign', action: 'rules', allowConsentAutoTick: autoTickChoice.checked }).catch(() => undefined);
+        ctx.inform(riskAccepted ? 'Choices saved.' : 'Noted. Outreach can now run.');
+        ctx.refresh();
       }),
-    ],
-  });
-
-  /*
-   * The gate that actually blocks the product, moved into the sequence that promises to unblock it.
-   *
-   * Onboarding ran privacy, profile, CV, goal — and the acknowledgement that outreach refuses to run without was
-   * on the Mission screen, in neither the steps nor the cards. Someone could finish every step correctly and
-   * still hit a hard stop at the first send, which is exactly what happened. Mission keeps its copy of the card
-   * for anyone who skipped onboarding; both write the same flag and show the same words.
-   */
-  const riskCheck = input('', { type: 'checkbox', ...(riskAccepted ? { checked: true, disabled: true } : {}) });
-  const riskCard = card('2. LinkedIn terms and your account', {
-    sub: 'Read this before anything is sent on your behalf. It is asked once.',
-    body: [
-      div('inline', [pill(riskAccepted ? 'Accepted' : 'Action needed', riskAccepted ? 'green' : 'amber')]),
-      div(riskAccepted ? 'note' : 'note note-amber', [text('p', '', OUTREACH_RISK_DISCLOSURE)]),
-      riskAccepted
-        ? text('p', 'cell-muted', `Accepted ${new Date(w.outreachRiskAckAt!).toLocaleDateString()}. Outreach can run.`)
-        : el('label', { class: 'inline' }, [
-            riskCheck,
-            text('span', '', 'I understand LinkedIn may restrict my account, and I accept that risk.'),
-          ]),
-      ...(riskAccepted
-        ? []
-        : [
-            button('Accept and allow outreach', 'btn btn-primary', async () => {
-              if (!riskCheck.checked) {
-                ctx.fail('Tick the box to confirm you accept the risk to your LinkedIn account.');
-                riskCheck.focus();
-                return;
-              }
-              await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
-              ctx.inform('Noted. Outreach can now run.');
-              ctx.refresh();
-            }),
-          ]),
     ],
   });
 
@@ -442,7 +445,7 @@ export function welcome(ctx: Ctx): HTMLElement {
       steps,
     ]),
     div('grid split-wide onboarding-columns', [
-      div('stack', [privacyCard, riskCard, profileCard, cvCard, campaignCard]),
+      div('stack', [permissionsCard, profileCard, cvCard, campaignCard]),
       div('stack', [
         next,
         (() => {

@@ -62,9 +62,26 @@ function toJob(found: FoundJob, now: number, profileVersion: number): Job {
     ...(found.fitSource ? { fitSource: found.fitSource, fitProfileVersion: profileVersion } : {}),
     ...(found.why ? { aiWhy: found.why } : {}),
     responsibilities: [],
-    applyType: 'unknown',
+    ...(found.forRoles?.length ? { forRoles: [...found.forRoles] } : {}),
+    ...(found.insight ? { networkHint: found.insight.slice(0, 120) } : {}),
+    ...(found.signals && Object.keys(found.signals).length
+      ? {
+          boardSignals: {
+            ...(found.signals.applied ? { applied: true } : {}),
+            ...(found.signals.viewed ? { viewed: true } : {}),
+            ...(found.signals.saved ? { saved: true } : {}),
+            ...(found.signals.activelyReviewing ? { activelyReviewing: true } : {}),
+            ...(found.signals.earlyApplicant ? { earlyApplicant: true } : {}),
+            ...(found.signals.verified ? { verified: true } : {}),
+          },
+        }
+      : {}),
+    ...(found.postedAt ? { postedAt: found.postedAt } : {}),
+    // The card's own Easy Apply badge. This was hardcoded to 'unknown', which is why the apply route was blank
+    // on every row of the Jobs screen even though a third of LinkedIn cards say it outright.
+    applyType: found.signals?.easyApply ? 'easy-apply' : 'unknown',
     applyUrl: url,
-    effort: 'unknown',
+    effort: found.signals?.easyApply ? 'low' : 'unknown',
     userJudgement: found.picked ? 'shortlisted' : 'none',
     createdAt: now,
     updatedAt: now,
@@ -151,6 +168,18 @@ export async function importJobs(now = Date.now()): Promise<{ added: number; upd
               : (fresh.userJudgement ?? 'none'),
           ...(fresh.description ? { description: fresh.description, descriptionHash: fresh.descriptionHash } : {}),
           requirements: fresh.requirements.length ? fresh.requirements : previous.requirements,
+          /*
+           * A job can be a genuine result for more than one goal, so the roles accumulate rather than replace.
+           * One found under "Product Management Intern" and found again under "Founder's Office Intern" belongs
+           * to both, and keeping only the newer one would hide it from the goal that first turned it up.
+           */
+          forRoles: [...new Set([...(previous.forRoles ?? []), ...(fresh.forRoles ?? [])])],
+          // The card is re-read on every search, so its facts are refreshed rather than frozen at first sight:
+          // a posting the person has since applied to must stop being offered back to them.
+          ...(fresh.networkHint ? { networkHint: fresh.networkHint } : {}),
+          ...(fresh.boardSignals ? { boardSignals: fresh.boardSignals } : {}),
+          ...(fresh.postedAt ? { postedAt: fresh.postedAt } : {}),
+          ...(fresh.applyType !== 'unknown' ? { applyType: fresh.applyType, effort: fresh.effort } : {}),
           observedAt: now,
           updatedAt: now,
         }

@@ -77,6 +77,8 @@ export function toJob(
     ...(route.url ? { applyUrl: route.url } : {}),
     ...(route.atsHost ? { atsHost: route.atsHost } : {}),
     effort: route.effort,
+    ...(card.snippet ? { networkHint: card.snippet.slice(0, 120) } : {}),
+    ...(card.signals && Object.keys(card.signals).length ? { boardSignals: card.signals } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -94,6 +96,9 @@ function routeFor(card: RawJobCard, details: JobDetails | undefined): ApplyRoute
       ...(details.atsHost ? { atsHost: details.atsHost } : {}),
       effort: details.applyType === 'easy-apply' ? 'low' : 'medium',
     };
+  // The card's own "Easy Apply" badge settles the route without opening the posting. Without it every LinkedIn
+  // job came through as "unknown" effort, which is why the apply route was blank on every row of the Jobs screen.
+  if (card.extra?.easyApply === 'true') return { type: 'easy-apply', url: card.url, effort: 'low' };
   const target = details?.applyUrl ?? card.url;
   const host = (() => {
     try {

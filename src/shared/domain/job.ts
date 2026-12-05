@@ -34,6 +34,7 @@ export interface Company {
   confidence: number;
   /** Set when more than one employer matched, so the UI can ask rather than pick. */
   ambiguousWith?: string[];
+
   createdAt: number;
   updatedAt: number;
 }
@@ -131,6 +132,30 @@ export interface Job {
 
   createdAt: number;
   updatedAt: number;
+  /**
+   * The target roles under which this job was discovered, accumulated across searches.
+   *
+   * The discovered pool outlives any one goal: it is a store, not a result set. Without this there is no way to
+   * tell a job found for the goal the person holds now from one found for a goal they abandoned, so the Jobs
+   * screen showed both as current -- 41 of 50 rows under a "Founder's Office" campaign were product, marketing
+   * and engineering roles left over from an earlier search.
+   */
+  forRoles?: string[];
+  /**
+   * The board's own note about the seeker's connection to this employer ("4 connections work here", "1 school
+   * alumni works here"). It is the most directly useful thing on a LinkedIn card for a product whose job is to
+   * find a way in, and it was being parsed and dropped. Present on 44% of cards in a live count.
+   */
+  networkHint?: string;
+  /** What the board's listing card said: already applied, poster actively reviewing, and so on. */
+  boardSignals?: {
+    applied?: boolean;
+    viewed?: boolean;
+    saved?: boolean;
+    activelyReviewing?: boolean;
+    earlyApplicant?: boolean;
+    verified?: boolean;
+  };
 }
 
 const TITLE_NOISE =

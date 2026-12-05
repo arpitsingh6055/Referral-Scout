@@ -32,15 +32,28 @@ import type { Ctx } from '../shell';
 import type { JobRow } from '../../../background/workspace';
 
 type Filter = 'strong' | 'possible' | 'blocked' | 'shortlisted' | 'all';
-type SortBy = 'fit' | 'newest' | 'company';
+type SortBy = 'act' | 'fit' | 'newest' | 'company';
 
 let filter: Filter = 'all';
-let sortBy: SortBy = 'fit';
+let sortBy: SortBy = 'act';
 let currentPage = 1;
 const PAGE_SIZE = 50;
 let userSelectedFilter = false;
 let query = '';
 let openJob: string | null = null;
+/*
+ * What the view state belongs to.
+ *
+ * Filter, sort, page, query and the open "Why?" panel live at module scope so they survive a redraw -- the shell
+ * repolls every five seconds and rebuilds this screen each time, and losing the filter twelve times a minute
+ * would be unusable. The cost is that they also survived things they should not: starting a new campaign or a new
+ * search left the previous run's filter and search box in place, so the new results arrived pre-filtered by a word
+ * typed against the old ones, with nothing on screen saying so. Keyed to the campaign and the search, the state
+ * persists across redraws and resets when the thing it describes is replaced.
+ */
+let viewKey = '';
+/** Set by the person when they ask to see results from a goal they have since changed. */
+let showLeftovers = false;
 
 const TIER_TONE: Record<string, 'green' | 'violet' | 'grey' | 'red'> = {
   strong: 'green',
@@ -57,6 +70,45 @@ const MATCH: Record<Filter, (j: JobRow) => boolean> = {
   all: () => true,
 };
 
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * How worth acting on a job is, from what is actually known about it.
+ *
+ * "Best fit" is the obvious way to order this list and it does not work here: measured over the person's own
+ * 301 discovered jobs, a fit score was present on 2% of rows and matched evidence on none, because a job can
+ * only be scored once its description has been read. Ordering a list by a field that is almost always zero
+ * leaves it in whatever order the tie-breaker happens to give, which is how a 68/100 role ended up below four
+ * unscored ones. This ranks on what the board does tell us, which was measured at 44% coverage for a connection
+ * to the employer, 36% for the apply route and 32% for the posting age.
+ *
+ * The weights say what the product is for. A way in beats everything, because a referral is the whole point. A
+ * poster who is reading applications beats a fresher posting that nobody is watching. Anything already applied
+ * for sinks, since re-reading it costs attention and returns nothing. Where a real fit score does exist it
+ * leads, because a read description beats every proxy here.
+ */
+export function actScore(job: JobRow, now = Date.now()): number {
+  if (job.tier === 'blocked') return -1000;
+  let score = job.fitAssessed ? job.fit * 4 : 0;
+  if (job.signals?.applied) score -= 400;
+  if (job.judgement === 'rejected') score -= 400;
+  if (job.networkHint) score += /connection/i.test(job.networkHint) ? 120 : 70;
+  if (job.signals?.activelyReviewing) score += 90;
+  if (job.signals?.earlyApplicant) score += 60;
+  if (job.judgement === 'shortlisted') score += 50;
+  if (job.applyType === 'easy-apply') score += 25;
+  if (job.signals?.verified) score += 15;
+  if (job.signals?.viewed) score -= 30; // already looked at it and did not act
+  const age = job.postedAt ? now - job.postedAt : undefined;
+  if (age !== undefined) {
+    // A posting's age is the one hard deadline on this screen: an internship open two months is usually filled.
+    if (age < WEEK) score += 80;
+    else if (age < 4 * WEEK) score += 30;
+    else score -= 60;
+  }
+  return score;
+}
+
 function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<string>): HTMLElement {
   const met = job.evidence.filter(e => e.state === 'met').length;
   const inQueue = queuedRefs.has(job.id) || queuedRefs.has(job.url);
@@ -71,6 +123,21 @@ function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<stri
         `${job.location || 'Location unknown'}${job.applyType && job.applyType !== 'unknown' ? ` · ${job.applyType}` : ''}${job.evidence.length ? ` · ${met}/${job.evidence.length} matched` : ''}`,
       ),
       job.aiWhy ? text('div', 'cell-muted', `Why: ${job.aiWhy}`) : null,
+      /*
+       * What LinkedIn's own card said. These carry the row when the fit score cannot: measured over the person's
+       * own results, fit was present on 2% of rows and matched evidence on none, while the card supplied a
+       * referral path on 44%, an apply route on 36% and a posting age on 32%. "Applied" is the one that has to
+       * be impossible to miss -- offering back a job they already applied for is worse than showing nothing.
+       */
+      div('inline signals', [
+        job.signals?.applied ? pill('You applied', 'blue') : null,
+        job.signals?.activelyReviewing ? pill('Reviewing applicants', 'green') : null,
+        job.signals?.earlyApplicant ? pill('Early applicant', 'green') : null,
+        job.applyType === 'easy-apply' ? pill('Easy Apply', 'violet') : null,
+        job.signals?.verified ? pill('Verified', 'grey') : null,
+        job.signals?.viewed && !job.signals.applied ? pill('Seen', 'grey') : null,
+        job.networkHint ? text('span', 'cell-muted', job.networkHint) : null,
+      ]),
     ]),
     div('col-hide', [pill(job.source.replace(/ Jobs$/, ''), 'grey')]),
     div('', [
@@ -177,7 +244,34 @@ function feedPostsCard(ctx: Ctx): HTMLElement | null {
 }
 
 export function jobs(ctx: Ctx): HTMLElement {
-  const all = ctx.workspace?.jobs ?? [];
+  /*
+   * Only the jobs discovered for the goal the person holds now.
+   *
+   * The discovered pool is a store that outlives any one goal, and nothing scoped it. Changing the target from
+   * "Product Management Intern" to "Founder's Office Intern" re-planned the search terms but left every earlier
+   * result in the list: under a Founder's Office campaign, 41 of the 50 rows on screen were product, marketing,
+   * design and engineering internships from the previous goal. A job carries the roles it was found under, so
+   * the ones that belong to this goal can be told from the ones that do not.
+   *
+   * Jobs discovered before this was recorded have no roles at all. They are kept rather than hidden -- hiding
+   * someone's existing pool on an upgrade is worse than showing it -- and simply cannot be attributed.
+   */
+  const pool = ctx.workspace?.jobs ?? [];
+  const goals = ctx.view.campaign?.targetRoles ?? [];
+  const forThisGoal = (j: JobRow): boolean => !j.forRoles?.length || j.forRoles.some(r => goals.includes(r));
+  const leftovers = goals.length ? pool.filter(j => !forThisGoal(j)) : [];
+  const nextKey = `${ctx.view.campaign?.id ?? ''}:${goals.join('|')}:${ctx.workspace?.jobSearch?.startedAt ?? 0}`;
+  if (nextKey !== viewKey) {
+    viewKey = nextKey;
+    filter = 'all';
+    sortBy = 'act';
+    currentPage = 1;
+    query = '';
+    openJob = null;
+    userSelectedFilter = false;
+    showLeftovers = false;
+  }
+  const all = leftovers.length && !showLeftovers ? pool.filter(forThisGoal) : pool;
   const capturedCard = feedPostsCard(ctx);
   const contacts = ctx.workspace?.contacts ?? [];
   const queuedUrls = new Set(ctx.view.queue.flatMap(q => [q.jobId, q.url].filter((v): v is string => !!v)));
@@ -231,17 +325,35 @@ export function jobs(ctx: Ctx): HTMLElement {
     return page;
   }
 
-  const counts = {
-    strong: all.filter(MATCH.strong).length,
-    possible: all.filter(MATCH.possible).length,
-    blocked: all.filter(MATCH.blocked).length,
-    shortlisted: all.filter(MATCH.shortlisted).length,
-    all: all.length,
+  /*
+   * Counts are taken after the search box, not before it.
+   *
+   * They used to be counted over every discovered job while the list below showed only what the search box let
+   * through, so the two disagreed openly: a tab reading "Possible 285" above a list reading "Showing 1-50 of 109".
+   * A count is a promise about what clicking will show.
+   */
+  const queryOf = (): string => query.trim().toLowerCase();
+  const matchesQuery = (j: JobRow): boolean => {
+    const q = queryOf();
+    return !q || `${j.title} ${j.company} ${j.location} ${j.source}`.toLowerCase().includes(q);
   };
+  const countsFor = (pool: JobRow[]) => ({
+    strong: pool.filter(MATCH.strong).length,
+    possible: pool.filter(MATCH.possible).length,
+    blocked: pool.filter(MATCH.blocked).length,
+    shortlisted: pool.filter(MATCH.shortlisted).length,
+    all: pool.length,
+  });
+  const totals = countsFor(all);
+  const counts = countsFor(all.filter(matchesQuery));
 
-  if (ctx.workspace?.jobSearch?.status === 'choosing' && counts.strong > 0 && !userSelectedFilter) {
-    filter = 'strong';
-  }
+  /*
+   * The screen opens on the strong matches when there are any, which is the right default and was invisible:
+   * one strong match in a pool of three hundred meant arriving at a one-row list with three hundred jobs
+   * apparently gone, and nothing but the tab state to explain it. It says so now.
+   */
+  const autoFiltered = ctx.workspace?.jobSearch?.status === 'choosing' && counts.strong > 0 && !userSelectedFilter;
+  if (autoFiltered) filter = 'strong';
 
   const page = div('stack');
   if (capturedCard) page.append(capturedCard);
@@ -279,33 +391,48 @@ export function jobs(ctx: Ctx): HTMLElement {
     );
   }
   page.append(
+    // The tiles describe everything discovered; the tabs below describe what the search box currently lets through.
     div('grid metrics', [
-      metric('briefcase', 'Discovered', counts.all, 'across your sources'),
-      metric('star', 'Strong matches', counts.strong, counts.strong ? 'worth applying for' : 'none yet', counts.strong > 0),
-      metric('check', 'Shortlisted', counts.shortlisted, 'ready to queue'),
-      metric('alert', 'Not eligible', counts.blocked, counts.blocked ? 'with reasons' : 'none'),
+      metric('briefcase', 'Discovered', totals.all, 'across your sources'),
+      metric('star', 'Strong matches', totals.strong, totals.strong ? 'worth applying for' : 'none yet', totals.strong > 0),
+      metric('check', 'Shortlisted', totals.shortlisted, 'ready to queue'),
+      metric('alert', 'Not eligible', totals.blocked, totals.blocked ? 'with reasons' : 'none'),
     ]),
   );
 
   const tabs = div('tabs');
   tabs.setAttribute('role', 'tablist');
   tabs.setAttribute('aria-label', 'Job filters');
-  for (const [key, label] of [
-    ['strong', `Strong ${counts.strong}`],
-    ['possible', `Possible ${counts.possible}`],
-    ['shortlisted', `Shortlisted ${counts.shortlisted}`],
-    ['blocked', `Not eligible ${counts.blocked}`],
-    ['all', `All ${counts.all}`],
-  ] as [Filter, string][]) {
-    const b = button(label, 'tab', () => {
+  const TAB_LABEL: [Filter, string][] = [
+    ['strong', 'Strong'],
+    ['possible', 'Possible'],
+    ['shortlisted', 'Shortlisted'],
+    ['blocked', 'Not eligible'],
+    ['all', 'All'],
+  ];
+  const tabButtons = new Map<Filter, HTMLElement>();
+  for (const [key, label] of TAB_LABEL) {
+    const b = button(`${label} ${counts[key]}`, 'tab', () => {
       userSelectedFilter = true;
       filter = key;
+      currentPage = 1;
       ctx.redraw();
     });
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-selected', String(filter === key));
+    tabButtons.set(key, b);
     tabs.append(b);
   }
+  /** Typing redraws the rows without rebuilding the screen, so the counts above them have to be moved by hand. */
+  const syncTabs = (): void => {
+    const live = countsFor(all.filter(matchesQuery));
+    for (const [key, label] of TAB_LABEL) {
+      const b = tabButtons.get(key);
+      if (!b) continue;
+      b.textContent = `${label} ${live[key]}`;
+      b.setAttribute('aria-selected', String(filter === key));
+    }
+  };
 
   const companyOrder = new Map<string, number>();
   const totalsByCompany = new Map<string, { topFit: number; shortlisted: number; roles: number }>();
@@ -329,18 +456,43 @@ export function jobs(ctx: Ctx): HTMLElement {
 
   const rowsHost = div('rows');
   const drawRows = (): void => {
-    const q = query.trim().toLowerCase();
-    const matchesQuery = (j: JobRow): boolean => !q || `${j.title} ${j.company} ${j.location} ${j.source}`.toLowerCase().includes(q);
     const shown = all
       .filter(MATCH[filter])
       .filter(matchesQuery)
       .sort((a, b) => {
         if (sortBy === 'company') return a.company.localeCompare(b.company) || b.fit - a.fit;
         if (sortBy === 'newest') return (b.postedAt ?? 0) - (a.postedAt ?? 0) || b.fit - a.fit;
+        if (sortBy === 'act') return actScore(b) - actScore(a) || b.rank - a.rank;
         return Number(pinnedSet.has(canonicalCompany(b.company))) - Number(pinnedSet.has(canonicalCompany(a.company))) || b.rank - a.rank;
       });
     if (!shown.length) {
-      rowsHost.replaceChildren(text('p', 'cell-muted', 'No matching jobs in this view.'));
+      // "No matching jobs" with a filter still applied reads as "the search found nothing", which is a different
+      // and much more alarming thing. Name what is excluding them, and offer to undo it.
+      const why = queryOf()
+        ? `No jobs match “${query.trim()}” in this view.`
+        : filter === 'all'
+          ? 'No jobs in this view.'
+          : `No jobs in this view. ${totals.all} discovered in total.`;
+      rowsHost.replaceChildren(
+        div('stack', [
+          text('p', 'cell-muted', why),
+          queryOf()
+            ? button('Clear the filter', 'btn btn-sm', () => {
+                query = '';
+                currentPage = 1;
+                ctx.redraw();
+              })
+            : filter !== 'all'
+              ? button('Show all jobs', 'btn btn-sm', () => {
+                  userSelectedFilter = true;
+                  filter = 'all';
+                  currentPage = 1;
+                  ctx.redraw();
+                })
+              : null,
+        ]),
+      );
+      syncTabs();
       return;
     }
 
@@ -357,8 +509,23 @@ export function jobs(ctx: Ctx): HTMLElement {
       groups.set(key, prev);
     }
 
+    /*
+     * Company groups appear in the order the sort produced.
+     *
+     * The rows were sorted by the chosen sort, then grouped, and the groups were then re-sorted by `companyOrder`
+     * -- a standing ranking of companies that owes nothing to the sort. So the control changed which jobs landed
+     * on the page and never the order they were read in, and all three options looked identical: best fit, newest
+     * and company name all came out in company-rank order. Ordering by where each group's best row landed keeps
+     * the grouping, which is worth having, and lets the sort mean what it says. The #N badge still reports the
+     * company's standing, which is a different question from how this list is ordered.
+     */
+    const groupPlace = new Map<string, number>();
+    paged.forEach((j, at) => {
+      const key = canonicalCompany(j.company) || j.company.toLowerCase();
+      if (!groupPlace.has(key)) groupPlace.set(key, at);
+    });
     const cards = [...groups.values()]
-      .sort((a, b) => (companyOrder.get(a.key) ?? 999) - (companyOrder.get(b.key) ?? 999))
+      .sort((a, b) => (groupPlace.get(a.key) ?? 0) - (groupPlace.get(b.key) ?? 0))
       .map(group => {
         const pinned = pinnedSet.has(group.key);
         const rankNum = companyOrder.get(group.key) ?? 1;
@@ -406,11 +573,13 @@ export function jobs(ctx: Ctx): HTMLElement {
       drawRows();
     });
     rowsHost.replaceChildren(...cards, ...(pager ? [pager] : []));
+    syncTabs();
   };
   drawRows();
   const selected = openJob ? all.find(j => j.id === openJob) : undefined;
 
   const sortSelect = el('select', { class: 'btn btn-sm', 'aria-label': 'Sort jobs' }, [
+    el('option', { value: 'act', text: 'Sort: Worth acting on' }),
     el('option', { value: 'fit', text: 'Sort: Best fit' }),
     el('option', { value: 'newest', text: 'Sort: Newest' }),
     el('option', { value: 'company', text: 'Sort: Company' }),
@@ -456,13 +625,67 @@ export function jobs(ctx: Ctx): HTMLElement {
     ctx.inform(`Exported ${all.length} jobs to CSV.`);
   };
 
+  /*
+   * Say when the scores are missing, rather than printing "Unscored" 49 times and leaving the person to wonder.
+   *
+   * This screen exists to show the evidence behind a verdict, so a pool where almost nothing was scored is not a
+   * neutral state to render quietly -- every row reads "Unscored · 0/1 matched" and the screen looks broken
+   * because, for its own purpose, it is. The cause is upstream: a job can only be scored from its description,
+   * and when those could not be read there is nothing to judge against. Naming it points at the fix (re-check,
+   * which re-reads and re-scores) instead of leaving a wall of grey pills.
+   */
+  const unscored = all.filter(j => !j.fitAssessed && j.fit === 0).length;
+  const mostlyUnscored = all.length >= 5 && unscored / all.length >= 0.5;
+  const unscoredBanner = mostlyUnscored
+    ? div('banner banner-warn', [
+        icon('alert', 18),
+        `${unscored} of ${all.length} jobs could not be scored, because their descriptions were not read. ` +
+          `They are listed, but the fit and the matched requirements are unknown rather than low.`,
+        button('Re-check against my profile', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'requalify' })),
+      ])
+    : null;
+
+  const autoFilterNote =
+    autoFiltered && counts.all > counts.strong
+      ? div('banner', [
+          icon('star', 18),
+          `Showing the ${counts.strong} strongest ${counts.strong === 1 ? 'match' : 'matches'} of ${counts.all}. ` +
+            `The rest are still here under the other tabs.`,
+          button('Show all ' + counts.all, 'btn btn-sm', () => {
+            userSelectedFilter = true;
+            filter = 'all';
+            currentPage = 1;
+            ctx.redraw();
+          }),
+        ])
+      : null;
+
+  const leftoverNote = leftovers.length
+    ? div('banner', [
+        icon('search', 18),
+        `${leftovers.length} ${leftovers.length === 1 ? 'job' : 'jobs'} found under an earlier goal ${
+          goals.length ? `are not shown, because this campaign is now “${goals.join(', ')}”.` : 'are not shown.'
+        }`,
+        button('Show them too', 'btn btn-sm', () => {
+          showLeftovers = true;
+          ctx.redraw();
+        }),
+      ])
+    : null;
+
   const list = card('Discovered jobs', {
     sub: 'Eligibility first, then how well your evidence matches. Click any title to open the posting.',
     link: div('inline', [
       button('Export CSV', 'btn-link', exportCsv),
       button('Re-check against my profile', 'btn-link', () => ctx.run({ kind: 'workspace', action: 'requalify' })),
     ]),
-    body: [filterBar, rowsHost],
+    body: [
+      ...(leftoverNote ? [leftoverNote] : []),
+      ...(autoFilterNote ? [autoFilterNote] : []),
+      ...(unscoredBanner ? [unscoredBanner] : []),
+      filterBar,
+      rowsHost,
+    ],
   });
 
   const side = selected

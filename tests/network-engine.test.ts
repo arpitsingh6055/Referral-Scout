@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, emptyNetwork, type NetworkContact } from '../src/shared/network';
 import { getNetwork, networkTick, updateNetwork } from '../src/background/network';
 import { networkCommand, networkTab } from '../src/background/network-browser';
@@ -950,10 +950,66 @@ it('ranks jobs against the full background by default when the profile shows a q
   expect(prompt).toContain('SEEKER BACKGROUND');
   expect(prompt).toContain('"MBA/PGDM"'); // pre-selected from the "PGDM" headline, nothing ticked
   expect(prompt).toContain('PGDM/MBA students preferred'); // the full description went in
+  /*
+   * Ranking a batch against a CV is the hardest judgement the extension makes, and it ran in ChatGPT's instant
+   * mode: `askChatGpt` only enables thinking when `limits.thinking` is set, and the limits object for this call
+   * never set it. `thinkingAllowed` still caps the request by plan, so a free account is unaffected.
+   */
+  const limits = vi.mocked(askChatGpt).mock.calls[0]![5] as { thinking?: boolean; totalMs?: number } | undefined;
+  expect(limits?.thinking).toBe(true);
+  expect(limits?.totalMs ?? 0).toBeGreaterThan(120_000); // a thinking answer needs longer than the instant ceiling
   expect(saved.jobSearch!.status).toBe('choosing');
   expect(saved.jobSearch!.found.map(j => j.company)).toEqual(['Betaco', 'Acme']); // the strong fit leads despite a lower title score
   expect(saved.jobSearch!.found[0]).toMatchObject({ prioritized: true, basis: 'degree', why: 'PGDM preferred; strategy fits' });
   expect(saved.jobSearch!.found[1]!.prioritized).toBeUndefined();
+  vi.mocked(networkCommand).mockReset();
+});
+
+it('stops retrying descriptions once a run of them comes back empty, and says so', async () => {
+  /*
+   * When LinkedIn moved the description block off its stable key, every page came back empty, so the one-more-try
+   * fallback fired for every job in the batch instead of the occasional slow render. Those retries run one at a
+   * time in a single reused tab and emitted no status, so the panel sat on "Last update 6 min ago" while a working
+   * engine spent minutes to end up ranking on titles alone. A run of empty pages is a changed page, not a slow one.
+   */
+  const { askChatGpt } = await import('../src/background/network-ai');
+  const found = (id: string, score: number) => ({
+    id,
+    url: `https://www.linkedin.com/jobs/view/${id}/`,
+    title: 'Product Intern',
+    company: `Co${id}`,
+    location: 'India',
+    insight: '',
+    term: 'pm intern',
+    score,
+    picked: false,
+  });
+  const ids = ['111111', '222222', '333333', '444444', '555555', '666666'];
+  await seed({
+    plan: {
+      forRoles: 'Product Management internship',
+      terms: ['pm intern'],
+      titles: { large: [], mid: [], small: [] },
+      source: 'rules',
+      at: 1,
+    },
+    jobSearch: { status: 'finding', cursor: 1, startedAt: 1, found: ids.map((id, i) => found(id, 90 - i)) },
+  });
+  let reads = 0;
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    if (cmd.action !== 'jobText') return undefined;
+    reads += 1;
+    return { text: '' }; // what a dead selector returns: no text, not closed
+  });
+  vi.mocked(askChatGpt).mockClear();
+  vi.mocked(askChatGpt).mockResolvedValueOnce(JSON.stringify({ remove: [], rank: [] }));
+  await networkTick();
+  // One pass over the batch, then at most RETRY_GIVE_UP retries - not a second full pass.
+  expect(reads).toBeGreaterThanOrEqual(ids.length);
+  expect(reads).toBeLessThan(ids.length * 2);
+  const saved = await getNetwork();
+  // The panel is told why, rather than sitting on a status from before the retries began.
+  expect((saved.log ?? []).some(e => /could not be read|Re-reading a job description/i.test(e.text))).toBe(true);
   vi.mocked(networkCommand).mockReset();
 });
 
@@ -1388,4 +1444,45 @@ it('pauses (and so "Delete everything" works) when no LinkedIn tab is open, with
   await expect(pauseNetwork()).resolves.toBeUndefined();
   expect(sendMessage).not.toHaveBeenCalled();
   expect((await getNetwork()).paused).toBe(true);
+});
+
+describe('a failing tick retries instead of pausing the whole campaign', () => {
+  /*
+   * The complaint this fixes: "I have to resume the task every time after some processing." Any error in the
+   * tick used to pause everything and wait for a human, including errors that would have succeeded on the next
+   * attempt a minute later.
+   */
+  it('a transient failure leaves the campaign running and says it will retry', async () => {
+    // A failure in the discovery pass, which is outside processContact's own per-recipient handling and so is
+    // what used to reach the tick's catch-all and pause everything.
+    await seed({ nextDiscoveryAt: 0 });
+    vi.mocked(networkTab).mockRejectedValue(new Error('The page did not finish rendering in time.'));
+    await networkTick();
+    const s = await getNetwork();
+    expect(s.paused).toBeUndefined();
+    expect(s.active).toBe(true);
+    expect(s.failureStreak).toBe(1);
+    expect(String(s.status)).toMatch(/Trying again shortly \(1 of 3\)/);
+  });
+
+  it('stops after three failures in a row rather than looping forever', async () => {
+    await seed({ nextDiscoveryAt: 0 });
+    vi.mocked(networkTab).mockRejectedValue(new Error('The page did not finish rendering in time.'));
+    await networkTick();
+    await networkTick();
+    expect((await getNetwork()).paused).toBeUndefined();
+    await networkTick();
+    const s = await getNetwork();
+    expect(s.paused).toBeTruthy();
+    expect(String(s.status)).toMatch(/3 attempts in a row failed/);
+  });
+
+  it('an account-level problem still stops immediately, without burning the retries', async () => {
+    await seed({ nextDiscoveryAt: 0 });
+    vi.mocked(networkTab).mockRejectedValue(new Error('HALT: sign in to LinkedIn to continue.'));
+    await networkTick();
+    const s = await getNetwork();
+    expect(s.paused).toBeTruthy();
+    expect(s.failureStreak ?? 0).toBe(0); // not counted as a retryable attempt
+  });
 });

@@ -31,6 +31,17 @@ export interface SearchQuery {
 }
 
 /** What a board gives before normalisation: whatever it happens to carry, nothing assumed. */
+export interface BoardSignals {
+  /** The person already applied through the board. */
+  applied?: boolean;
+  viewed?: boolean;
+  saved?: boolean;
+  /** The board says the poster is reading applications. */
+  activelyReviewing?: boolean;
+  earlyApplicant?: boolean;
+  verified?: boolean;
+}
+
 export interface RawJobCard {
   sourceJobId?: string;
   /**
@@ -49,6 +60,12 @@ export interface RawJobCard {
   employmentTypeText?: string;
   /** Anything source-specific worth keeping for the detail read. */
   extra?: Record<string, string>;
+  /**
+   * What the board's own listing card says about this job, where it says anything. Boards publish state the
+   * ranking pass cannot work out for itself -- whether this person already applied, whether the poster is still
+   * reading applications -- and it costs nothing to read, because the card has been parsed already.
+   */
+  signals?: BoardSignals;
 }
 
 export interface JobDetails {

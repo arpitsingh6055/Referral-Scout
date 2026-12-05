@@ -132,6 +132,19 @@ export interface JobRow {
   preferenceNotes: string[];
   judgement: string;
   postedAt?: number;
+  /** The target roles this job was discovered under, so a goal change does not silently inherit old results. */
+  forRoles?: string[];
+  /** The board's note on the seeker's link to this employer, e.g. "4 connections work here". */
+  networkHint?: string;
+  /** What the board's own card said about this job. Populated where the ranking pass has nothing to say. */
+  signals?: {
+    applied?: boolean;
+    viewed?: boolean;
+    saved?: boolean;
+    activelyReviewing?: boolean;
+    earlyApplicant?: boolean;
+    verified?: boolean;
+  };
   rank: number;
 }
 
@@ -358,6 +371,9 @@ export async function workspaceView(): Promise<WorkspaceView> {
         preferenceNotes: j.qualification?.preferenceNotes ?? [],
         judgement: j.userJudgement ?? 'none',
         ...(j.postedAt ? { postedAt: j.postedAt } : {}),
+        ...(j.forRoles?.length ? { forRoles: j.forRoles } : {}),
+        ...(j.networkHint ? { networkHint: j.networkHint } : {}),
+        ...(j.boardSignals && Object.keys(j.boardSignals).length ? { signals: j.boardSignals } : {}),
         rank: rankScore(j, now),
       }))
       .sort((a, b) => b.rank - a.rank),

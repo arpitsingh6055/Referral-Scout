@@ -58,6 +58,7 @@ import {
   rankPrompt,
   rankFromReply,
   clampDescription,
+  MAX_COMPANIES,
   RANK_BATCH,
   RANK_TARGET,
   RANK_MAX_BATCHES,
@@ -73,7 +74,7 @@ import {
 import { matchSpecializations, SPECIALIZATIONS } from '../shared/specializations';
 import { seekerEvidence, suggestSpecializationsFromProfile, type SeekerSource } from '../shared/seeker';
 import { extractJson } from '../parsers/json';
-import { networkCommand, networkTab, closeWorkWindow, readPagesInParallel, PARALLEL_PAGES } from './network-browser';
+import { networkCommand, networkTab, readyNetworkTab, closeWorkWindow, readPagesInParallel, PARALLEL_PAGES } from './network-browser';
 import { paceMultiplier } from './memory-governor';
 import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai';
 import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
@@ -578,6 +579,19 @@ const jobRowSchema = z.object({
   location: z.string(),
   insight: z.string(),
   promoted: z.boolean().optional(),
+  /** What the card itself said: already applied, poster reading applications, how old the posting is. */
+  signals: z
+    .object({
+      applied: z.boolean().optional(),
+      viewed: z.boolean().optional(),
+      saved: z.boolean().optional(),
+      easyApply: z.boolean().optional(),
+      activelyReviewing: z.boolean().optional(),
+      earlyApplicant: z.boolean().optional(),
+      verified: z.boolean().optional(),
+      postedAgeMs: z.number().nonnegative().optional(),
+    })
+    .optional(),
 });
 /** One step of a job search per turn: first the plan (once per set of target roles), then one LinkedIn job search per planned title. */
 /** LinkedIn sometimes shows its own "Verify in 2 minutes" prompt where the headline is; that is not something to tell ChatGPT about the person. */
@@ -604,9 +618,23 @@ const AI_STAGES: Record<string, string> = {
   completion_verified: 'answer finished, reading it',
   response_extracted: 'answer read',
 };
-const planLimits = (what: string) => ({
+/*
+ * Limits for the three background calls that ask ChatGPT to judge rather than to format: planning the search,
+ * ranking a batch of jobs against the person's background, and planning who to approach at a company.
+ *
+ * `thinking` is asked for and not assumed. `askChatGpt` only turns thinking on when `limits.thinking` is set --
+ * left undefined it falls through to `!!limits?.thinking`, which is false -- and this object never set it, so
+ * every one of these ran in the instant mode. Ranking sixteen jobs against a CV is the single hardest judgement
+ * the extension makes and it was the one being asked off the cuff. `thinkingAllowed` still caps the request by
+ * plan, so a free account is unaffected and only Go and Plus actually get it.
+ *
+ * Thinking answers take longer to come back, so the ceiling moves with it rather than timing out the very call
+ * it was asked for.
+ */
+const planLimits = (what: string, thinking = true) => ({
   startMs: 40_000,
-  totalMs: 120_000,
+  totalMs: thinking ? 180_000 : 120_000,
+  thinking,
   onStage: (stage: string): void => {
     const label = AI_STAGES[stage];
     if (label) void updateNetwork(c => ({ ...c, status: `${what}: ${label}…` })).catch(() => undefined);
@@ -614,8 +642,30 @@ const planLimits = (what: string) => ({
 });
 /** Job descriptions already read, by job id, so a repeat search does not open the same job pages again. */
 const DESC_CACHE = 'job-descriptions',
+  // How many retries in a row may come back empty before the batch stops retrying: a run of empty pages is a
+  // changed page shape, not a slow render, and each further attempt costs a page load to learn the same thing.
+  RETRY_GIVE_UP = 3,
   DESC_TTL = 14 * DAY,
   DESC_KEEP = 300;
+/**
+ * How many descriptions to gather straight from the results page, per page of results and per whole search.
+ *
+ * Reading them here is close to free: the list is already open and selecting a card swaps the detail pane in
+ * place, so nothing navigates, where the ranking pass pays a full page load per job. The budget is the shortlist
+ * cap rather than a round number, because the ranking pass reads the shortlist and `shortlist` returns at most
+ * `MAX_COMPANIES * 2` jobs. Harvesting more cannot be used; harvesting fewer sends the ranking pass back to the
+ * slow path. Whatever is gathered lands in the same fourteen-day cache the ranking pass reads.
+ *
+ * WHICH cards are taken matters more than how many, and getting it wrong is what made this feel broken. The
+ * ranking pass reads the shortlist: the best-scoring job per company, taken across every page of every term.
+ * Harvesting the first cards of a page instead gathered a different set — several jobs from one company where
+ * the shortlist keeps one, and nothing at all from any page after the budget ran out — so the ranking pass found
+ * little of what it needed in the cache and re-read it a page load at a time. Selection here now mirrors the
+ * shortlist: score order, one company at a time. The score needs only the card (title, insight, promoted), so
+ * this costs nothing beyond what was already parsed.
+ */
+const HARVEST_PER_PAGE = 10,
+  HARVEST_PER_SEARCH = MAX_COMPANIES * 2;
 type DescCache = Record<string, { text: string; closed?: boolean; at: number }>;
 async function saveDescriptions(cache: DescCache): Promise<void> {
   const fresh = Object.entries(cache)
@@ -639,6 +689,8 @@ async function saveDescriptions(cache: DescCache): Promise<void> {
  */
 const collectLinkedinCards = (
   onPage: (page: number, count: number) => Promise<unknown> | void,
+  harvest: { left: number; companies: Set<string> },
+  rank: (row: { title: string; insight: string; promoted?: boolean | undefined }) => number,
 ): ((url: string, query: unknown, signal: AbortSignal) => Promise<RawJobCard[]>) => {
   let page = 0;
   return async (url, _query, signal) => {
@@ -646,6 +698,62 @@ const collectLinkedinCards = (
     const tab = await networkTab(url, signal);
     const rows = z.array(jobRowSchema).parse(await networkCommand(tab, { action: 'jobs' }, signal));
     await onPage(page++, rows.length);
+    /*
+     * Gather the descriptions now, while this page of results is the page on screen.
+     *
+     * They used to be fetched much later, by the ranking pass, one tab and one full page load per job. Doing it
+     * here costs no navigation at all — the cards are right there and selecting one swaps the pane beside them —
+     * and the ranking pass then finds almost everything it needs already cached.
+     *
+     * Failure is not worth stopping a search over: the ranking pass can still open anything missing the old way,
+     * so a harvest that fails leaves the search exactly as well off as it was before this existed.
+     */
+    if (harvest.left > 0 && rows.length) {
+      // Score order, one company at a time: the same two rules the shortlist applies, so what is gathered here is
+      // what the ranking pass will ask for. A company is only struck off once a description actually came back,
+      // so a card that refuses to render does not quietly take its company's place in the budget.
+      const want = Math.min(HARVEST_PER_PAGE, harvest.left);
+      const byId = new Map<string, string>();
+      const wanted: string[] = [];
+      const onThisPage = new Set<string>();
+      for (const row of rows
+        .map((row, at) => ({ row, at, score: rank(row) }))
+        .sort((a, b) => b.score - a.score || a.at - b.at)
+        .map(x => x.row)) {
+        if (wanted.length >= want) break;
+        const key = normalizeCompany(row.company);
+        if (key && (harvest.companies.has(key) || onThisPage.has(key))) continue;
+        if (key) {
+          onThisPage.add(key);
+          byId.set(row.id, key);
+        }
+        wanted.push(row.id);
+      }
+      try {
+        const gathered = z
+          .array(z.object({ id: z.string(), text: z.string().default(''), closed: z.boolean().optional() }))
+          .parse(await networkCommand(tab, { action: 'jobTexts', ids: wanted }, signal));
+        const cache: DescCache = (await read<DescCache>(DESC_CACHE)) ?? {};
+        let kept = 0;
+        for (const entry of gathered) {
+          if (!entry.text && !entry.closed) continue; // not on this page, or it would not render
+          cache[entry.id] = {
+            text: clampDescription(entry.text),
+            ...(entry.closed ? { closed: true } : {}),
+            at: Date.now(),
+          };
+          const key = byId.get(entry.id);
+          if (key) harvest.companies.add(key);
+          kept++;
+        }
+        if (kept) {
+          harvest.left -= kept;
+          await saveDescriptions(cache).catch(() => undefined);
+        }
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
+    }
     return rows.map(r => ({
       sourceJobId: r.id,
       title: r.title,
@@ -653,6 +761,25 @@ const collectLinkedinCards = (
       location: r.location,
       url: `https://www.linkedin.com/jobs/view/${r.id}/`,
       snippet: r.insight,
+      /*
+       * The card's own age, handed over as text so `toJob` dates it the same way it dates every other source.
+       * Without this `postedAt` was never set for a LinkedIn job, so "Sort: Newest" had nothing to sort by and a
+       * posting from two months ago was presented exactly like one from an hour ago.
+       */
+      ...(r.signals?.postedAgeMs !== undefined ? { postedAt: Date.now() - r.signals.postedAgeMs } : {}),
+      ...(r.signals?.easyApply ? { extra: { easyApply: 'true' } } : {}),
+      ...(r.signals
+        ? {
+            signals: {
+              ...(r.signals.applied ? { applied: true } : {}),
+              ...(r.signals.viewed ? { viewed: true } : {}),
+              ...(r.signals.saved ? { saved: true } : {}),
+              ...(r.signals.activelyReviewing ? { activelyReviewing: true } : {}),
+              ...(r.signals.earlyApplicant ? { earlyApplicant: true } : {}),
+              ...(r.signals.verified ? { verified: true } : {}),
+            },
+          }
+        : {}),
       // `extra` is the contract's place for a board's own flags. The promoted flag drives `PROMOTED_PENALTY`
       // downstream, so it has to survive the round trip through the canonical card shape.
       ...(r.promoted ? { extra: { promoted: 'true' } } : {}),
@@ -683,6 +810,11 @@ const cardToFound = (card: RawJobCard, term: string, roles: string[], terms: str
     location: card.location ?? '',
     insight,
     term,
+    forRoles: [...roles],
+    ...(card.postedAt ? { postedAt: card.postedAt } : {}),
+    ...(card.signals || card.extra?.easyApply
+      ? { signals: { ...(card.signals ?? {}), ...(card.extra?.easyApply === 'true' ? { easyApply: true } : {}) } }
+      : {}),
     picked: false,
     ...(promoted ? { promoted } : {}),
     score: scoreJob({ title: card.title, insight, ...(promoted ? { promoted } : {}) }, roles, terms),
@@ -713,7 +845,7 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
   if (!s.plan || s.plan.forRoles !== roles.join('|')) {
     await note(
       s,
-      'Planning your search: asking ChatGPT for similar job titles (up to 2 minutes; a built-in list is used if it does not answer)…',
+      'Planning your search: asking ChatGPT for similar job titles (up to 3 minutes; a built-in list is used if it does not answer)…',
     );
     let plan = rulesPlan(roles),
       why = '';
@@ -874,11 +1006,30 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
               },
             },
           );
-          // LinkedIn can hold back rendering in a hidden tab, so a page that came back empty gets one more try in the
-          // main work tab, which is the one in front inside the work window.
-          for (const job of toFetch) {
-            if (!attempted.has(job.id) || descriptions[job.id] || closedIds.has(job.id)) continue;
+          /*
+           * LinkedIn can hold back rendering in a hidden tab, so a page that came back empty gets one more try in
+           * the main work tab, the one in front inside the work window.
+           *
+           * Two things keep this from becoming the invisible stall it once was. It says what it is doing: these
+           * retries run one at a time in a single reused tab, and while they ran silently the panel kept showing
+           * the last status, so a working engine looked frozen for minutes on end. And it gives up as a group:
+           * when the first few in a row come back empty, the page shape has changed and the rest will be empty
+           * too, so retrying all of them spends a page load each to learn the same thing. That is what happened
+           * when the description block lost its stable key: every page came back empty, every one was retried,
+           * and a batch spent about four silent minutes to end up ranking on titles alone.
+           */
+          const retries = toFetch.filter(job => attempted.has(job.id) && !descriptions[job.id] && !closedIds.has(job.id));
+          let emptyRun = 0;
+          for (const [i, job] of retries.entries()) {
             if (await stopRequested()) break;
+            if (emptyRun >= RETRY_GIVE_UP) {
+              await note(
+                s,
+                `${retries.length - i} job descriptions could not be read; ranking those on their titles. This usually means LinkedIn changed the page.`,
+              );
+              break;
+            }
+            await note(s, `Re-reading a job description LinkedIn did not render: ${i + 1} of ${retries.length}…`);
             try {
               const tab = await networkTab(job.url, signal);
               keep(
@@ -888,13 +1039,17 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
             } catch (error) {
               if (signal.aborted) throw error; // still unreadable: ranked from its title alone
             }
+            emptyRun = descriptions[job.id] ? 0 : emptyRun + 1;
           }
         }
         if (await stopRequested()) stopped = true;
         const readJobs = slice.filter(job => attempted.has(job.id) && !closedIds.has(job.id));
         await saveDescriptions(cache).catch(() => undefined);
         if (!readJobs.length) continue;
-        await note(s, `Asking ChatGPT to rank ${readJobs.length} jobs against your qualifications (batch ${batch}, up to 2 minutes)…`);
+        await note(
+          s,
+          `Asking ChatGPT to rank ${readJobs.length} jobs against your qualifications (batch ${batch}, thinking, up to 3 minutes)…`,
+        );
         let batchRemove = new Map<string, string>(),
           rank = new Map<string, JobRank>();
         try {
@@ -1019,10 +1174,35 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
    * at the term it was on rather than starting the whole search again. The adapter is therefore handed a
    * single-term query and walks that term's pages, instead of being asked to loop every term in one call.
    */
+  // One budget for the whole search run, so later terms cannot each spend a fresh allowance.
+  /*
+   * Companies whose description is already held, so a later term does not spend the budget on a company the
+   * ranking pass can already read from the cache.
+   *
+   * It is built from the cache and not from the list of companies found, which is the distinction that matters:
+   * a company can be found on an early page and never gathered, because the per-page cap stopped first. Striking
+   * it off on sight would deny it a description for the rest of the search even though it may be exactly what
+   * the shortlist keeps.
+   */
+  const heldDescriptions: DescCache = (await read<DescCache>(DESC_CACHE)) ?? {};
+  const harvest = {
+    left: Math.max(0, HARVEST_PER_SEARCH - (search.harvested ?? 0)),
+    companies: new Set(
+      search.found
+        .filter(f => heldDescriptions[f.id])
+        .map(f => normalizeCompany(f.company))
+        .filter(Boolean),
+    ),
+  };
+  const spendable = harvest.left;
   const adapters = registry({
-    collectLinkedin: collectLinkedinCards(async (page, count) => {
-      if (page > 0) await note(s, `“${term}”: reading page ${page + 1} of up to ${pages} (${count} more listings)…`);
-    }),
+    collectLinkedin: collectLinkedinCards(
+      async (page, count) => {
+        if (page > 0) await note(s, `“${term}”: reading page ${page + 1} of up to ${pages} (${count} more listings)…`);
+      },
+      harvest,
+      row => scoreJob(row, roles, s.plan!.terms),
+    ),
     linkedinHealth,
     enabled: ['linkedin'],
   });
@@ -1062,6 +1242,7 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       added++;
     }
     j.cursor++;
+    j.harvested = (j.harvested ?? 0) + (spendable - harvest.left);
     // An empty result and a broken source read the same in a count, so the failure is named rather than implied.
     c.status = failure
       ? `“${term}” could not be read: ${failure.health.message} Moving on to the next title.`
@@ -1485,7 +1666,9 @@ async function pace(minMs: number, maxMs: number): Promise<void> {
 const ACCOUNT_LEVEL =
   /HALT:|sign in to linkedin|signed out|signed-in linkedin account|different linkedin account|checkpoint|outreach (?:was|is|has been) paused|no longer authorized|did not finish loading/i;
 const MAX_ATTEMPTS = 2,
-  STREAK_LIMIT = 3;
+  STREAK_LIMIT = 3,
+  /** How long sending waits after a run of identical failures before trying itself again. */
+  SEND_BLOCK_MS = 60 * 60_000;
 /** Errors raised before anything is submitted that are about this recipient only. */
 const RECIPIENT_ONLY =
   /Connect is unavailable on this recipient|requires a recipient email|Message button is unavailable|already have a conversation|unsent draft|already contains a draft|permits \d+ characters|open profile changed/i;
@@ -1799,8 +1982,12 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   });
   remember(p);
   try {
-    const result = z
-      .object({ state: z.enum(['pending', 'connected', 'messaged', 'conversation']), noteSent: z.boolean().optional() })
+    const outcome = z
+      .object({
+        state: z.enum(['pending', 'connected', 'messaged', 'conversation', 'compose']),
+        noteSent: z.boolean().optional(),
+        to: z.string().optional(),
+      })
       .parse(
         await networkCommand(
           tab,
@@ -1808,6 +1995,25 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
           signal,
         ),
       );
+    /*
+     * LinkedIn's SDUI profile routes "Message" to /messaging/compose/ instead of opening an overlay bubble, and a
+     * synthetic click on that anchor does nothing, so the page half of the send cannot complete where it started.
+     * The engine drives the navigation itself — same tab, so the intent's tab binding and single claim still hold —
+     * and re-issues the send on the composer, where the recipient is confirmed again before anything is typed.
+     */
+    const result =
+      outcome.state === 'compose'
+        ? z.object({ state: z.enum(['messaged', 'conversation']), noteSent: z.boolean().optional() }).parse(
+            await (async () => {
+              const to = new URL(outcome.to ?? '', 'https://www.linkedin.com');
+              if (to.origin !== 'https://www.linkedin.com' || !/^\/messaging\/(compose|thread)\//.test(to.pathname))
+                throw new Error('LinkedIn offered an unexpected message destination, so nothing was sent.');
+              await chrome.tabs.update(tab, { url: to.href });
+              await readyNetworkTab(tab, signal);
+              return networkCommand(tab, { action: 'composeSend', url: p.url, intentId: intent.id, body: intent.body }, signal);
+            })(),
+          )
+        : outcome;
     if (kind === 'connect' && result.state !== 'pending') throw new Error('The invitation did not produce a confirmed Pending indicator.');
     if (kind === 'message' && result.state === 'conversation') {
       // Already in touch with this person: nothing was typed or sent, and nothing automatic will be.
@@ -1929,9 +2135,22 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
       });
       await saveContact(p);
       if (streak >= STREAK_LIMIT)
-        await pauseNetwork(
-          `${STREAK_LIMIT} sends in a row failed (${message}). LinkedIn may have changed something or shown a notice. Check the LinkedIn window, then press Start.`,
-        );
+        /*
+         * Hold the sends, not the whole campaign.
+         *
+         * This used to pause everything and ask the person to press Start. When the cause is LinkedIn having
+         * changed its messaging markup -- which it did: every `.msg-*` class the sender looks for returns nothing
+         * on the current site -- pressing Start sends the next message into the same wall, so the person is put
+         * in a loop of resuming something that cannot work. Searching and scanning are unaffected and keep
+         * running; only sending waits, and the reason says what actually happened instead of blaming the window.
+         */
+        await updateNetwork(current => ({
+          ...current,
+          failureStreak: 0,
+          sendBlockedUntil: Date.now() + SEND_BLOCK_MS,
+          sendBlockedWhy: `${STREAK_LIMIT} sends in a row failed the same way (${message}) — this usually means LinkedIn changed its messaging page. Searching and finding referrers carry on; sending is held for an hour, then tried again on its own. Nothing was sent and nobody was skipped.`,
+          status: `Sending held for an hour after ${STREAK_LIMIT} failures. The rest of the campaign carries on.`,
+        }));
       return false;
     }
   }
@@ -1942,6 +2161,9 @@ function idleReason(s: NetworkState, now = Date.now()): string | null {
   const st = s.settings ?? defaultSettings,
     count = (k: 'connect' | 'message', span: number) =>
       s.actions.filter(a => a.kind === k && a.confirmed !== false && now - a.at < span).length;
+  // Sending is on hold after a run of identical failures; the rest of the engine is not.
+  if (s.sendBlockedUntil && now < s.sendBlockedUntil)
+    return s.sendBlockedWhy ?? 'Sending is paused for a short while after repeated failures.';
   if (s.contacts.filter(p => p.state === 'review' && !p.approved).length >= MAX_REVIEW_QUEUE)
     return `${MAX_REVIEW_QUEUE} drafts are waiting for your review. Approve or skip them to continue.`;
   if (!s.contacts.some(p => p.state === 'shortlisted' || (p.state === 'connected' && !p.messagedAt))) return null;
@@ -2166,7 +2388,34 @@ async function run(): Promise<void> {
       await discover(s, abort.signal);
     }
   } catch (error) {
-    if (!abort.signal.aborted) await pauseNetwork(error instanceof Error ? error.message : String(error));
+    /*
+     * A failed tick used to pause the entire campaign, whatever had failed.
+     *
+     * One page that did not render, one ChatGPT call that timed out, one transient LinkedIn hiccup — any of them
+     * stopped everything and waited for the person to come back and press Resume. In practice that meant resuming
+     * after almost every stretch of processing, which is not a safety feature, it is the engine giving up on work
+     * it could simply have retried on the next tick a minute later.
+     *
+     * The two categories this file already distinguishes elsewhere are the right ones. An account-level problem —
+     * a checkpoint, a sign-out, a verification demand — will not fix itself and must stop and say so. Anything
+     * else is retried, with the existing failure streak as the backstop so a genuinely broken run still stops
+     * after three rather than looping. `failureStreak` is already cleared on the first success at line 2103.
+     */
+    if (!abort.signal.aborted) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (ACCOUNT_LEVEL.test(message)) await pauseNetwork(message);
+      else {
+        let streak = 0;
+        await updateNetwork(c => {
+          streak = (c.failureStreak ?? 0) + 1;
+          c.failureStreak = streak;
+          c.status = `${message} Trying again shortly (${streak} of ${STREAK_LIMIT}).`;
+          return c;
+        }).catch(() => undefined);
+        if (streak >= STREAK_LIMIT)
+          await pauseNetwork(`${STREAK_LIMIT} attempts in a row failed (${message}). Check the LinkedIn window, then press Resume.`);
+      }
+    }
   } finally {
     clearInterval(renewal);
     controller = null;

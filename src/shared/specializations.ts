@@ -17,6 +17,17 @@ export interface Specialization {
   short: string;
   strong: RegExp[];
   weak?: RegExp[];
+  /**
+   * Whether a later degree replaces this one.
+   *
+   * A degree is a stage someone has moved through: a PGDM student who did engineering first is applying as a
+   * management postgraduate, and pre-ticking B.Tech alongside it pushes engineering roles up a list they asked
+   * to be about product and strategy. A professional qualification is not a stage — a CA or a CFA is held
+   * alongside whatever was studied before it and stays relevant — so those are never superseded.
+   */
+  kind: 'degree' | 'professional';
+  /** Higher wins among degrees. Only compared within `kind: 'degree'`. */
+  level: number;
 }
 
 /** The text reads like it is stating a required/preferred qualification; gates the ambiguous abbreviations. */
@@ -26,6 +37,8 @@ const QUALIFICATION_CUE =
 export const SPECIALIZATIONS: Specialization[] = [
   {
     id: 'mba',
+    kind: 'degree',
+    level: 2,
     label: 'MBA / PGDM (management)',
     short: 'MBA/PGDM',
     strong: [
@@ -38,6 +51,8 @@ export const SPECIALIZATIONS: Specialization[] = [
   },
   {
     id: 'btech-cs',
+    kind: 'degree',
+    level: 1,
     label: 'B.Tech / B.E. — CSE / IT / circuit (ECE, EEE)',
     short: 'B.Tech CS/IT',
     strong: [
@@ -49,6 +64,8 @@ export const SPECIALIZATIONS: Specialization[] = [
   },
   {
     id: 'btech-other',
+    kind: 'degree',
+    level: 1,
     label: 'B.Tech / B.E. — other branches (mechanical, civil…)',
     short: 'B.Tech/B.E.',
     strong: [
@@ -59,12 +76,16 @@ export const SPECIALIZATIONS: Specialization[] = [
   },
   {
     id: 'mtech',
+    kind: 'degree',
+    level: 2,
     label: 'M.Tech / M.E.',
     short: 'M.Tech/M.E.',
     strong: [/\bM\.?\s?Tech\b/i, /\bM\.\s?E\.?\b/, /master(?:'s)?\s+(?:of|in)\s+(?:technology|engineering)\b/i],
   },
   {
     id: 'commerce',
+    kind: 'professional',
+    level: 1,
     label: 'Commerce / Finance — CA, CS, CMA, B.Com',
     short: 'CA/CS/CMA',
     strong: [
@@ -81,6 +102,8 @@ export const SPECIALIZATIONS: Specialization[] = [
   },
   {
     id: 'finance-cert',
+    kind: 'professional',
+    level: 1,
     label: 'Finance certifications — CFA, FRM, CPA',
     short: 'CFA/FRM/CPA',
     strong: [/\bCFA\b/, /\bFRM\b/, /chartered financial analyst/i],
