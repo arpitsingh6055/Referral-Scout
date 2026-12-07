@@ -48,3 +48,9 @@ export function isSetupStatus(value: unknown): value is SetupStatus {
   const v = value as Partial<SetupStatus>;
   return typeof v.complete === 'boolean' && Array.isArray(v.remaining) && typeof v.at === 'number';
 }
+
+/**
+ * IndexedDB meta key for the "tick terms boxes on application forms" choice. The rule lives on the campaign, but the
+ * privacy step asks it before any campaign exists, so the answer is kept here and copied into the first campaign.
+ */
+export const CONSENT_AUTOTICK_PREF = 'consent-autotick-pref';

@@ -65,7 +65,8 @@ import type { SavedItem } from '../shared/network';
 import { applyProfile, cvFile, PROFILE_KEY } from './apply';
 import { emptyApplyProfile } from '../shared/apply';
 import { buildAddressRecord, hasAddress } from '../shared/address';
-import { write } from '../storage/state';
+import { read, write } from '../storage/state';
+import { CONSENT_AUTOTICK_PREF } from '../shared/setup-status';
 import type { AiProfileDraft } from '../shared/profile-draft';
 import { askChatGpt, invalidateAiJob, recoverLatestAiReply } from './network-ai';
 import { aiBudget, resetAiBudgetState, setAiTier, setCustomAiLimit } from './ai-budget-store';
@@ -244,6 +245,8 @@ export interface WorkspaceView {
   };
   /** Optional, opt-in usage reporting preference. */
   usageReporting: boolean;
+  /** Whether autofill may tick employer terms boxes: the campaign's rule, or the choice made before one existed. */
+  consentAutoTick?: boolean;
   /** True once the user has explicitly saved their privacy & usage reporting choice in onboarding or Settings. */
   usageConsentConfirmed?: boolean;
   /** Whether automated ChatGPT tasks use Incognito (Temporary chat) or normal chat history. */
@@ -297,6 +300,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     activeCampaign().catch(() => undefined),
     applyProfile().catch(() => emptyApplyProfile()),
   ]);
+  const autoTickPref = camp ? undefined : await read<boolean>(CONSENT_AUTOTICK_PREF).catch(() => undefined);
   const byKey = new Map(facts.map(f => [f.canonicalKey, f]));
   const now = Date.now();
   const learnedAnswers = Object.entries(appProfile.answers ?? {})
@@ -431,6 +435,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     },
     ...(me.review ? { reviewMeta: me.review } : {}),
     usageReporting: network?.usageConsent === true,
+    consentAutoTick: camp ? !!camp.application.allowConsentAutoTick : autoTickPref === true,
     usageConsentConfirmed: network?.usageConsent !== undefined,
     outreachAutomatic: network?.settings?.outreachMode === 'automatic',
     ...(network?.outreachRiskAckAt ? { outreachRiskAckAt: network.outreachRiskAckAt } : {}),

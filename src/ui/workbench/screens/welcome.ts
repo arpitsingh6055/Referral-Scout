@@ -262,11 +262,6 @@ export function welcome(ctx: Ctx): HTMLElement {
               location: locations.value.trim(),
               employmentType: employment.value,
             });
-            // The terms-box choice from step 1 lives on the campaign, which did not exist when it was made.
-            if (pendingAutoTick !== undefined) {
-              await send({ kind: 'campaign', action: 'rules', allowConsentAutoTick: pendingAutoTick }).catch(() => undefined);
-              pendingAutoTick = undefined;
-            }
             const warnings: string[] = [];
             try {
               await sendWorkspace({
@@ -385,7 +380,7 @@ export function welcome(ctx: Ctx): HTMLElement {
     type: 'checkbox',
     class: 'consent-check',
     id: 'consent-risk',
-    ...(riskAccepted ? { checked: true, disabled: true } : {}),
+    ...(riskAccepted ? { checked: true, disabled: true } : consentDraft.risk ? { checked: true } : {}),
     'aria-describedby': 'consent-risk-text',
   }) as HTMLInputElement;
   const usageChoice = el('input', {
@@ -393,17 +388,24 @@ export function welcome(ctx: Ctx): HTMLElement {
     role: 'switch',
     class: 'switch',
     id: 'consent-usage',
-    ...(w.usageReporting ? { checked: true } : {}),
+    ...((consentDraft.usage ?? w.usageReporting) ? { checked: true } : {}),
   }) as HTMLInputElement;
   const autoTickChoice = el('input', {
     type: 'checkbox',
     role: 'switch',
     class: 'switch',
     id: 'consent-autotick',
-    ...(ctx.view.campaign?.application.allowConsentAutoTick ? { checked: true } : {}),
+    ...((consentDraft.autoTick ?? w.consentAutoTick ?? !!ctx.view.campaign?.application.allowConsentAutoTick) ? { checked: true } : {}),
   }) as HTMLInputElement;
+  usageChoice.addEventListener('change', () => {
+    consentDraft.usage = usageChoice.checked;
+  });
+  autoTickChoice.addEventListener('change', () => {
+    consentDraft.autoTick = autoTickChoice.checked;
+  });
   const consentError = el('p', { class: 'field-error consent-error', role: 'alert', id: 'consent-error' });
   riskCheck.addEventListener('change', () => {
+    consentDraft.risk = riskCheck.checked;
     consentError.textContent = '';
     riskBox.classList.toggle('is-accepted', riskCheck.checked);
   });
@@ -423,7 +425,7 @@ export function welcome(ctx: Ctx): HTMLElement {
   const access = (scope: string, when: string, whenTone: 'now' | 'later'): HTMLElement =>
     div('consent-access-row', [text('span', 'consent-access-scope', scope), text('span', `consent-access-when when-${whenTone}`, when)]);
 
-  const riskBox = div(`consent-risk${riskAccepted ? ' is-accepted' : ''}`, [
+  const riskBox = div(`consent-risk${riskAccepted || consentDraft.risk ? ' is-accepted' : ''}`, [
     div('consent-risk-head', [icon('alert', 18), text('span', '', 'Automated activity on LinkedIn can get an account restricted')]),
     text('p', 'consent-risk-body', OUTREACH_RISK_DISCLOSURE),
     riskAccepted
@@ -463,10 +465,9 @@ export function welcome(ctx: Ctx): HTMLElement {
       }
       if (!riskAccepted) await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
       await ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' });
-      // The form-consent setting lives on the campaign, which may not exist until step 5; it is saved then too.
-      pendingAutoTick = autoTickChoice.checked;
-      if (ctx.view.campaign)
-        await ctx.run({ kind: 'campaign', action: 'rules', allowConsentAutoTick: autoTickChoice.checked }).catch(() => undefined);
+      // Saved now whether or not a campaign exists yet: without one it is kept and copied into the first campaign.
+      await send({ kind: 'campaign', action: 'rules', allowConsentAutoTick: autoTickChoice.checked });
+      consentDraft = {};
       editingConsent = false;
       // A focused checkbox makes the shell hold off re-rendering (it protects in-progress typing); this card is done.
       (document.activeElement as HTMLElement | null)?.blur?.();
@@ -494,13 +495,11 @@ export function welcome(ctx: Ctx): HTMLElement {
       text('span', '', w.usageReporting ? 'Anonymous install count: shared' : 'Anonymous install count: off (fully local)'),
     ]),
     div('consent-summary-row', [
-      icon(ctx.view.campaign?.application.allowConsentAutoTick ? 'check' : 'person', 15),
+      icon(w.consentAutoTick ? 'check' : 'person', 15),
       text(
         'span',
         '',
-        ctx.view.campaign?.application.allowConsentAutoTick
-          ? 'Terms boxes on application forms: ticked for you'
-          : 'Terms boxes on application forms: you tick them',
+        w.consentAutoTick ? 'Terms boxes on application forms: ticked for you' : 'Terms boxes on application forms: you tick them',
       ),
     ]),
   ]);
@@ -581,6 +580,7 @@ export function welcome(ctx: Ctx): HTMLElement {
           div('inline', [
             button('Review or change', 'btn', () => {
               editingConsent = true;
+              consentDraft = {};
               ctx.redraw();
             }),
           ]),
@@ -668,8 +668,12 @@ export function welcome(ctx: Ctx): HTMLElement {
   ]);
 }
 
-/** Saved on the campaign when it is created, if it did not exist yet when the consent card was saved. */
-let pendingAutoTick: boolean | undefined;
+/**
+ * Switches changed on the privacy card but not yet saved. The workbench redraws itself every few seconds from stored
+ * state; without this, a redraw between flipping a switch and pressing Save put the switch back to its stored value,
+ * and Save then saved that.
+ */
+let consentDraft: { risk?: boolean; usage?: boolean; autoTick?: boolean } = {};
 
 export const welcomeHeader = (): { title: string; sub: string } => ({
   title: 'Set up Referral Scout',

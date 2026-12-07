@@ -53,6 +53,7 @@ import { computeAnalyticsSummary, type AnalyticsSummary } from '../shared/analyt
 import { syncOutcomes } from './gmail';
 import { migrateV3ToV4 } from './migration-v4';
 import { read, write } from '../storage/state';
+import { CONSENT_AUTOTICK_PREF } from '../shared/setup-status';
 import { applyControl, newCampaign, stages, type Campaign, type Control, type MissionMode } from '../shared/domain/campaign';
 import type { StrategyOrder } from '../shared/apply-status';
 import type { ApplicationReceipt } from '../shared/autopilot';
@@ -705,12 +706,15 @@ async function handle(req: CampaignRequest): Promise<CampaignView> {
     case 'view':
       break;
     case 'create': {
-      const c = newCampaign({
+      const created = newCampaign({
         name: req.name,
         targetRoles: req.targetRoles,
         location: req.location,
         ...(req.employmentType ? { employmentType: req.employmentType } : {}),
       });
+      // A choice made on the privacy step before any campaign existed carries into the first one.
+      const pref = await read<boolean>(CONSENT_AUTOTICK_PREF).catch(() => undefined);
+      const c = typeof pref === 'boolean' ? { ...created, application: { ...created.application, allowConsentAutoTick: pref } } : created;
       await saveCampaign(c);
       await migrateAnswerBank();
       break;
@@ -751,6 +755,9 @@ async function handle(req: CampaignRequest): Promise<CampaignView> {
     }
     case 'rules': {
       const current = await activeCampaign();
+      if (req.allowConsentAutoTick !== undefined) await write(CONSENT_AUTOTICK_PREF, req.allowConsentAutoTick);
+      // The privacy step is answered before a search goal exists. That one choice is kept and applied at creation.
+      if (!current && req.allowConsentAutoTick !== undefined) break;
       if (!current) throw new Error('Create a campaign first.');
       const now = Date.now();
       const nextMode: MissionMode | undefined =
