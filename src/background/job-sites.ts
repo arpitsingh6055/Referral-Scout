@@ -105,6 +105,12 @@ const LOGIN_PATH = /\/(n?login|signin|sign-in|auth|account\/login|profile\/login
 async function cookieEvidence(site: JobSite): Promise<SessionState | undefined> {
   if (!chrome.cookies?.getAll) return undefined; // optional permission not granted
   const domain = new URL(site.homeUrl).hostname.replace(/^www\./, '');
+  // Chrome hands an extension only the cookies whose own domain its host access covers. A site's sign-in cookie is
+  // usually set on the whole domain (".naukri.com"), and access to "www.naukri.com" does not cover that, so with
+  // www-only access the list comes back empty for a signed-in person too, and "no cookies" was read as signed out
+  // before any other check ran. Absence only means something when access covers the bare domain.
+  const coversDomain = await chrome.permissions?.contains?.({ origins: [`https://${domain}/*`] }).catch(() => false);
+  if (!coversDomain) return undefined;
   const cookies = await chrome.cookies.getAll({ domain }).catch(() => undefined);
   if (!cookies) return undefined;
   // Only absence is conclusive: plenty of anonymous visitors carry cookies too.
