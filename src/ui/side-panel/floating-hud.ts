@@ -30,6 +30,11 @@ export interface PanelHudAction {
 export interface PanelHudState {
   mode: 'processing' | 'completion' | 'ready' | 'error';
   percent: number;
+  /**
+   * Things waiting for the person, when the HUD is a to-do rather than a progress report. Shown as a number in place
+   * of the progress ring, so a waiting choice never wears a made-up percentage.
+   */
+  count?: number;
   title: string;
   detail: string;
   ctaLabel: string;
@@ -118,9 +123,10 @@ export function computePanelHudState(input: {
   if (s.jobSearch?.status === 'choosing' && s.jobSearch.found.length) {
     return {
       mode: 'completion',
-      percent: 72,
-      title: 'Action needed',
-      detail: `${s.jobSearch.found.length} companies waiting for your pick`,
+      percent: 0,
+      count: s.jobSearch.found.length,
+      title: 'Your shortlist is ready',
+      detail: `${s.jobSearch.found.length} ${s.jobSearch.found.length === 1 ? 'job' : 'jobs'} to keep or skip`,
       ctaLabel: 'Choose →',
       action: { kind: 'tab-home-turn' },
     };
@@ -131,7 +137,8 @@ export function computePanelHudState(input: {
   if (waitingQuestions > 0) {
     return {
       mode: 'completion',
-      percent: 76,
+      percent: 0,
+      count: waitingQuestions,
       title: `${waitingQuestions} search question${waitingQuestions === 1 ? '' : 's'}`,
       detail: 'Confirm company match so contact scan resumes',
       ctaLabel: 'Answer →',
@@ -143,7 +150,8 @@ export function computePanelHudState(input: {
   if (toApprove > 0) {
     return {
       mode: 'completion',
-      percent: 82,
+      percent: 0,
+      count: toApprove,
       title: `${toApprove} draft${toApprove === 1 ? '' : 's'} ready`,
       detail: 'Approve referral note before sending',
       ctaLabel: 'Approve →',
@@ -154,7 +162,8 @@ export function computePanelHudState(input: {
   if (cv?.inboxCounts.open) {
     return {
       mode: 'completion',
-      percent: 75,
+      percent: 0,
+      count: cv.inboxCounts.open,
       title: `${cv.inboxCounts.open} app${cv.inboxCounts.open === 1 ? '' : 's'} paused`,
       detail: 'Answer a quick form question to resume',
       ctaLabel: 'Answer →',
@@ -179,6 +188,19 @@ export function computePanelHudState(input: {
 
   return null;
 }
+
+/** Where the HUD's action leads, so it can step aside while that place is already on screen. */
+export function hudLeadsTo(action: PanelHudAction): string | null {
+  return action.kind === 'tab-people-needs'
+    ? 'people'
+    : action.kind === 'tab-referrals'
+      ? 'referrals'
+      : action.kind === 'tab-home-turn'
+        ? 'home'
+        : null;
+}
+
+const chipText = (s: PanelHudState): string => (s.count === undefined ? `${s.percent}% · Progress` : `${s.count} to do`);
 
 const R = 11;
 const C = 2 * Math.PI * R;
@@ -243,15 +265,15 @@ export function createSidePanelHud(host: HTMLElement): SidePanelHudController {
         const ringFill = existingChip.querySelector<SVGCircleElement>('.sp-hud-fill');
         if (ringFill) ringFill.setAttribute('stroke-dashoffset', (C * (1 - Math.max(0, Math.min(100, s.percent)) / 100)).toFixed(2));
         const textNode = [...existingChip.childNodes].find(n => n.nodeType === Node.TEXT_NODE);
-        if (textNode) textNode.textContent = `${s.percent}% · Progress`;
+        if (textNode) textNode.textContent = chipText(s);
         return;
       }
       const expand = document.createElement('button');
       expand.type = 'button';
       expand.className = 'sp-hud-chip';
       expand.setAttribute('aria-expanded', 'false');
-      expand.textContent = `${s.percent}% · Progress`;
-      expand.prepend(miniRing(s.percent));
+      expand.textContent = chipText(s);
+      if (s.count === undefined) expand.prepend(miniRing(s.percent));
       expand.addEventListener('click', () => {
         collapsed = false;
         paint();
@@ -261,7 +283,20 @@ export function createSidePanelHud(host: HTMLElement): SidePanelHudController {
     }
 
     const existingRow = element.querySelector<HTMLElement>('.sp-hud-row');
-    if (existingRow && !element.querySelector('.sp-hud-chip')) {
+    // A to-do and a progress report are drawn differently, so switching between them redraws the row.
+    const sameShape = !!existingRow && existingRow.classList.contains('is-todo') === (s.count !== undefined);
+    if (existingRow && sameShape && s.count !== undefined && !element.querySelector('.sp-hud-chip')) {
+      existingRow.querySelector<HTMLElement>('.sp-hud-count')!.textContent = String(s.count);
+      existingRow.querySelector<HTMLElement>('.sp-hud-title')!.textContent = s.title;
+      existingRow.querySelector<HTMLElement>('.sp-hud-detail')!.textContent = s.detail;
+      const ctaEl = existingRow.querySelector<HTMLButtonElement>('.btn');
+      if (ctaEl) {
+        ctaEl.textContent = s.ctaLabel;
+        ctaEl.onclick = () => onAction(s.action);
+      }
+      return;
+    }
+    if (existingRow && sameShape && !element.querySelector('.sp-hud-chip')) {
       const pctEl = existingRow.querySelector<HTMLElement>('.sp-hud-pct');
       if (pctEl) pctEl.textContent = `${s.percent}%`;
       const ringFill = existingRow.querySelector<SVGCircleElement>('.sp-hud-fill');
@@ -283,14 +318,21 @@ export function createSidePanelHud(host: HTMLElement): SidePanelHudController {
     }
 
     const row = document.createElement('div');
-    row.className = 'sp-hud-row';
+    row.className = s.count === undefined ? 'sp-hud-row' : 'sp-hud-row is-todo';
 
     const ringWrap = document.createElement('div');
     ringWrap.className = 'sp-hud-ring-wrap';
-    const pct = document.createElement('span');
-    pct.className = 'sp-hud-pct';
-    pct.textContent = `${s.percent}%`;
-    ringWrap.append(miniRing(s.percent), pct);
+    if (s.count === undefined) {
+      const pct = document.createElement('span');
+      pct.className = 'sp-hud-pct';
+      pct.textContent = `${s.percent}%`;
+      ringWrap.append(miniRing(s.percent), pct);
+    } else {
+      const count = document.createElement('span');
+      count.className = 'sp-hud-count';
+      count.textContent = String(s.count);
+      ringWrap.append(count);
+    }
 
     const copy = document.createElement('div');
     copy.className = 'sp-hud-copy';
@@ -320,6 +362,10 @@ export function createSidePanelHud(host: HTMLElement): SidePanelHudController {
     });
 
     row.append(ringWrap, copy, cta, minBtn);
+    if (s.count !== undefined) {
+      element.replaceChildren(row);
+      return;
+    }
 
     const bar = document.createElement('div');
     bar.className = s.mode === 'processing' ? 'sp-hud-bar is-running' : 'sp-hud-bar';

@@ -1,0 +1,388 @@
+{
+  "at": "2026-12-07T15:44:28.934Z",
+  "version": "0.65.0",
+  "sites": [
+    {
+      "ats": "ashby",
+      "url": "https://jobs.ashbyhq.com/ramp/34413f8d-26bf-4bbc-8ade-eb309a0e2245/application",
+      "landed": "https://jobs.ashbyhq.com/ramp/34413f8d-26bf-4bbc-8ade-eb309a0e2245/application",
+      "seen": 15,
+      "answered": 15,
+      "filled": 14,
+      "rate": 0.933,
+      "requiredFilled": "10/10",
+      "falseOk": 0,
+      "fillMs": 16489,
+      "rows": [
+        {
+          "label": "Legal Name",
+          "kind": "text",
+          "required": true,
+          "wanted": "Test Candidate",
+          "ok": true,
+          "shown": "Test Candidate",
+          "selfReported": true,
+          "rereadValue": "Test Candidate"
+        },
+        {
+          "label": "Email",
+          "kind": "email",
+          "required": true,
+          "wanted": "test.candidate@example.com",
+          "ok": true,
+          "shown": "test.candidate@example.com",
+          "selfReported": true,
+          "rereadValue": "test.candidate@example.com"
+        },
+        {
+          "label": "Phone",
+          "kind": "tel",
+          "required": true,
+          "wanted": "+91 98765 43210",
+          "ok": true,
+          "shown": "+91 98765 43210",
+          "selfReported": true,
+          "rereadValue": "+91 98765 43210"
+        },
+        {
+          "label": "SMS",
+          "kind": "radio",
+          "required": false,
+          "wanted": "Yes - I consent to receiving SMS text messages",
+          "ok": true,
+          "shown": "yes - i consent to receiving sms text messages yes - i consent to receiving sms ",
+          "selfReported": true,
+          "rereadValue": "Yes - I consent to receiving SMS text messages"
+        },
+        {
+          "label": "WhatsApp",
+          "kind": "radio",
+          "required": false,
+          "wanted": "Yes - I consent to receiving WhatsApp messages",
+          "ok": true,
+          "shown": "yes - i consent to receiving whatsapp messages yes - i consent to receiving what",
+          "selfReported": true,
+          "rereadValue": "Yes - I consent to receiving WhatsApp messages"
+        },
+        {
+          "label": "Where do you plan on working from (for payroll tax purposes)?",
+          "kind": "combobox",
+          "required": false,
+          "wanted": "20 LPA",
+          "ok": false,
+          "shown": "",
+          "selfReported": false,
+          "note": "No option from its list matched; choose one on the page.",
+          "rereadValue": ""
+        },
+        {
+          "label": "Resume",
+          "kind": "file",
+          "required": true,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "Test_Candidate_Resume.pdf",
+          "selfReported": true,
+          "rereadValue": "Test_Candidate_Resume.pdf"
+        },
+        {
+          "label": "LinkedIn Profile",
+          "kind": "text",
+          "required": true,
+          "wanted": "https://www.linkedin.com/in/test-candidate",
+          "ok": true,
+          "shown": "https://www.linkedin.com/in/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://www.linkedin.com/in/test-candidate"
+        },
+        {
+          "label": "Cover Letter",
+          "kind": "file",
+          "required": false,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "Test_Candidate_Resume.pdf",
+          "selfReported": true,
+          "rereadValue": "Test_Candidate_Resume.pdf"
+        },
+        {
+          "label": "Please elaborate on your experience building software in AWS (with Ter",
+          "kind": "textarea",
+          "required": true,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Here's some text encoded in a common format. Figure out the correct se",
+          "kind": "textarea",
+          "required": true,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "In the above question, we ask you to figure out a secret to prove two ",
+          "kind": "textarea",
+          "required": true,
+          "wanted": "Software Engineer",
+          "ok": true,
+          "shown": "Software Engineer",
+          "selfReported": true,
+          "rereadValue": "Software Engineer"
+        },
+        {
+          "label": "We believe exceptional performance in one area is a good indication of",
+          "kind": "text",
+          "required": false,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Do you have a minimum of 7 years of experience building software?",
+          "kind": "radio",
+          "widget": "button-group",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Do you have a minimum of 5 years of experience building in AWS (with T",
+          "kind": "radio",
+          "widget": "button-group",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        }
+      ]
+    },
+    {
+      "ats": "ashby",
+      "url": "https://jobs.ashbyhq.com/notion/939da8ac-3f55-4e23-8b13-ed4867a8f4e0/application",
+      "landed": "https://jobs.ashbyhq.com/notion/939da8ac-3f55-4e23-8b13-ed4867a8f4e0/application",
+      "seen": 19,
+      "answered": 19,
+      "filled": 19,
+      "rate": 1,
+      "requiredFilled": "7/7",
+      "falseOk": 0,
+      "fillMs": 14713,
+      "rows": [
+        {
+          "label": "Full Name",
+          "kind": "text",
+          "required": true,
+          "wanted": "Test Candidate",
+          "ok": true,
+          "shown": "Test Candidate",
+          "selfReported": true,
+          "rereadValue": "Test Candidate"
+        },
+        {
+          "label": "Email",
+          "kind": "email",
+          "required": true,
+          "wanted": "test.candidate@example.com",
+          "ok": true,
+          "shown": "test.candidate@example.com",
+          "selfReported": true,
+          "rereadValue": "test.candidate@example.com"
+        },
+        {
+          "label": "Phone",
+          "kind": "tel",
+          "required": true,
+          "wanted": "+91 98765 43210",
+          "ok": true,
+          "shown": "+91 98765 43210",
+          "selfReported": true,
+          "rereadValue": "+91 98765 43210"
+        },
+        {
+          "label": "Location",
+          "kind": "combobox",
+          "required": false,
+          "wanted": "Bengaluru",
+          "ok": true,
+          "shown": "Bengaluru, Karnataka, India",
+          "selfReported": true,
+          "rereadValue": "Bengaluru, Karnataka, India"
+        },
+        {
+          "label": "Resume",
+          "kind": "file",
+          "required": true,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "Test_Candidate_Resume.pdf",
+          "selfReported": true,
+          "rereadValue": "Test_Candidate_Resume.pdf"
+        },
+        {
+          "label": "LinkedIn Profile",
+          "kind": "text",
+          "required": true,
+          "wanted": "https://www.linkedin.com/in/test-candidate",
+          "ok": true,
+          "shown": "https://www.linkedin.com/in/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://www.linkedin.com/in/test-candidate"
+        },
+        {
+          "label": "125908db-77e8-4ff8-84cd-ea5d07ee5e9e_b0a5aba8-dbb7-41a9-b548-f72cc3e48",
+          "kind": "radio",
+          "required": false,
+          "wanted": "He/Him",
+          "ok": true,
+          "shown": "he/him on",
+          "selfReported": true,
+          "rereadValue": "He/Him"
+        },
+        {
+          "label": "LinkedIn",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Glassdoor",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Notion Blog",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Notion Employee",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Notion Website",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Billboard/Outdoor Ads",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Conference or Meetup",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "8e321175-4942-4030-950f-0ee907b7edb2__systemfield_eeoc_gender",
+          "kind": "radio",
+          "required": false,
+          "wanted": "Decline to self-identify",
+          "ok": true,
+          "shown": "decline to self-identify on",
+          "selfReported": true,
+          "rereadValue": "Decline to self-identify"
+        },
+        {
+          "label": "8e321175-4942-4030-950f-0ee907b7edb2__systemfield_eeoc_race",
+          "kind": "radio",
+          "required": false,
+          "wanted": "Decline to self-identify",
+          "ok": true,
+          "shown": "decline to self-identify on",
+          "selfReported": true,
+          "rereadValue": "Decline to self-identify"
+        },
+        {
+          "label": "8e321175-4942-4030-950f-0ee907b7edb2__systemfield_eeoc_veteran_status",
+          "kind": "radio",
+          "required": false,
+          "wanted": "I decline to self-identify for protected veteran status",
+          "ok": true,
+          "shown": "i decline to self-identify for protected veteran status on",
+          "selfReported": true,
+          "rereadValue": "I decline to self-identify for protected veteran status"
+        },
+        {
+          "label": "We work from our offices on Mondays, Tuesdays, and Thursdays (Anchor D",
+          "kind": "radio",
+          "widget": "button-group",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Will you now or in the future require Notion to sponsor an immigration",
+          "kind": "radio",
+          "widget": "button-group",
+          "required": true,
+          "wanted": "No",
+          "ok": true,
+          "shown": "No",
+          "selfReported": true,
+          "rereadValue": "No"
+        }
+      ]
+    }
+  ],
+  "byAts": {
+    "ashby": {
+      "answered": 34,
+      "filled": 33,
+      "pages": 2,
+      "errors": 0,
+      "rate": 0.971
+    }
+  }
+}

@@ -370,7 +370,21 @@ async function scanAll(tabId: number, linkedin = false): Promise<Frame[]> {
   await inject(tabId);
   const results = await chrome.scripting.executeScript({
     target: { tabId, allFrames: true },
-    func: (li: boolean) => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.scan({ linkedin: li }) ?? null,
+    // Dropdowns that load their options only when opened are opened once and read, so ChatGPT chooses from the real
+    // list instead of guessing words the list may not contain. Each is read once per page, not on every re-read.
+    func: async (li: boolean) => {
+      const api = (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply;
+      if (!api) return null;
+      let snap = api.scan({ linkedin: li });
+      const unread = snap.form.some(
+        f => (f.kind === 'combobox' || f.widget === 'aria-listbox' || f.widget === 'aria-combobox') && !f.options?.length && !f.value,
+      );
+      if (unread && api.harvestOptions) {
+        const got = await api.harvestOptions().catch(() => []);
+        if (got.length) snap = api.scan({ linkedin: li });
+      }
+      return snap;
+    },
     args: [linkedin],
   });
   return results.filter(r => r.result).map(r => ({ frameId: r.frameId, result: r.result as Frame['result'] }));

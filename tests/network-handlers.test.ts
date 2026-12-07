@@ -490,6 +490,29 @@ it('does not take on the same opening twice when companies are chosen', async ()
   expect((await ok({ action: 'pickJobs', ids: ['700001'], perCompany: 3 })).referralJobs).toHaveLength(1);
 });
 
+it('takes a job found on another board (Naukri) into Referrals, named by its board, for the company lookup', async () => {
+  const found = [
+    {
+      id: 'naukri:301225',
+      url: 'https://www.naukri.com/job-listings-analyst-acme-301225',
+      title: 'Business Analyst',
+      company: 'Acme Analytics',
+      location: 'Bengaluru',
+      insight: '',
+      term: 'x',
+      score: 5,
+      picked: true,
+      source: 'naukri',
+      sourceName: 'Naukri',
+    },
+  ];
+  await seed({ jobSearch: { status: 'choosing', cursor: 1, found, startedAt: 1 } });
+  const [taken] = (await ok({ action: 'pickJobs', ids: ['naukri:301225'], perCompany: 3 })).referralJobs!;
+  // No LinkedIn job page to open, and no company page yet: the scan starts at the LinkedIn company search.
+  expect(taken).toMatchObject({ url: found[0]!.url, company: 'Acme Analytics', mode: 'referral', sourceName: 'Naukri' });
+  expect(taken!.companyUrl).toBeUndefined();
+});
+
 it('a bulk stop can be undone within ten minutes, and never undoes someone contacted since', async () => {
   await seed({
     referralJobs: [job(1)],

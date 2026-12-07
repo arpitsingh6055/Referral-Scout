@@ -14,6 +14,29 @@ import { matchOption } from '../shared/normalize';
 import { atsSelectors } from '../shared/selectors.config';
 import { updatePageHud, type PageHudPayload } from './floating-hud';
 import { readJobPosting, readJobPostings } from '../shared/domain/job-posting-ld';
+import {
+  bestChoice,
+  blurEl,
+  choicesFor,
+  chooseOption,
+  closeList,
+  commit,
+  focusEl,
+  optionText,
+  ownedList,
+  pressKey,
+  queriesFor,
+  realClick,
+  reveal,
+  setNative,
+  settle,
+  showsChoice,
+  sleep,
+  stableChoices,
+  typeInto,
+  visibleChoices,
+  waitFor,
+} from './interact';
 
 /**
  * JSON-LD descriptions are HTML. In a content script a real parser is available and handles entities and block
@@ -47,6 +70,8 @@ export interface FillResult {
   id: string;
   ok: boolean;
   note?: string;
+  /** The words of the option chosen from a list, when the value was chosen rather than typed. */
+  chosen?: string;
 }
 export interface ApplyApi {
   version: number;
@@ -125,6 +150,11 @@ export interface ApplyApi {
   waitAfterNext(timeoutMs?: number): Promise<'mutated' | 'error' | 'timeout'>;
   /** What the site is complaining about on this step, in its own words. Empty when it is not complaining. */
   fieldErrors(): { label: string; message: string }[];
+  /**
+   * Opens each dropdown of the last read that showed no options, reads what it offers and closes it again, so the
+   * answer can be chosen from the real list instead of guessed. Later reads include these options.
+   */
+  harvestOptions?(max?: number): Promise<{ id: string; options: string[]; truncated: boolean }[]>;
   /** Audit-only: reads back the live DOM state of scanned fields after filling without mutating anything. */
   inspectStates?(ids: string[]): {
     id: string;
@@ -141,7 +171,7 @@ export interface ApplyApi {
     validationMessage: string;
   }[];
 }
-const VERSION = 15;
+const VERSION = 16;
 const scope = globalThis as typeof globalThis & { __referralScoutApply?: ApplyApi };
 
 /* ---------- reading the page ---------- */
@@ -194,7 +224,20 @@ function labelOf(el: Element): string {
     const label = node.querySelector('label, legend, [class*="label" i], [class*="question" i]');
     if (label && !label.contains(el) && clean(label.textContent)) return clean(label.textContent).slice(0, 300);
   }
-  return clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title')) || clean(el.getAttribute('name'));
+  const own = clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title'));
+  if (own) return own;
+  /*
+   * No label at all, or an empty one: LinkedIn's work-history dates (Dec 2026) are two selects under a "From"
+   * heading, each with an empty <label for>, and "Month" / "Year" only as their first option. They were dropped as
+   * unlabelled, the step could never pass, and the site said only "This field is required". The heading before the
+   * control and the prompt it shows say what it asks.
+   */
+  const prompt = el instanceof HTMLSelectElement ? clean(el.options[0]?.textContent) : '';
+  const heading = precedingText(el.closest('label') ?? el, 5);
+  const named = clean(el.getAttribute('name'));
+  const part = prompt && prompt.length <= 30 ? prompt.replace(/^(select|choose)\s*/i, '') : '';
+  if (heading && part) return `${heading} (${part})`;
+  return heading || part || named;
 }
 /** The text that introduces an element: the nearest earlier sibling (of it or an ancestor) that has text and no fields. */
 function precedingText(el: Element, levels = 4): string {
@@ -399,6 +442,22 @@ function listboxFor(el: Element): Element | null {
   }
   return null;
 }
+/**
+ * What a searchable dropdown shows as chosen once its search box is empty again: react-select's single value, or
+ * the control's own text when that is not the placeholder.
+ */
+function shownChoice(input: HTMLInputElement): string {
+  const box = input.closest('[class*="control" i], [class*="container" i]');
+  if (!box || box.querySelectorAll('input:not([type="hidden"])').length > 1) return '';
+  const single = box.querySelector(
+    '[class*="singleValue" i], [class*="single-value" i], [class*="selected-value" i], [class*="multiValue" i]',
+  );
+  const text = clean((single as HTMLElement | null)?.innerText ?? '');
+  if (text) return text;
+  const placeholder = clean(box.querySelector('[class*="placeholder" i]')?.textContent);
+  const own = clean((box as HTMLElement).innerText);
+  return own && own !== placeholder && !/^(select|choose|--|please select|start typing)/i.test(own) && own.length < 120 ? own : '';
+}
 /** The choices of a list, read in page order. Capped, with the caller told when more exist. */
 function optionsOf(list: Element, cap = 60): { options: string[]; truncated: boolean } {
   const all = [...list.querySelectorAll('[role="option"]')].filter(o => !o.querySelector('[role="option"]'));
@@ -557,8 +616,16 @@ function formRoot(doc: Document): Element {
   if (/(^|\.)linkedin\.com$/i.test(host) && /\/jobs\//.test((doc.defaultView ?? window).location.pathname)) {
     return easy ?? doc.createElement('div');
   }
+  // Not every "dialog" is a window holding the application: a dropdown's open list (Workable renders its menus as
+  // role="dialog"), a cookie banner, and a date picker all qualify by markup. Reading one of those as the whole
+  // application left every real field out (Workable, 7 Dec 2026: one field instead of twenty-one).
+  const popup = (d: Element) => {
+    const fields = deepQueryAll(d, 'input:not([type="hidden"]), textarea, [contenteditable="true"]').filter(visible).length;
+    if (d.querySelector('[role="option"], [role="listbox"], [role="grid"]') && fields <= 1) return true;
+    return /\bcookies?\b|consent|privacy preferences/i.test(clean(d.textContent).slice(0, 400)) && fields <= 2;
+  };
   const dialogs = deepQueryAll(doc, '[role="dialog"], dialog[open], [aria-modal="true"]').filter(
-    d => visible(d) && has(d) && !d.matches(MESSAGING) && !d.closest(MESSAGING),
+    d => visible(d) && has(d) && !popup(d) && !d.matches(MESSAGING) && !d.closest(MESSAGING),
   );
   if (dialogs.length) return dialogs.at(-1)!;
   // A form may hold no fields yet, only "Add a role" (an empty list): it is still the application. A footer form (a
@@ -842,45 +909,45 @@ function trap(el: Element, type: string): boolean {
   const view = el.ownerDocument.defaultView;
   if (r.width || r.height) {
     if (r.width <= 1 && r.height <= 1) return true;
-    // Pushed far off the page (left: -9999px and the like).
-    if (r.right + (view?.scrollX ?? 0) < 0 || r.bottom + (view?.scrollY ?? 0) < 0) return true;
+    // Pushed far off the page (left: -9999px and the like). Not a field merely scrolled out of view inside a
+    // scrolling box: LinkedIn's Easy Apply window scrolls, and its upper fields sit above the page's top edge.
+    if ((r.right + (view?.scrollX ?? 0) < 0 || r.bottom + (view?.scrollY ?? 0) < 0) && !inScroller(el)) return true;
   }
   for (let n: Element | null = el, i = 0; n && i < 5; n = n.parentElement, i++)
     if (view && view.getComputedStyle(n).opacity !== '' && Number(view.getComputedStyle(n).opacity) === 0) return true;
   return false;
 }
 
-/* ---------- typing into the page the way a person would ---------- */
-function setNative(el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string): void {
-  const proto =
-    el instanceof HTMLTextAreaElement
-      ? HTMLTextAreaElement.prototype
-      : el instanceof HTMLSelectElement
-        ? HTMLSelectElement.prototype
-        : HTMLInputElement.prototype;
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  if (setter) setter.call(el, value);
-  else el.value = value;
+/** Whether an element sits inside a box that scrolls (so being outside the viewport says nothing about it). */
+function inScroller(el: Element): boolean {
+  const view = el.ownerDocument.defaultView;
+  for (let p = el.parentElement; p && p !== el.ownerDocument.body; p = p.parentElement) {
+    const st = view?.getComputedStyle(p);
+    if (
+      st &&
+      /(auto|scroll|overlay)/.test(`${st.overflowY} ${st.overflowX}`) &&
+      (p.scrollHeight > p.clientHeight || p.scrollWidth > p.clientWidth)
+    )
+      return true;
+  }
+  return false;
 }
+/* ---------- typing into the page the way a person would ---------- */
+// The primitives (full pointer and key sequences, trusted typing, list handling) live in ./interact.
 function fire(el: Element, ...types: string[]): void {
   for (const t of types) {
     if (t === 'input' && typeof InputEvent === 'function') {
       el.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true }));
+    } else if (t === 'blur' || t === 'focusout') {
+      el.dispatchEvent(new FocusEvent(t, { bubbles: t === 'focusout' }));
     } else {
       el.dispatchEvent(new Event(t, { bubbles: true, cancelable: true }));
     }
   }
 }
 function clickFull(el: HTMLElement): void {
-  const opts = { bubbles: true, cancelable: true };
-  if (typeof PointerEvent === 'function') el.dispatchEvent(new PointerEvent('pointerdown', opts));
-  el.dispatchEvent(new MouseEvent('mousedown', opts));
-  if (typeof PointerEvent === 'function') el.dispatchEvent(new PointerEvent('pointerup', opts));
-  el.dispatchEvent(new MouseEvent('mouseup', opts));
-  el.click();
+  realClick(el, { noScroll: true });
 }
-const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 /**
  * Whether a site kept an uploaded file: no error next to the field, and either the file is still on the field or its
  * name shows nearby (many sites move the file into their own list and clear the field).
@@ -901,8 +968,26 @@ async function uploadOutcome(input: HTMLInputElement, name: string): Promise<{ o
     .replace(/\.[a-z0-9]+$/i, '')
     .slice(0, 20)
     .toLowerCase();
-  if ((input.files?.length ?? 0) > 0 || near.toLowerCase().includes(base)) return { ok: true };
+  if ((input.isConnected && (input.files?.length ?? 0) > 0) || near.toLowerCase().includes(base)) return { ok: true };
+  // The site may have re-drawn the whole field around the file: look for the name anywhere on the form.
+  if (clean(input.ownerDocument.body.innerText).toLowerCase().includes(base)) return { ok: true };
   return { ok: true, note: 'Attached; check the site shows your CV.' };
+}
+/** Puts a file on an upload field the way a file picker does, then lets the site react. */
+async function putFile(input: HTMLInputElement, file: File): Promise<{ ok: boolean; note?: string }> {
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  input.files = dt.files;
+  input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+  // A field that took nothing (a framework that reads files only from a drop) gets the file dropped on its area.
+  if (!input.files?.length) {
+    const zone = (input.closest('[class*="drop" i], [class*="upload" i], label') as HTMLElement | null) ?? input.parentElement;
+    if (zone)
+      for (const t of ['dragenter', 'dragover', 'drop'])
+        zone.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
+  }
+  return uploadOutcome(input, file.name);
 }
 /**
  * The item whose text names a value. The matching itself lives in `shared/normalize.ts`, so a state dropdown of
@@ -928,29 +1013,6 @@ function dateFor(el: HTMLInputElement, iso: string): string {
   if (/^mm/.test(p)) return `${mo}/${d}/${y}`;
   return iso;
 }
-/** Options of an open dropdown: ARIA options, or the class names custom dropdowns (react-select and others) use. */
-const OPTION = '[role="option"], [id*="-option-"], [class*="__option"]';
-async function pickFromList(input: HTMLElement, value: string): Promise<boolean> {
-  const doc = input.ownerDocument;
-  for (let i = 0; i < 12; i++) {
-    await sleep(150);
-    const list = listboxFor(input);
-    const opts = [...(list ?? doc).querySelectorAll(OPTION)].filter(
-      o => visible(o) && !o.querySelector(OPTION) && clean(o.textContent).length > 0,
-    ) as HTMLElement[];
-    if (!opts.length) continue;
-    const hit = bestMatch(value, opts, o => clean(o.textContent));
-    if (hit) {
-      hit.scrollIntoView?.({ block: 'nearest' });
-      for (const type of ['pointerover', 'mouseover', 'pointerdown', 'mousedown'])
-        hit.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
-      hit.click();
-      return true;
-    }
-    if (i > 6) return false;
-  }
-  return false;
-}
 const digits = (v: string): string => v.replace(/\D+/g, '');
 /** A pause that varies like a person moving between fields (sites score an instant, evenly spaced fill as a bot). */
 const human = (min: number, max: number) => sleep(min + Math.floor(Math.random() * (max - min)));
@@ -963,26 +1025,12 @@ async function settled(el: HTMLInputElement | HTMLTextAreaElement, wanted: strin
   if (now === w || now.toLowerCase() === w.toLowerCase()) return { ok: true };
   // A mask reformats ("9876543210" becomes "98765 43210"): the same digits are the same answer.
   if (digits(w).length >= 3 && digits(now) === digits(w)) return { ok: true };
+  if (digits(w).length >= 6 && digits(w).endsWith(digits(now)) && digits(now).length >= 6) return { ok: true };
   return { ok: true, note: `The site changed this to “${now.slice(0, 60)}”; check it.` };
 }
 /** A number field takes digits only: "2+ years" becomes 2, "3.5 yrs" becomes 3.5. */
 function numberFrom(v: string): string {
   return /-?\d+(?:\.\d+)?/.exec(v.replace(/,/g, ''))?.[0] ?? '';
-}
-/** Types into a field key by key, for segmented date boxes and spin buttons that ignore a pasted value. */
-async function typeKeys(el: HTMLInputElement, text: string): Promise<void> {
-  el.focus();
-  setNative(el, '');
-  fire(el, 'input');
-  for (const ch of text) {
-    el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
-    el.dispatchEvent(new KeyboardEvent('keypress', { key: ch, bubbles: true }));
-    setNative(el, el.value + ch);
-    el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
-    el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
-    await sleep(40);
-  }
-  fire(el, 'change', 'blur');
 }
 /**
  * A phone box with its own country-code picker next to it: the code goes in the picker (when it offers it) and only
@@ -1012,29 +1060,148 @@ function phoneFor(input: HTMLElement, value: string): string {
   }
   return value;
 }
-/** Presses a control the way a keyboard user would, for widgets that ignore a scripted mouse click. */
-function pressKey(el: HTMLElement, key: string, code = key): void {
-  for (const type of ['keydown', 'keypress', 'keyup'] as const)
-    el.dispatchEvent(new KeyboardEvent(type, { key, code, bubbles: true, cancelable: true }));
-}
 /** Chooses one member of an ARIA choice group: click it, and press Space if the site only listens for a key. */
 async function chooseAria(el: HTMLElement, want: boolean): Promise<boolean> {
   if (ariaChecked(el) === want) return true;
-  el.focus?.();
-  clickFull(el);
+  realClick(el);
   await sleep(200);
   if (ariaChecked(el) === want) return true;
-  pressKey(el, ' ', 'Space');
+  pressKey(el, ' ');
   await sleep(250);
   return ariaChecked(el) === want;
+}
+/** The box a person clicks to open a dropdown: the part that reports open/closed, else the styled control around it. */
+function controlBox(el: HTMLElement): HTMLElement {
+  if (!(el instanceof HTMLInputElement)) return el;
+  const expandable = el.closest<HTMLElement>('[aria-expanded], [aria-haspopup="listbox"], [aria-haspopup="true"]');
+  if (expandable && expandable !== el) return expandable;
+  return el.closest<HTMLElement>('[class*="control" i], [class*="Control"], [data-automation-id*="select" i], [class*="select__" i]') ?? el;
+}
+/** The option a list marks as chosen, for lists that keep their options in the page while closed. */
+function selectedIn(el: Element): string {
+  const list = ownedList(el) ?? listboxFor(el);
+  const on = list?.querySelector('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]');
+  return on ? choiceText(on) : '';
+}
+/**
+ * Chooses a value from any kind of dropdown: react-select (Greenhouse, Lever), Ashby's and Workday's own, ARIA
+ * listboxes, and boxes that search a server as you type (city, school). Opens it with a full click, reads what it
+ * offers, types to narrow it when the value is not offered, chooses with a real press, then checks the control shows
+ * the choice. Falls back to the keyboard (arrow to the match, Enter) for lists that ignore pointer events.
+ */
+async function chooseFromList(
+  trigger: HTMLElement,
+  value: string,
+  typed: HTMLInputElement | null,
+): Promise<{ ok: boolean; note?: string; chosen?: string }> {
+  const doc = trigger.ownerDocument;
+  const control = controlBox(typed ?? trigger);
+  const anchor = typed ?? trigger;
+  const before = visibleChoices(doc);
+  const choices = () => choicesFor(anchor, before).concat(anchor !== trigger ? choicesFor(trigger, before) : []);
+  const unique = () => [...new Set(choices())];
+  const isOpen = () => unique().length > 0;
+  const open = async (): Promise<boolean> => {
+    if (isOpen()) return true;
+    realClick(control);
+    if (await waitFor(isOpen, 700)) return true;
+    if (typed && control !== typed) {
+      realClick(typed, { noScroll: true });
+      if (await waitFor(isOpen, 500)) return true;
+    }
+    pressKey(anchor, 'ArrowDown');
+    return !!(await waitFor(isOpen, 500));
+  };
+  const pick = async (timeout: number): Promise<string | null> => {
+    const opts = await stableChoices(unique, timeout);
+    const hit = bestChoice(value, opts);
+    if (!hit) return null;
+    const text = optionText(hit);
+    chooseOption(hit);
+    await sleep(250);
+    return text;
+  };
+  let everOpen = await open();
+  let chosen: string | null = null;
+  if (isOpen()) chosen = await pick(500);
+  if (!chosen && typed) {
+    for (const q of queriesFor(value)) {
+      if (!typed.isConnected) break;
+      await typeInto(typed, q, { keyDelay: 20 });
+      // A list that searches a server takes a moment; one that never opened at all is not given every query.
+      everOpen = !!(await waitFor(isOpen, everOpen ? 1500 : 2500)) || everOpen;
+      if (!everOpen) break;
+      chosen = await pick(2500);
+      if (chosen) break;
+    }
+  }
+  if (!chosen && everOpen) {
+    // The keyboard: move through the list until the highlighted option names the value, then press Enter.
+    if (!isOpen()) await open();
+    const target = anchor;
+    for (let i = 0; i < 80 && !chosen; i++) {
+      pressKey(target, 'ArrowDown');
+      await sleep(40);
+      const active =
+        textOfIds(target.getAttribute('aria-activedescendant'), target) ||
+        optionText(
+          unique().find(o => o.matches('[aria-selected="true"], [class*="focused" i], [class*="highlight" i], [class*="active" i]')) ??
+            doc.body,
+        );
+      if (active && active.length < 200 && matchOption(value, [active])) {
+        pressKey(target, 'Enter');
+        chosen = active;
+      }
+    }
+  }
+  if (!chosen) {
+    await closeList(anchor, isOpen);
+    if (typed?.value) {
+      // Leave no half-typed search behind: some sites submit it as the answer.
+      await typeInto(typed, '');
+    }
+    return everOpen
+      ? { ok: false, note: 'No option from its list matched; choose one on the page.' }
+      : { ok: false, note: 'The list did not open; choose one on the page.' };
+  }
+  const shows = await waitFor(() => showsChoice(control, chosen!, value) || !!matchOption(selectedIn(trigger) || '-', [chosen!]), 900);
+  await closeList(anchor, isOpen);
+  if (typed) blurEl(typed);
+  return shows ? { ok: true, chosen } : { ok: true, chosen, note: 'Chosen; check it shows on the page.' };
+}
+/** Whether a box offers suggestions as you type (a city, school or employer box that must be chosen from). */
+function suggests(input: HTMLInputElement): boolean {
+  if (input.getAttribute('aria-autocomplete') || input.getAttribute('role') === 'combobox' || input.getAttribute('aria-haspopup'))
+    return true;
+  return searchesServer(input);
+}
+/** A box whose choices come from a search (places, schools, employers), so what it shows on opening is not its list. */
+function searchesServer(input: HTMLInputElement): boolean {
+  const words = `${labelOf(input)} ${input.placeholder} ${input.name} ${input.id}`.toLowerCase();
+  return /\b(location|city|town|address|school|university|college|institution|employer|company|start typing)\b/.test(words);
 }
 /**
  * Writes a value into a control built out of divs. Every branch verifies through the page's own ARIA state rather
  * than assuming the click landed, because a scripted click on a div is exactly the case where it may not have.
  */
-async function fillAria(entry: Entry, value: string | string[], one: string): Promise<{ ok: boolean; note?: string }> {
+async function fillAria(entry: Entry, value: string | string[], one: string): Promise<{ ok: boolean; note?: string; chosen?: string }> {
   const first = entry.els[0] as HTMLElement;
   switch (entry.widget) {
+    case 'button-group': {
+      const members = entry.els as HTMLElement[];
+      const hit = bestMatch(one, members, choiceText);
+      if (!hit) return { ok: false, note: 'That option is not on the page.' };
+      const on = (b: HTMLElement) =>
+        b.getAttribute('aria-pressed') === 'true' ||
+        b.getAttribute('aria-checked') === 'true' ||
+        b.getAttribute('aria-selected') === 'true' ||
+        /(^|[\s_-])(active|selected|checked|pressed|is-on)([\s_-]|$)/i.test(b.className);
+      if (!on(hit)) realClick(hit);
+      await sleep(250);
+      return on(hit)
+        ? { ok: true, chosen: choiceText(hit) }
+        : { ok: true, chosen: choiceText(hit), note: 'Pressed; check it shows as chosen.' };
+    }
     case 'aria-radio': {
       const members = entry.els as HTMLElement[];
       const hit = members.length > 1 ? bestMatch(one, members, choiceText) : members[0];
@@ -1061,44 +1228,8 @@ async function fillAria(entry: Entry, value: string | string[], one: string): Pr
     }
     case 'aria-listbox':
     case 'aria-combobox': {
-      first.focus?.();
-      const existingList = listboxFor(first);
-      if (!existingList || !visible(existingList)) {
-        clickFull(first);
-        await sleep(250);
-      }
-      // A combobox often holds its own text input; typing narrows a list that loads as you type.
-      const typed = first.querySelector<HTMLInputElement>('input:not([type="hidden"])') ?? null;
-      if (typed) {
-        setNative(typed, one);
-        fire(typed, 'input');
-        pressKey(typed, 'ArrowDown');
-      } else {
-        pressKey(first, 'ArrowDown');
-      }
-      let picked = await pickFromList(typed ?? first, one);
-      if (!picked) {
-        // Try the shortest search that should surface it, for a list whose choices arrive as you type.
-        const word = one.split(/[\s,(/-]+/).find(w => w.length > 2);
-        if (word && word !== one) {
-          if (typed) {
-            setNative(typed, word);
-            fire(typed, 'input');
-          } else {
-            const listNow = listboxFor(first);
-            if (!listNow || !visible(listNow)) clickFull(first);
-          }
-          picked = await pickFromList(typed ?? first, one);
-        }
-      }
-      if (!picked) return { ok: false, note: 'No option from its list was chosen; choose one on the page.' };
-      await sleep(200);
-      const shownRaw = clean((first as HTMLElement).innerText || first.textContent);
-      const shown = shownRaw.toLowerCase();
-      const selected = !!listboxFor(first)?.querySelector('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]');
-      return selected || shown.includes(one.toLowerCase().slice(0, 20)) || !!matchOption(shownRaw, [one])
-        ? { ok: true }
-        : { ok: true, note: 'Chosen; check it shows on the page.' };
+      const typed = first instanceof HTMLInputElement ? first : first.querySelector<HTMLInputElement>('input:not([type="hidden"])');
+      return chooseFromList(first, one, typed);
     }
     case 'aria-spinbutton': {
       // One date across Month / Day / Year boxes, each of which only listens to keys.
@@ -1113,8 +1244,7 @@ async function fillAria(entry: Entry, value: string | string[], one: string): Pr
         const el = entry.els[i] as HTMLElement;
         if (!part) continue;
         const text = byPart[part];
-        el.focus?.();
-        clickFull(el);
+        realClick(el);
         for (const ch of text) pressKey(el, ch);
         await sleep(150);
         const now = clean(el.getAttribute('aria-valuetext') || el.getAttribute('aria-valuenow') || el.textContent);
@@ -1125,7 +1255,7 @@ async function fillAria(entry: Entry, value: string | string[], one: string): Pr
     case 'aria-slider': {
       const target = Number(numberFrom(one));
       if (!Number.isFinite(target)) return { ok: false, note: 'This control takes a number; set it on the page.' };
-      first.focus?.();
+      focusEl(first);
       // A slider is moved a step at a time; a direct value set is ignored by every implementation of one.
       for (let i = 0; i < 40; i++) {
         const now = Number(first.getAttribute('aria-valuenow') ?? '0');
@@ -1141,11 +1271,31 @@ async function fillAria(entry: Entry, value: string | string[], one: string): Pr
       return { ok: false, note: 'This control could not be filled; do it on the page.' };
   }
 }
+/** Boxes filled one item at a time ("type one and press Enter"). */
+const tagBoxes = new WeakSet<Element>();
+/** Ticks or unticks a native checkbox or radio, through its visible label when the input itself is hidden. */
+async function setChecked(input: HTMLInputElement, want: boolean): Promise<boolean> {
+  if (input.checked === want) return true;
+  const proxy = visible(input) ? input : (input.labels?.[0] ?? input.closest('label') ?? input);
+  realClick(proxy as HTMLElement);
+  await sleep(120);
+  if (input.checked !== want && proxy !== input) {
+    input.click();
+    await sleep(120);
+  }
+  if (input.checked !== want) {
+    input.checked = want;
+    fire(input, 'input', 'change');
+  }
+  // A framework that controls the box may put it back on its next render: read it again after one.
+  await sleep(150);
+  return input.checked === want;
+}
 
-async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: boolean; note?: string }> {
+async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: boolean; note?: string; chosen?: string }> {
   const first = entry.els[0]!;
   const one = Array.isArray(value) ? (value[0] ?? '') : value;
-  first.scrollIntoView?.({ block: 'center' });
+  reveal(first);
   // A control built out of divs needs its own strategy; `aria-textbox` is the one that behaves like a native box.
   if (entry.widget && entry.widget !== 'aria-textbox') return fillAria(entry, value, one);
   switch (entry.kind) {
@@ -1153,9 +1303,11 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
       const sel = first as HTMLSelectElement;
       const opt = bestMatch(one, [...sel.options], o => clean(o.textContent));
       if (!opt) return { ok: false, note: 'That option is not in the list.' };
-      sel.focus();
+      focusEl(sel);
       setNative(sel, opt.value);
-      fire(sel, 'input', 'change', 'blur');
+      opt.selected = true;
+      fire(sel, 'input', 'change');
+      blurEl(sel);
       await sleep(200);
       return sel.value === opt.value ? { ok: true } : { ok: false, note: 'The site did not keep this choice; pick it on the page.' };
     }
@@ -1163,110 +1315,49 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
       const radios = entry.els as HTMLInputElement[];
       const hit = bestMatch(one, radios, r => optionLabel(r));
       if (!hit) return { ok: false, note: 'That option is not on the page.' };
-      if (!hit.checked) hit.click();
-      if (!hit.checked) {
-        hit.checked = true;
-        fire(hit, 'input', 'change');
-      }
-      return { ok: true };
+      return (await setChecked(hit, true)) ? { ok: true } : { ok: false, note: 'The page did not keep that choice; select it yourself.' };
     }
     case 'checkbox': {
       const box = first as HTMLInputElement;
-      const want = one === 'true';
-      if (box.checked !== want) box.click();
-      return { ok: box.checked === want };
+      const want = /^(true|yes|on|1|checked)$/i.test(one.trim());
+      return (await setChecked(box, want)) ? { ok: true } : { ok: false, note: 'The page did not keep this; tick it yourself.' };
     }
     case 'checkboxes': {
-      const want = new Set((Array.isArray(value) ? value : [value]).map(norm));
+      const values = (Array.isArray(value) ? value : [value]).map(v => v.trim()).filter(Boolean);
       const boxes = entry.els as HTMLInputElement[];
-      for (const box of boxes) {
-        const on = want.has(norm(optionLabel(box)));
-        if (box.checked !== on) box.click();
+      const chosen = new Set<HTMLInputElement>();
+      for (const v of values) {
+        const hit = bestMatch(v, boxes, b => optionLabel(b));
+        if (hit) chosen.add(hit);
       }
-      return boxes.every(b => b.checked === want.has(norm(optionLabel(b))))
-        ? { ok: true }
-        : { ok: false, note: 'Some choices did not stick; check them on the page.' };
+      let ok = chosen.size > 0 || values.length === 0;
+      for (const box of boxes) ok = (await setChecked(box, chosen.has(box))) && ok;
+      return ok ? { ok: true } : { ok: false, note: 'Some choices did not stick; check them on the page.' };
     }
     case 'combobox': {
       const input = first as HTMLInputElement;
-      // Custom dropdowns (react-select on Greenhouse, Lever's and Workday's own) open on a press of their outer box,
-      // not on the input: press that, then type, and try a shorter search if the full answer lists nothing.
-      // The outer box to press. Sites increasingly ship hashed class names (LinkedIn already has), so the box is
-      // found by what it means — the thing that reports whether the list is open — before falling back to classes.
-      const expandable = input.closest<HTMLElement>('[aria-expanded], [aria-haspopup="listbox"], [aria-haspopup="true"]');
-      const control =
-        (expandable && expandable !== input ? expandable : null) ??
-        (input.closest('[class*="control"], [class*="Control"], [data-automation-id*="select"]') as HTMLElement | null) ??
-        input.parentElement ??
-        input;
-      const listOpen = (): boolean => {
-        if ([input, control].some(e => e.getAttribute('aria-expanded') === 'true')) return true;
-        const listId = input.getAttribute('aria-controls') || input.getAttribute('aria-owns');
-        const list = listId ? input.ownerDocument.getElementById(listId) : null;
-        return list ? visible(list) : [...input.ownerDocument.querySelectorAll('[role="listbox"]')].some(visible);
-      };
-      const press = (el: HTMLElement) => {
-        for (const type of ['pointerdown', 'mousedown'])
-          el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 }));
-        el.click();
-      };
-      const open = () => {
-        press(control);
-        input.focus();
-        if (control !== input) input.click();
-        // Some boxes open only from the input itself, others only from a wrapper further out.
-        if (!listOpen() && input.parentElement && input.parentElement !== control) press(input.parentElement);
-      };
-      const type = (text: string) => {
-        if (!('value' in input)) return;
-        setNative(input, text);
-        fire(input, 'input');
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40, bubbles: true }));
-      };
-      const shown = () => {
-        const box = input.closest('[class*="container"], [class*="Container"]') ?? control.parentElement ?? control;
-        const text = `${clean(box.textContent)} ${clean(input.getAttribute('aria-label'))} ${clean(
-          textOfIds(input.getAttribute('aria-activedescendant'), input),
-        )}`.toLowerCase();
-        return !!one && text.includes(one.toLowerCase().slice(0, 30));
-      };
-      open();
-      type(one);
-      let picked = await pickFromList(input, one);
-      const word = one.split(/[\s,(/-]+/).find(w => w.length > 1);
-      if (!picked && word && word !== one) {
-        open();
-        type(word);
-        picked = await pickFromList(input, one);
+      // A box with a plain suggestion list (a datalist) accepts typed text.
+      if (input instanceof HTMLInputElement && input.list) {
+        const opt = bestMatch(one, [...input.list.options], o => o.value || clean(o.textContent));
+        await typeInto(input, opt ? opt.value || clean(opt.textContent) : one);
+        commit(input);
+        return settled(input, opt ? opt.value : one);
       }
-      if (!picked && 'value' in input) {
-        // Some lists highlight the first match and choose it on Enter.
-        open();
-        type(one);
-        await sleep(300);
-        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
-        await sleep(200);
-        picked = shown() && !input.value.trim();
-      }
-      if (picked) {
-        await sleep(200);
-        // The choice shows in the box (react-select clears its input and shows the value beside it).
-        return shown() || (input as HTMLInputElement).value?.trim()
-          ? { ok: true }
-          : { ok: true, note: 'Chosen; check it shows on the page.' };
-      }
-      // A box with a plain suggestion list (a datalist) accepts typed text; a real dropdown needs a chosen option.
-      if (input instanceof HTMLInputElement && input.list && input.value.trim()) return { ok: true };
-      return { ok: false, note: 'Typed, but no option from its list was chosen; choose one on the page.' };
+      return chooseFromList(input, one, input instanceof HTMLInputElement ? input : null);
     }
     case 'richtext': {
-      first.focus();
-      const doc = first.ownerDocument;
-      doc.getSelection()?.selectAllChildren(first);
-      if (!doc.execCommand('insertText', false, one)) first.textContent = one;
-      fire(first, 'input', 'change', 'blur');
+      const el = first as HTMLElement;
+      focusEl(el);
+      const doc = el.ownerDocument;
+      doc.getSelection()?.selectAllChildren(el);
+      if (!doc.execCommand('insertText', false, one)) {
+        el.textContent = one;
+        fire(el, 'input');
+      }
+      fire(el, 'change');
+      blurEl(el);
       await sleep(300);
-      return clean(first.textContent).includes(clean(one).slice(0, 40))
+      return clean(el.textContent).includes(clean(one).slice(0, 40))
         ? { ok: true }
         : { ok: false, note: 'The editor did not keep the text; paste it on the page.' };
     }
@@ -1281,7 +1372,8 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
         else if (entry.kind === 'tel' || /\b(phone|mobile)\b/i.test(labelOf(input))) text = phoneFor(input, one);
         // Segmented date parts (Workday's MM / YYYY boxes) and spin buttons listen to keys, not a pasted value.
         if (input.getAttribute('role') === 'spinbutton') {
-          await typeKeys(input, text);
+          await typeInto(input, text, { perKey: true, keyDelay: 40 });
+          commit(input);
           return settled(input, text);
         }
       }
@@ -1295,18 +1387,16 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
         (input.type === 'text' || input.type === '') &&
         (addBtn || /press enter|then enter|hit enter/i.test(input.placeholder))
       ) {
+        tagBoxes.add(input);
         const items = text
           .split(/\s*[,;|\n]\s*/)
           .map(t => t.trim())
           .filter(Boolean)
           .slice(0, 15);
         for (const item of items) {
-          input.focus();
-          setNative(input, item);
-          fire(input, 'input');
-          for (const type of ['keydown', 'keypress', 'keyup'])
-            input.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true }));
-          if (addBtn && input.value.trim()) addBtn.click();
+          await typeInto(input, item);
+          pressKey(input, 'Enter');
+          if (addBtn && input.value.trim()) realClick(addBtn);
           await sleep(150);
         }
         const box = clean(input.closest('div')?.parentElement?.textContent).toLowerCase();
@@ -1320,20 +1410,76 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
                 : 'The site did not take these; add them on the page.',
             };
       }
+      // A box that suggests as you type (city, school) often keeps only a suggestion that was chosen.
+      const offers = input instanceof HTMLInputElement && suggests(input);
+      const before = offers ? visibleChoices(input.ownerDocument) : null;
       // A date picker's box is often read-only so only its calendar can set it: set it directly, then restore.
       const locked = input.readOnly;
       if (locked) input.readOnly = false;
-      input.focus();
-      setNative(input, text);
-      fire(input, 'input', 'change');
-      input.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
-      input.blur();
-      fire(input, 'blur', 'focusout');
+      await typeInto(input, text);
       if (locked) input.readOnly = true;
+      if (offers && before) {
+        const opts = await stableChoices(() => choicesFor(input, before), 2200);
+        const firstWord = (queriesFor(text).at(-1) ?? text).toLowerCase();
+        const hit = bestChoice(text, opts) ?? opts.find(o => optionText(o).toLowerCase().includes(firstWord));
+        if (hit) {
+          const chosen = optionText(hit);
+          chooseOption(hit);
+          await sleep(350);
+          blurEl(input);
+          await sleep(150);
+          const now = input.value.trim();
+          if (now || showsChoice(input, chosen, text))
+            return {
+              ok: true,
+              chosen,
+              ...(now && !matchOption(text, [now]) && !now.toLowerCase().includes(firstWord)
+                ? { note: `The site shows “${now.slice(0, 60)}”; check it.` }
+                : {}),
+            };
+          return { ok: false, note: 'The site did not keep the suggestion; choose it on the page.' };
+        }
+      }
+      commit(input);
       return settled(input, text);
     }
   }
 }
+/**
+ * Whether a field still holds what was written into it. Read again after the whole step is filled, because a site
+ * may re-draw a field (a later answer reveals or rebuilds a section) and quietly drop an earlier answer.
+ */
+function stillHolds(entry: Entry, value: string | string[], chosen?: string): boolean {
+  const first = entry.els[0];
+  if (!first?.isConnected) return false;
+  // A tag box empties itself after each item; the items live beside it, and typing them again would add them twice.
+  if (tagBoxes.has(first)) return true;
+  const one = clean(Array.isArray(value) ? value[0] : value);
+  if (entry.widget === 'button-group' || entry.widget?.startsWith('aria-')) {
+    if (entry.widget === 'aria-textbox') return clean(first.textContent).length > 0;
+    if (entry.widget === 'aria-listbox' || entry.widget === 'aria-combobox')
+      return showsChoice(controlBox(first as HTMLElement), chosen ?? one, one) || !!selectedIn(first);
+    return true;
+  }
+  switch (entry.kind) {
+    case 'select':
+      return !!(first as HTMLSelectElement).value;
+    case 'radio':
+      return (entry.els as HTMLInputElement[]).some(r => r.checked);
+    case 'checkbox':
+      return (first as HTMLInputElement).checked === /^(true|yes|on|1|checked)$/i.test(one);
+    case 'checkboxes':
+    case 'file':
+      return true;
+    case 'combobox':
+      return !!(first as HTMLInputElement).value?.trim() || showsChoice(controlBox(first as HTMLElement), chosen ?? one, one);
+    case 'richtext':
+      return clean(first.textContent).length > 0;
+    default:
+      return !!(first as HTMLInputElement).value?.trim() || (!!chosen && showsChoice(first, chosen, one));
+  }
+}
+
 function fromBase64(data: string, name: string, type: string): File {
   const bin = atob(data);
   const bytes = new Uint8Array(bin.length);
@@ -1346,6 +1492,12 @@ function create(): ApplyApi {
   const token = Math.random().toString(36).slice(2, 7);
   let counter = 0;
   const entries = new Map<string, Entry>();
+  /** A field's identity that survives the site re-drawing it (kind, question, name, section), by its current id. */
+  const sigOf = new Map<string, string>();
+  /** Options read by opening a dropdown once, kept so every later read of the form includes them. */
+  const harvested = new WeakMap<Element, string[]>();
+  /** The last scan's options, so a re-read in the middle of filling reads the same part of the page. */
+  let lastScanOpts: { linkedin?: boolean } | undefined;
   /**
    * What was on the page before, one batch per step.
    *
@@ -1396,10 +1548,11 @@ function create(): ApplyApi {
     you: 'Referral Scout left this for you',
     plan: 'Referral Scout has an answer ready for this; nothing has been typed yet',
   } as const;
-  return {
+  const api: ApplyApi = {
     version: VERSION,
     scan(opts) {
       const doc = document;
+      lastScanOpts = opts;
       entries.clear();
       const easy = opts?.linkedin ? easyApplyDialog(doc) : null;
       if (opts?.linkedin && !easy) {
@@ -1422,6 +1575,8 @@ function create(): ApplyApi {
       const root = easy ?? formRoot(doc);
       lastRoot = root;
       const form: FormField[] = [];
+      const sigCount = new Map<string, number>();
+      sigOf.clear();
       const seenGroups = new Set<string>();
       const seenAriaGroups = new Set<Element>();
       // Collapsed sections hold fields that no amount of care in the reader can see. They are opened first.
@@ -1446,6 +1601,9 @@ function create(): ApplyApi {
         if (input && ['hidden', 'submit', 'button', 'reset', 'image', 'search'].includes(type)) continue;
         if ((el as HTMLInputElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
         if (ownedLists.has(el)) continue;
+        // Rich text shown for reading (Ashby renders its question descriptions as read-only editors) is not a field.
+        if (roleOf(el) === 'textbox' && (el.getAttribute('contenteditable') === 'false' || el.getAttribute('aria-readonly') === 'true'))
+          continue;
         const widget = ariaWidget(el);
         // A choice widget's own input is routinely hidden behind a styled label, native or not.
         const choiceLike =
@@ -1504,7 +1662,11 @@ function create(): ApplyApi {
           }
         } else if (el instanceof HTMLSelectElement) {
           kind = 'select';
-          options = [...el.options].map(o => clean(o.textContent)).filter(t => t && !/^(select|choose|--|please select)/i.test(t));
+          // An option with no value is the prompt ("Select…", "Click here"), not an answer.
+          options = [...el.options]
+            .filter((o, i) => !o.disabled && !(i === 0 && o.value === '' && el.options.length > 1))
+            .map(o => clean(o.textContent))
+            .filter(t => t && !/^(select|choose|--|please select)/i.test(t));
           label = labelOf(el);
           const chosen = el.selectedOptions[0];
           value =
@@ -1526,6 +1688,7 @@ function create(): ApplyApi {
                     ? 'date'
                     : 'text';
           if (list.length) options = list;
+          if (kind === 'combobox' && !options && harvested.get(input)?.length) options = harvested.get(input);
           label = labelOf(input);
           // Segmented dates (Workday: separate Month / Day / Year spin buttons) name only the part; add the question.
           if (input.getAttribute('role') === 'spinbutton') {
@@ -1536,6 +1699,8 @@ function create(): ApplyApi {
             if (question && !question.toLowerCase().includes(part.toLowerCase())) label = `${question} (${part})`;
           }
           value = type === 'file' ? (input.files?.[0]?.name ?? '') : input.value;
+          // react-select and its kind clear the search box once a choice is made and show the choice beside it.
+          if (kind === 'combobox' && !value) value = shownChoice(input);
         } else if (widget === 'aria-radio' || widget === 'aria-checkbox' || widget === 'aria-switch') {
           // A choice built out of divs. The group is the question; each member is one option.
           const group = widget === 'aria-switch' ? null : choiceGroupOf(el);
@@ -1570,6 +1735,7 @@ function create(): ApplyApi {
           const read = list ? optionsOf(list) : { options: [], truncated: false };
           kind = widget === 'aria-listbox' ? 'select' : 'combobox';
           if (read.options.length) options = read.options;
+          else if (harvested.get(el)?.length) options = harvested.get(el);
           label = labelOf(el);
           const chosen = list?.querySelector('[role="option"][aria-selected="true"], [role="option"][aria-checked="true"]');
           if (chosen) {
@@ -1627,7 +1793,24 @@ function create(): ApplyApi {
           if (heading) label = hostLabel || (label ? `${heading} (${label})` : heading);
         }
         if (!label && kind !== 'file') continue;
+        // "Autofill from resume" (Ashby, Lever) is not a question: uploading there re-draws the whole form.
+        if (kind === 'file' && !isRequired(el, label)) {
+          let box: Element = el;
+          for (let i = 0; i < 4 && box.parentElement && !box.parentElement.matches('form, body'); i++) box = box.parentElement;
+          if (
+            /\bautofill\b|\bauto-fill\b|parse (your )?r[eé]sum[eé]/i.test(
+              `${label} ${precedingText(el, 6)} ${clean(box.textContent).slice(0, 300)}`,
+            )
+          )
+            continue;
+        }
         const id = idFor(el);
+        {
+          const base = `${kind}|${label.slice(0, 80)}|${el.getAttribute('name') ?? ''}|${sectionOf(el)}`;
+          const n = (sigCount.get(base) ?? 0) + 1;
+          sigCount.set(base, n);
+          sigOf.set(id, `${base}#${n}`);
+        }
         entries.set(id, {
           kind,
           els,
@@ -1691,11 +1874,45 @@ function create(): ApplyApi {
           ...(stated.minWords ? { minWords: stated.minWords } : {}),
           ...(widget ? { widget } : {}),
           ...(el.getAttribute('autocomplete') ? { autocomplete: el.getAttribute('autocomplete')!.slice(0, 60) } : {}),
-          ...(asyncList(el) || (widget === 'aria-combobox' && !options?.length) ? { optionsAsync: true } : {}),
+          ...(!harvested.get(el)?.length && (asyncList(el) || (widget === 'aria-combobox' && !options?.length))
+            ? { optionsAsync: true }
+            : {}),
           ...(truncated ? { optionsTruncated: true } : {}),
           ...(invalid ? { validationError: invalid.slice(0, 160) } : {}),
           ...(input?.accept ? { accept: input.accept } : {}),
           ...(sensitive ? { sensitive } : {}),
+        });
+      }
+      /*
+       * A question answered by pressing one of a row of buttons (Ashby's Yes / No, toggle chips with aria-pressed).
+       * They are buttons, not inputs, so the reader above never saw them, and a required Yes / No was left empty.
+       */
+      const groupsSeen = new Set<Element>();
+      for (const b of deepQueryAll<HTMLElement>(root, 'button[aria-pressed], [role="button"][aria-pressed], button[data-option]')) {
+        const box = b.parentElement;
+        if (!box || groupsSeen.has(box) || !visible(b) || b.closest('header, nav, footer') || b.closest('[data-rs-ignore]')) continue;
+        const members = [...box.children].filter(
+          (m): m is HTMLElement => m instanceof HTMLElement && m.matches('button, [role="button"]') && visible(m) && !!choiceText(m),
+        );
+        if (members.length < 2 || members.length > 8) continue;
+        groupsSeen.add(box);
+        const label = groupLabel(b, members);
+        if (!label) continue;
+        const id = idFor(b);
+        const on = members.find(m => m.getAttribute('aria-pressed') === 'true');
+        entries.set(id, { kind: 'radio', els: members, options: members.map(choiceText), widget: 'button-group' });
+        sigOf.set(id, `radio|${label.slice(0, 80)}||${sectionOf(b)}#bg`);
+        const fieldEntry = box.closest('[class*="field" i], fieldset, [role="group"]');
+        form.push({
+          id,
+          frame: 0,
+          kind: 'radio',
+          label: label.replace(/\s*\*\s*$/, '').slice(0, 300),
+          required: /required/i.test(`${fieldEntry?.querySelector('label')?.className ?? ''}`) || isRequired(b, label),
+          options: members.map(choiceText),
+          ...(on ? { value: choiceText(on) } : {}),
+          ...(sectionOf(b) ? { section: sectionOf(b) } : {}),
+          widget: 'button-group',
         });
       }
       const found = buttons(root.ownerDocument === doc && root !== doc.body ? root : doc.body);
@@ -1808,46 +2025,132 @@ function create(): ApplyApi {
       };
     },
     async fill(items, files) {
-      const results: FillResult[] = [];
+      const results = new Map<string, FillResult>();
       const record: Previous[] = [];
-      for (const item of items) {
-        const entry = entries.get(item.id);
-        if (!entry || !entry.els[0]?.isConnected) {
-          results.push({ id: item.id, ok: false, note: 'The field is no longer on the page.' });
-          continue;
+      const chosenText = new Map<string, string>();
+      /**
+       * The entry behind an id, found again when the site re-drew the field (Ashby rebuilds its whole form after a
+       * CV upload; React lists re-mount when an earlier answer reveals a section). Matched by what the field is,
+       * never by position alone.
+       */
+      const resolve = (id: string): Entry | undefined => {
+        const e = entries.get(id);
+        if (e?.els[0]?.isConnected) return e;
+        const sig = sigOf.get(id);
+        if (!sig) return undefined;
+        const loose = (x: string) => x.split('|').slice(0, 2).join('|');
+        api.scan(lastScanOpts);
+        let hit: Entry | undefined;
+        for (const [newId, s] of sigOf) if (s === sig && entries.get(newId)?.els[0]?.isConnected) hit = entries.get(newId);
+        if (!hit) {
+          // The same question with a different name or section (a re-mounted list): accepted when it is the only one.
+          const same = [...sigOf].filter(([newId, s]) => loose(s) === loose(sig) && entries.get(newId)?.els[0]?.isConnected);
+          if (same.length === 1) hit = entries.get(same[0]![0]);
         }
-        record.push({ id: item.id, values: entry.els.map(snapshot) });
-        try {
-          const r = await fillOne(entry, item.value);
-          results.push({ id: item.id, ...r });
-        } catch (e) {
-          results.push({ id: item.id, ok: false, note: e instanceof Error ? e.message.slice(0, 120) : 'Could not type here.' });
+        // The old id keeps pointing at what the field became, for the re-check at the end.
+        if (hit) {
+          entries.set(id, hit);
+          sigOf.set(id, sig);
         }
-        // Long answers take a person longer to write; short ones are a quick move to the next box.
-        const len = (Array.isArray(item.value) ? item.value.join(' ') : item.value).length;
-        await human(len > 200 ? 600 : 150, len > 200 ? 1200 : 600);
-      }
+        return hit;
+      };
+      const resolveSettled = async (id: string): Promise<Entry | undefined> => {
+        const now = resolve(id);
+        if (now) return now;
+        // The site may be half-way through re-drawing: wait for it to finish, then look once more.
+        await settle(document.body, 300, 2500);
+        return resolve(id);
+      };
+      // The CV first: many sites read it and fill (or re-draw) the form, which would wipe answers typed before it.
       for (const f of files) {
-        const entry = entries.get(f.id);
+        const entry = await resolveSettled(f.id);
         const input = entry?.els[0];
-        if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !input.isConnected) {
-          results.push({ id: f.id, ok: false, note: 'The upload field is no longer on the page.' });
+        if (!(input instanceof HTMLInputElement) || input.type !== 'file') {
+          results.set(f.id, { id: f.id, ok: false, note: 'The upload field is no longer on the page.' });
           continue;
         }
         record.push({ id: f.id, values: [snapshot(input)] });
-        await human(800, 1500);
+        await human(400, 900);
         try {
-          const dt = new DataTransfer();
-          dt.items.add(fromBase64(f.data, f.name, f.type));
-          input.files = dt.files;
-          fire(input, 'input', 'change');
-          results.push({ id: f.id, ...(await uploadOutcome(input, f.name)) });
+          results.set(f.id, { id: f.id, ...(await putFile(input, fromBase64(f.data, f.name, f.type))) });
         } catch {
-          results.push({ id: f.id, ok: false, note: 'This site did not accept the file; attach it yourself.' });
+          results.set(f.id, { id: f.id, ok: false, note: 'This site did not accept the file; attach it yourself.' });
         }
       }
+      if (files.length && items.length) await settle(document.body, 700, 6000);
+      const writeOne = async (item: (typeof items)[number]): Promise<FillResult> => {
+        const entry = await resolveSettled(item.id);
+        if (!entry) return { id: item.id, ok: false, note: 'The field is no longer on the page.' };
+        if (!record.some(r => r.id === item.id)) record.push({ id: item.id, values: entry.els.map(snapshot) });
+        try {
+          const r = await fillOne(entry, item.value);
+          if (r.chosen) chosenText.set(item.id, r.chosen);
+          return { id: item.id, ...r };
+        } catch (e) {
+          return { id: item.id, ok: false, note: e instanceof Error ? e.message.slice(0, 120) : 'Could not type here.' };
+        }
+      };
+      for (const item of items) {
+        results.set(item.id, await writeOne(item));
+        // Long answers take a person longer to write; short ones are a quick move to the next box.
+        const len = (Array.isArray(item.value) ? item.value.join(' ') : item.value).length;
+        await human(len > 200 ? 400 : 100, len > 200 ? 900 : 350);
+      }
+      /*
+       * Read the whole step again once everything is in. A field that lost its answer since (re-drawn by a later
+       * answer, cleared by a validation pass) gets one more attempt; one that failed gets one more attempt too,
+       * because a dropdown that was still loading the first time often works the second.
+       */
+      await settle(document.body, 400, 2500);
+      for (const item of items) {
+        const prior = results.get(item.id)!;
+        const entry = await resolveSettled(item.id);
+        if (!entry) continue;
+        const holds = prior.ok && stillHolds(entry, item.value, chosenText.get(item.id));
+        if (holds) continue;
+        // A list that offered nothing matching was already searched several ways; doing it again only costs time.
+        if (!prior.ok && /no option from its list|not (in the list|on the page)/i.test(prior.note ?? '')) continue;
+        const again = await writeOne(item);
+        const kept = again.ok && stillHolds(resolve(item.id) ?? entry, item.value, chosenText.get(item.id));
+        results.set(
+          item.id,
+          kept
+            ? { ...again, ...(prior.ok ? {} : {}) }
+            : again.ok
+              ? { ...again, note: again.note ?? 'Filled, but the page did not keep it; check it.' }
+              : again,
+        );
+      }
       undoSteps[undoSteps.length - 1]!.push(...record);
-      return results;
+      return [...items.map(i => results.get(i.id)!), ...files.map(f => results.get(f.id)!)].filter(Boolean);
+    },
+    async harvestOptions(max = 20) {
+      const out: { id: string; options: string[]; truncated: boolean }[] = [];
+      let tried = 0;
+      for (const [id, entry] of [...entries]) {
+        if (tried >= max) break;
+        const el = entry.els[0] as HTMLElement | undefined;
+        const listy = entry.kind === 'combobox' || entry.widget === 'aria-listbox' || entry.widget === 'aria-combobox';
+        if (!el || !listy || entry.options?.length || harvested.has(el) || !el.isConnected || !visible(el)) continue;
+        if (el instanceof HTMLInputElement && (el.value || el.list)) continue;
+        tried++;
+        harvested.set(el, []);
+        const before = visibleChoices(document);
+        const control = controlBox(el);
+        realClick(control);
+        const opts = await stableChoices(() => choicesFor(el, before), 900);
+        const texts = [...new Set(opts.map(optionText))];
+        await closeList(el, () => choicesFor(el, before).length > 0);
+        blurEl(el instanceof HTMLInputElement ? el : (el.querySelector('input') ?? el));
+        await sleep(120);
+        // Options of a box that searches as you type are whatever it suggests first, not the list: not kept.
+        if (texts.length >= 2 && !(el instanceof HTMLInputElement && searchesServer(el))) {
+          harvested.set(el, texts.slice(0, 250));
+          entry.options = texts.slice(0, 250);
+          out.push({ id, options: texts.slice(0, 250), truncated: texts.length > 250 });
+        }
+      }
+      return out;
     },
     mark(ids) {
       let first: HTMLElement | null = null;
@@ -2462,6 +2765,7 @@ function create(): ApplyApi {
       });
     },
   };
+  return api;
 }
 /** The job cards of a LinkedIn results list with their job ids, in page order. */
 function jobCards(doc: Document): { el: HTMLElement; id: string; text: string }[] {

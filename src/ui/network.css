@@ -1435,9 +1435,8 @@ textarea.draft:focus {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  /* One scroll for the whole panel: a list scrolling inside the page scroll hid the last jobs behind the HUD. */
   margin: 8px 0 12px;
-  max-height: 420px;
-  overflow: auto;
 }
 .job-row {
   display: flex;
@@ -2481,6 +2480,19 @@ body.rs-apply-active .rs-campaign-host {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text);
+}
+.sp-hud-count {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--warn) 22%, var(--surface));
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .sp-hud-copy {
   flex: 1;

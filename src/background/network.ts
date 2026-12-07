@@ -811,7 +811,8 @@ const cardToFound = (
   const promoted = card.extra?.promoted === 'true';
   const insight = card.snippet ?? '';
   return {
-    id: card.sourceJobId ?? (source.id === 'linkedin' ? hashText(card.url) : `${source.id}:${hashText(card.url)}`),
+    // Another board's number is kept apart from LinkedIn's, so Naukri's 301225 is never mistaken for LinkedIn's.
+    id: source.id === 'linkedin' ? (card.sourceJobId ?? hashText(card.url)) : `${source.id}:${card.sourceJobId ?? hashText(card.url)}`,
     ...(source.id === 'linkedin' ? {} : { source: source.id, sourceName: source.name }),
     url: card.url,
     title: card.title,

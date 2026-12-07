@@ -36,8 +36,9 @@ export const foundToIdentity = (job: FoundJob, descriptionHash?: string | undefi
   company: job.company,
   title: job.title,
   location: job.location,
-  source: LINKEDIN,
-  ...(job.id ? { sourceJobId: job.id } : {}),
+  // A Naukri or Indeed number must never be read as a LinkedIn one, or two unrelated jobs would share an identity.
+  source: job.source ?? LINKEDIN,
+  ...(job.id ? { sourceJobId: job.id.replace(/^[a-z][a-z0-9-]*:/, '') } : {}),
   url: job.url,
   ...(descriptionHash ? { descriptionHash } : {}),
 });

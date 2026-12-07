@@ -87,6 +87,8 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   lookupTried?: boolean;
   /** When the person marked this job as applied for. */
   applied?: number;
+  /** The board the job was found on, when it was not LinkedIn (e.g. Naukri), shown beside it in Referrals. */
+  sourceName?: string;
   /** Why the seeker suits this job, from the description ranking (e.g. "asks for MBA/PGDM; strategy role"). Used in outreach wording. */
   fitNote?: string;
 }

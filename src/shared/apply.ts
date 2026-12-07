@@ -111,7 +111,9 @@ export type Widget =
   | 'aria-combobox'
   | 'aria-spinbutton'
   | 'aria-slider'
-  | 'aria-textbox';
+  | 'aria-textbox'
+  /** A row of buttons that act as one choice (Ashby's Yes / No, "aria-pressed" toggles). */
+  | 'button-group';
 export interface FormField {
   /** data-rs-id given to the element on the page; unique across frames. */
   id: string;

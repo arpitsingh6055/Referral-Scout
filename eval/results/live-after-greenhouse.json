@@ -1,0 +1,363 @@
+{
+  "at": "2026-12-07T15:45:32.153Z",
+  "version": "0.65.0",
+  "sites": [
+    {
+      "ats": "greenhouse",
+      "url": "https://job-boards.greenhouse.io/figma/jobs/5426468004",
+      "landed": "https://job-boards.greenhouse.io/figma/jobs/5426468004",
+      "seen": 19,
+      "answered": 16,
+      "filled": 16,
+      "rate": 1,
+      "requiredFilled": "11/11",
+      "falseOk": 0,
+      "fillMs": 15392,
+      "rows": [
+        {
+          "label": "First Name",
+          "kind": "text",
+          "required": true,
+          "wanted": "Test",
+          "ok": true,
+          "shown": "Test",
+          "selfReported": true,
+          "rereadValue": "Test"
+        },
+        {
+          "label": "Last Name",
+          "kind": "text",
+          "required": true,
+          "wanted": "Candidate",
+          "ok": true,
+          "shown": "Candidate",
+          "selfReported": true,
+          "rereadValue": "Candidate"
+        },
+        {
+          "label": "Email",
+          "kind": "text",
+          "required": true,
+          "wanted": "test.candidate@example.com",
+          "ok": true,
+          "shown": "test.candidate@example.com",
+          "selfReported": true,
+          "rereadValue": "test.candidate@example.com"
+        },
+        {
+          "label": "Country",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "India +91",
+          "ok": true,
+          "shown": "+91",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Phone",
+          "kind": "tel",
+          "required": true,
+          "wanted": "+91 98765 43210",
+          "ok": true,
+          "shown": "98765 43210",
+          "selfReported": true,
+          "rereadValue": "98765 43210"
+        },
+        {
+          "label": "Location (City)",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "Bengaluru",
+          "ok": true,
+          "shown": "Bengaluru, Karnataka, India",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Resume/CV",
+          "kind": "file",
+          "required": true,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "file name shown",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "LinkedIn Profile",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://www.linkedin.com/in/test-candidate",
+          "ok": true,
+          "shown": "https://www.linkedin.com/in/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://www.linkedin.com/in/test-candidate"
+        },
+        {
+          "label": "Other Website",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://test-candidate.example.com",
+          "ok": true,
+          "shown": "https://test-candidate.example.com",
+          "selfReported": true,
+          "rereadValue": "https://test-candidate.example.com"
+        },
+        {
+          "label": "Why do you want to join Figma?",
+          "kind": "textarea",
+          "required": true,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Pronouns",
+          "kind": "combobox",
+          "required": false,
+          "wanted": "self-describe",
+          "ok": true,
+          "shown": "self-describe",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Additional Information",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "From where do you intend to work?",
+          "kind": "text",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Preferred First Name",
+          "kind": "text",
+          "required": false,
+          "wanted": "Test",
+          "ok": true,
+          "shown": "Test",
+          "selfReported": true,
+          "rereadValue": "Test"
+        },
+        {
+          "label": "Are you authorized to work in the country for which you applied?",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Have you ever worked for Figma before, as an employee or a contractor/",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": ""
+        }
+      ]
+    },
+    {
+      "ats": "greenhouse",
+      "url": "https://job-boards.greenhouse.io/figma/jobs/5579204004",
+      "landed": "https://job-boards.greenhouse.io/figma/jobs/5579204004",
+      "seen": 19,
+      "answered": 16,
+      "filled": 16,
+      "rate": 1,
+      "requiredFilled": "11/11",
+      "falseOk": 0,
+      "fillMs": 15407,
+      "rows": [
+        {
+          "label": "First Name",
+          "kind": "text",
+          "required": true,
+          "wanted": "Test",
+          "ok": true,
+          "shown": "Test",
+          "selfReported": true,
+          "rereadValue": "Test"
+        },
+        {
+          "label": "Last Name",
+          "kind": "text",
+          "required": true,
+          "wanted": "Candidate",
+          "ok": true,
+          "shown": "Candidate",
+          "selfReported": true,
+          "rereadValue": "Candidate"
+        },
+        {
+          "label": "Email",
+          "kind": "text",
+          "required": true,
+          "wanted": "test.candidate@example.com",
+          "ok": true,
+          "shown": "test.candidate@example.com",
+          "selfReported": true,
+          "rereadValue": "test.candidate@example.com"
+        },
+        {
+          "label": "Country",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "India +91",
+          "ok": true,
+          "shown": "+91",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Phone",
+          "kind": "tel",
+          "required": true,
+          "wanted": "+91 98765 43210",
+          "ok": true,
+          "shown": "98765 43210",
+          "selfReported": true,
+          "rereadValue": "98765 43210"
+        },
+        {
+          "label": "Location (City)",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "Bengaluru",
+          "ok": true,
+          "shown": "Bengaluru, Karnataka, India",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Resume/CV",
+          "kind": "file",
+          "required": true,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "file name shown",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "LinkedIn Profile",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://www.linkedin.com/in/test-candidate",
+          "ok": true,
+          "shown": "https://www.linkedin.com/in/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://www.linkedin.com/in/test-candidate"
+        },
+        {
+          "label": "Other Website",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://test-candidate.example.com",
+          "ok": true,
+          "shown": "https://test-candidate.example.com",
+          "selfReported": true,
+          "rereadValue": "https://test-candidate.example.com"
+        },
+        {
+          "label": "Why do you want to join Figma?",
+          "kind": "textarea",
+          "required": true,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Pronouns",
+          "kind": "combobox",
+          "required": false,
+          "wanted": "self-describe",
+          "ok": true,
+          "shown": "self-describe",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Additional Information",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "From where do you intend to work?",
+          "kind": "text",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Preferred First Name",
+          "kind": "text",
+          "required": false,
+          "wanted": "Test",
+          "ok": true,
+          "shown": "Test",
+          "selfReported": true,
+          "rereadValue": "Test"
+        },
+        {
+          "label": "Are you authorized to work in the country for which you applied?",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Have you ever worked for Figma before, as an employee or a contractor/",
+          "kind": "combobox",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": ""
+        }
+      ]
+    }
+  ],
+  "byAts": {
+    "greenhouse": {
+      "answered": 32,
+      "filled": 32,
+      "pages": 2,
+      "errors": 0,
+      "rate": 1
+    }
+  }
+}

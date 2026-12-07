@@ -35,7 +35,7 @@ import { buildPeople } from './people';
 import { buildActivity } from './activity';
 import { applyHome, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
 import { openWorkbench, renderCampaignCard } from './side-panel/campaign-card';
-import { computePanelHudState, createSidePanelHud, type PanelHudAction } from './side-panel/floating-hud';
+import { computePanelHudState, createSidePanelHud, hudLeadsTo, type PanelHudAction } from './side-panel/floating-hud';
 import type { CampaignView } from '../background/campaign';
 import {
   clearAllProgressTasks,
@@ -135,14 +135,17 @@ const syncPanelHud = (): void => {
     panelHud.update(null, handlePanelHudAction);
     return;
   }
-  panelHud.update(
-    computePanelHudState({
-      network: flags.last,
-      campaign: cachedCampaignView,
-      persistedTasks: cachedProgressTasks,
-    }),
-    handlePanelHudAction,
-  );
+  const state = computePanelHudState({
+    network: flags.last,
+    campaign: cachedCampaignView,
+    persistedTasks: cachedProgressTasks,
+  });
+  // A to-do pointing at the very screen the person is looking at only covers it. The shortlist is shown on Home and
+  // on Jobs alike.
+  const leadsTo = state?.count !== undefined ? hudLeadsTo(state.action) : null;
+  const choosing = flags.last?.jobSearch?.status === 'choosing';
+  const onScreen = !!leadsTo && (leadsTo === ui.tab || (leadsTo === 'home' && choosing && ui.tab === 'referrals'));
+  panelHud.update(onScreen ? null : state, handlePanelHudAction);
 };
 
 /** The running build, so it is easy to tell whether the extension was reloaded after an update. */

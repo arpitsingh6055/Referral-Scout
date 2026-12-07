@@ -1,0 +1,554 @@
+{
+  "at": "2026-12-07T15:43:31.438Z",
+  "version": "0.65.0",
+  "sites": [
+    {
+      "ats": "lever",
+      "url": "https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd/apply",
+      "landed": "https://jobs.lever.co/palantir/6ed76ce8-4156-4b60-b120-403538bd66cd/apply",
+      "seen": 22,
+      "answered": 21,
+      "filled": 21,
+      "rate": 1,
+      "requiredFilled": "10/10",
+      "falseOk": 0,
+      "fillMs": 17355,
+      "rows": [
+        {
+          "label": "Resume/CV ✱ATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume.",
+          "kind": "file",
+          "required": false,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "Test_Candidate_Resume.pdf",
+          "selfReported": true,
+          "rereadValue": "Test_Candidate_Resume.pdf"
+        },
+        {
+          "label": "Full name✱",
+          "kind": "text",
+          "required": true,
+          "wanted": "Test Candidate",
+          "ok": true,
+          "shown": "Test Candidate",
+          "selfReported": true,
+          "rereadValue": "Test Candidate"
+        },
+        {
+          "label": "Email✱",
+          "kind": "email",
+          "required": true,
+          "wanted": "test.candidate@example.com",
+          "ok": true,
+          "shown": "test.candidate@example.com",
+          "selfReported": true,
+          "rereadValue": "test.candidate@example.com"
+        },
+        {
+          "label": "Phone",
+          "kind": "text",
+          "required": false,
+          "wanted": "+91 98765 43210",
+          "ok": true,
+          "shown": "+91 98765 43210",
+          "selfReported": true,
+          "rereadValue": "+91 98765 43210"
+        },
+        {
+          "label": "Current location ✱No location found. Try entering a different location",
+          "kind": "text",
+          "required": true,
+          "wanted": "Bengaluru",
+          "ok": true,
+          "shown": "Bengaluru, Bengaluru Urban, Karnataka, IND",
+          "selfReported": true,
+          "rereadValue": "Bengaluru, Bengaluru Urban, Karnataka, IND"
+        },
+        {
+          "label": "Current company",
+          "kind": "text",
+          "required": false,
+          "wanted": "Acme Software",
+          "ok": true,
+          "shown": "Acme Software",
+          "selfReported": true,
+          "rereadValue": "Acme Software"
+        },
+        {
+          "label": "LinkedIn URL",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://www.linkedin.com/in/test-candidate",
+          "ok": true,
+          "shown": "https://www.linkedin.com/in/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://www.linkedin.com/in/test-candidate"
+        },
+        {
+          "label": "GitHub URL",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://github.com/test-candidate",
+          "ok": true,
+          "shown": "https://github.com/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://github.com/test-candidate"
+        },
+        {
+          "label": "Portfolio URL",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://test-candidate.example.com",
+          "ok": true,
+          "shown": "https://test-candidate.example.com",
+          "selfReported": true,
+          "rereadValue": "https://test-candidate.example.com"
+        },
+        {
+          "label": "Language Skill(s) (Check all that apply)✱",
+          "kind": "checkboxes",
+          "required": true,
+          "wanted": "English (ENG)",
+          "ok": true,
+          "shown": "english (eng) english (eng) english (eng)",
+          "selfReported": true,
+          "rereadValue": "English (ENG)"
+        },
+        {
+          "label": "Preferred Name | What would you like us to call you?",
+          "kind": "text",
+          "required": false,
+          "wanted": "Test",
+          "ok": true,
+          "shown": "Test",
+          "selfReported": true,
+          "rereadValue": "Test"
+        },
+        {
+          "label": "Name Pronunciation | How do you pronounce your name?",
+          "kind": "text",
+          "required": false,
+          "wanted": "Test Candidate",
+          "ok": true,
+          "shown": "Test Candidate",
+          "selfReported": true,
+          "rereadValue": "Test Candidate"
+        },
+        {
+          "label": "Are you legally authorized to work in the country for which you are ap",
+          "kind": "radio",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "yes yes yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Will you now or in the future require sponsorship for employment visa ",
+          "kind": "radio",
+          "required": true,
+          "wanted": "No",
+          "ok": true,
+          "shown": "no no no",
+          "selfReported": true,
+          "rereadValue": "No"
+        },
+        {
+          "label": "Which university are you currently attending or did you last attend? P",
+          "kind": "select",
+          "required": true,
+          "wanted": "Aalborg University",
+          "ok": true,
+          "shown": "Aalborg University",
+          "selfReported": true,
+          "rereadValue": "Aalborg University"
+        },
+        {
+          "label": "Please tell us how you heard about this opportunity.✱",
+          "kind": "select",
+          "required": true,
+          "wanted": "Agency or Non-Palantir Recruiter",
+          "ok": true,
+          "shown": "Agency or Non-Palantir Recruiter",
+          "selfReported": true,
+          "rereadValue": "Agency or Non-Palantir Recruiter"
+        },
+        {
+          "label": "What has been your favorite project or proudest accomplishment? Why?",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Why do you want to work at Palantir?",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Are you a Singapore citizen?✱",
+          "kind": "radio",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "yes yes yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Are you a Singapore permanent resident?✱",
+          "kind": "radio",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "yes yes yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Additional information",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        }
+      ]
+    },
+    {
+      "ats": "lever",
+      "url": "https://jobs.lever.co/spotify/a7434f24-4a92-4771-9a5e-82d3f73da02f/apply",
+      "landed": "https://jobs.lever.co/spotify/a7434f24-4a92-4771-9a5e-82d3f73da02f/apply",
+      "seen": 31,
+      "answered": 30,
+      "filled": 29,
+      "rate": 0.967,
+      "requiredFilled": "17/17",
+      "falseOk": 1,
+      "fillMs": 21646,
+      "rows": [
+        {
+          "label": "Resume/CV ✱ATTACH RESUME/CVCouldn't auto-read resume.Analyzing resume.",
+          "kind": "file",
+          "required": false,
+          "wanted": "Test_Candidate_Resume.pdf",
+          "ok": true,
+          "shown": "Test_Candidate_Resume.pdf",
+          "selfReported": true,
+          "rereadValue": "Test_Candidate_Resume.pdf"
+        },
+        {
+          "label": "Full name✱",
+          "kind": "text",
+          "required": true,
+          "wanted": "Test Candidate",
+          "ok": true,
+          "shown": "Test Candidate",
+          "selfReported": true,
+          "rereadValue": "Test Candidate"
+        },
+        {
+          "label": "Pronouns",
+          "kind": "checkboxes",
+          "required": false,
+          "wanted": "Use name only",
+          "ok": false,
+          "shown": "",
+          "selfReported": true,
+          "rereadValue": ""
+        },
+        {
+          "label": "Custom",
+          "kind": "checkbox",
+          "required": false,
+          "wanted": "true",
+          "ok": true,
+          "shown": "true",
+          "selfReported": true,
+          "rereadValue": "true"
+        },
+        {
+          "label": "Email✱",
+          "kind": "email",
+          "required": true,
+          "wanted": "test.candidate@example.com",
+          "ok": true,
+          "shown": "test.candidate@example.com",
+          "selfReported": true,
+          "rereadValue": "test.candidate@example.com"
+        },
+        {
+          "label": "Phone ✱",
+          "kind": "text",
+          "required": true,
+          "wanted": "+91 98765 43210",
+          "ok": true,
+          "shown": "+91 98765 43210",
+          "selfReported": true,
+          "rereadValue": "+91 98765 43210"
+        },
+        {
+          "label": "Current location ✱No location found. Try entering a different location",
+          "kind": "text",
+          "required": true,
+          "wanted": "Bengaluru",
+          "ok": true,
+          "shown": "Bengaluru, Bengaluru Urban, Karnataka, IND",
+          "selfReported": true,
+          "rereadValue": "Bengaluru, Bengaluru Urban, Karnataka, IND"
+        },
+        {
+          "label": "Current company ✱",
+          "kind": "text",
+          "required": true,
+          "wanted": "Acme Software",
+          "ok": true,
+          "shown": "Acme Software",
+          "selfReported": true,
+          "rereadValue": "Acme Software"
+        },
+        {
+          "label": "LinkedIn URL",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://www.linkedin.com/in/test-candidate",
+          "ok": true,
+          "shown": "https://www.linkedin.com/in/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://www.linkedin.com/in/test-candidate"
+        },
+        {
+          "label": "GitHub URL",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://github.com/test-candidate",
+          "ok": true,
+          "shown": "https://github.com/test-candidate",
+          "selfReported": true,
+          "rereadValue": "https://github.com/test-candidate"
+        },
+        {
+          "label": "Portfolio URL",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://test-candidate.example.com",
+          "ok": true,
+          "shown": "https://test-candidate.example.com",
+          "selfReported": true,
+          "rereadValue": "https://test-candidate.example.com"
+        },
+        {
+          "label": "Other website",
+          "kind": "text",
+          "required": false,
+          "wanted": "https://test-candidate.example.com",
+          "ok": true,
+          "shown": "https://test-candidate.example.com",
+          "selfReported": true,
+          "rereadValue": "https://test-candidate.example.com"
+        },
+        {
+          "label": "Have you ever been previously employed by Spotify?✱",
+          "kind": "checkboxes",
+          "required": true,
+          "wanted": "Yes - Intern",
+          "ok": true,
+          "shown": "yes - intern yes - intern yes - intern",
+          "selfReported": true,
+          "rereadValue": "Yes - Intern"
+        },
+        {
+          "label": "What is your graduation season?✱",
+          "kind": "select",
+          "required": true,
+          "wanted": "Spring 2027",
+          "ok": true,
+          "shown": "Spring 2027",
+          "selfReported": true,
+          "rereadValue": "Spring 2027"
+        },
+        {
+          "label": "Would you now or in the future require work authorization to accept em",
+          "kind": "select",
+          "required": true,
+          "wanted": "Yes, I will require work authorization now and/or in the future",
+          "ok": true,
+          "shown": "Yes, I will require work authorization now and/or in the future",
+          "selfReported": true,
+          "rereadValue": "Yes, I will require work authorization now and/or in the future"
+        },
+        {
+          "label": "if you do not see your university listed, please select ‘other’",
+          "kind": "combobox",
+          "widget": "aria-combobox",
+          "required": false,
+          "wanted": "Indian Institute of Technology",
+          "ok": true,
+          "shown": "Indian Institute of Technology Kharagpur",
+          "selfReported": true,
+          "rereadValue": "Indian Institute of Technology Kharagpur"
+        },
+        {
+          "label": "If other, please specify",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Degree you are currently pursuing?✱",
+          "kind": "select",
+          "required": true,
+          "wanted": "Associates",
+          "ok": true,
+          "shown": "Associates",
+          "selfReported": true,
+          "rereadValue": "Associates"
+        },
+        {
+          "label": "If other, please specify",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Field of Study✱",
+          "kind": "select",
+          "required": true,
+          "wanted": "Computer Science or Engineering",
+          "ok": true,
+          "shown": "Computer Science or Engineering",
+          "selfReported": true,
+          "rereadValue": "Computer Science or Engineering"
+        },
+        {
+          "label": "If other, please specify",
+          "kind": "textarea",
+          "required": false,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Will you be available through June 7th and August 13th for the program",
+          "kind": "select",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Are you/will you be located within a commutable distance to the requir",
+          "kind": "select",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Are you available to work from the office at least 3 days a week?✱",
+          "kind": "select",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "Yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "Have you interned for Spotify before?✱",
+          "kind": "radio",
+          "required": true,
+          "wanted": "Yes",
+          "ok": true,
+          "shown": "yes yes yes",
+          "selfReported": true,
+          "rereadValue": "Yes"
+        },
+        {
+          "label": "In no more than 50 words, tell us about your leadership/project experi",
+          "kind": "textarea",
+          "required": true,
+          "wanted": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well.",
+          "ok": true,
+          "shown": "I build reliable backend systems and enjoy working closely with product teams. T",
+          "selfReported": true,
+          "rereadValue": "I build reliable backend systems and enjoy working closely with product teams. This role matches my experience well."
+        },
+        {
+          "label": "Are you affiliated with any of the below organizations/events?",
+          "kind": "checkboxes",
+          "required": false,
+          "wanted": "Posse Foundation",
+          "ok": true,
+          "shown": "posse foundation posse foundation posse foundation",
+          "selfReported": true,
+          "rereadValue": "Posse Foundation"
+        },
+        {
+          "label": "What technologies are you most comfortable with? (check your top 3)✱",
+          "kind": "checkboxes",
+          "required": true,
+          "wanted": "Java",
+          "ok": true,
+          "shown": "java java java",
+          "selfReported": true,
+          "rereadValue": "Java"
+        },
+        {
+          "label": "What are you most interested in focusing on for your internship this y",
+          "kind": "checkboxes",
+          "required": true,
+          "wanted": "Backend Engineering",
+          "ok": true,
+          "shown": "backend engineering backend engineering backend engineering",
+          "selfReported": true,
+          "rereadValue": "Backend Engineering"
+        },
+        {
+          "label": "What is your location?Select...AfghanistanAlbaniaAlgeriaAmerican Samoa",
+          "kind": "select",
+          "required": false,
+          "wanted": "Afghanistan",
+          "ok": true,
+          "shown": "Afghanistan",
+          "selfReported": true,
+          "rereadValue": "Afghanistan"
+        }
+      ]
+    }
+  ],
+  "byAts": {
+    "lever": {
+      "answered": 51,
+      "filled": 50,
+      "pages": 2,
+      "errors": 0,
+      "rate": 0.98
+    }
+  }
+}

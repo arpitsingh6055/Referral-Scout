@@ -1585,3 +1585,20 @@ it('caps error progress below 100% in floating HUD and surfaces active-tab pause
   expect(document.body.textContent).not.toContain('Nothing is waiting on you');
   expect(document.body.textContent).toContain('Required field needs attention on this step');
 });
+
+it('side panel HUD shows a waiting choice as a count, never as a made-up percentage', () => {
+  const network = {
+    profile: { url: 'https://www.linkedin.com/in/x/', name: 'X', headline: '', location: '', about: '', rawText: '' },
+    targetSet: true,
+    contacts: [],
+    jobSearch: { status: 'choosing', cursor: 1, startedAt: 1, found: [{ id: '1' }, { id: 'naukri:2' }] },
+  } as unknown as Parameters<typeof computePanelHudState>[0]['network'];
+  const state = computePanelHudState({ network, campaign: null, persistedTasks: {} })!;
+  expect(state).toMatchObject({ count: 2, title: 'Your shortlist is ready', action: { kind: 'tab-home-turn' } });
+  const host = document.createElement('div');
+  createSidePanelHud(host).update(state, vi.fn());
+  expect(host.querySelector('.sp-hud-count')?.textContent).toBe('2');
+  expect(host.querySelector('.sp-hud-pct')).toBeNull();
+  expect(host.querySelector('.sp-hud-bar')).toBeNull();
+  expect(host.textContent).not.toMatch(/%/);
+});

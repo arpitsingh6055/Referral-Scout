@@ -1,0 +1,29 @@
+{
+  "at": "2026-12-07T15:35:53.044Z",
+  "version": "0.65.0",
+  "sites": [
+    {
+      "ats": "workable",
+      "url": "https://apply.workable.com/huggingface/j/2F83B48969/apply/",
+      "landed": "https://apply.workable.com/huggingface/j/2F83B48969/apply/",
+      "seen": 0,
+      "answered": 0,
+      "filled": 0,
+      "rate": null,
+      "requiredFilled": "0/0",
+      "falseOk": 0,
+      "fillMs": 410,
+      "rows": [],
+      "shot": "C:\\Users\\sarpi\\Documents\\GITHUB\\recruiter_outreach_extension\\eval\\results\\shots\\workable-Q4OTY5L2FwcGx5Lw.jpg"
+    }
+  ],
+  "byAts": {
+    "workable": {
+      "answered": 0,
+      "filled": 0,
+      "pages": 1,
+      "errors": 0,
+      "rate": null
+    }
+  }
+}

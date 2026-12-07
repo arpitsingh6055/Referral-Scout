@@ -550,6 +550,7 @@ export function buildReferrals(s: NetworkState): HTMLElement {
     meta.append(
       link('View job ↗', job.url, 'job-open'),
       node('span', job.mode === 'referral' ? 'Referrals' : 'Listing only', 'chip'),
+      ...(job.sourceName ? [node('span', `via ${job.sourceName}`, 'badge')] : []),
       node(
         'span',
         `Apply: ${applyStatus.label}`,

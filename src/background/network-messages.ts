@@ -1396,6 +1396,7 @@ export function registerNetworkMessages(): void {
                   found: 0,
                   perCompany: req.perCompany,
                   ...(fitNote ? { fitNote } : {}),
+                  ...(j.source && j.source !== 'linkedin' ? { sourceName: j.sourceName ?? j.source } : {}),
                 });
             }
             s.referralJobs = list; // every job is kept
@@ -1411,7 +1412,14 @@ export function registerNetworkMessages(): void {
           const picked = (current.jobSearch?.found ?? []).filter(j => req.ids.includes(j.id));
           for (const j of picked)
             await markInteraction(
-              { company: j.company, title: j.title, location: j.location, source: LINKEDIN, sourceJobId: j.id, url: j.url },
+              {
+                company: j.company,
+                title: j.title,
+                location: j.location,
+                source: j.source ?? LINKEDIN,
+                sourceJobId: j.id.replace(/^[a-z][a-z0-9-]*:/, ''),
+                url: j.url,
+              },
               'pursued',
             ).catch(() => undefined);
         }

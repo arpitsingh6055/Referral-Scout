@@ -590,7 +590,11 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({
     kind: z.literal('network'),
     action: z.literal('pickJobs'),
-    ids: z.array(z.string().regex(/^\d+$/)).min(1).max(20),
+    // LinkedIn ids are numbers; a job from another board carries its board's name first ("naukri:301225").
+    ids: z
+      .array(z.string().regex(/^(?:[a-z][a-z0-9-]*:)?[\w.-]{1,100}$/))
+      .min(1)
+      .max(20),
     perCompany: z.number().int().min(1).max(5),
   }),
   z.object({ kind: z.literal('network'), action: z.literal('referralDecision'), url: z.string(), widen: z.boolean() }),
