@@ -155,7 +155,7 @@ export interface JobSiteState {
   enabled: boolean;
   session: SessionState;
   /** How the session state was worked out, said plainly in the UI. */
-  evidence?: 'open-tab' | 'account-page' | 'no-cookies' | 'search-page' | 'person';
+  evidence?: 'open-tab' | 'sign-in-page' | 'account-page' | 'no-cookies' | 'search-page' | 'person';
   checkedAt?: number;
   /** The last time this site was searched, and what came of it. */
   lastSearch?: { at: number; found: number; outcome: 'ok' | 'error' | 'skipped'; message?: string };

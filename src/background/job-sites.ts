@@ -124,8 +124,8 @@ async function openTabEvidence(site: JobSite): Promise<SessionState | undefined>
     if (tab.id === undefined || tab.discarded || tab.status !== 'complete' || tab.windowId === workWindow) continue;
     const r = await readTab(tab.id, site.id);
     if (!r || r.blocked) continue;
+    // Positive only: a "Log in" link on a page is not proof of being signed out (many sites show one to everyone).
     if (r.signedIn) return 'signed-in';
-    if (r.signedOut) return 'signed-out';
   }
   return undefined;
 }
@@ -135,11 +135,13 @@ async function accountPageEvidence(site: JobSite): Promise<SessionState | undefi
   try {
     const res = await fetch(site.accountUrl, { credentials: 'include', redirect: 'follow', cache: 'no-store' });
     const final = new URL(res.url || site.accountUrl);
-    if (LOGIN_PATH.test(final.pathname) || /[?&](next|continue|returnUrl|redirect)=/i.test(final.search)) return 'signed-out';
-    if (res.status === 401) return 'signed-out';
+    // A bounce to sign-in is not trusted here: the site may treat the extension's own request differently from its
+    // page (Naukri does). The sign-in page check in a real tab decides signed out.
+    if (LOGIN_PATH.test(final.pathname) || /[?&](next|continue|returnUrl|redirect)=/i.test(final.search)) return undefined;
+    if (res.status === 401) return undefined;
     if (!res.ok) return undefined; // 403 bot walls and outages say nothing about the session
     const html = (await res.text()).slice(0, 400_000);
-    if (/<input[^>]+type=["']?password/i.test(html)) return 'signed-out';
+    if (/<input[^>]+type=["']?password/i.test(html)) return undefined;
     // Arriving at the account page is not proof by itself: some sites answer every visitor with the same app shell or
     // a bot check and no redirect (Wellfound does, measured signed out). Only a sign-out control counts as signed in.
     const stayed = final.pathname.replace(/\/+$/, '') === new URL(site.accountUrl).pathname.replace(/\/+$/, '');
@@ -149,6 +151,48 @@ async function accountPageEvidence(site: JobSite): Promise<SessionState | undefi
   }
 }
 
+/**
+ * The check that works the same on every site: open the site's own sign-in page in a background tab. A site sends a
+ * signed-in visitor straight past its sign-in page (Naukri to /mnjuser/homepage, Indeed to /settings/account, both
+ * measured in a signed-in Chrome, Dec 2026); a signed-out visitor stays on it. Only the address the tab ends on is
+ * read, so no site's page layout is assumed, and the tab carries the browser's own first-party cookies, unlike a
+ * background fetch.
+ */
+export async function signInPageEvidence(site: JobSite, waitMs = 9000): Promise<SessionState | undefined> {
+  const release = await acquireWorkerSlot();
+  let tabId: number | undefined;
+  try {
+    tabId = await openWorkTab(site.loginUrl, 'linkedin', false);
+    const start = new URL(site.loginUrl);
+    const onSignIn = (url: URL): boolean => url.host === start.host && (url.pathname === start.pathname || LOGIN_PATH.test(url.pathname));
+    const until = Date.now() + waitMs;
+    let settledAt = 0;
+    for (;;) {
+      const tab = await chrome.tabs.get(tabId);
+      const url = tab.url ? new URL(tab.url) : undefined;
+      // Left the sign-in page for another page of the same site: signed in. Script-driven sites redirect only after
+      // they load, so the address is watched rather than read once.
+      if (url && !onSignIn(url) && url.protocol === 'https:' && sameSite(url.hostname, start.hostname)) return 'signed-in';
+      if (tab.status === 'complete') settledAt ||= Date.now();
+      // Still on the sign-in page well after it finished loading: signed out.
+      if (settledAt && Date.now() - settledAt > 3500) return url && onSignIn(url) ? 'signed-out' : undefined;
+      if (Date.now() > until) return undefined;
+      await new Promise(r => setTimeout(r, 400));
+    }
+  } catch {
+    return undefined;
+  } finally {
+    if (tabId !== undefined) await closeWorkTab(tabId).catch(() => undefined);
+    release();
+  }
+}
+
+/** Two hosts belong to one site when they share the last two labels (secure.indeed.com and in.indeed.com). */
+const sameSite = (a: string, b: string): boolean => {
+  const base = (h: string) => h.split('.').slice(-2).join('.');
+  return base(a) === base(b);
+};
+
 async function homePageEvidence(site: JobSite): Promise<SessionState | undefined> {
   const release = await acquireWorkerSlot();
   let tabId: number | undefined;
@@ -157,7 +201,6 @@ async function homePageEvidence(site: JobSite): Promise<SessionState | undefined
     const r = await readWhenReady(tabId, site.id);
     if (r.blocked) return undefined;
     if (r.signedIn) return 'signed-in';
-    if (r.signedOut) return 'signed-out';
     return undefined;
   } catch {
     return undefined;
@@ -184,6 +227,7 @@ export function checkSession(id: JobSiteId, { thorough = false } = {}): Promise<
     const tries: [() => Promise<SessionState | undefined>, NonNullable<JobSiteState['evidence']>][] = [
       [() => cookieEvidence(site), 'no-cookies'],
       [() => openTabEvidence(site), 'open-tab'],
+      [() => signInPageEvidence(site), 'sign-in-page'],
       // On "Check again", a real tab reads the site as the person sees it, before the background fetch: that fetch can
       // be bounced to the sign-in page even when the person is signed in (seen on Naukri, Dec 2026), because the site
       // treats a request from the extension differently from its own page.
