@@ -909,9 +909,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
         ? button('Next: Set Target Role →', 'btn btn-primary btn-lg', () => ctx.go('welcome'))
         : w.jobs.length
           ? button('Next: Review Top Jobs →', 'btn btn-primary btn-lg', () => ctx.go('jobs'))
-          : button('Next: Find Jobs on LinkedIn →', 'btn btn-primary btn-lg', () =>
-              ctx.runNetwork({ kind: 'network', action: 'findJobs' }),
-            );
+          : button('Next: Find Jobs →', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }));
 
     const cardTitle = session.justApproved
       ? 'Step 3 of 3: Saved to Your Profile ✓'

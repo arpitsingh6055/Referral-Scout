@@ -642,12 +642,12 @@ function render(force = false): void {
             );
           }
         } else if (request.action === 'findJobs') {
-          note = 'Searching LinkedIn jobs in background…';
+          note = 'Searching for jobs in background…';
           void publishProgressTask({
             id: 'job_search',
             status: 'running',
             percent: 16,
-            label: 'Searching LinkedIn Jobs…',
+            label: 'Searching for jobs…',
             detail: 'Scanning your target roles in a background LinkedIn tab',
             ctaLabel: 'View jobs →',
             targetRoute: 'jobs',

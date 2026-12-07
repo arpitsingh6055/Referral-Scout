@@ -596,12 +596,12 @@ it('overview renders guided Launchpad instead of empty zeros and shows LinkedIn 
 
   document.body.replaceChildren(overview(ctx));
   expect(document.body.textContent).toContain('You’re all set to find your first roles.');
-  expect(document.body.textContent).toContain('Find Jobs on LinkedIn');
+  expect(document.body.textContent).toContain('Find Jobs');
   expect(document.body.textContent).not.toContain('two engines run independently');
 
   ctx.workspace!.jobSearch = { status: 'finding', cursor: 1, totalTerms: 4, found: 3 };
   document.body.replaceChildren(overview(ctx));
-  expect(document.body.textContent).toContain('Searching LinkedIn in another tab');
+  expect(document.body.textContent).toContain('Searching for jobs in another tab');
   expect(document.body.textContent).toContain('Open LinkedIn Tab');
 });
 

@@ -228,7 +228,7 @@ export function applications(ctx: Ctx): HTMLElement {
                 ),
                 button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
               ])
-            : button('Find jobs on LinkedIn', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
+            : button('Find jobs', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
       }),
       addJobLinkCard(ctx),
     ]);

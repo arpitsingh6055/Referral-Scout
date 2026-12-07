@@ -769,7 +769,7 @@ function render(s: NetworkState): void {
       const how = node('section', '', 'card how');
       how.append(node('h2', 'How it works', 'card-title'));
       for (const [n, text] of [
-        ['1', 'We search LinkedIn jobs for your role and similar titles.'],
+        ['1', 'We search LinkedIn and your signed-in job sites for your role and similar titles.'],
         ['2', 'You tick the companies worth going after.'],
         ['3', 'At each one we find who can refer you and reach out, a few people a day.'],
       ] as const) {

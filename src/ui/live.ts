@@ -76,7 +76,7 @@ export function runStatus(s: NetworkState): { tone: 'ok' | 'warn' | 'idle'; pill
       tone: 'idle',
       pill: 'Ready',
       title: 'Ready to find jobs',
-      sub: 'We search LinkedIn jobs for your role and similar titles. You choose the companies before anyone is contacted.',
+      sub: 'We search LinkedIn and your signed-in job sites for your role and similar titles. You choose the companies before anyone is contacted.',
     };
   if (s.jobSearch?.status === 'finding') return { tone: 'ok', pill: 'Searching', title: 'Searching for jobs', sub: s.status };
   return {
@@ -175,7 +175,7 @@ export function live(s: NetworkState, stage: number): HTMLElement | null {
           i === search.cursor ? 'Opening LinkedIn Jobs and reading the results' : undefined,
         ]),
       );
-    else steps.push(['later', 'Search LinkedIn Jobs for each title']);
+    else steps.push(['later', 'Search LinkedIn and your signed-in job sites for each title']);
     steps.push([
       terms.length && search.cursor >= terms.length ? 'now' : 'later',
       'Keep the best job per company',

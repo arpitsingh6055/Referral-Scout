@@ -212,7 +212,7 @@ export function overview(ctx: Ctx): HTMLElement {
       div('handoff-bridge', [
         div('card-head', [
           div('', [
-            text('h2', 'card-title', 'Searching LinkedIn in another tab'),
+            text('h2', 'card-title', 'Searching for jobs in another tab'),
             text('p', 'card-sub', `${pct}. Keep using this dashboard—we’ll surface top matches here automatically.`),
           ]),
           pill('Live on LinkedIn', 'violet'),
@@ -276,7 +276,7 @@ export function overview(ctx: Ctx): HTMLElement {
           ]),
           div('launchpad-step is-active', [
             div('launchpad-step-head', [div('launchpad-dot', ['2']), pill('Next step', 'violet')]),
-            text('div', 'rule-name', '2. Find matching jobs on LinkedIn'),
+            text('div', 'rule-name', '2. Find matching jobs'),
             text('p', 'rule-note', 'Opens LinkedIn quietly, checks descriptions, and ranks fits against your profile.'),
           ]),
           div('launchpad-step', [
@@ -287,7 +287,7 @@ export function overview(ctx: Ctx): HTMLElement {
         ]),
         div('inline', [
           linkedinConnected
-            ? button('Find Jobs on LinkedIn →', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }), {
+            ? button('Find Jobs →', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }), {
                 'data-busy-label': 'Starting LinkedIn Search…',
                 'data-progress': 'Opening LinkedIn Jobs search…',
               })
@@ -348,7 +348,7 @@ export function overview(ctx: Ctx): HTMLElement {
         'cell-muted',
         discoveredJobs.length
           ? `${discoveredJobs.length} found · ${shortlistedJobsCount} shortlisted`
-          : 'Search LinkedIn for matching roles',
+          : 'Search LinkedIn and your job sites for matching roles',
       ),
       button('View jobs →', 'btn-link', () => ctx.go('jobs')),
     ]),
@@ -537,7 +537,7 @@ export const overviewHeader = (ctx: Ctx): { title: string; sub: string; status?:
               : ctx.view.counts.queued === 0 && discovered.length > 0
                 ? button(`Review ${discovered.length} jobs`, 'btn btn-primary', () => ctx.go('jobs'))
                 : ctx.view.counts.queued === 0
-                  ? button('Find jobs on LinkedIn', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }))
+                  ? button('Find jobs', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }))
                   : button('Start application queue', 'btn btn-primary', () =>
                       ctx.run({ kind: 'campaign', action: 'control', control: c.status === 'paused' ? 'resume' : 'start' }),
                     ),

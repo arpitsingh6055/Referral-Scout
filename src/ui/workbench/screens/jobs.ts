@@ -298,7 +298,7 @@ export function jobs(ctx: Ctx): HTMLElement {
       page.append(
         div('banner banner-progress', [
           icon('search', 18),
-          `Searching LinkedIn Jobs. ${search.found} jobs found; ${search.cursor} of ${search.totalTerms || 'several'} search titles checked. Referral Scout will then assess the results against your CV and LinkedIn background.`,
+          `Searching for jobs. ${search.found} jobs found; ${search.cursor} of ${search.totalTerms || 'several'} search titles checked. Referral Scout will then assess the results against your CV and LinkedIn background.`,
           button('Finish with current results', 'btn btn-sm', () => ctx.runNetwork({ kind: 'network', action: 'finishJobSearch' })),
         ]),
       );
@@ -320,7 +320,7 @@ export function jobs(ctx: Ctx): HTMLElement {
               : 'Read your own LinkedIn profile in Profile & Answers first so Referral Scout can verify your session before searching LinkedIn Jobs.',
         action: linkedinConnected
           ? button(
-              search?.status === 'finding' ? 'Search is running' : 'Find jobs on LinkedIn',
+              search?.status === 'finding' ? 'Search is running' : 'Find jobs',
               'btn btn-primary',
               () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }),
               { disabled: search?.status === 'finding' },
@@ -375,7 +375,7 @@ export function jobs(ctx: Ctx): HTMLElement {
             'rule-name',
             ranking
               ? `Assessing your fit: ${ranking.done} of ${ranking.total} job descriptions reviewed`
-              : `Searching LinkedIn Jobs: ${search.found} jobs found across ${search.cursor} of ${search.totalTerms || 'several'} search titles`,
+              : `Searching for jobs: ${search.found} jobs found across ${search.cursor} of ${search.totalTerms || 'several'} search titles`,
           ),
           text(
             'div',
@@ -745,7 +745,7 @@ export const jobsHeader = (ctx: Ctx): { title: string; sub: string; actions: HTM
     sub: 'LinkedIn Jobs discovery, ranked against your CV and LinkedIn background. Each result shows why it matches and what is uncertain.',
     actions: [
       button(
-        ctx.workspace?.jobSearch?.status === 'finding' ? 'Searching for jobs…' : 'Find jobs on LinkedIn',
+        ctx.workspace?.jobSearch?.status === 'finding' ? 'Searching for jobs…' : 'Find jobs',
         'btn btn-primary',
         () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }),
         { disabled: ctx.workspace?.jobSearch?.status === 'finding' },

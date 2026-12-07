@@ -113,7 +113,7 @@ export function computePanelHudState(input: {
     return {
       mode: 'processing',
       percent: pct,
-      title: `${pct}% · Scanning LinkedIn jobs`,
+      title: `${pct}% · Searching for jobs`,
       detail: ranking ? `Scored ${ranking.done} of ${ranking.total} matching roles` : `Found ${s.jobSearch.found.length} roles so far…`,
       ctaLabel: 'Jobs',
       action: { kind: 'tab-referrals' },

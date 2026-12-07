@@ -462,7 +462,7 @@ export function buildReferrals(s: NetworkState): HTMLElement {
         search.ranking
           ? `Reading and ranking job descriptions against your qualifications: ${search.ranking.done} of ${search.ranking.total}. Use \u201cChoose now\u201d on Home to stop early.`
           : s.plan
-            ? `Searching LinkedIn jobs: title ${Math.min(search.cursor + 1, s.plan.terms.length)} of ${s.plan.terms.length}. ${search.found.length} jobs read so far.`
+            ? `Searching for jobs: title ${Math.min(search.cursor + 1, s.plan.terms.length)} of ${s.plan.terms.length}. ${search.found.length} jobs read so far.`
             : 'Planning the search…',
         'callout',
       ),
@@ -529,7 +529,7 @@ export function buildReferrals(s: NetworkState): HTMLElement {
       node('b', 'No jobs yet'),
       node(
         'span',
-        'Press “Find jobs and referrals” on Home to search LinkedIn for your target roles. Or open any job on LinkedIn and use “Ask for referrals” or “My connections here” at the bottom left of the page.',
+        'Press “Find jobs and referrals” on Home to search LinkedIn and your signed-in job sites for your target roles. Or open any job on LinkedIn and use “Ask for referrals” or “My connections here” at the bottom left of the page.',
       ),
     );
     panel.append(e);
