@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Referral Scout — Jobs, Referrals & Autofill",
   "short_name": "Ref Scout",
-  "version": "0.64.0",
+  "version": "0.65.0",
   "description": "Find jobs matching your CV, rank referrers, draft outreach, and autofill applications—always under your review.",
   "homepage_url": "https://referral-scout.vercel.app",
   "minimum_chrome_version": "120",
@@ -50,5 +50,6 @@
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
   },
+  "optional_permissions": ["cookies"],
   "optional_host_permissions": ["https://api.openai.com/*", "https://media.licdn.com/*", "https://referral-scout.vercel.app/*", "https://*/*", "http://*/*"]
 }

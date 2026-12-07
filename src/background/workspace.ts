@@ -6,6 +6,9 @@
  */
 
 import { z } from 'zod';
+import { refreshSetupStatus } from './setup-status';
+import { readJobSites } from './job-sites';
+import { boardOfUrl, type JobSitesState } from '../shared/job-sites';
 import {
   activeCampaign,
   allCompanies,
@@ -109,6 +112,19 @@ export async function requalify(): Promise<number> {
   return jobs.length;
 }
 
+/** Other boards carrying the same vacancy, named, one link per board, never the row's own board. */
+function alsoOnOf(urls: string[], own: string): { alsoOn?: { name: string; url: string }[] } {
+  const seen = new Set([own.replace(/ Jobs$/, '')]);
+  const out: { name: string; url: string }[] = [];
+  for (const url of urls) {
+    const name = boardOfUrl(url);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ name, url });
+  }
+  return out.length ? { alsoOn: out } : {};
+}
+
 /* ---------- the view the workspace screens draw ---------- */
 export interface JobRow {
   id: string;
@@ -117,6 +133,8 @@ export interface JobRow {
   location: string;
   url: string;
   source: string;
+  /** The same vacancy on other boards, merged into this row during search. */
+  alsoOn?: { name: string; url: string }[];
   applyType: string;
   fit: number;
   fitAssessed: boolean;
@@ -256,6 +274,8 @@ export interface WorkspaceView {
   /** When the person accepted the LinkedIn account risk. Unset means outreach has not been allowed to run yet. */
   outreachRiskAckAt?: number;
   storage: { jobs: number; applications: number; contacts: number; events: number; facts: number };
+  /** Other job sites: which are on and whether this browser is signed in to each. */
+  jobSites?: JobSitesState;
 }
 
 export async function workspaceView(): Promise<WorkspaceView> {
@@ -264,6 +284,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
   // Bring across whatever the side panel's search and referral engine have found since last time, so these
   // screens are never empty while the person can plainly see results in the panel.
   await syncFromNetwork().catch(() => undefined);
+  void refreshSetupStatus().catch(() => undefined);
   const [me, facts, jobs, contacts, network, cv, gmail, surface, camp, appProfile] = await Promise.all([
     getProfile(),
     allFacts(),
@@ -285,7 +306,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
   const persona = detectCandidateMode(me, camp?.employmentType, now);
   const readiness = essentialReadiness(facts, now);
 
-  const [applications, events] = await Promise.all([all('applications'), all('events')]);
+  const [applications, events, jobSites] = await Promise.all([all('applications'), all('events'), readJobSites().catch(() => ({}))]);
 
   return {
     profile: me,
@@ -347,6 +368,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
         location: j.location,
         url: j.canonicalUrl,
         source: j.sourceName,
+        ...alsoOnOf(j.alternateUrls, j.sourceName),
         applyType: j.applyType,
         fit:
           j.fitProfileVersion === me.profileVersion && (typeof j.aiFit === 'number' || typeof j.profileFit === 'number')
@@ -435,6 +457,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
         perContactOn: network?.settings?.perContactAi === true,
       };
     })()),
+    jobSites,
     storage: {
       jobs: jobs.length,
       applications: applications.length,

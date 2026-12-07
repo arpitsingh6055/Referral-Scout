@@ -4,17 +4,39 @@ import { send, sendGmail, sendNetwork, sendWorkspace } from '../api';
 import { defaultSettings, OUTREACH_RISK_DISCLOSURE } from '../../../shared/network';
 import { uploadCvForWorkbench } from '../cv-upload';
 import { guidedReviewWorkspace } from '../components/guided-review';
+import { jobSitesPanel } from '../components/job-sites-panel';
 import type { Ctx } from '../shell';
 
 const cvAccept = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-function step(number: string, title: string, detail: string, complete: boolean): HTMLElement {
-  return div(`setup-step${complete ? ' is-complete' : ''}`, [
+function step(
+  number: string,
+  title: string,
+  detail: string,
+  complete: boolean,
+  kind: 'Required' | 'Optional',
+  target: string,
+): HTMLElement {
+  const node = el('a', { class: `setup-step${complete ? ' is-complete' : ''}`, href: `#${target}` }, [
     div('setup-step-number', [complete ? icon('check', 15) : number]),
-    div('setup-step-copy', [text('div', 'setup-step-title', title), text('p', 'setup-step-detail', detail)]),
-    pill(complete ? 'Done' : 'Not started', complete ? 'green' : 'grey'),
+    div('setup-step-copy', [
+      div('setup-step-title-row', [
+        text('div', 'setup-step-title', title),
+        text('span', `setup-step-kind kind-${kind.toLowerCase()}`, kind),
+      ]),
+      text('p', 'setup-step-detail', detail),
+    ]),
   ]);
+  // In-page jump without touching the router's hash, which drives navigation.
+  node.addEventListener('click', e => {
+    e.preventDefault();
+    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  return node;
 }
+
+/** Whether the consent card shows its full form even after the choices were saved. Survives re-renders. */
+let editingConsent = false;
 
 export function welcome(ctx: Ctx): HTMLElement {
   const w = ctx.workspace;
@@ -66,19 +88,31 @@ export function welcome(ctx: Ctx): HTMLElement {
     void ctx.run({ kind: 'workspace', action: 'setChatGptMode', mode });
   });
 
+  const sitesOn = Object.values(w.jobSites ?? {}).filter(x => x?.enabled && x.session === 'signed-in').length;
+  const requiredDone = Number(riskAccepted && privacyConfirmed) + Number(!!ctx.view.campaign);
   const steps = div('setup-steps', [
     step(
       '1',
-      'Permissions and risks',
-      'Where your data lives, what automated LinkedIn activity risks, and the optional settings. Asked once.',
+      'Privacy & permissions',
+      'How your data is handled and the one risk to accept.',
       riskAccepted && privacyConfirmed,
+      'Required',
+      'setup-consent',
     ),
-    step('2', 'Connect LinkedIn and read your profile', 'Optional. Use your existing LinkedIn session now or later.', linkedInReady),
-    step('3', 'Add your CV', 'Upload a PDF or DOCX resume anytime—parsed locally in your browser.', cvReady),
-    step('4', 'Set your search goal', 'Choose the roles, location and work type you want.', !!ctx.view.campaign),
+    step('2', 'Connect LinkedIn', 'Read your own profile from your signed-in session.', linkedInReady, 'Optional', 'setup-linkedin'),
+    step('3', 'Add your CV', 'PDF or DOCX, read on this device.', cvReady, 'Optional', 'setup-cv'),
+    step(
+      '4',
+      'More job sites',
+      sitesOn ? `${sitesOn} signed in and ready to search.` : 'Naukri, Indeed, Wellfound and more.',
+      sitesOn > 0,
+      'Optional',
+      'setup-sites',
+    ),
+    step('5', 'Set your search goal', 'Roles, location and work type.', !!ctx.view.campaign, 'Required', 'setup-goal'),
   ]);
 
-  const profileCard = card('2. Your LinkedIn profile', {
+  const profileCard = card('2 · Your LinkedIn profile', {
     sub: linkedInReady
       ? `${w.profile.identity.fullName || 'Your profile'} was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. Refresh it whenever your LinkedIn details change.`
       : 'Sign in to LinkedIn in this browser, then let Referral Scout read your own profile.',
@@ -136,6 +170,7 @@ export function welcome(ctx: Ctx): HTMLElement {
     ],
   });
   profileCard.dataset.hudTarget = 'linkedin';
+  profileCard.id = 'setup-linkedin';
 
   const cvFile = el('input', { type: 'file', accept: cvAccept, class: 'setup-file', 'aria-label': 'Choose CV file' });
   cvFile.id = 'welcome-cv-file';
@@ -154,7 +189,7 @@ export function welcome(ctx: Ctx): HTMLElement {
         cvFile.value = '';
       });
   });
-  const cvCard = card('3. Your CV & AI Review', {
+  const cvCard = card('3 · Your CV & AI review', {
     sub: 'The file is stored in this browser and organized step-by-step before anything enters your profile.',
     body: [
       div('inline', [
@@ -180,9 +215,10 @@ export function welcome(ctx: Ctx): HTMLElement {
     ],
   });
   cvCard.dataset.hudTarget = 'cv-upload';
+  cvCard.id = 'setup-cv';
   cvFile.id = 'welcome-cv-file';
 
-  const campaignCard = card('4. What are you looking for?', {
+  const campaignCard = card('5 · What are you looking for?', {
     sub: 'One clear target is enough to start. Add more role variations later from Mission settings.',
     body: [
       div('form-grid', [
@@ -226,6 +262,11 @@ export function welcome(ctx: Ctx): HTMLElement {
               location: locations.value.trim(),
               employmentType: employment.value,
             });
+            // The terms-box choice from step 1 lives on the campaign, which did not exist when it was made.
+            if (pendingAutoTick !== undefined) {
+              await send({ kind: 'campaign', action: 'rules', allowConsentAutoTick: pendingAutoTick }).catch(() => undefined);
+              pendingAutoTick = undefined;
+            }
             const warnings: string[] = [];
             try {
               await sendWorkspace({
@@ -276,6 +317,7 @@ export function welcome(ctx: Ctx): HTMLElement {
     ],
   });
   campaignCard.dataset.hudTarget = 'campaign-goal';
+  campaignCard.id = 'setup-goal';
 
   const chatCard = card('Optional connections', {
     sub: 'Only connect the services you plan to use. You can skip both and come back later.',
@@ -325,89 +367,249 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   /*
-   * One screen, asked once, with everything it decides visible on it.
+   * Privacy & permissions: one card, asked once, everything it decides visible on it.
    *
-   * This was two cards and before that two screens: a privacy choice in onboarding and a LinkedIn risk
-   * acknowledgement on Mission, which someone could finish onboarding without ever meeting and then hit as a hard
-   * stop at their first send. Splitting one "what am I agreeing to" moment across two places bought nothing.
+   * It used to be two notes, a bare checkbox floating on its own line, and two more checkboxes whose text was not
+   * clickable, all under one heading. People could not tell what was required, what was optional, and what the
+   * extension could actually reach in their browser. It is now four labelled parts, in the order someone needs them:
+   * what happens to their data, the one thing they must accept, the two things they may choose, and what browser
+   * access exists now versus what is asked for later.
    *
-   * The settings live here rather than being discovered later for the same reason. Usage counting and the
-   * application-form consent tick are the two choices that change what the extension does on the person's behalf,
-   * so they belong beside the disclosure that explains the risk, not three screens away in Mission.
-   *
-   * They stay separate switches rather than one blanket yes. Only the LinkedIn risk is required — it is the one
-   * thing that blocks outreach. Usage counting is optional and off unless chosen, and bundling telemetry into a
-   * mandatory acceptance would be a dark pattern and a store-review problem besides. Ticking terms boxes on an
-   * employer's form is a declaration made in the person's name, so that one is theirs to turn on knowingly too.
+   * Only the LinkedIn risk is required: it is the one thing that blocks outreach. Usage counting stays optional and
+   * off unless chosen, because bundling telemetry into a mandatory acceptance is a dark pattern. Ticking terms boxes
+   * on an employer's form is a declaration in the person's name, so that one is theirs to turn on knowingly too.
    */
-  const riskCheck = input('', { type: 'checkbox', ...(riskAccepted ? { checked: true, disabled: true } : {}) });
-  const usageChoice = input('', { type: 'checkbox', ...(w.usageReporting ? { checked: true } : {}) });
-  const autoTickChoice = input('', {
-    type: 'checkbox',
-    ...(ctx.view.campaign?.application.allowConsentAutoTick ? { checked: true } : {}),
-  });
   const settled = riskAccepted && privacyConfirmed;
-  const permissionsCard = card('1. Permissions and risks', {
-    sub: 'Everything the extension needs you to decide, in one place. Asked once; changeable later in Mission.',
+  const showForm = !settled || editingConsent;
+  const riskCheck = el('input', {
+    type: 'checkbox',
+    class: 'consent-check',
+    id: 'consent-risk',
+    ...(riskAccepted ? { checked: true, disabled: true } : {}),
+    'aria-describedby': 'consent-risk-text',
+  }) as HTMLInputElement;
+  const usageChoice = el('input', {
+    type: 'checkbox',
+    role: 'switch',
+    class: 'switch',
+    id: 'consent-usage',
+    ...(w.usageReporting ? { checked: true } : {}),
+  }) as HTMLInputElement;
+  const autoTickChoice = el('input', {
+    type: 'checkbox',
+    role: 'switch',
+    class: 'switch',
+    id: 'consent-autotick',
+    ...(ctx.view.campaign?.application.allowConsentAutoTick ? { checked: true } : {}),
+  }) as HTMLInputElement;
+  const consentError = el('p', { class: 'field-error consent-error', role: 'alert', id: 'consent-error' });
+  riskCheck.addEventListener('change', () => {
+    consentError.textContent = '';
+    riskBox.classList.toggle('is-accepted', riskCheck.checked);
+  });
+
+  const fact = (iconName: string, title: string, body: string): HTMLElement =>
+    div('consent-fact', [
+      div('consent-fact-icon', [icon(iconName, 18)]),
+      div('', [text('div', 'consent-fact-title', title), text('p', 'consent-fact-body', body)]),
+    ]);
+
+  const toggleRow = (control: HTMLInputElement, title: string, body: string): HTMLElement =>
+    el('label', { class: 'consent-toggle', for: control.id }, [
+      div('consent-toggle-copy', [text('span', 'consent-toggle-title', title), text('span', 'consent-toggle-body', body)]),
+      control,
+    ]);
+
+  const access = (scope: string, when: string, whenTone: 'now' | 'later'): HTMLElement =>
+    div('consent-access-row', [text('span', 'consent-access-scope', scope), text('span', `consent-access-when when-${whenTone}`, when)]);
+
+  const riskBox = div(`consent-risk${riskAccepted ? ' is-accepted' : ''}`, [
+    div('consent-risk-head', [icon('alert', 18), text('span', '', 'Automated activity on LinkedIn can get an account restricted')]),
+    text('p', 'consent-risk-body', OUTREACH_RISK_DISCLOSURE),
+    riskAccepted
+      ? div('consent-risk-accepted', [
+          icon('check', 15),
+          text(
+            'span',
+            '',
+            `You accepted this on ${new Date(w.outreachRiskAckAt!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.`,
+          ),
+        ])
+      : el('label', { class: 'consent-risk-confirm', for: 'consent-risk' }, [
+          riskCheck,
+          el('span', { id: 'consent-risk-text' }, ['I understand this risk to my LinkedIn account and accept it.']),
+        ]),
+  ]);
+
+  const save = button(
+    settled ? 'Save changes' : 'Accept and continue',
+    'btn btn-primary btn-lg',
+    async () => {
+      consentError.textContent = '';
+      if (!riskAccepted && !riskCheck.checked) {
+        consentError.textContent = 'Tick the box above to accept the LinkedIn risk. It is the only required choice.';
+        riskBox.classList.add('needs-attention');
+        riskCheck.focus();
+        ctx.fail('Tick the box to accept the LinkedIn risk. It is the only required choice.');
+        return;
+      }
+      if (usageChoice.checked && !w.usageReporting) {
+        // Inside the click, so Chrome shows its prompt for the one address the count is sent to.
+        const granted = await chrome.permissions?.request?.({ origins: ['https://referral-scout.vercel.app/*'] }).catch(() => false);
+        if (!granted) {
+          usageChoice.checked = false;
+          consentError.textContent = 'Usage counting stays off: Chrome’s access request was declined. Your other choices were saved.';
+        }
+      }
+      if (!riskAccepted) await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
+      await ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' });
+      // The form-consent setting lives on the campaign, which may not exist until step 5; it is saved then too.
+      pendingAutoTick = autoTickChoice.checked;
+      if (ctx.view.campaign)
+        await ctx.run({ kind: 'campaign', action: 'rules', allowConsentAutoTick: autoTickChoice.checked }).catch(() => undefined);
+      editingConsent = false;
+      // A focused checkbox makes the shell hold off re-rendering (it protects in-progress typing); this card is done.
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      ctx.inform(settled ? 'Your privacy choices are saved.' : 'Thanks. Your choices are saved; next, connect LinkedIn or add your CV.');
+      await ctx.refresh();
+      if (!settled)
+        document
+          .getElementById(ctx.view.campaign ? 'setup-linkedin' : 'setup-linkedin')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+    { 'data-busy-label': 'Saving…' },
+  );
+
+  const summary = div('consent-summary', [
+    div('consent-summary-row', [
+      icon('check', 15),
+      text(
+        'span',
+        '',
+        `LinkedIn risk accepted${w.outreachRiskAckAt ? ` on ${new Date(w.outreachRiskAckAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}` : ''}`,
+      ),
+    ]),
+    div('consent-summary-row', [
+      icon(w.usageReporting ? 'check' : 'lock', 15),
+      text('span', '', w.usageReporting ? 'Anonymous install count: shared' : 'Anonymous install count: off (fully local)'),
+    ]),
+    div('consent-summary-row', [
+      icon(ctx.view.campaign?.application.allowConsentAutoTick ? 'check' : 'person', 15),
+      text(
+        'span',
+        '',
+        ctx.view.campaign?.application.allowConsentAutoTick
+          ? 'Terms boxes on application forms: ticked for you'
+          : 'Terms boxes on application forms: you tick them',
+      ),
+    ]),
+  ]);
+
+  const permissionsCard = card('1 · Privacy & permissions', {
+    sub: showForm
+      ? 'Read once, decide once. Only the LinkedIn risk is required; you can change the rest any time in Settings.'
+      : 'Saved. Change these any time here or in Settings.',
+    link: pill(settled ? 'Done' : 'Required', settled ? 'green' : 'amber'),
+    body: showForm
+      ? [
+          el('section', { class: 'consent-section', 'aria-labelledby': 'consent-h-data' }, [
+            el('h3', { class: 'consent-h', id: 'consent-h-data' }, ['How your data is handled']),
+            div('consent-facts', [
+              fact(
+                'device',
+                'Stays in this browser',
+                'Your profile, CV, jobs, contacts and drafts are stored on this device. No Referral Scout server keeps them.',
+              ),
+              fact(
+                'sparkle',
+                'AI uses your own account',
+                'When you use AI features, only the context needed goes to your own ChatGPT session, or to OpenAI if you add a key.',
+              ),
+              fact(
+                'lock',
+                'Never your passwords',
+                'You sign in to LinkedIn and job sites yourself. Referral Scout never asks for, sees or stores a password.',
+              ),
+            ]),
+          ]),
+          el('section', { class: 'consent-section', 'aria-labelledby': 'consent-h-risk' }, [
+            div('consent-h-row', [
+              el('h3', { class: 'consent-h', id: 'consent-h-risk' }, ['The one thing to accept']),
+              text('span', 'setup-step-kind kind-required', 'Required'),
+            ]),
+            riskBox,
+          ]),
+          el('section', { class: 'consent-section', 'aria-labelledby': 'consent-h-optional' }, [
+            div('consent-h-row', [
+              el('h3', { class: 'consent-h', id: 'consent-h-optional' }, ['Your choice']),
+              text('span', 'setup-step-kind kind-optional', 'Optional · off by default'),
+            ]),
+            div('consent-toggles', [
+              toggleRow(
+                usageChoice,
+                'Share an anonymous install count',
+                'Sends one random install ID to the developer, nothing else: no name, profile, CV, jobs, contacts or messages. Chrome asks you to allow that one address.',
+              ),
+              toggleRow(
+                autoTickChoice,
+                'Tick terms boxes on application forms',
+                'Lets autofill tick an employer’s required terms and privacy boxes. Those are declarations made in your name, so it is off unless you turn it on.',
+              ),
+            ]),
+          ]),
+          el('section', { class: 'consent-section', 'aria-labelledby': 'consent-h-access' }, [
+            el('h3', { class: 'consent-h', id: 'consent-h-access' }, ['What Referral Scout can reach in your browser']),
+            div('consent-access', [
+              access('LinkedIn, ChatGPT and Gmail pages', 'Granted at install', 'now'),
+              access('Other job sites (Naukri, Indeed…)', 'Asked one site at a time, in step 4', 'later'),
+              access('Employer application forms', 'Asked per site when you first autofill', 'later'),
+            ]),
+          ]),
+          consentError,
+          div('consent-footer', [
+            save,
+            settled
+              ? button('Cancel', 'btn', () => {
+                  editingConsent = false;
+                  ctx.redraw();
+                })
+              : text('span', 'field-help', 'Nothing runs on LinkedIn until you accept.'),
+          ]),
+        ]
+      : [
+          summary,
+          div('inline', [
+            button('Review or change', 'btn', () => {
+              editingConsent = true;
+              ctx.redraw();
+            }),
+          ]),
+        ],
+  });
+  permissionsCard.id = 'setup-consent';
+  permissionsCard.classList.add('consent-card');
+
+  const sitesCard = card('4 · Search more job sites', {
+    sub: 'Optional. Turn on the sites you use, sign in on each site as you normally do, and Referral Scout includes them in every search, merged with LinkedIn and with duplicates removed.',
+    link: pill('Optional', 'grey'),
     body: [
-      div('inline', [
-        pill(settled ? 'Accepted' : 'Action needed', settled ? 'green' : 'amber'),
-        settled ? text('span', 'cell-muted', w.usageReporting ? 'Usage counting on' : 'Local-only (usage counting off)') : null,
-      ]),
-      div('note note-violet', [
+      div('note note-violet site-promise', [
+        icon('lock', 16),
         text(
           'p',
           '',
-          'Your profile, CV, jobs, contacts, messages and application records are stored locally in this browser. When you use AI features, the relevant context is sent to your own signed-in ChatGPT account, or to OpenAI if you configure an API key.',
+          'You sign in on the site itself; Referral Scout never sees your password. It only checks whether this browser is already signed in, and Chrome asks before it can open each site.',
         ),
       ]),
-      div(riskAccepted ? 'note' : 'note note-amber', [text('p', '', OUTREACH_RISK_DISCLOSURE)]),
-      riskAccepted
-        ? text('p', 'cell-muted', `Risk accepted ${new Date(w.outreachRiskAckAt!).toLocaleDateString()}. Outreach can run.`)
-        : el('label', { class: 'inline' }, [
-            riskCheck,
-            text('span', '', 'I understand LinkedIn may restrict my account, and I accept that risk. (Required)'),
-          ]),
-      div('setup-privacy-choice', [
-        usageChoice,
-        text(
-          'span',
-          '',
-          'Optional: allow one-time usage counting. Referral Scout sends one random install ID to the developer and nothing else: no name, no profile handle, no CV, jobs, contacts or messages. You will be asked to allow the one address it is sent to.',
-        ),
-      ]),
-      div('setup-privacy-choice', [
-        autoTickChoice,
-        text(
-          'span',
-          '',
-          'Optional: let Referral Scout tick required terms and privacy boxes on employers\u2019 application forms. Off by default, because those are declarations made in your name.',
-        ),
-      ]),
-      button(settled ? 'Save choices' : 'Accept and continue', settled ? 'btn' : 'btn btn-primary', async () => {
-        if (!riskAccepted && !riskCheck.checked) {
-          ctx.fail('Tick the box to confirm you accept the risk to your LinkedIn account.');
-          riskCheck.focus();
-          return;
-        }
-        if (usageChoice.checked) {
-          const granted = await chrome.permissions?.request?.({ origins: ['https://referral-scout.vercel.app/*'] }).catch(() => false);
-          if (!granted) {
-            usageChoice.checked = false;
-            await ctx.runNetwork({ kind: 'network', action: 'revokeConsent' });
-            return;
-          }
-        }
-        if (!riskAccepted) await sendNetwork({ kind: 'network', action: 'acknowledgeOutreachRisk' });
-        await ctx.runNetwork({ kind: 'network', action: usageChoice.checked ? 'consent' : 'revokeConsent' });
-        // The form-consent setting lives on the campaign, which may not exist until step 4; saving it then is fine.
-        if (ctx.view.campaign)
-          await ctx.run({ kind: 'campaign', action: 'rules', allowConsentAutoTick: autoTickChoice.checked }).catch(() => undefined);
-        ctx.inform(riskAccepted ? 'Choices saved.' : 'Noted. Outreach can now run.');
-        ctx.refresh();
+      jobSitesPanel({
+        onChange: () => void ctx.refresh(),
+        ...(ctx.view.campaign?.targetRoles[0]
+          ? { sample: { term: ctx.view.campaign.targetRoles[0], location: ctx.view.campaign.location ?? '' } }
+          : {}),
       }),
     ],
   });
+  sitesCard.id = 'setup-sites';
 
   const next = card('What happens after setup?', {
     sub: 'You stay in control of the decisions that matter.',
@@ -435,18 +637,26 @@ export function welcome(ctx: Ctx): HTMLElement {
 
   return div('stack onboarding-page', [
     div('onboarding-hero', [
-      div('onboarding-kicker', ['YOUR JOB SEARCH WORKSPACE']),
-      text('h2', 'onboarding-title', 'A more organised way to find your next role.'),
-      text(
-        'p',
-        'onboarding-intro',
-        'Follow four quick steps once, starting with your privacy choice. Referral Scout finds relevant jobs, prepares applications and lines up referrers for you.',
-      ),
+      div('onboarding-hero-top', [
+        div('', [
+          div('onboarding-kicker', ['YOUR JOB SEARCH WORKSPACE']),
+          text('h2', 'onboarding-title', 'A more organised way to find your next role.'),
+          text(
+            'p',
+            'onboarding-intro',
+            'Two steps are required: your privacy choices and a search goal. The rest make results better and can be done now or later.',
+          ),
+        ]),
+        div('onboarding-meter', [
+          text('div', 'onboarding-meter-value', `${requiredDone}/2`),
+          text('div', 'onboarding-meter-label', requiredDone === 2 ? 'Setup complete' : 'required steps done'),
+        ]),
+      ]),
       steps,
     ]),
     div('grid split-wide onboarding-columns', [
-      div('stack', [permissionsCard, profileCard, cvCard, campaignCard]),
-      div('stack', [
+      div('stack', [permissionsCard, profileCard, cvCard, sitesCard, campaignCard]),
+      div('stack onboarding-aside', [
         next,
         (() => {
           const more = el('details', { class: 'advanced-settings card' });
@@ -457,6 +667,9 @@ export function welcome(ctx: Ctx): HTMLElement {
     ]),
   ]);
 }
+
+/** Saved on the campaign when it is created, if it did not exist yet when the consent card was saved. */
+let pendingAutoTick: boolean | undefined;
 
 export const welcomeHeader = (): { title: string; sub: string } => ({
   title: 'Set up Referral Scout',

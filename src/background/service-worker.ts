@@ -19,6 +19,8 @@ import {
 } from './surfaces';
 import { registerWorkspaceMessages } from './workspace';
 import { registerRunner, ensureRunnerAlarm, recoverQueue, tick, abortAll } from './runner';
+import { refreshSetupStatus } from './setup-status';
+import { registerJobSiteMessages, registerJobSiteWatchers } from './job-sites';
 registerNetworkMessages();
 registerAiMessages();
 registerApplyMessages();
@@ -30,6 +32,27 @@ registerSurfaceMessages();
 registerHudActionMessages();
 registerSidePanelLifecycle();
 registerWorkspaceMessages();
+registerJobSiteMessages();
+registerJobSiteWatchers();
+/*
+ * The "is setup finished" mirror that LinkedIn tabs read. Rather than threading a refresh through every handler
+ * that can finish a step, it is recomputed shortly after any message that could have changed the answer. The
+ * debounce collapses the burst of messages one "Accept and continue" click sends into one write.
+ */
+let setupRefresh: ReturnType<typeof setTimeout> | undefined;
+const SETUP_AFFECTING = new Set(['acknowledgeOutreachRisk', 'consent', 'revokeConsent', 'create', 'update', 'delete', 'reset']);
+chrome.runtime.onMessage.addListener((input: unknown) => {
+  const m = input as { kind?: unknown; action?: unknown } | null;
+  if (!m || typeof m !== 'object') return false;
+  const relevant =
+    (m.kind === 'network' && typeof m.action === 'string' && SETUP_AFFECTING.has(m.action)) ||
+    (m.kind === 'campaign' && typeof m.action === 'string' && m.action !== 'view') ||
+    (m.kind === 'workspace' && m.action === 'reset');
+  if (!relevant) return false;
+  clearTimeout(setupRefresh);
+  setupRefresh = setTimeout(() => void refreshSetupStatus().catch(() => undefined), 900);
+  return false;
+});
 // Clicking an important background notification takes the person back into the workbench; notifications are
 // otherwise passive and never perform a consequential action on their own.
 chrome.notifications?.onClicked.addListener(notificationId => {
@@ -125,6 +148,7 @@ async function start(): Promise<void> {
   // LinkedIn/CV captures remain source evidence only. Candidate profile records are created only from an
   // explicitly approved ChatGPT reconciliation draft.
   await ensureRunnerAlarm();
+  await refreshSetupStatus().catch(() => undefined);
 }
 // After an install or update, tabs that were already open keep running the old content script, or none at all: the
 // browser injects the content script only on a fresh navigation. Put the current content script into those tabs now

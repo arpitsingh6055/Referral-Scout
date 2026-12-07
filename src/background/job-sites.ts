@@ -1,0 +1,455 @@
+/**
+ * Other job sites: which ones the person turned on, whether their browser is signed in to each, and the search
+ * adapter that reads each site's ordinary results page in the background work window.
+ *
+ * Passwords never pass through here. Sign-in happens on the site itself, in the person's own tab. What this module
+ * does is look for evidence of a session that already exists, cheapest and least intrusive first:
+ *   1. no cookies at all for the site (where the optional cookies permission was granted) means signed out;
+ *   2. a tab of the site the person already has open is read for an account menu or a "Sign in" prompt;
+ *   3. a members-only page is requested with the browser's own cookies, and a redirect to a sign-in page means
+ *      signed out;
+ *   4. only when the person presses "Check again", the site's home page is loaded in the work window and read.
+ * Cookie values are never read or stored: only whether any cookie exists for the site.
+ */
+
+import {
+  JOB_SITES,
+  JOB_SITES_KEY,
+  PAGES_PER_SITE,
+  isJobSiteId,
+  jobSite,
+  searchUrl,
+  type JobSite,
+  type JobSiteId,
+  type JobSiteState,
+  type JobSitesState,
+  type SessionState,
+} from '../shared/job-sites';
+import { readJobDescription, readJobSitePage, type PageCard, type PageReadout } from '../connectors/job-sources/page-extractors';
+import { toJob } from '../connectors/job-sources';
+import type { Availability } from '../shared/domain/job';
+import type { Health, RawJobCard, SearchQuery, SourceAdapter, SourceId } from '../connectors/job-sources/contract';
+import { acquireWorkerSlot, closeWorkTab, openWorkTab } from './network-browser';
+import { trustedExtension } from '../validators/security';
+import { read } from '../storage/state';
+
+/* ---------- state ---------- */
+
+export async function readJobSites(): Promise<JobSitesState> {
+  try {
+    const raw = (await chrome.storage.local.get(JOB_SITES_KEY))[JOB_SITES_KEY] as JobSitesState | undefined;
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+
+let writing: Promise<unknown> = Promise.resolve();
+/** Serialised read-modify-write, so a sign-in check finishing during a search cannot overwrite the search's result. */
+export function updateJobSite(id: JobSiteId, fn: (s: JobSiteState) => JobSiteState): Promise<JobSitesState> {
+  const run = writing.then(async () => {
+    const all = await readJobSites();
+    all[id] = fn(all[id] ?? { enabled: false, session: 'unknown' });
+    await chrome.storage.local.set({ [JOB_SITES_KEY]: all });
+    return all;
+  });
+  writing = run.catch(() => undefined);
+  return run;
+}
+
+const hasAccess = async (site: JobSite): Promise<boolean> =>
+  !!(await chrome.permissions?.contains?.({ origins: site.origins }).catch(() => false));
+
+/* ---------- reading a page in a tab ---------- */
+
+async function readTab(tabId: number, siteId: JobSiteId): Promise<PageReadout | undefined> {
+  const [res] = await chrome.scripting
+    .executeScript({ target: { tabId }, func: readJobSitePage, args: [siteId] })
+    .catch(() => [] as chrome.scripting.InjectionResult<PageReadout>[]);
+  return res?.result as PageReadout | undefined;
+}
+
+async function waitComplete(tabId: number, signal?: AbortSignal, ms = 30_000): Promise<chrome.tabs.Tab> {
+  const until = Date.now() + ms;
+  for (;;) {
+    signal?.throwIfAborted();
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.status === 'complete' || Date.now() > until) return tab;
+    await new Promise(r => setTimeout(r, 400));
+  }
+}
+
+/** Reads a results page, waiting a little for script-rendered sites to draw their cards. */
+async function readWhenReady(tabId: number, siteId: JobSiteId, signal?: AbortSignal): Promise<PageReadout> {
+  await waitComplete(tabId, signal);
+  let last: PageReadout | undefined;
+  for (let attempt = 0; attempt < 16; attempt++) {
+    signal?.throwIfAborted();
+    last = await readTab(tabId, siteId);
+    // Structured-data titles alone arrive before the site draws its cards; give the full cards a few seconds first.
+    if (last?.partial && attempt < 6) {
+      await new Promise(r => setTimeout(r, 750));
+      continue;
+    }
+    if (last && (last.cards.length || last.blocked || (last.signedOut && !last.pending && attempt > 3))) break;
+    if (last && !last.pending && attempt >= 8) break;
+    await new Promise(r => setTimeout(r, 750));
+  }
+  return last ?? { cards: [], signedIn: false, signedOut: false, blocked: false, pending: false };
+}
+
+/* ---------- session detection ---------- */
+
+const LOGIN_PATH = /\/(n?login|signin|sign-in|auth|account\/login|profile\/login|login_input)/i;
+
+async function cookieEvidence(site: JobSite): Promise<SessionState | undefined> {
+  if (!chrome.cookies?.getAll) return undefined; // optional permission not granted
+  const domain = new URL(site.homeUrl).hostname.replace(/^www\./, '');
+  const cookies = await chrome.cookies.getAll({ domain }).catch(() => undefined);
+  if (!cookies) return undefined;
+  // Only absence is conclusive: plenty of anonymous visitors carry cookies too.
+  return cookies.length === 0 ? 'signed-out' : undefined;
+}
+
+async function openTabEvidence(site: JobSite): Promise<SessionState | undefined> {
+  const tabs = await chrome.tabs.query({ url: site.origins }).catch(() => [] as chrome.tabs.Tab[]);
+  const workWindow = await read<number>('work-window').catch(() => undefined);
+  for (const tab of tabs) {
+    if (tab.id === undefined || tab.discarded || tab.status !== 'complete' || tab.windowId === workWindow) continue;
+    const r = await readTab(tab.id, site.id);
+    if (!r || r.blocked) continue;
+    if (r.signedIn) return 'signed-in';
+    if (r.signedOut) return 'signed-out';
+  }
+  return undefined;
+}
+
+async function accountPageEvidence(site: JobSite): Promise<SessionState | undefined> {
+  if (!site.accountUrl) return undefined;
+  try {
+    const res = await fetch(site.accountUrl, { credentials: 'include', redirect: 'follow', cache: 'no-store' });
+    const final = new URL(res.url || site.accountUrl);
+    if (LOGIN_PATH.test(final.pathname) || /[?&](next|continue|returnUrl|redirect)=/i.test(final.search)) return 'signed-out';
+    if (res.status === 401) return 'signed-out';
+    if (!res.ok) return undefined; // 403 bot walls and outages say nothing about the session
+    const html = (await res.text()).slice(0, 400_000);
+    if (/<input[^>]+type=["']?password/i.test(html)) return 'signed-out';
+    // Arriving at the account page is not proof by itself: some sites answer every visitor with the same app shell or
+    // a bot check and no redirect (Wellfound does, measured signed out). Only a sign-out control counts as signed in.
+    const stayed = final.pathname.replace(/\/+$/, '') === new URL(site.accountUrl).pathname.replace(/\/+$/, '');
+    return stayed && /log ?out|sign ?out/i.test(html) ? 'signed-in' : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function homePageEvidence(site: JobSite): Promise<SessionState | undefined> {
+  const release = await acquireWorkerSlot();
+  let tabId: number | undefined;
+  try {
+    tabId = await openWorkTab(site.homeUrl, 'linkedin', false);
+    const r = await readWhenReady(tabId, site.id);
+    if (r.blocked) return undefined;
+    if (r.signedIn) return 'signed-in';
+    if (r.signedOut) return 'signed-out';
+    return undefined;
+  } catch {
+    return undefined;
+  } finally {
+    if (tabId !== undefined) await closeWorkTab(tabId).catch(() => undefined);
+    release();
+  }
+}
+
+const checking = new Map<JobSiteId, Promise<JobSitesState>>();
+
+/** Works out whether the browser is signed in to `id`, records it, and returns the new state of every site. */
+export function checkSession(id: JobSiteId, { thorough = false } = {}): Promise<JobSitesState> {
+  const inFlight = checking.get(id);
+  if (inFlight) return inFlight;
+  const run = (async () => {
+    const site = jobSite(id)!;
+    if (!(await hasAccess(site))) return updateJobSite(id, s => ({ ...s, session: 'unknown', checkedAt: Date.now() }));
+    const before = (await readJobSites())[id];
+    const confirmed = before?.session === 'signed-in' && before.evidence === 'person';
+    await updateJobSite(id, s => ({ ...s, session: 'checking' }));
+    let session: SessionState | undefined;
+    let evidence: JobSiteState['evidence'];
+    const tries: [() => Promise<SessionState | undefined>, NonNullable<JobSiteState['evidence']>][] = [
+      [() => cookieEvidence(site), 'no-cookies'],
+      [() => openTabEvidence(site), 'open-tab'],
+      [() => accountPageEvidence(site), 'account-page'],
+      ...(thorough ? [[() => homePageEvidence(site), 'search-page'] as [() => Promise<SessionState | undefined>, 'search-page']] : []),
+    ];
+    for (const [probe, kind] of tries) {
+      session = await probe().catch(() => undefined);
+      if (session) {
+        evidence = kind;
+        break;
+      }
+    }
+    // A sign-in the person confirmed stands until a check finds real evidence either way; "could not tell" does not
+    // overturn it.
+    if (!session && confirmed) return updateJobSite(id, s => ({ ...s, session: 'signed-in', evidence: 'person', checkedAt: Date.now() }));
+    return updateJobSite(id, s => ({
+      ...s,
+      session: session ?? 'unknown',
+      checkedAt: Date.now(),
+      ...(evidence ? { evidence } : {}),
+    }));
+  })().finally(() => checking.delete(id));
+  checking.set(id, run);
+  return run;
+}
+
+/* ---------- messages from the onboarding screen and Settings ---------- */
+
+export type JobSitesRequest =
+  | { kind: 'jobSites'; action: 'list' }
+  | { kind: 'jobSites'; action: 'enable'; id: JobSiteId }
+  | { kind: 'jobSites'; action: 'disable'; id: JobSiteId }
+  | { kind: 'jobSites'; action: 'check'; id?: JobSiteId }
+  | { kind: 'jobSites'; action: 'openLogin'; id: JobSiteId }
+  | { kind: 'jobSites'; action: 'preview'; id: JobSiteId; term: string; location: string }
+  | { kind: 'jobSites'; action: 'confirm'; id: JobSiteId };
+
+export function registerJobSiteMessages(): void {
+  chrome.runtime.onMessage.addListener((input: unknown, sender, respond) => {
+    const m = input as Partial<JobSitesRequest> | null;
+    if (!m || typeof m !== 'object' || m.kind !== 'jobSites') return false;
+    if (!trustedExtension(sender, chrome.runtime.id)) return false;
+    void (async () => {
+      const id = 'id' in m ? m.id : undefined;
+      if (id !== undefined && !isJobSiteId(id)) throw new Error('Unknown job site.');
+      switch (m.action) {
+        case 'list':
+          return readJobSites();
+        case 'enable': {
+          // The permission prompt has to come from the page's click, so the screen asks and this only records it.
+          if (!(await hasAccess(jobSite(id!)!))) throw new Error(`Referral Scout was not given access to ${jobSite(id!)!.name}.`);
+          await updateJobSite(id!, s => ({ ...s, enabled: true }));
+          return checkSession(id!);
+        }
+        case 'confirm': {
+          // The person says this browser is signed in where the automatic checks could not tell. Taken at their word;
+          // the first search that meets a sign-in prompt on the site sets it back to signed out.
+          if (!(await hasAccess(jobSite(id!)!))) throw new Error(`Turn ${jobSite(id!)!.name} on first.`);
+          return updateJobSite(id!, s => ({ ...s, enabled: true, session: 'signed-in', evidence: 'person', checkedAt: Date.now() }));
+        }
+        case 'disable':
+          return updateJobSite(id!, s => ({ ...s, enabled: false }));
+        case 'check': {
+          const ids = id ? [id] : JOB_SITES.map(s => s.id);
+          const all = await readJobSites();
+          for (const one of ids) if (all[one]?.enabled) await checkSession(one, { thorough: !!id });
+          return readJobSites();
+        }
+        case 'preview': {
+          // "Try a search": one page of one term, so the person can see what this site will contribute.
+          const site = jobSite(id!)!;
+          if (!(await hasAccess(site))) throw new Error(`Turn ${site.name} on first.`);
+          const term = String((m as { term?: unknown }).term ?? '')
+            .slice(0, 80)
+            .trim();
+          const where = String((m as { location?: unknown }).location ?? '').slice(0, 80);
+          if (!term) throw new Error('Set a target role first.');
+          const cards = await jobSiteAdapter(site).search(
+            { terms: [term], location: where, limit: 6, maxPages: 1 },
+            new AbortController().signal,
+          );
+          return {
+            ...(await readJobSites()),
+            __preview: cards.map(c => ({ title: c.title, company: c.company, location: c.location ?? '', url: c.url })),
+          };
+        }
+        case 'openLogin': {
+          const site = jobSite(id!)!;
+          pendingSignIn.add(site.id);
+          await chrome.tabs.create({ url: site.loginUrl, active: true });
+          return readJobSites();
+        }
+        default:
+          throw new Error('Unknown request.');
+      }
+    })()
+      .then(data => respond({ ok: true, data }))
+      .catch((e: unknown) => respond({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    return true;
+  });
+}
+
+/* ---------- noticing a sign-in as it happens ---------- */
+
+/** Sites whose sign-in page the person opened from Referral Scout; their next finished page load is checked. */
+const pendingSignIn = new Set<JobSiteId>();
+const recheckTimers = new Map<JobSiteId, ReturnType<typeof setTimeout>>();
+
+export function registerJobSiteWatchers(): void {
+  chrome.tabs.onUpdated.addListener((_tabId, info, tab) => {
+    if (info.status !== 'complete' || !tab.url) return;
+    let host = '';
+    try {
+      host = new URL(tab.url).hostname;
+    } catch {
+      return;
+    }
+    const site = JOB_SITES.find(s => s.hosts.test(host));
+    if (!site) return;
+    void (async () => {
+      const state = (await readJobSites())[site.id];
+      // Only sites the person turned on are ever looked at; anything else is none of our business.
+      if (!state?.enabled) return;
+      if (state.session === 'signed-in' && !pendingSignIn.has(site.id)) return;
+      if (LOGIN_PATH.test(new URL(tab.url!).pathname)) return; // still on the sign-in form
+      clearTimeout(recheckTimers.get(site.id));
+      recheckTimers.set(
+        site.id,
+        setTimeout(() => {
+          recheckTimers.delete(site.id);
+          void checkSession(site.id).then(all => {
+            if (all[site.id]?.session === 'signed-in') pendingSignIn.delete(site.id);
+          });
+        }, 1200),
+      );
+    })();
+  });
+}
+
+/* ---------- searching ---------- */
+
+const toRaw = (site: JobSite, c: PageCard): RawJobCard => ({
+  ...(c.id ? { sourceJobId: `${site.id}:${c.id}` } : {}),
+  title: c.title,
+  company: c.company,
+  ...(c.location ? { location: c.location } : {}),
+  url: c.url,
+  ...(c.posted ? { postedText: c.posted } : {}),
+  ...(c.salary ? { compensationText: c.salary } : {}),
+  ...(c.snippet || c.experience ? { snippet: [c.experience, c.snippet].filter(Boolean).join(' · ') } : {}),
+  extra: { site: site.id, ...(c.experience ? { experience: c.experience } : {}) },
+});
+
+/**
+ * One adapter per enabled, signed-in site. It runs as a `tab` adapter, so the orchestrator queues it behind the
+ * same worker-tab ceiling the LinkedIn search and the ranking pass share.
+ */
+export function jobSiteAdapter(site: JobSite): SourceAdapter {
+  return {
+    id: site.id as SourceId,
+    name: site.name,
+    kind: 'tab',
+    tabCost: 1,
+    hosts: site.origins,
+    async search(query: SearchQuery, signal: AbortSignal) {
+      const cards: RawJobCard[] = [];
+      const seen = new Set<string>();
+      const release = await acquireWorkerSlot(signal);
+      let tabId: number | undefined;
+      let message = '';
+      try {
+        for (const term of query.terms.slice(0, 3)) {
+          for (let page = 0; page < Math.min(PAGES_PER_SITE[site.id], query.maxPages ?? 9); page++) {
+            signal.throwIfAborted();
+            const url = searchUrl(site.id, term, query.location, page);
+            if (tabId === undefined) tabId = await openWorkTab(url, 'linkedin', false);
+            else await chrome.tabs.update(tabId, { url });
+            const read = await readWhenReady(tabId, site.id, signal);
+            if (read.blocked) {
+              message = `${site.name} showed a security check instead of results. Open ${site.name} in a tab once, then search again.`;
+              if (!cards.length) throw new Error(message);
+              break;
+            }
+            if (read.signedOut && !read.signedIn) {
+              // The session ended since it was last checked. Record that, so the next search skips this site.
+              await updateJobSite(site.id, s => ({ ...s, session: 'signed-out', evidence: 'search-page', checkedAt: Date.now() }));
+              if (site.searchNeedsSignIn) throw new Error(`You are no longer signed in to ${site.name}.`);
+            }
+            let added = 0;
+            for (const c of read.cards) {
+              const key = c.id || c.url;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              cards.push(toRaw(site, c));
+              added++;
+            }
+            if (!added) break; // nothing deeper on this term
+            if (query.limit && cards.length >= query.limit) break;
+            // A person reading results pauses between pages; so does this.
+            await new Promise(r => setTimeout(r, 1200 + Math.random() * 1200));
+          }
+        }
+        await updateJobSite(site.id, s => ({
+          ...s,
+          lastSearch: { at: Date.now(), found: cards.length, outcome: 'ok', ...(message ? { message } : {}) },
+        }));
+        return query.limit ? cards.slice(0, query.limit) : cards;
+      } catch (e) {
+        if (!signal.aborted)
+          await updateJobSite(site.id, s => ({
+            ...s,
+            lastSearch: { at: Date.now(), found: 0, outcome: 'error', message: e instanceof Error ? e.message : String(e) },
+          })).catch(() => undefined);
+        throw e;
+      } finally {
+        if (tabId !== undefined) await closeWorkTab(tabId).catch(() => undefined);
+        release();
+      }
+    },
+    async readDetails() {
+      return {};
+    },
+    normalise(card, details, now) {
+      return toJob(site.id as SourceId, site.name, card, details, this.resolveApplyRoute(card, details), now);
+    },
+    async checkAvailability() {
+      return { state: 'unknown' as Availability, observedAt: Date.now() };
+    },
+    resolveApplyRoute(card) {
+      return { type: 'employer-site', url: card.url, effort: 'medium' };
+    },
+    async healthCheck(): Promise<Health> {
+      const state = (await readJobSites())[site.id];
+      const now = Date.now();
+      if (!state?.enabled) return { state: 'unavailable', message: `${site.name} is turned off.`, lastCheckedAt: now };
+      if (!(await hasAccess(site)))
+        return { state: 'needs-sign-in', message: `Referral Scout no longer has access to ${site.name}.`, lastCheckedAt: now };
+      if (state.session !== 'signed-in')
+        return { state: 'needs-sign-in', message: `Sign in to ${site.name} in this browser to include it.`, lastCheckedAt: now };
+      return { state: 'ready', message: `Searching ${site.name} in your own signed-in session.`, lastCheckedAt: now };
+    },
+  };
+}
+
+/** Adapters for every site that is turned on, still accessible and signed in. */
+export async function signedInSiteAdapters(): Promise<SourceAdapter[]> {
+  const state = await readJobSites();
+  const out: SourceAdapter[] = [];
+  for (const site of JOB_SITES) {
+    const s = state[site.id];
+    if (!s?.enabled || s.session !== 'signed-in') continue;
+    if (!(await hasAccess(site))) continue;
+    out.push(jobSiteAdapter(site));
+  }
+  return out;
+}
+
+/** True for a job page on one of the other sites, which the LinkedIn content script cannot read. */
+export const isJobSiteUrl = (url: string): JobSiteId | undefined => {
+  try {
+    const host = new URL(url).hostname;
+    return JOB_SITES.find(s => s.hosts.test(host))?.id;
+  } catch {
+    return undefined;
+  }
+};
+
+/** Reads one job description from a job site's page already loaded in `tabId`, for the ranking pass. */
+export async function readJobSiteDescription(tabId: number, signal: AbortSignal): Promise<{ text?: string; closed?: boolean }> {
+  await waitComplete(tabId, signal, 25_000);
+  await new Promise(r => setTimeout(r, 800)); // script-rendered descriptions draw just after load
+  const [res] = await chrome.scripting
+    .executeScript({ target: { tabId }, func: readJobDescription })
+    .catch(() => [] as chrome.scripting.InjectionResult<{ text: string; closed: boolean }>[]);
+  const r = res?.result as { text: string; closed: boolean } | undefined;
+  return r ? { text: r.text, ...(r.closed ? { closed: true } : {}) } : {};
+}

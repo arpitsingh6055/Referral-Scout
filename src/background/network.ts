@@ -69,6 +69,7 @@ import {
   sizeOf,
   strategiesFromReply,
   withRecruiters,
+  mergeFoundJob,
   type CompanyStrategy,
 } from '../shared/jobsearch';
 import { matchSpecializations, SPECIALIZATIONS } from '../shared/specializations';
@@ -84,6 +85,7 @@ import { rankBatchesFor, perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
 import { publishActiveMission } from '../shared/progress-store';
 import { hashText, registry, searchAll, type Health, type RawJobCard, type SourceRun } from '../connectors/job-sources';
+import { isJobSiteUrl, readJobSiteDescription, signedInSiteAdapters } from './job-sites';
 import { workerCeiling } from './memory-governor';
 import { loadSeenIndex, markPresented, markReposts, triageFound } from './job-memory';
 
@@ -799,11 +801,18 @@ const linkedinHealth = async (): Promise<Health> => ({
 });
 
 /** A card as the adapter returns it, back in the shape the existing ranking and shortlist pipeline expects. */
-const cardToFound = (card: RawJobCard, term: string, roles: string[], terms: string[]): FoundJob => {
+const cardToFound = (
+  card: RawJobCard,
+  term: string,
+  roles: string[],
+  terms: string[],
+  source: { id: string; name: string } = { id: 'linkedin', name: 'LinkedIn' },
+): FoundJob => {
   const promoted = card.extra?.promoted === 'true';
   const insight = card.snippet ?? '';
   return {
-    id: card.sourceJobId ?? hashText(card.url),
+    id: card.sourceJobId ?? (source.id === 'linkedin' ? hashText(card.url) : `${source.id}:${hashText(card.url)}`),
+    ...(source.id === 'linkedin' ? {} : { source: source.id, sourceName: source.name }),
     url: card.url,
     title: card.title,
     company: card.company,
@@ -992,9 +1001,15 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
           await readPagesInParallel(
             toFetch.map(job => job.url),
             async (tab, url) =>
-              (await networkCommand(tab, { action: 'jobText', url }, signal)) as { text?: string; closed?: boolean } | undefined,
+              isJobSiteUrl(url)
+                ? await readJobSiteDescription(tab, signal)
+                : ((await networkCommand(tab, { action: 'jobText', url }, signal)) as { text?: string; closed?: boolean } | undefined),
             signal,
             {
+              // Pages on other job sites have no content script to wait for; they only need to finish loading.
+              ready: async (tab, url, sig) => {
+                if (!isJobSiteUrl(url)) return readyNetworkTab(tab, sig);
+              },
               shouldStop: stopRequested,
               onDone: async (url, res) => {
                 const job = byUrl.get(url)!;
@@ -1018,7 +1033,10 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
            * when the description block lost its stable key: every page came back empty, every one was retried,
            * and a batch spent about four silent minutes to end up ranking on titles alone.
            */
-          const retries = toFetch.filter(job => attempted.has(job.id) && !descriptions[job.id] && !closedIds.has(job.id));
+          // Only LinkedIn pages are retried: the retry reuses the LinkedIn work tab, and other sites render normally.
+          const retries = toFetch.filter(
+            job => attempted.has(job.id) && !descriptions[job.id] && !closedIds.has(job.id) && !isJobSiteUrl(job.url),
+          );
           let emptyRun = 0;
           for (const [i, job] of retries.entries()) {
             if (await stopRequested()) break;
@@ -1166,7 +1184,11 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
     return;
   }
   const pages = pagesPerTerm(s);
-  await note(s, `Searching LinkedIn jobs for “${term}” (${search.cursor + 1} of ${s.plan.terms.length})…`);
+  // Other job sites the person turned on and is signed in to search the same term in the same tick, queued behind
+  // the shared tab ceiling. Sites that are off, signed out or no longer accessible are simply not in this list.
+  const others = await signedInSiteAdapters().catch(() => []);
+  const where = others.length ? `LinkedIn and ${listNames(others.map(a => a.name))}` : 'LinkedIn jobs';
+  await note(s, `Searching ${where} for “${term}” (${search.cursor + 1} of ${s.plan.terms.length})…`);
   /*
    * One term per engine tick, through the adapter registry.
    *
@@ -1204,7 +1226,8 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       row => scoreJob(row, roles, s.plan!.terms),
     ),
     linkedinHealth,
-    enabled: ['linkedin'],
+    others,
+    enabled: ['linkedin', ...others.map(a => a.id)],
   });
   // Tab sources queue behind the live worker ceiling, which is recomputed from free memory. One source today, but
   // the limit is what makes adding a second one safe rather than a cause of tab thrashing.
@@ -1230,27 +1253,48 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
   }
   const cards = linkedin?.cards ?? [];
   const failure = linkedin && linkedin.outcome !== 'ok' ? linkedin : undefined;
+  const otherRuns = runs.filter(r => r.source !== 'linkedin');
+  const nameOf = new Map(others.map(a => [a.id as string, a.name]));
   await updateNetwork(c => {
     const j = c.jobSearch;
     if (!j || j.status !== 'finding') return c;
     const terms = c.plan?.terms ?? [];
-    let added = 0;
+    let added = 0,
+      merged = 0,
+      read = cards.length;
     for (const card of cards) {
-      const found = cardToFound(card, term, roles, terms);
-      if (j.found.some(f => f.id === found.id)) continue;
-      j.found.push(found);
-      added++;
+      const outcome = mergeFoundJob(j.found, cardToFound(card, term, roles, terms));
+      if (outcome === 'added') added++;
+      else if (outcome === 'merged') merged++;
+    }
+    // LinkedIn first, so that a vacancy on both keeps the LinkedIn copy the referral pipeline can start from.
+    const perSite: string[] = [];
+    for (const run of otherRuns) {
+      const name = nameOf.get(run.source) ?? run.source;
+      read += run.cards.length;
+      let siteAdded = 0;
+      for (const card of run.cards) {
+        const outcome = mergeFoundJob(j.found, cardToFound(card, term, roles, terms, { id: run.source, name }));
+        if (outcome === 'added') siteAdded++;
+        else if (outcome === 'merged') merged++;
+      }
+      added += siteAdded;
+      perSite.push(run.outcome === 'ok' ? `${name} ${run.cards.length}` : `${name} unavailable`);
     }
     j.cursor++;
     j.harvested = (j.harvested ?? 0) + (spendable - harvest.left);
+    const sites = perSite.length ? ` (LinkedIn ${cards.length}, ${perSite.join(', ')})` : '';
+    const mergedNote = merged ? `, ${merged} also listed on another site` : '';
     // An empty result and a broken source read the same in a count, so the failure is named rather than implied.
     c.status = failure
-      ? `“${term}” could not be read: ${failure.health.message} Moving on to the next title.`
-      : `“${term}”: ${cards.length} ${cards.length === 1 ? 'listing' : 'listings'} read` +
-        `${added === cards.length ? '' : `, ${added} new`}.`;
+      ? `“${term}” could not be read on LinkedIn: ${failure.health.message}${perSite.length ? ` Other sites: ${perSite.join(', ')}.` : ''} Moving on to the next title.`
+      : `“${term}”: ${read} ${read === 1 ? 'listing' : 'listings'} read${sites}` +
+        `${added === read ? '' : `, ${added} new`}${mergedNote}.`;
     return c;
   });
 }
+const listNames = (names: string[]): string =>
+  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 /** One ChatGPT prompt for every company still waiting for a plan: who is worth asking for a referral at each. */
 async function planCompanies(s: NetworkState, jobs: ReferralJob[], signal: AbortSignal): Promise<void> {
   const roles = s.settings?.roles?.length ? s.settings.roles : [s.target];

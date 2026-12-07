@@ -138,8 +138,14 @@ function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<stri
         job.signals?.viewed && !job.signals.applied ? pill('Seen', 'grey') : null,
         job.networkHint ? text('span', 'cell-muted', job.networkHint) : null,
       ]),
+      job.alsoOn?.length
+        ? div('inline also-on', [
+            text('span', 'cell-muted', 'Also on'),
+            ...job.alsoOn.map(a => externalLink(a.name, a.url, 'also-on-link')),
+          ])
+        : null,
     ]),
-    div('col-hide', [pill(job.source.replace(/ Jobs$/, ''), 'grey')]),
+    div('col-hide', [pill(job.source.replace(/ Jobs$/, ''), /^LinkedIn/.test(job.source) ? 'grey' : 'blue')]),
     div('', [
       pill(
         job.tier === 'blocked' ? 'Not eligible' : !job.fitAssessed && job.fit === 0 ? 'Unscored' : `Fit ${job.fit}`,

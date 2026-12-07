@@ -352,16 +352,22 @@ async function look(): Promise<void> {
   }
   paint();
 }
-const installed = globalThis as typeof globalThis & { __referralScoutRemember?: boolean };
-if (!installed.__referralScoutRemember && location.hostname.endsWith('linkedin.com') && window.top === window) {
-  installed.__referralScoutRemember = true;
-  parents()[0]?.append(host);
-  console.info('[Referral Scout] Remember button is active on this tab.');
-  // A once-a-second DOM scan that outlives every campaign is a poor trade on a tab the person keeps open all day:
-  // it stops when the tab goes away, and does nothing while the tab is in the background.
-  const beat = setInterval(() => {
-    if (!document.hidden) void look();
-  }, 1000);
-  addEventListener('pagehide', () => clearInterval(beat));
-  void look();
+/**
+ * Installs the Remember / referral buttons on this LinkedIn tab. Called by the content runtime only once first-run
+ * setup is finished; until then the tab shows a single "Finish setup" entry instead (see setup-entry.ts).
+ */
+export function startRememberControls(): void {
+  const installed = globalThis as typeof globalThis & { __referralScoutRemember?: boolean };
+  if (!installed.__referralScoutRemember && location.hostname.endsWith('linkedin.com') && window.top === window) {
+    installed.__referralScoutRemember = true;
+    parents()[0]?.append(host);
+    console.info('[Referral Scout] Remember button is active on this tab.');
+    // A once-a-second DOM scan that outlives every campaign is a poor trade on a tab the person keeps open all day:
+    // it stops when the tab goes away, and does nothing while the tab is in the background.
+    const beat = setInterval(() => {
+      if (!document.hidden) void look();
+    }, 1000);
+    addEventListener('pagehide', () => clearInterval(beat));
+    void look();
+  }
 }

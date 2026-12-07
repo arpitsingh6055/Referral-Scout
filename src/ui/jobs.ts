@@ -402,6 +402,9 @@ export function jobChooser(search: JobSearch): HTMLElement {
     if (job.seen === 'possible-duplicate')
       text.append(node('span', `${seenLabels['possible-duplicate']} — check it is not one you have already seen`, 'badge review'));
     if (job.insight) text.append(node('span', job.insight, 'badge connected'));
+    // Where it came from, when that is not LinkedIn, and every other board the same vacancy turned up on.
+    if (job.source && job.source !== 'linkedin') text.append(node('span', `via ${job.sourceName ?? job.source}`, 'badge'));
+    if (job.alsoOn?.length) text.append(node('span', `Also on ${job.alsoOn.map(a => a.name).join(', ')}`, 'muted small'));
     if (job.promoted) text.append(node('span', 'Promoted by the employer', 'badge'));
     row.append(box, text, link('View job ↗', job.url, 'job-open'));
     list.append(row);

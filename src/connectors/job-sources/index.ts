@@ -276,16 +276,20 @@ export const userUrlAdapter = (): SourceAdapter => ({
 export interface RegistryOptions {
   collectLinkedin: (url: string, query: SearchQuery, signal: AbortSignal) => Promise<RawJobCard[]>;
   linkedinHealth: () => Promise<Health>;
+  /**
+   * Live adapters for other job sites, built by the background from the sites the person turned on and is signed
+   * in to. Each replaces that site's placeholder; sites not passed keep reporting `not-implemented` honestly.
+   */
+  others?: SourceAdapter[];
   enabled?: SourceId[];
 }
 
 export function registry(options: RegistryOptions): SourceAdapter[] {
+  const live = new Map((options.others ?? []).map(a => [a.id, a]));
   const all: SourceAdapter[] = [
     linkedinAdapter(options.collectLinkedin, options.linkedinHealth),
-    internshalaAdapter(),
-    naukriAdapter(),
-    instahyreAdapter(),
-    wellfoundAdapter(),
+    ...(options.others ?? []),
+    ...[internshalaAdapter(), naukriAdapter(), instahyreAdapter(), wellfoundAdapter()].filter(a => !live.has(a.id)),
     userUrlAdapter(),
   ];
   return options.enabled ? all.filter(a => options.enabled!.includes(a.id)) : all;

@@ -12,7 +12,8 @@
 
 import type { ApplyType, Availability, Compensation, EmploymentType, Job, Seniority, WorkMode } from '../../shared/domain/job';
 
-export type SourceId = 'linkedin' | 'internshala' | 'naukri' | 'instahyre' | 'wellfound' | 'user-url';
+export type SourceId =
+  'linkedin' | 'internshala' | 'naukri' | 'instahyre' | 'wellfound' | 'foundit' | 'indeed' | 'cutshort' | 'glassdoor' | 'user-url';
 
 export interface SearchQuery {
   terms: string[];

@@ -538,6 +538,11 @@ export async function readPagesInParallel<T>(
     staggerMs?: number;
     shouldStop?: () => Promise<boolean>;
     onDone?: (url: string, result: T | undefined) => Promise<unknown> | void;
+    /**
+     * How to tell a loaded page is ready to read. Defaults to the LinkedIn check, which also makes sure the content
+     * script is answering; pages on other job sites have no content script and only need to finish loading.
+     */
+    ready?: (tabId: number, url: string, signal: AbortSignal) => Promise<void>;
   } = {},
 ): Promise<Map<string, T | undefined>> {
   const results = new Map<string, T | undefined>();
@@ -581,7 +586,7 @@ export async function readPagesInParallel<T>(
             tabId = await openTab(url);
             opened.push(tabId);
           } else await chrome.tabs.update(tabId, { url });
-          await readyNetworkTab(tabId, signal);
+          await (options.ready ? options.ready(tabId, url, signal) : readyNetworkTab(tabId, signal));
           result = await readPage(tabId, url);
         } catch (error) {
           if (signal.aborted) throw error;

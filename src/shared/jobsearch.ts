@@ -67,6 +67,15 @@ export interface FoundJob {
    * from a duplicate, and hiding it would cost a job the person would have applied for.
    */
   seen?: SeenVerdict | undefined;
+  /** Which board this listing came from ('linkedin', 'naukri', …). Absent on jobs found before other sites existed. */
+  source?: string | undefined;
+  /** The board's display name, for the "via Naukri" badge. */
+  sourceName?: string | undefined;
+  /**
+   * The same vacancy found on other boards. Kept rather than dropped so the person can still open the listing they
+   * prefer, and so the cross-board merge is visible instead of looking like missing results.
+   */
+  alsoOn?: { source: string; name: string; url: string }[] | undefined;
 }
 export interface JobSearch {
   status: 'finding' | 'choosing' | 'working';
@@ -656,4 +665,79 @@ export function rankFromReply(
     rank.set(r.id, { fit, basis: r.basis, quals, why: r.why.trim() });
   }
   return { remove, rank };
+}
+
+/* ---------- merging results from several boards ---------- */
+
+const CITY_ALIASES: Record<string, string> = { bengaluru: 'bangalore', gurugram: 'gurgaon', 'new delhi': 'delhi', bombay: 'mumbai' };
+
+/** First place name of a location, lower-cased and de-aliased: "Bengaluru, Karnataka" and "Bangalore" agree. */
+export const cityKey = (location: string): string => {
+  const first = (location || '')
+    .split(/[,(·•|/]/)[0]!
+    .toLowerCase()
+    .replace(/\b(hybrid|remote|on-?site|in office)\b/g, '')
+    .trim();
+  return CITY_ALIASES[first] ?? first;
+};
+
+/** Title words that vary between boards for the same vacancy and say nothing about which vacancy it is. */
+const boardTitleKey = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/\(.*?\)|\[.*?\]/g, ' ')
+    .replace(/\b(urgent(ly)?|hiring|immediate joiner|wfh|remote|hybrid|full[- ]?time|job|opening|for)\b/g, ' ')
+    .replace(/\bsr\b\.?/g, 'senior')
+    .replace(/\bjr\b\.?/g, 'junior')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+/**
+ * The identity two boards agree on for one vacancy: employer, role and city. Board ids are useless across boards,
+ * and URLs differ by design. City is part of it because one employer hiring the same title in two cities is two
+ * vacancies; an empty city on either side matches any city, because many boards omit it on the card.
+ */
+export const crossBoardKey = (job: Pick<FoundJob, 'company' | 'title'>): string =>
+  `${normalizeCompany(job.company)}|${boardTitleKey(job.title)}`;
+
+/**
+ * Adds one found job to the pool, merging it into an existing listing of the same vacancy from another board.
+ *
+ * LinkedIn's copy wins when both exist, because the referral pipeline downstream (company page, people at the
+ * company, suggested contacts) can only start from a LinkedIn job page. Otherwise the copy found first is kept. The
+ * loser is never thrown away: its address goes into `alsoOn`, so the person can still open it.
+ */
+export function mergeFoundJob(pool: FoundJob[], job: FoundJob): 'added' | 'merged' | 'duplicate' {
+  if (pool.some(f => f.id === job.id || f.url === job.url)) return 'duplicate';
+  const key = crossBoardKey(job);
+  const city = cityKey(job.location);
+  const at = key.startsWith('|')
+    ? -1
+    : pool.findIndex(f => {
+        if (crossBoardKey(f) !== key) return false;
+        const other = cityKey(f.location);
+        return !city || !other || city === other;
+      });
+  if (at < 0) {
+    pool.push(job);
+    return 'added';
+  }
+  const held = pool[at]!;
+  const heldSource = held.source ?? 'linkedin';
+  const newSource = job.source ?? 'linkedin';
+  if (heldSource === newSource) return 'duplicate';
+  const winner = newSource === 'linkedin' && heldSource !== 'linkedin' ? job : held;
+  const loser = winner === job ? held : job;
+  const alsoOn = [...(winner.alsoOn ?? []), ...(loser.alsoOn ?? [])];
+  const loserSource = loser.source ?? 'linkedin';
+  if (!alsoOn.some(a => a.url === loser.url))
+    alsoOn.push({ source: loserSource, name: loser.sourceName ?? (loserSource === 'linkedin' ? 'LinkedIn' : loserSource), url: loser.url });
+  pool[at] = {
+    ...winner,
+    alsoOn: alsoOn.filter(a => a.url !== winner.url),
+    // Keep whichever copy knew more about when it was posted.
+    ...(winner.postedAt || loser.postedAt ? { postedAt: winner.postedAt ?? loser.postedAt } : {}),
+    score: Math.max(winner.score, loser.score),
+  };
+  return 'merged';
 }

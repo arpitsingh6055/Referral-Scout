@@ -95,7 +95,7 @@ describe('reply copilot live overlay detection', () => {
     outerShadow.append(innerHost);
     document.body.append(el('main', {}, [el('h1', {}, ['Jim Kim'])]), outerHost);
 
-    await import('../src/content/reply');
+    (await import('../src/content/reply')).startReplyCopilot();
     await vi.advanceTimersByTimeAsync(50);
 
     expect(document.querySelector('referral-scout-reply')).toBeTruthy();
@@ -125,7 +125,7 @@ describe('reply copilot live overlay detection', () => {
     );
     frameDoc.title = 'New message';
 
-    await import('../src/content/reply');
+    (await import('../src/content/reply')).startReplyCopilot();
     await vi.advanceTimersByTimeAsync(50);
 
     expect(sendMessageMock).toHaveBeenCalledWith(
@@ -155,7 +155,7 @@ describe('reply copilot live overlay detection', () => {
       ]),
     );
 
-    await import('../src/content/reply');
+    (await import('../src/content/reply')).startReplyCopilot();
     await vi.advanceTimersByTimeAsync(50);
     expect(sendMessageMock).toHaveBeenCalledTimes(1);
 
@@ -182,7 +182,7 @@ describe('reply copilot live overlay detection', () => {
       ]),
     );
 
-    await import('../src/content/reply');
+    (await import('../src/content/reply')).startReplyCopilot();
     await vi.advanceTimersByTimeAsync(50);
 
     expect(sendMessageMock).toHaveBeenCalledWith({

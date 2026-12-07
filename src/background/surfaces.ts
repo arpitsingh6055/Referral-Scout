@@ -7,6 +7,8 @@
  * background storage, and the user can change the toolbar default at any time.
  */
 
+import { refreshSetupStatus } from './setup-status';
+import type { SetupStatus } from '../shared/setup-status';
 import { publishActiveMission, publishProgressTask, readActiveMission, type MissionSurface } from '../shared/progress-store';
 import { applyControl } from '../shared/domain/campaign';
 import { activeCampaign, changeCampaign } from '../shared/persistence/campaign-store';
@@ -345,6 +347,7 @@ export const HUD_ACTIONS = {
   TOGGLE_ENGINE: 'HUD_ACTION_TOGGLE_ENGINE',
   OPEN_WORKBENCH: 'HUD_ACTION_OPEN_WORKBENCH',
   OPEN_SIDEPANEL: 'HUD_ACTION_OPEN_SIDEPANEL',
+  SETUP_STATUS: 'HUD_ACTION_SETUP_STATUS',
 } as const;
 
 export type HudActionType = (typeof HUD_ACTIONS)[keyof typeof HUD_ACTIONS];
@@ -358,8 +361,20 @@ const HUD_ACTION_SET = new Set<string>(Object.values(HUD_ACTIONS));
 export async function handleHudAction(
   input: { type: HudActionType; route?: string; url?: string },
   senderTabId?: number,
-): Promise<{ ok: boolean; active?: boolean; opened?: boolean; needsToolbarClick?: boolean; message?: string; error?: string }> {
+): Promise<{
+  ok: boolean;
+  active?: boolean;
+  opened?: boolean;
+  needsToolbarClick?: boolean;
+  message?: string;
+  error?: string;
+  setup?: SetupStatus;
+}> {
   switch (input.type) {
+    case HUD_ACTIONS.SETUP_STATUS: {
+      // A LinkedIn tab that found no mirror asks for it; answering also writes the mirror for every other tab.
+      return { ok: true, setup: await refreshSetupStatus() };
+    }
     case HUD_ACTIONS.SCAN_JOBS: {
       const current = await getNetwork();
       if (!current.profile) {

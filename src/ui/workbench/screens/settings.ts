@@ -1,7 +1,8 @@
 /** Settings — connections, launch behaviour, privacy and recoverable data controls. */
 import { exportData, sendGmail, testChatGpt } from '../api';
 import { describeTier, snapshot } from '../../../background/memory-governor';
-import { ago, button, card, confirmModal, div, errorStateWithRetry, field, input, metric, pill, setFieldError, text } from '../dom';
+import { ago, button, card, confirmModal, div, errorStateWithRetry, field, icon, input, metric, pill, setFieldError, text } from '../dom';
+import { jobSitesPanel } from '../components/job-sites-panel';
 import type { Ctx } from '../shell';
 import { type AiTier, TIERS } from '../../../shared/ai-budget';
 
@@ -447,25 +448,12 @@ export function settings(ctx: Ctx): HTMLElement {
   );
 
   /* sources */
-  const manualBoards = document.createElement('details');
-  manualBoards.className = 'advanced-settings';
-  const manualSummary = document.createElement('summary');
-  manualSummary.textContent = 'Other job boards (manual paste only — Internshala, Naukri, Instahyre, Wellfound)';
-  manualBoards.append(
-    manualSummary,
-    div(
-      'stack',
-      ['Internshala', 'Naukri', 'Instahyre', 'Wellfound'].map(name =>
-        div('rule-row', [
-          div('', [
-            text('div', 'rule-name', name),
-            text('div', 'rule-note', 'Open a job from this site and fill it with Referral Scout; automatic discovery is not connected.'),
-          ]),
-          pill('Manual paste', 'grey'),
-        ]),
-      ),
-    ),
-  );
+  const sitesPanel = jobSitesPanel({
+    onChange: () => void ctx.refresh(),
+    ...(ctx.view.campaign?.targetRoles[0]
+      ? { sample: { term: ctx.view.campaign.targetRoles[0], location: ctx.view.campaign.location ?? '' } }
+      : {}),
+  });
   page.append(
     card('Job sources', {
       sub: 'A source that fails is reported and skipped; it never stops the others.',
@@ -484,7 +472,16 @@ export function settings(ctx: Ctx): HTMLElement {
           ]),
           pill('Available', 'green'),
         ]),
-        manualBoards,
+        text('h3', 'settings-subhead', 'Other job sites'),
+        div('note note-violet site-promise', [
+          icon('lock', 16),
+          text(
+            'p',
+            '',
+            'Turn on a site and sign in on it in this browser as you normally do. Referral Scout never sees your password; it searches the sites that are signed in alongside LinkedIn and merges duplicates. Internshala is not searched: open one of its jobs and paste it in instead.',
+          ),
+        ]),
+        sitesPanel,
       ],
     }),
   );

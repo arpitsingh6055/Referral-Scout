@@ -35,11 +35,17 @@ import { parseEmploymentType, parseSeniority, parseWorkMode, hashText } from '..
 function toJob(found: FoundJob, now: number, profileVersion: number): Job {
   const url = found.url;
   return {
-    id: `job:linkedin:${found.id || hashText(url)}`,
+    // LinkedIn ids keep their historical shape so saved judgements still line up; other boards' ids already carry
+    // the board's name ("naukri:…").
+    id:
+      found.source && found.source !== 'linkedin'
+        ? `job:${found.id || `${found.source}:${hashText(url)}`}`
+        : `job:linkedin:${found.id || hashText(url)}`,
     sourceId: found.id || hashText(url),
-    sourceName: 'LinkedIn Jobs',
+    sourceName: found.source && found.source !== 'linkedin' ? (found.sourceName ?? found.source) : 'LinkedIn Jobs',
     canonicalUrl: url,
-    alternateUrls: [],
+    // The same vacancy seen on other boards: kept so the Jobs screen can say "also on Naukri" and link to it.
+    alternateUrls: (found.alsoOn ?? []).map(a => a.url).filter(u => u && u !== url),
     duplicateGroupId: dedupeKey({ company: found.company, title: found.title, location: found.location, canonicalUrl: url }),
     companyName: found.company,
     title: found.title,
