@@ -178,8 +178,11 @@ export function checkSession(id: JobSiteId, { thorough = false } = {}): Promise<
     const tries: [() => Promise<SessionState | undefined>, NonNullable<JobSiteState['evidence']>][] = [
       [() => cookieEvidence(site), 'no-cookies'],
       [() => openTabEvidence(site), 'open-tab'],
-      [() => accountPageEvidence(site), 'account-page'],
+      // On "Check again", a real tab reads the site as the person sees it, before the background fetch: that fetch can
+      // be bounced to the sign-in page even when the person is signed in (seen on Naukri, Dec 2026), because the site
+      // treats a request from the extension differently from its own page.
       ...(thorough ? [[() => homePageEvidence(site), 'search-page'] as [() => Promise<SessionState | undefined>, 'search-page']] : []),
+      [() => accountPageEvidence(site), 'account-page'],
     ];
     for (const [probe, kind] of tries) {
       session = await probe().catch(() => undefined);
