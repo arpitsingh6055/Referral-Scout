@@ -1,5 +1,6 @@
 /** Jobs and Saved screens: the company shortlist, one card per job, and remembered people and jobs. */
 import { board, outcomeLabels, wasAsked } from './pipeline';
+import { nextStep } from './next-step';
 import {
   type NetworkState,
   type NetworkContact,
@@ -534,6 +535,20 @@ export function buildReferrals(s: NetworkState): HTMLElement {
     panel.append(e);
     return panel;
   }
+  // The whole funnel in one line, so progress is visible without opening every company.
+  if (jobs.length) {
+    const tied = s.contacts.filter(p => !!p.referralJob),
+      invited = tied.filter(p => !!p.requestedAt || ['pending', 'connected', 'messaged'].includes(p.state)).length,
+      waitingOnYou = tied.filter(p => p.state === 'review' && !p.approved).length,
+      applied = jobs.filter(j => !!j.applied).length;
+    panel.append(
+      node(
+        'p',
+        `${jobs.length} ${jobs.length === 1 ? 'company' : 'companies'} · ${tied.length} people found · ${invited} invited · ${applied} applied${waitingOnYou ? ` · ${waitingOnYou} waiting for your approval` : ''}`,
+        'callout',
+      ),
+    );
+  }
   for (const job of jobs) {
     // One person is tied to one job; for a second job at the same company they are still shown, so nobody looks missing.
     const sameCompany = new Set(jobs.filter(j => j.company.toLowerCase() === job.company.toLowerCase()).map(j => j.url));
@@ -570,7 +585,7 @@ export function buildReferrals(s: NetworkState): HTMLElement {
       );
     const first = people.filter(p => p.degree === 1).length;
     if (people.length) meta.append(node('span', `${first} you know · ${people.length - first} to invite`, 'chip'));
-    body.append(meta);
+    body.append(meta, node('p', nextStep(job, people, applyStatus.stage), 'next-step'));
     if (job.sizeText)
       meta.append(
         node(

@@ -1602,3 +1602,12 @@ it('side panel HUD shows a waiting choice as a count, never as a made-up percent
   expect(host.querySelector('.sp-hud-bar')).toBeNull();
   expect(host.textContent).not.toMatch(/%/);
 });
+
+it('each Referrals card names one next step', async () => {
+  const { nextStep } = await import('../src/ui/next-step');
+  expect(nextStep({}, [{ state: 'review' }], '')).toMatch(/approve 1 note/);
+  expect(nextStep({}, [], '')).toMatch(/being found/);
+  expect(nextStep({ finishedAt: 1 }, [{ state: 'connected' }], '')).toMatch(/Apply now/);
+  expect(nextStep({ finishedAt: 1 }, [{ state: 'pending' }], 'applied')).toBe('Waiting for 1 person to accept.');
+  expect(nextStep({ finishedAt: 1 }, [], '')).toMatch(/apply directly/);
+});

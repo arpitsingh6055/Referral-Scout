@@ -2739,3 +2739,14 @@ body.rs-apply-active .rs-campaign-host {
 .queue-bar p {
   margin: 4px 0 10px;
 }
+
+/* The single next move on a Referrals card */
+.next-step {
+  margin: 8px 0 4px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--primary);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  font-size: 13px;
+  font-weight: 600;
+}
