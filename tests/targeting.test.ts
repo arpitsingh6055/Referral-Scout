@@ -163,7 +163,8 @@ describe('notes and pacing rules', () => {
   it('fills the invitation template and never exceeds LinkedIn’s 200 characters', () => {
     const note = renderNote(settings, 'Product Management internship', { name: 'Priya Sharma', companyName: 'Acme' }, 'Arpit Singh');
     expect(note).toContain('Hi Priya');
-    expect(note).toContain('Arpit');
+    // LinkedIn shows the sender's name beside the invitation: the note never spends words on "I'm Arpit".
+    expect(note).not.toContain('Arpit');
     expect(note).toContain('at Acme');
     expect(note.length).toBeLessThanOrEqual(200);
     expect(renderNote(settings, 'x'.repeat(400), { name: 'Priya', companyName: 'Acme' }, 'A').length).toBeLessThanOrEqual(200);
@@ -262,20 +263,26 @@ describe('the closing line of the first note fits who is being contacted', () =>
       { name: 'Akash Ganguly', companyName: 'TCS', category: 'recruiter' },
       'Arpit Singh',
     );
-    expect(note).toBe(
-      'Hi Akash, I’m Arpit, exploring Product Management internship opportunities. Would love to connect in case there are relevant openings at TCS.',
-    );
-    expect(renderNote(settings, 'Product Management internship', { name: 'Aashish G', category: 'recruiter' }, 'Arpit Singh')).toMatch(
-      /in case you’re hiring for relevant roles\.$/,
+    expect(note).toBe('Hi Akash, I’m looking for a Product Management internship. Would love to connect in case anything opens up at TCS.');
+    expect(renderNote(settings, 'Product Management internship', { name: 'Aashish G', category: 'recruiter' }, 'Arpit Singh')).toBe(
+      'Hi Aashish, I’m looking for a Product Management internship. Would love to connect.',
     );
   });
-  it('asks a team leader about their team and a founder about what they are building', () => {
-    expect(renderNote(settings, 'Product Management', { name: 'Riya S', companyName: 'Acme', category: 'leader' }, 'Arpit')).toMatch(
-      /learn about your team’s work at Acme\.$/,
+  it('keeps the note to a leader or founder to one plain line, without a vague "learn about your work"', () => {
+    expect(renderNote(settings, 'Product Management', { name: 'Riya S', companyName: 'Acme', category: 'leader' }, 'Arpit')).toBe(
+      'Hi Riya, I’m looking for Product Management roles. Would love to connect.',
     );
-    expect(renderNote(settings, 'Product Management', { name: 'Dev K', companyName: 'Acme', category: 'founder' }, 'Arpit')).toMatch(
-      /learn about what you’re building at Acme\.$/,
+    expect(renderNote(settings, 'Product Management', { name: 'Dev K', companyName: 'Acme', category: 'founder' }, 'Arpit')).not.toMatch(
+      /learn about/,
     );
+  });
+  it('rewords a note template a person never changed, and leaves one they wrote alone', () => {
+    const legacy = 'Hi {firstName}, I’m {myFirstName}, exploring {target} opportunities. {ask}';
+    expect(renderNote({ noteTemplate: legacy }, 'Product Management internship', { name: 'Neha K', category: 'recruiter' }, 'Arpit')).toBe(
+      'Hi Neha, I’m looking for a Product Management internship. Would love to connect.',
+    );
+    const own = 'Hey {firstName}, {myFirstName} here. Keen on {target}.';
+    expect(renderNote({ noteTemplate: own }, 'PM', { name: 'Neha K' }, 'Arpit Singh')).toBe('Hey Neha, Arpit here. Keen on PM.');
   });
   it('stays within LinkedIn’s 200 characters for a long company name', () => {
     expect(
@@ -325,27 +332,26 @@ describe('referrals for one job', () => {
   it('writes about the job, fits the invitation in 200 characters, and puts the job link in the message', () => {
     const headline = 'PGDM @ IMT Ghaziabad | Ex-Accenture';
     const note = fitNote(referralNote(job, { name: 'Asha Rao', category: 'recruiter' }, 'Arpit Singh', 200, headline));
-    expect(note).toBe(
-      "Hi Asha, I'm applying for the Software Engineer role at Barclays. Background: PGDM at IMT Ghaziabad, ex-Accenture. Would be great to connect.",
-    );
+    // One plain sentence: LinkedIn already shows the sender's headline beside the invitation.
+    expect(note).toBe("Hi Asha, I'm applying for the Software Engineer role at Barclays. Would be great to connect.");
     expect(note.length).toBeLessThanOrEqual(200);
     // LinkedIn already shows the sender's name, so the note never spends characters on "I'm Arpit".
     expect(note).not.toMatch(/I'm Arpit|I’m Arpit/);
     expect(referralAsk(job, { name: 'Dev K', category: 'employee' }, 'Arpit Singh', false, headline)).toBe(
-      "Hi Dev, I'm applying for the Software Engineer role at Barclays. Quick background: PGDM at IMT Ghaziabad, ex-Accenture. Would you be open to referring me, or pointing me to whoever's hiring? I can send my CV and a short summary you can forward.\nhttps://www.linkedin.com/jobs/view/123/",
+      "Hi Dev, I'm applying for the Software Engineer role at Barclays. Would you be open to referring me, or pointing me to whoever’s hiring? Happy to send my CV.\nhttps://www.linkedin.com/jobs/view/123/",
     );
     expect(referralAsk(job, { name: 'Dev K', category: 'recruiter' }, 'Arpit', true)).toMatch(
-      /^Thanks for connecting, Dev\..*best way to be considered/,
+      /^Thanks for connecting, Dev!.*best way to be considered/,
     );
   });
 
-  it('sheds the background line before the ask when the note is over the limit', () => {
+  it('names a long job the everyday way and stays inside the limit, with no credentials line', () => {
     const long = { ...job, title: 'Senior Software Development Engineer, Payments Platform Infrastructure' };
     const headline = 'MBA at Indian Institute of Management Ahmedabad | Ex-Goldman Sachs | Ex-McKinsey';
     const note = referralNote(long, { name: 'Asha Rao' }, 'Arpit Singh', 160, headline);
+    expect(note).toBe("Hi Asha, I'm applying for the Senior Software Development Engineer role at Barclays and would love to connect.");
     expect(note.length).toBeLessThanOrEqual(160);
-    expect(note).toMatch(/take on the team\.$/);
-    expect(note).not.toContain('Background:');
+    expect(note).not.toMatch(/Goldman|McKinsey|Background/);
   });
 });
 

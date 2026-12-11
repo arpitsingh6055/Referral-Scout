@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { classify, suggestTarget } from './targeting';
-import { firstNameOf, selfIntro } from './outreach-voice';
+import { firstNameOf } from './outreach-voice';
 import { sliceByGraphemeAndUtf16 } from './outreach-validator';
 import { PLATFORM_LIMITS } from './race';
 import { humanizeCompanyName, type ReferralJob } from './referral';
@@ -167,15 +167,29 @@ export interface NetworkContact extends NetworkProfile {
 export const legacyNoteTemplate =
   'Hi {firstName}, I’m {myFirstName}, exploring {target} opportunities. Would love to connect and learn about your work at {company}.';
 /** {ask} is the closing line, chosen by who the person is: a recruiter, a team leader or a founder. */
-export const defaultNoteTemplate = 'Hi {firstName}, I’m {myFirstName}, exploring {target} opportunities. {ask}';
+export const defaultNoteTemplate = 'Hi {firstName}, I’m looking for {target} roles. {ask}';
+/** Earlier built-in wordings, replaced by the current ones wherever a person never changed them. */
+const LEGACY_NOTE = 'Hi {firstName}, I’m {myFirstName}, exploring {target} opportunities. {ask}';
+const LEGACY_TEMPLATE =
+  'Hi {firstName}, thanks for connecting! I’m exploring {target} opportunities and would love to hear about your team. Would you be open to a brief chat?';
 export function askFor(category: string | undefined, company: string | undefined): string {
+  // Recruiters and anyone unclassified: openings. Never "learn about your team's work", which says nothing.
+  if (category === 'leader' || category === 'founder') return 'Would love to connect.';
+  return company ? `Would love to connect in case anything opens up at ${company}.` : 'Would love to connect.';
+}
+/** "a Product Management internship" or "Data Analyst roles": what the person is looking for, the way people say it. */
+export function lookingFor(target: string): string {
+  const t = target.trim();
+  if (/\binternship$/i.test(t)) return `a ${t}`;
+  if (/\b(?:internships|roles|jobs|positions|opportunities)$/i.test(t)) return t;
+  return `${t} roles`;
+}
+/** The one easy question after "thanks for connecting", by who they are. */
+export function questionFor(category: string | undefined, company: string | undefined): string {
   const at = company ? ` at ${company}` : '';
-  if (category === 'leader') return `Would love to connect and learn about your team’s work${at}.`;
-  if (category === 'founder') return `Would love to connect and learn about what you’re building${at}.`;
-  // Recruiters and anyone unclassified: ask about openings, never about "their work".
-  return company
-    ? `Would love to connect in case there are relevant openings at ${company}.`
-    : 'Would love to connect in case you’re hiring for relevant roles.';
+  if (category === 'leader') return `Would you be open to a quick chat about your team${at}?`;
+  if (category === 'founder') return `Are you hiring for anything like that${at}?`;
+  return `Is there anything open${at} I should apply for?`;
 }
 export const outreachSettingsSchema = z.object({
   roles: z.array(z.string().trim().min(2).max(140)).min(1).max(30),
@@ -349,8 +363,7 @@ export interface NetworkState {
     manual?: boolean;
   } | null;
 }
-export const defaultTemplate =
-  'Hi {firstName}, thanks for connecting! I’m exploring {target} opportunities and would love to hear about your team. Would you be open to a brief chat?';
+export const defaultTemplate = 'Thanks for connecting, {firstName}! I’m looking for {target} roles. {question}';
 export function suggestedTarget(headline: string, experienceText = ''): string {
   return suggestTarget(headline, experienceText);
 }
@@ -392,8 +405,11 @@ export function introduction(
   const cleanFirst = firstNameOf(person.name) || person.name;
   const cleanCompany = humanizeCompanyName(person.companyName ?? '');
   const cleanMeFirst = firstNameOf(me ?? '');
-  return pickVariant(s.template, person.name)
+  const template = s.template === LEGACY_TEMPLATE ? defaultTemplate : s.template === LEGACY_NOTE ? defaultNoteTemplate : s.template;
+  return pickVariant(template, person.name)
     .replace(/\{ask\}/g, askFor(person.category, cleanCompany || undefined))
+    .replace(/\{question\}/g, questionFor(person.category, cleanCompany || undefined))
+    .replace(/\{target\} roles/g, lookingFor(s.target))
     .replace(/\{firstName\}/g, cleanFirst)
     .replace(/\{target\}/g, s.target)
     .replace(/\{myFirstName\}/g, cleanMeFirst)
@@ -412,14 +428,14 @@ export function directMessage(
   const first = firstNameOf(person.name) || person.name,
     cleanCompany = humanizeCompanyName(person.companyName ?? ''),
     at = cleanCompany ? ` at ${cleanCompany}` : '';
+  void headline; // the profile is one click away; a credentials line made these read like a form
   const ask =
     person.category === 'leader'
-      ? `Would you be open to a short chat about your team${at}?`
+      ? `Would you be open to a quick chat about your team${at}?`
       : person.category === 'founder'
-        ? `Would you be open to a short chat about what you're building${at}?`
-        : `Are there any openings${at} I should apply for, or someone I should talk to?`;
-  const intro = selfIntro(headline);
-  return `Hi ${first}, I'm exploring ${s.target} roles.${intro ? ` Quick background: ${intro}.` : ''} ${ask}`.replace(/\s{2,}/g, ' ');
+        ? `Are you hiring for anything like that${at}?`
+        : `Is there anything open${at} I should apply for, or someone I should talk to?`;
+  return `Hi ${first}, I’m looking for ${lookingFor(s.target)}. ${ask}`.replace(/\s{2,}/g, ' ');
 }
 /** How often the connections list is read to see who accepted. One page load covers every pending invitation. */
 export const ACCEPTANCE_SWEEP = 2 * 3600000;

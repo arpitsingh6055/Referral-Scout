@@ -29,7 +29,8 @@ export const PLATFORM_LIMITS = Object.freeze({
   dossierContextChars: 6000,
   planAboutChars: 6000,
   planTemplateMax: 4000,
-  planUsableMax: 3000,
+  /** A referral template longer than this is a cover letter, not a LinkedIn message: the built-in wording is used. */
+  planUsableMax: 600,
 });
 
 export const RACE_FRAMEWORK = Object.freeze({
@@ -320,7 +321,7 @@ export function deriveLengthStrategy(input: {
   if (input.inviteLimit !== undefined) {
     return {
       mode: 'invite-cap',
-      instruction: `At most ${input.inviteLimit} characters total (LinkedIn connection-note platform limit). Express one clear reason to connect in plain words with zero padding.`,
+      instruction: `At most ${input.inviteLimit} characters total (LinkedIn connection-note platform limit). One or two short, plain sentences: only why you want to connect.`,
       maxChars: input.inviteLimit,
       recommendedThinking: false,
     };
@@ -334,7 +335,7 @@ export function deriveLengthStrategy(input: {
   if (input.tweak === 'shorter') {
     const scope = isComplexScreening
       ? 'Keep this as concise and scannable as possible while STILL answering every question and stating key constraints accurately. Cut filler, never drop answers or facts.'
-      : 'Keep it crisp and tight: one to two direct sentences. No fluff, zero padding.';
+      : 'One or two short sentences.';
     return {
       mode: isComplexScreening ? 'thorough' : 'brief',
       instruction: scope,
@@ -359,10 +360,9 @@ export function deriveLengthStrategy(input: {
     return {
       mode: 'thorough',
       instruction: [
-        `Let depth and clarity decide length (up to ${PLATFORM_LIMITS.linkedinMessage} characters LinkedIn message limit).`,
-        `Address ALL ${qCount || 'stated'} open point(s) thoroughly in clean, scannable natural prose or short focused paragraphs.`,
-        'Never compress multi-question screening or schedule/stipend nuances into an incomplete 2-line blurb, and never pad with generic filler.',
-        ...(input.tweak === 'warmer' ? ['Use a warm, conversational executive tone without flattery.'] : []),
+        `Answer all ${qCount || 'the'} points they raised, each in a sentence or two of plain words, in the order they asked.`,
+        'Short separate lines are fine when there are several questions. Do not drop an answer, and do not add anything they did not ask.',
+        ...(input.tweak === 'warmer' ? ['Keep it warm and friendly.'] : []),
       ].join(' '),
       maxChars: PLATFORM_LIMITS.linkedinMessage,
       recommendedThinking: true,
@@ -373,22 +373,16 @@ export function deriveLengthStrategy(input: {
     return {
       mode: 'standard',
       instruction:
-        'Give a complete, direct answer to their question grounded in verified context, plus one clear next step. Typically 2 to 4 natural sentences — longer only if the question has detailed substance.',
+        'Answer their question directly in plain words, in one to three short sentences, plus a next step only if one is natural.',
       maxChars: PLATFORM_LIMITS.linkedinMessage,
       recommendedThinking: false,
     };
   }
 
   if (input.stage === 'first-degree-cold' || input.stage === 'post-acceptance') {
-    const audienceNote =
-      input.recipientType === 'founder'
-        ? 'Founders prefer direct relevance, concrete execution proof, and a crisp low-friction ask.'
-        : input.recipientType === 'recruiter'
-          ? 'Recruiters benefit from clear role context, relevant evidence, and actionable next steps.'
-          : 'Match length to purpose: clear context, one concrete proof point, and one easy ask.';
     return {
       mode: 'standard',
-      instruction: `${audienceNote} Aim for complete clarity in 2 to 4 crisp sentences without autobiography or rigid word-count padding.${input.tweak === 'warmer' ? ' Keep the tone noticeably warm without flattery.' : ''}`,
+      instruction: `Two to four short sentences, under 400 characters: what you are after and one easy ask. No background beyond one plain fact, if any.${input.tweak === 'warmer' ? ' Keep it warm and friendly.' : ''}`,
       maxChars: PLATFORM_LIMITS.linkedinMessage,
       recommendedThinking: false,
     };
@@ -396,8 +390,7 @@ export function deriveLengthStrategy(input: {
 
   return {
     mode: 'standard',
-    instruction:
-      'Match length to what the situation genuinely requires — brief when a quick reply suffices, detailed when substance or nuances matter — up to LinkedIn’s 8,000-character message cap.',
+    instruction: 'As short as the situation allows: usually one to three short sentences.',
     maxChars: PLATFORM_LIMITS.linkedinMessage,
     recommendedThinking: false,
   };
@@ -456,44 +449,43 @@ export function buildRaceContext(input: {
       : `Advance user goal: ${explicit}.`;
   } else if (stage === 'declined-or-closed') {
     objective = 'thank-and-close';
-    aimSummary = 'Thank them respectfully, preserve the long-term relationship, and stop without pushing further.';
+    aimSummary = 'Thank them and stop. No further ask.';
   } else if (
     openQuestions.length >= 2 ||
     (openQuestions.length === 1 && !input.analysis?.didTheyAgree && !input.analysis?.didTheyAskForJobOrCv)
   ) {
     objective = 'answer-questions';
-    aimSummary = `Directly and thoroughly answer all ${openQuestions.length} open item(s) the recipient asked, grounded in verified background facts and clear positioning.`;
+    aimSummary = `Answer all ${openQuestions.length} thing(s) they asked, plainly and accurately.`;
   } else if (stage === 'first-touch-invite') {
     objective = 'build-rapport-invite';
-    aimSummary = 'Earn a connection acceptance with relevant context and an appropriate low-pressure closing note.';
+    aimSummary = 'Get them to accept: say simply why you want to connect.';
   } else if (stage === 'post-acceptance') {
     objective = 'post-acceptance-bridge';
-    aimSummary =
-      'Thank them for accepting, bridge smoothly from the invite note with tailored positioning, and ask one clear low-friction question.';
+    aimSummary = 'Thank them for connecting, say what you are after, and ask one easy question.';
   } else if (input.analysis?.didTheyAgree && (input.analysis.didTheyAskForJobOrCv || input.hasMatchedJob)) {
     objective = 'share-role-and-cv';
-    aimSummary = 'Thank them briefly, share the exact role title/ID/link cleanly, and address the CV cleanly.';
+    aimSummary = 'Thank them, give the role and its link, and handle the CV as the CV rule says.';
   } else if (input.analysis?.didTheyRedirect) {
     objective = 'ask-who-to-contact';
-    aimSummary = 'Acknowledge the redirect respectfully and ask concisely who owns hiring or team discussions.';
+    aimSummary = 'Thank them and ask who you should talk to instead.';
   } else if (input.analysis?.recommendedIntent === 'Share Job Link / ID') {
     objective = 'share-role-and-cv';
     aimSummary = 'Give the exact role details requested without fluff.';
   } else if (input.analysis?.recommendedIntent === 'Gentle Follow-up' || stage === 'follow-up-after-silence') {
     objective = 'gentle-follow-up';
-    aimSummary = `Re-engage thoughtfully after ${input.lastContactedDaysAgo ?? 'several'} days without repeating the previous note or saying "just following up".`;
+    aimSummary = `A short nudge after ${input.lastContactedDaysAgo ?? 'a few'} days: one line that makes the ask again more easily, without repeating the last message or saying "just following up".`;
   } else if (input.analysis?.recommendedIntent === 'Thank & Close') {
     objective = 'thank-and-close';
     aimSummary = 'Acknowledge graciously and close cleanly.';
   } else if (input.hasMatchedJob && stage !== 'active-dialogue') {
     objective = 'ask-for-referral';
-    aimSummary = 'Make a clear, personalized referral request tied to the target role and concrete relevant proof.';
+    aimSummary = 'Ask simply whether they would refer you for the role.';
   } else {
     objective = recipientType === 'founder' || !input.hasMatchedJob ? 'ask-who-to-contact' : 'ask-for-referral';
     aimSummary =
       recipientType === 'founder'
-        ? 'Engage directly with relevant execution substance suited to a founder/executive and ask clearly about team fit or next steps.'
-        : 'Respond constructively to their message and advance toward role clarity or the right hiring owner.';
+        ? 'Reply to what they said and ask simply about the role or the next step.'
+        : 'Reply to what they said and move one small step toward the role or the right person.';
   }
 
   const hasConstraintOrNegotiation = openQuestions.some(q => q.topics.some(t => CONSTRAINT_TOPICS.has(t)));
@@ -544,56 +536,74 @@ export function buildRaceContext(input: {
   };
 }
 
-/** Task/role-adapted professional-judgement instruction integrating Part C's depth discipline without exposing chain-of-thought. */
+/**
+ * What a message is for, per recipient and surface, in plain words.
+ *
+ * This used to tell the model to show "execution outcomes", "domain execution" and "concrete impact from primary
+ * evidence", and it carried a pasted meta-prompt ("I want a deeper version of this task ... before rewriting it").
+ * Every message then read like a cover letter: tools, systems, numbers and job-description language in a note to a
+ * stranger (seen Dec 2026, and the person disliked all of them). A message to a person has one job, said simply.
+ */
 export function professionalJudgementBlock(surface: 'reply' | 'invite' | 'acceptance' | 'plan', recipientType: RecipientType): string {
   const roleAngle: Record<RecipientType, string> = {
-    founder:
-      'Recipient is a Founder / Executive: prioritize execution outcomes, product ownership, business awareness, concise clarity on availability/constraints, and realistic flexibility — never drown them in generic buzzwords or empty flattery.',
-    recruiter:
-      'Recipient is a Recruiter / TA Lead: lead clearly with role match, factual experience timeline, availability, work-mode/location, and stipend/compensation if asked — make screening effortless.',
-    'hiring-manager':
-      'Recipient is a Hiring / Team Lead: emphasize domain execution, problem-solving ownership, concrete impact from primary evidence, and concise thoughtful curiosity about the team.',
-    alumni:
-      'Recipient is a shared-school Alumnus: acknowledge shared context lightly without presuming favours; pair concrete career narrative with a respectful, easy ask.',
-    peer: 'Recipient is a Team Member / Peer: keep tone natural, peer-level, concise, and respectful of their time.',
-    unknown: 'Adapt tone cleanly to the recipient’s visible headline, role, and prior messages.',
+    founder: 'A founder: be direct about what you want. They decide fast, so one clear line beats a pitch.',
+    recruiter: 'A recruiter: say which role, and ask the simple question (how to be considered, or whether it is still open).',
+    'hiring-manager': 'Someone who leads the team: say which role and ask one easy thing.',
+    alumni: 'Someone from the same school: you may mention it in a few words, then the ask.',
+    peer: 'Someone on the team: talk to them like a peer, and make the ask easy to say yes to.',
+    unknown: 'Talk to them like a friendly peer.',
   };
-
   const surfaceHint =
     surface === 'invite'
-      ? 'In a connection note under tight character limits, exercise judgement on the single highest-signal hook rather than cramming credentials.'
+      ? 'A connection note: one or two short sentences, only why you want to connect.'
       : surface === 'plan'
-        ? 'Produce reusable campaign templates whose placeholders remain intact while positioning matches real company size and recipient role.'
-        : 'Answer every open point, resolve ambiguity constructively, and choose what to highlight vs omit based on what the recipient actually needs to decide.';
-
+        ? 'Reusable templates: keep the placeholders exactly, and keep each one short and plain.'
+        : surface === 'acceptance'
+          ? 'They just accepted: thank them in a few words, say what you are after, ask one easy thing.'
+          : 'If they wrote last, reply to what they actually said: answer every question they asked, briefly and plainly, then stop.';
   return [
-    'PROFESSIONAL JUDGEMENT (execute internally; never output analysis headings, meta-commentary, or chain-of-thought):',
-    'I want a deeper version of this task, not a bigger one. Before rewriting it: (1) say what a top professional in this field would do here that is not explicitly asked for; (2) identify the rawest primary material to start from (full conversation arc, active CV, and verified facts rather than thin summaries); (3) select the specific communication choices, framing, and sequencing that fit this recipient and situation; and (4) check what objective evidence—complete question coverage, zero unsupported claims, constructive constraint handling, and natural send-readiness—proves the draft is right. Quality of work matters more than length; clarity and depth beat artificial brevity.',
-    `- Recipient strategy: ${roleAngle[recipientType]}`,
-    `- Workflow judgment: ${surfaceHint}`,
-    '- Output discipline: prioritize the ready-to-send message itself. Never dump internal analysis into the message or repeat the recipient’s questions as a mechanical checklist; weave answers smoothly into natural human prose (or crisp grouped points only when multiple distinct screening items make scannability genuinely easier to read).',
+    'WHAT THIS MESSAGE IS FOR:',
+    `- Who they are: ${roleAngle[recipientType]}${surface === 'reply' ? ' (In a reply, what they asked comes first.)' : ''}`,
+    `- ${surfaceHint}`,
+    '- Output only the message itself, ready to send. No notes, no headings, no analysis.',
   ].join('\n');
 }
 
-/** Strict evidence-grounding and positioning rules shared across all communication generation prompts (Part E + Part F). */
+/** Facts only, and very few of them: a message is not a CV. */
 export const EVIDENCE_DISCIPLINE_RULES = [
-  'EVIDENCE & IDENTITY DISCIPLINE (non-negotiable):',
-  '- Prioritize the current CV and directly verified candidate details (notice period, stipend/CTC expectations, availability, work location) over stale profile blurbs when anything differs.',
-  '- Recognize the candidate’s full stature honestly: prior professional employment, engineering/platform delivery, product management & independent builds, business/operations execution, entrepreneurship, competitions, and management education. Match emphasis to THIS recipient and role (business/product execution for consumer/startup founders; core-banking/domain depth for fintech/banking roles; workflow automation & stakeholder execution for ops roles; clear timeline/availability/skills for recruiters) rather than making every message a generic tech stack dump, and never use a degree title as a substitute for proven impact.',
-  '- NEVER invent or extrapolate: employment duration, product/project adoption numbers, revenue impact, team size, job titles, responsibilities, achievements, product capabilities, academic schedule commitments, start dates, work-mode flexibility, or compensation/stipend expectations.',
-  '- Missing facts: do NOT silently manufacture unconfirmed facts or promise availability/terms the candidate has not confirmed. If an essential requested answer (such as an unstated stipend, start date, or location constraint) is genuinely missing from all source data below, mark ONLY that missing slot clearly in brackets (for example [preferred start date]) rather than fabricating a number.',
-  '- Constraints & relationship preservation: communicate academic or schedule limitations honestly and constructively with practical flexibility where confirmed, without excessive apology; leave every negotiation, constraint discussion, or graceful close open to a realistic next step.',
+  'FACTS:',
+  '- Use only facts from the sender’s data below. Never invent or stretch anything (dates, numbers, titles, results, availability, salary, start dates).',
+  '- Never agree to a duration, start date, location, relocation, stipend or salary that the data does not state. When they ask about one, answer with a short gap in brackets for the sender to fill, like "I can start [start date]" or "[Bangalore for 6 months: yes or no]", instead of guessing or saying yes.',
+  '- Most messages need no facts about the sender at all. At most one short plain fact (where they study, or where they worked) when it helps. Never a list of credentials, awards, ranks, percentiles, metrics, tools or projects, unless the other person asked about exactly that.',
 ].join('\n');
 
-/** Shared plain-English voice rules reusing `TOOL_PHRASES` from outreach-voice.ts. */
+/**
+ * The voice every drafted message must have. Grounded in what gets replies: LinkedIn's own InMail data (messages
+ * under 400 characters answered about 22% more than average, the longest about 11% less) and Boomerang's email
+ * study (simple wording, around a 3rd-grade reading level, answered most).
+ */
 export const VOICE_DISCIPLINE_RULES = [
-  'WRITING QUALITY & VOICE:',
-  '- Write like a capable, commercially aware professional who respects the reader’s time: natural, confident, never submissive, entitled, sycophantic, or robotic.',
-  '- Avoid hype, exaggerated enthusiasm, filler pleasantries, repetitive thanks, or restating the recipient’s question before answering.',
-  '- Contractions are fine. Avoid em dashes unless natural. Never add emojis unless they did, and never paste a raw profile-headline pipe/at string.',
-  `- Never use cliché AI or template phrases: ${TOOL_PHRASES.filter(p => !p.includes('’'))
+  'HOW IT MUST SOUND (this matters more than anything else):',
+  '- Like a real person typing a quick LinkedIn message: short, plain, friendly, a little informal. Everyday words, short sentences. Contractions are good.',
+  '- One purpose per message, said plainly, with one easy ask at most.',
+  '- Short. A connection note: one or two sentences. A first message: two to four short sentences, under 400 characters. A reply: as long as the answer needs and no longer.',
+  '- No work or technical detail in normal messages: no tools, tech, systems, products built, numbers, or job-description words (stakeholder, workflow, end-to-end, cross-functional, impact, leverage, synergy, domain, scalable, solutions). Talk about work only if they asked, and then in plain words.',
+  '- Do not explain why you picked them, praise them or their company, repeat their headline, or paste your own headline.',
+  '- Name the job the everyday way (short, as people say it: "the APM intern role", "the analyst intern role"), never the full posting title with codes, locations or tags.',
+  '- No greeting filler, no sign-off (a LinkedIn message just stops), no emojis unless they used them, no em dashes, no exclamation marks beyond one.',
+  `- Never use these phrases: ${TOOL_PHRASES.filter(p => !p.includes('’'))
     .map(p => `"${p}"`)
     .join(', ')}.`,
+  '',
+  'GOOD (the tone to match; adapt the content to this situation):',
+  '- Note to a recruiter: "Hi Neha, I’m applying for the analyst intern role at Swiggy. Would be great to connect."',
+  '- Note to someone on the team: "Hi Rohan, I’m applying for the analyst intern role at Swiggy and would love to connect."',
+  '- After they accept: "Thanks for connecting, Rohan! I’ve applied for the analyst intern role at Swiggy. Would you be open to referring me? Happy to send my CV and a two-line note you can forward."',
+  '- After they accept, no specific job: "Thanks for connecting, Neha! I’m looking for analyst internships. Is there anything open at Swiggy I should apply for?"',
+  '- No reply after a few days: "Hi Rohan, in case this got buried: would you be open to referring me for the analyst intern role? Totally fine if not."',
+  '- They said "sure, send details": "Thanks Rohan! Here’s the role: <link>. Sending my CV right after this."',
+  '- They said no: "No worries, thanks for letting me know, Neha."',
+  'BAD (never like this): "Hi Rohan, I hope you’re doing well. I’m a PGDM candidate at IMT Ghaziabad with nearly three years at Oracle building release tools for 50+ teams and agentic-AI workflows. I’m reaching out to explore how my product execution could add value to your team..."',
 ].join('\n');
 
 /** Formats structured RACE block to place context cleanly ahead of composition rules. */

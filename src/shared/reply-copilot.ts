@@ -319,7 +319,7 @@ export function fallbackReply(input: {
 
   switch (intent) {
     case 'Answer Questions':
-      return `Thanks ${cleanFirst}. Happy to share those details${job ? ` for ${rolePhrase}${idPart}` : ''}.${cv}${link}`;
+      return `Thanks ${cleanFirst}! Getting back to you on these shortly.${cv}${link}`;
 
     case 'Share Job Link / ID':
       if (job) return `Thanks ${cleanFirst}. It's ${rolePhrase}${idPart}.${cv}${link}`;
@@ -332,8 +332,8 @@ export function fallbackReply(input: {
 
     case 'Gentle Follow-up':
       return shorter
-        ? `Hi ${cleanFirst}, one more on ${rolePhrase}: is there someone else I should ask?`
-        : `Hi ${cleanFirst}, one more on ${rolePhrase}${idPart}. If a referral isn't possible, is there someone on the team I could talk to instead?`;
+        ? `Hi ${cleanFirst}, in case this got buried: would you be open to referring me? Totally fine if not.`
+        : `Hi ${cleanFirst}, in case this got buried: would you be open to referring me for ${rolePhrase}? Totally fine if not, and if someone else is better to ask, I'd be glad to know.`;
 
     case 'Thank & Close':
       return warmer ? `Thanks a lot, ${cleanFirst}. Really appreciate you taking the time.` : `Thanks ${cleanFirst}, appreciate it.`;

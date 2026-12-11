@@ -99,7 +99,7 @@ it('prioritizes pending checks only after 24 hours and does not retry uncertain 
   };
   expect(nextContact(s, DAY + 99)).toBeUndefined();
   expect(nextContact(s, DAY + 100)?.state).toBe('pending');
-  expect(introduction({ ...s, target: 'design' }, { name: 'Alex Example' })).toContain('Hi Alex');
+  expect(introduction({ ...s, target: 'design' }, { name: 'Alex Example' })).toContain('Alex!');
 });
 it('records the request intent before acting and tracks a confirmed invitation', async () => {
   const s = await state(),
@@ -448,7 +448,7 @@ it('lets the person reword a draft or go back to their template, and refuses an 
   });
   await send({ action: 'templateDraft', url: contact().url });
   expect((await getNetwork()).contacts[0]!.invitationNote).toMatch(
-    /^Hi Alex, I’m Example, exploring Product Management opportunities\. .*what you’re building at Example\.$/,
+    /^Hi Alex, I’m looking for Product Management roles\. Would love to connect\.$/,
   );
 });
 

@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { functionWords, geoFor, normalizeCompany } from './targeting';
-import { EVIDENCE_DISCIPLINE_RULES, PLATFORM_LIMITS, RACE_FRAMEWORK, VOICE_DISCIPLINE_RULES, professionalJudgementBlock } from './race';
+import { FIRST_TOUCH_JARGON } from './outreach-validator';
+import { EVIDENCE_DISCIPLINE_RULES, PLATFORM_LIMITS, VOICE_DISCIPLINE_RULES, professionalJudgementBlock } from './race';
+/** The plain shape of each campaign template, shown to ChatGPT as the tone to match. */
+export const PLAIN_EXAMPLES = {
+  note: 'Hi {firstName}, I’m applying for the {title} role at {company} and would love to connect.',
+  ask: 'Hi {firstName}, I’m applying for the {title} role at {company}. Would you be open to referring me, or pointing me to whoever’s hiring? Happy to send my CV.\n{jobUrl}',
+  followUp:
+    'Thanks for connecting, {firstName}! I’m applying for the {title} role at {company}. Would you be open to referring me? Happy to send my CV and a short note you can forward.\n{jobUrl}',
+};
 import type { SeenSummary, SeenVerdict } from './domain/job-memory';
 
 /*
@@ -191,8 +199,7 @@ export function sizeOf(text: string | undefined): CompanySize {
 /* ---------- the one ChatGPT prompt ---------- */
 export function planPrompt(roles: string[], location: string, about: string): string {
   return [
-    'You are helping a job seeker plan a job search and RACE-grounded referral outreach templates on LinkedIn. Reply with ONLY one JSON object, no prose.',
-    `RACE PRINCIPLES: ${RACE_FRAMEWORK.R} | ${RACE_FRAMEWORK.A} | ${RACE_FRAMEWORK.C} | ${RACE_FRAMEWORK.E}`,
+    'You are helping a job seeker plan a job search and short referral messages on LinkedIn. Reply with ONLY one JSON object, no prose.',
     `TARGET ROLES: ${JSON.stringify(roles)}`,
     `LOCATION: ${JSON.stringify(location)}`,
     `ABOUT THE SEEKER (verified profile / CV source — prioritize concrete substance without inventing unverified claims): ${JSON.stringify(about.slice(0, PLATFORM_LIMITS.planAboutChars))}`,
@@ -206,9 +213,10 @@ export function planPrompt(roles: string[], location: string, about: string): st
     'Return exactly these keys:',
     `"searchTerms": up to ${MAX_TERMS} job titles to search for on LinkedIn Jobs. Include the target role and its real parallel titles (for example an "operations intern" search should also try "supply chain intern", "logistics intern", "business operations intern"). Keep the seniority of the target (intern stays intern). 2 to 4 words each.`,
     '"referralTitles": {"large": [...], "mid": [...], "small": [...]} with up to 8 job titles each: the people at a company of that size whose referral for these roles carries weight AND who are likely to answer a polite stranger. For large companies (over 1,000 staff) do NOT list founders, CEOs, directors or VPs: list recruiters, HR/HRBP, campus hiring, team leads, senior consultants, senior associates and managers in the relevant function. For small companies (under 200) founders and heads of function belong on the list. Titles as they appear in LinkedIn headlines, 1 to 3 words each.',
-    '"note": a LinkedIn connection note, at most 170 characters (platform connection-note cap), using the placeholders {firstName}, {myFirstName}, {title}, {company}. Friendly, plain, says the seeker is applying for the role and would like to connect. No flattery, no list of achievements, no request for a job.',
-    '"ask": a concise, natural outreach message to someone the seeker ALREADY knows at the company, matching length to clear context (typically 2 to 4 crisp sentences; let clarity and relevance govern length rather than a rigid word ceiling), placeholders {firstName}, {myFirstName}, {title}, {company}, {jobUrl}. Direct and respectful: share relevant role context and ask whether they would be open to referring them or pointing them to the right person; offer to share the CV without claiming it is attached.',
-    '"followUp": the post-acceptance follow-up message for a new connection who just accepted: opens by thanking them for connecting, connects smoothly in 2 to 4 natural sentences, same placeholders.',
+    `"note": a LinkedIn connection note, at most 170 characters, using {firstName}, {title}, {company}. One sentence after "Hi {firstName},": the seeker is applying for the role and would like to connect. Example: ${JSON.stringify(PLAIN_EXAMPLES.note)}`,
+    `"ask": a message to someone the seeker is ALREADY connected with at the company, two or three short sentences, under 400 characters, using {firstName}, {title}, {company}, {jobUrl}: which role, would they refer them or point them to whoever is hiring, happy to send the CV, then {jobUrl} alone on the last line. Example: ${JSON.stringify(PLAIN_EXAMPLES.ask)}`,
+    `"followUp": the same request for a new connection who just accepted, opening with thanks for connecting, same length and placeholders. Example: ${JSON.stringify(PLAIN_EXAMPLES.followUp)}`,
+    'Keep all three plain: no facts about the seeker beyond one short phrase at most, no skills, tools, numbers or job-description words.',
     'Use the placeholders literally. Do not invent facts about the seeker. No links other than {jobUrl}, no emails, no phone numbers.',
   ].join('\n');
 }
@@ -229,7 +237,9 @@ const usable = (text: string | undefined, needs: string[], max: number): string 
   text.length <= max &&
   needs.every(n => text.includes(n)) &&
   !unsafe.test(text.replace(/\{jobUrl\}/g, '').replace(/\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b/g, '')) &&
-  !/\{(?!firstName\}|myFirstName\}|title\}|company\}|jobUrl\})[^}]*\}/.test(text)
+  !/\{(?!firstName\}|myFirstName\}|title\}|company\}|jobUrl\})[^}]*\}/.test(text) &&
+  // A template that talks tools, numbers or job-description language reads like a CV: the built-in wording is used.
+  !FIRST_TOUCH_JARGON.test(text.replace(/\{[a-zA-Z]+\}/g, ''))
     ? text.trim()
     : undefined;
 /** Turns ChatGPT's reply into a plan. Anything missing or unsafe is replaced by the built-in rule for that part. */
@@ -412,8 +422,8 @@ export function companyPlanPrompt(
     VOICE_DISCIPLINE_RULES,
     '',
     'Reply with ONLY one JSON object: {"companies":[ ... ]} with one entry per company above, in the same order, each exactly:',
-    '{"company": the name exactly as given, "type": "enterprise" | "mid" | "scaleup" | "startup", "why": one short sentence on why these people, "searchTitles": 4 to 7 job titles to search for at this company, most valuable first, written as they appear in LinkedIn headlines, 1 to 3 words each, no company names, "avoid": up to 5 titles NOT to approach at this company as a stranger, "note": a connection note of at most 170 characters using {firstName}, {myFirstName}, {title}, {company}, "ask": a natural, well-scoped message to someone the seeker ALREADY knows there (match depth to company context and seeker fit — typically 2 to 4 crisp sentences; no rigid word ceiling), using {firstName}, {myFirstName}, {title}, {company}, {jobUrl}, asking whether they would refer them or point them to the right person, "followUp": the same request for a new connection who just accepted, opening warmly with thanks for connecting}',
-    'Wording rules for note, ask and followUp: adapt positioning naturally for enterprise vs startup; never include parentheses, locations, remote/paid tags, accelerator batches (like YC W22), or job codes in role/company names; no flattery, no resume dumps, no invented facts, no links except {jobUrl}, no emails or phone numbers. Use the placeholders literally.',
+    '{"company": the name exactly as given, "type": "enterprise" | "mid" | "scaleup" | "startup", "why": one short sentence on why these people, "searchTitles": 4 to 7 job titles to search for at this company, most valuable first, written as they appear in LinkedIn headlines, 1 to 3 words each, no company names, "avoid": up to 5 titles NOT to approach at this company as a stranger, "note": a connection note of at most 170 characters using {firstName}, {title}, {company}, "ask": two or three short sentences under 400 characters to someone the seeker is ALREADY connected with there, using {firstName}, {title}, {company}, {jobUrl}: which role, would they refer them or point them to whoever is hiring, happy to send the CV, then {jobUrl} alone on the last line, "followUp": the same request for a new connection who just accepted, opening with thanks for connecting}',
+    `Wording for note, ask and followUp: write like a person typing a quick LinkedIn message. Plain, short, one ask. No facts about the seeker beyond one short phrase at most; no skills, tools, numbers, achievements or job-description words; no flattery; no parentheses, locations, tags or codes in role or company names; no links except {jobUrl}; no emails or phone numbers. Use the placeholders literally. Examples of the tone: note ${JSON.stringify(PLAIN_EXAMPLES.note)}, ask ${JSON.stringify(PLAIN_EXAMPLES.ask)}, followUp ${JSON.stringify(PLAIN_EXAMPLES.followUp)}`,
   ].join('\n');
 }
 const strategyReply = z.object({

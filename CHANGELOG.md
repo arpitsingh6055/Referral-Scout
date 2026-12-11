@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased: outreach messages read like a person, not a CV
+
+- **Root cause (`shared/race.ts`):** every ChatGPT message prompt shared rules that asked for "domain execution", "concrete impact" and "core-banking depth", plus a pasted meta-prompt about "what a top professional would do". Every note, follow-up and reply came back as a cover letter. The shared rules now describe a short, plain LinkedIn message with one purpose and one easy ask, with good and bad examples. Sender facts are limited to one plain fact, and never tools, numbers or awards unless asked.
+- **Never agree on the person's behalf:** a reply never says yes to a duration, start date, location, relocation or stipend the data does not state; it leaves a bracketed gap to fill instead.
+- **Built-in templates (`shared/referral.ts`, `shared/network.ts`, `shared/reply-copilot.ts`, `shared/hiring-outreach.ts`):** no pasted headline credentials, everyday job names instead of full posting titles, and plain asks. Old default templates saved in settings are replaced automatically.
+- **Guards (`shared/outreach-validator.ts`, `shared/jobsearch.ts`):** a first message that uses CV words (stakeholders, workflows, pipelines, percentile, "50+") or runs past 450 characters is refused and redrafted; campaign templates over 600 characters or with that jargon are dropped.
+- **Checked on ChatGPT, old prompt vs new:** first message 590 characters of Oracle detail became one plain line of 123 characters; the follow-up became "would you be open to referring me for the APM intern role? Totally fine if not."; a recruiter asking about background and a Bangalore start got a short answer with the location left for the person to confirm.
+
 ## 0.67.0: ChatGPT reads the whole application page and fills every field it can from the CV
 
 - **ChatGPT was never asked on most real forms (`background/apply.ts`):** Greenhouse, Lever, Ashby and Workable carry an invisible reCAPTCHA on every application. The fill read that as a security gate and handed every field back to the person to type, without ever asking ChatGPT. A security check on the page now only stops submission (which was never automatic); the rest of the form is filled. Fills started by the person are no longer held back by the background allowance, and use thinking mode on every plan (the page falls back to the standard model where a plan has no thinking).

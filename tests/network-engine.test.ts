@@ -169,7 +169,7 @@ it('uses the invitation template without ChatGPT when the person chose templates
   const p = (await getNetwork()).contacts[0]!;
   expect(prepareInvitation).not.toHaveBeenCalled();
   expect(p.state).toBe('review');
-  expect(p.invitationNote).toMatch(/^Hi review.*Arpit.*Acme/);
+  expect(p.invitationNote).toMatch(/^Hi review.*Acme/);
   expect(p.invitationNote!.length).toBeLessThanOrEqual(200);
 });
 
@@ -432,7 +432,7 @@ it('messages an existing 1st-degree connection directly, with wording that does 
   const p = (await getNetwork()).contacts[0]!;
   expect(p).toMatchObject({ state: 'review', approvalKind: 'message' });
   expect(p.message).toBe(
-    "Hi alex, I'm exploring Product Management internship roles. Quick background: PGDM. Are there any openings at Acme I should apply for, or someone I should talk to?",
+    'Hi alex, I’m looking for a Product Management internship. Is there anything open at Acme I should apply for, or someone I should talk to?',
   );
 });
 
@@ -606,7 +606,7 @@ it('referral outreach sends without a second approval, and leaves general contac
   expect(saved.contacts.find(c => c.name === 'general')).toMatchObject({ state: 'shortlisted' });
   expect(vi.mocked(networkCommand).mock.calls[1]![1]).toMatchObject({
     action: 'connect',
-    body: "Hi ref, I'm applying for the Technology analyst role at Infosys. Background: PGDM. Would be great to connect.",
+    body: "Hi ref, I'm applying for the Technology analyst role at Infosys. Would be great to connect.",
   });
   vi.mocked(networkCommand).mockClear();
   vi.setSystemTime(Date.now() + 10 * 60000);

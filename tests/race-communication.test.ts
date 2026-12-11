@@ -105,7 +105,7 @@ describe('RACE framework canonical intelligence & perception', () => {
       cvSharedInChat: false,
       includeCv: true,
     });
-    expect(fb).toBe('Thanks Yash. Happy to share those details. CV attached.');
+    expect(fb).toBe('Thanks Yash! Getting back to you on these shortly. CV attached.');
 
     const netAiSrc = readFileSync(resolve(__dirname, '../src/background/network-ai.ts'), 'utf8');
     expect(netAiSrc).toContain('formatRaceBlock');
@@ -197,24 +197,25 @@ describe('RACE prompts, plans & evidence safeguards', () => {
     });
 
     expect(prompt).toContain('RACE DECISION CONTEXT');
-    expect(prompt).toContain('I want a deeper version of this task, not a bigger one.');
+    // The pasted meta-prompt that made every message read like a cover letter is gone.
+    expect(prompt).not.toContain('I want a deeper version of this task');
+    expect(prompt).toContain('HOW IT MUST SOUND');
     expect(prompt).toContain('5 open question(s)/request(s)');
     for (let i = 1; i <= 5; i++) expect(prompt).toContain(`Q${i} [`);
-    expect(prompt).toContain('Prioritize the current CV and directly verified candidate details');
-    expect(prompt).toContain('mark ONLY that missing slot clearly in brackets');
+    expect(prompt).toContain('Use only facts from the sender’s data below');
+    expect(prompt).toContain('with a short gap in brackets for the sender to fill');
     expect(prompt).toContain('May 2027 summer start');
     expect(prompt).not.toMatch(/\b(?:10 to 35|30 to 55|35 to 70|40 to 70) words\b/i);
   });
 
-  it('removes 40-to-70-word ceiling from campaign planning prompts while keeping literal placeholders & safety checks', () => {
+  it('asks the campaign plan for short plain templates, and drops a template that reads like a cover letter', () => {
     const pPlan = planPrompt(['Product Manager Intern'], 'India', 'Oracle ERP engineer -> PM student '.repeat(100));
-    expect(pPlan).toContain('RACE PRINCIPLES');
-    expect(pPlan).not.toMatch(/40 to 70 words/i);
-    expect(pPlan.length).toBeGreaterThan(2500);
+    expect(pPlan).toContain('HOW IT MUST SOUND');
+    expect(pPlan).toContain('under 400 characters');
 
     const cPlan = companyPlanPrompt([{ company: 'Acme', title: 'APM Intern', size: '45' }], ['APM Intern'], 'Product + ERP background');
-    expect(cPlan).toContain('PROFESSIONAL JUDGEMENT');
-    expect(cPlan).not.toMatch(/40 to 70 word/i);
+    expect(cPlan).toContain('WHAT THIS MESSAGE IS FOR');
+    expect(cPlan).toContain('no skills, tools, numbers');
 
     const richAsk =
       'Hi {firstName}, seeing what {company} is shipping right now, I wanted to share my background across 2023 - 2025 product/workflow delivery for {title}: {jobUrl}. '.repeat(
@@ -233,8 +234,18 @@ describe('RACE prompts, plans & evidence safeguards', () => {
       },
       ['Product Intern'],
     );
-    expect(parsedPlan.ask).toBe(richAsk.trim());
-    expect(parsedPlan.followUp).toContain('Thanks for connecting');
+    // Over 600 characters is a cover letter: the built-in wording is used instead.
+    expect(parsedPlan.ask).toBeUndefined();
+    expect(parsedPlan.followUp).toBeUndefined();
+    const plain = planFromReply(
+      {
+        searchTerms: ['Product Intern'],
+        referralTitles: { large: ['Recruiter'], mid: [], small: [] },
+        ask: 'Hi {firstName}, I’m applying for the {title} role at {company}. Would you be open to referring me? Happy to send my CV.\n{jobUrl}',
+      },
+      ['Product Intern'],
+    );
+    expect(plain.ask).toContain('Would you be open to referring me?');
 
     const strats = strategiesFromReply({
       companies: [
@@ -250,7 +261,7 @@ describe('RACE prompts, plans & evidence safeguards', () => {
         },
       ],
     });
-    expect(strats.get('acme')?.ask).toBe(richAsk.trim());
+    expect(strats.get('acme')?.ask).toBeUndefined();
   });
 
   it('allows employment year spans like 2023 - 2026 and full <8000 char DMs while blocking phone/email leakage', () => {

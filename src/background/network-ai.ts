@@ -722,7 +722,7 @@ export function verifyMessage(
   message: string,
   person: NetworkContact,
   limit: number,
-  opts: { allowLinks?: boolean; allowedUrls?: string[]; rejectToolPhrases?: boolean } = {},
+  opts: { allowLinks?: boolean; allowedUrls?: string[]; rejectToolPhrases?: boolean; firstTouch?: boolean } = {},
 ): string {
   if (!person.name || !person.url) throw new Error('The recipient identity is incomplete.');
   const res = validateOutboundMessage(message, {
@@ -733,6 +733,7 @@ export function verifyMessage(
     allowAttachmentClaim: false,
     recipientName: person.name,
     rejectToolPhrases: opts.rejectToolPhrases ?? true,
+    ...(opts.firstTouch ? { firstTouch: true } : {}),
   });
   if (!res.ok) throw new Error(res.reasons.join(' '));
   return res.cleaned;
@@ -756,10 +757,10 @@ export async function prepareInvitation(s: NetworkState, p: NetworkContact, limi
     '',
     ...formatRaceBlock(race),
     '',
-    'INVITATION CONSTRAINTS (genuine LinkedIn connection-note platform limit):',
-    `- Hard character limit: at most ${limit} characters total, and keep it concise (greeting + brief relevance + the closing ask matching the recipient).`,
-    '- Preserve the BASE NOTE’s light ask (openings for a recruiter; team or what they are building for a leader/founder). Never flatten it into a generic "learn about your work", never beg or ask for a call, and never include links, emails, phone numbers, raw credential lists, parenthetical job/location tags, or accelerator codes.',
-    '- Keep one clear human hook if it fits naturally inside the character cap; if BASE NOTE already reads best, return it unchanged.',
+    'THE NOTE:',
+    `- At most ${limit} characters (LinkedIn's limit), and well under it is better: "Hi {first name}," plus one short sentence on why you want to connect.`,
+    '- Keep the BASE NOTE’s ask (openings for a recruiter; the team for a leader; what they are building for a founder). No call request, no links, emails or phone numbers, no credentials.',
+    '- If the BASE NOTE already reads like a person wrote it, return it unchanged.',
     '',
     professionalJudgementBlock('invite', race.relationship.recipientType),
     '',
@@ -779,7 +780,8 @@ export async function prepareInvitation(s: NetworkState, p: NetworkContact, limi
       }),
     ),
   );
-  const verified = verifyMessage(result.text, p, limit);
+  // A note that reads like a CV is refused here, and the person's own template is used instead.
+  const verified = verifyMessage(result.text, p, limit, { firstTouch: true });
   void appendOutreachWhy({
     surface: 'ai_invitation_note',
     recipientKey: anonymizeRecipientKey(p.url),
@@ -809,10 +811,10 @@ export async function prepareIntroduction(s: NetworkState, p: NetworkContact, si
     '',
     ...formatRaceBlock(race),
     '',
-    'POST-ACCEPTANCE GUIDELINES:',
-    '- Thank them briefly for connecting, state clearly what kind of role the sender is exploring, weave in ONE or TWO high-relevance concrete points from SENDER BACKGROUND tailored to THIS recipient and company (domain, product execution, or operations outcomes — not a raw headline dump), and end with one natural low-pressure question matching their role.',
-    '- Do not repeat the INVITATION NOTE ALREADY SENT word for word.',
-    '- No flattery, no fabricated vacancies, no claim that a CV is attached, and no unsolicited external links, emails, or phone numbers. Never include parenthetical location/remote tags or accelerator codes.',
+    'THE MESSAGE:',
+    '- "Thanks for connecting, {first name}!" then what the sender is looking for in plain words, then one easy question that fits who they are (a recruiter: anything open I should apply for; someone on the team: what it is like there, or who is hiring).',
+    '- Two to four short sentences, under 400 characters. At most one plain fact about the sender, and only if it helps; usually none.',
+    '- Do not repeat the INVITATION NOTE ALREADY SENT. No claim that a CV is attached, no links, emails or phone numbers.',
     '',
     professionalJudgementBlock('acceptance', race.relationship.recipientType),
     '',
@@ -828,7 +830,7 @@ export async function prepareIntroduction(s: NetworkState, p: NetworkContact, si
     `SENDER BACKGROUND (prioritize dossier/CV over stale profile blurbs): ${about(s)}`,
   ].join('\n');
   const result = followup.parse(extractJson(await askChatGpt(prompt, signal, 'WRITE_ACCEPTANCE_FOLLOWUP', s.profile.url)));
-  const verified = verifyMessage(result.text, p, PLATFORM_LIMITS.linkedinMessage);
+  const verified = verifyMessage(result.text, p, PLATFORM_LIMITS.linkedinMessage, { firstTouch: true });
   void appendOutreachWhy({
     surface: 'ai_acceptance_intro',
     recipientKey: anonymizeRecipientKey(p.url),

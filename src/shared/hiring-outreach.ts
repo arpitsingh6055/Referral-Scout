@@ -36,9 +36,23 @@ function rolePhrase(post: Pick<HiringPostFacts, 'role' | 'company'>): string {
   return 'the role';
 }
 
+/**
+ * One plain line about the sender, at most two short facts: "A bit about me: PGDM at IMT Ghaziabad, ex-Oracle."
+ * Class years, "(formerly …)" asides and a third fact made the old line read like a pasted headline.
+ */
 const background = (sender: Sender): string => {
-  const intro = selfIntro(sender.headline);
-  return intro ? ` Quick background: ${intro}.` : '';
+  const intro = selfIntro(sender.headline, 9)
+    .split(', ')
+    .map(part =>
+      part
+        .replace(/\s*\([^)]*\)/g, '')
+        .replace(/\s*[’'‘]\d{2}\b|\s*\b20\d{2}\b/g, '')
+        .trim(),
+    )
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(', ');
+  return intro ? ` A bit about me: ${intro}.` : '';
 };
 
 /** DM to the poster. Ends on a question with an obvious yes, because that is what gets a reply. */

@@ -173,7 +173,7 @@ describe('the pitch', () => {
       post: { role: post.role, company: post.company, highlights: post.highlights, channel: post.channel },
     });
     expect(opener).toBe(
-      "Hi Niyeati, I'd like to be considered for the International Marketing Intern role at Yoga Bar. Quick background: PGDM '28 at IMT Ghaziabad, incoming intern at TBX, ex-Accenture. Could I send you my CV?",
+      "Hi Niyeati, I'd like to be considered for the International Marketing Intern role at Yoga Bar. A bit about me: PGDM at IMT Ghaziabad, incoming intern at TBX. Could I send you my CV?",
     );
     // The two failures people hated: the poster's own boilerplate quoted back, and a raw headline in a sentence.
     expect(opener).not.toMatch(/caught my eye|@|\|/);

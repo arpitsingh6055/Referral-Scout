@@ -348,7 +348,7 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
     }),
   ).toEqual({ ok: true, text: 'Thanks! Who on your team handles PM hiring?' });
   const strangerPrompt = vi.mocked(askChatGpt).mock.calls.at(-1)![0];
-  expect(strangerPrompt).toContain('Objective guidance: Ask concisely who handles hiring');
+  expect(strangerPrompt).toContain('Objective guidance: Ask simply who handles hiring');
   expect(strangerPrompt).toContain('Ask about their growth team');
   expect(strangerPrompt).toContain('Product Lead at Acme');
   expect((await getNetwork()).contacts.some(c => c.name === 'Riya Verma')).toBe(false);

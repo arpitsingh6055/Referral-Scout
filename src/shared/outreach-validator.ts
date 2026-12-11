@@ -10,7 +10,17 @@ export interface OutreachValidationOptions {
   forbiddenSubstrings?: string[];
   /** Reject canned template openings/closing clichés (AI & edited notes). */
   rejectToolPhrases?: boolean;
+  /**
+   * A first message to someone (a connection note, the message after they accept): reject work and tech detail and
+   * anything past a short LinkedIn message. Replies are exempt, since there the other person may have asked.
+   */
+  firstTouch?: boolean;
 }
+/** Work and technical language that has no place in a first message to a stranger. */
+export const FIRST_TOUCH_JARGON =
+  /\b(?:stakeholders?|end-to-end|cross-functional|leverag(?:e|ed|ing)|synerg(?:y|ies)|scalable|workflows?|pipelines?|deployments?|kubernetes|docker|ci\/cd|apis?|sql|agentic|percentile|governance|compliance|optimi[sz](?:e|ed|ing|ation)|spearhead(?:ed|ing)?|value[- ]add|domain expertise|tech stack|execution)\b|\b\d+\+/i;
+/** LinkedIn's data: messages under 400 characters get the most replies. A link on its own line does not count. */
+export const FIRST_TOUCH_MAX = 450;
 
 export interface OutreachValidationResult {
   ok: boolean;
@@ -219,6 +229,14 @@ export function validateOutboundMessage(text: string, opts: OutreachValidationOp
     const hitPhrase = [...TOOL_PHRASES, ...BANNED_VOICE_EXTRA].find(p => low.includes(p.toLowerCase()));
     if (hitPhrase) reasons.push(`Contains banned cliché phrasing ("${hitPhrase}").`);
     else checksPassed.push('natural_voice');
+  }
+
+  if (opts.firstTouch) {
+    const words = cleaned.replace(/https?:\/\/\S+/g, '').trim();
+    const jargon = FIRST_TOUCH_JARGON.exec(words);
+    if (jargon) reasons.push(`Reads like a CV, not a message ("${jargon[0]}").`);
+    else if (words.length > FIRST_TOUCH_MAX) reasons.push(`Too long for a first message (${words.length} characters).`);
+    else checksPassed.push('plain_first_touch');
   }
 
   if (/\b(?:Dr|Mr|Ms|Mrs|Prof|Mx)\.,/i.test(cleaned)) {
