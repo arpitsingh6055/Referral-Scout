@@ -1427,6 +1427,12 @@ async function correctAnswers(
   return { ...rest, fill, ask, ...(after.length ? { violations: after } : {}) };
 }
 
+/** A required diversity question the person must answer: no decline option, or they chose to answer these themselves. */
+function mustAskEeo(f: FormField, profile: ApplyProfile): boolean {
+  if (f.sensitive !== 'eeo' || !f.required) return false;
+  const declines = (f.options ?? []).some(o => /prefer not|not to (say|answer|disclose)|decline|don.t wish|rather not/i.test(o));
+  return profile.eeo === 'leave' || !declines;
+}
 async function fillStep(
   tabId: number,
   signal: AbortSignal,
@@ -1678,12 +1684,20 @@ async function fillStep(
   }
   const covered = new Set([...local.fill.map(f => f.id), ...local.files.map(f => f.id)]);
   const rest = todo.filter(f => !covered.has(f.id));
+  const eeoAsk = page.form
+    .filter(f => mustAskEeo(f, profile) && !covered.has(f.id))
+    .map(f => ({ id: f.id, frame: f.frame, label: f.label, question: f.label, ...(f.options?.length ? { options: f.options } : {}) }));
+  const notEeoAsk = <T extends { id: string }>(xs: T[]): T[] => xs.filter(x => !eeoAsk.some(e => e.id === x.id));
   let plan: FillPlan = {
     fill: local.fill,
     files: local.files,
-    ask: [],
+    /*
+     * A required diversity question with no way to decline (Keka's Gender: Male, Female, Other) cannot be left
+     * blank, or the form never goes. It is asked once, in the side panel, and the answer is reused on later forms.
+     */
+    ask: eeoAsk,
     leftForYou: page.form
-      .filter(f => f.sensitive && personOnly(f, profile))
+      .filter(f => f.sensitive && personOnly(f, profile) && !covered.has(f.id) && !mustAskEeo(f, profile))
       .map(f => ({ id: f.id, label: f.label, reason: reasonFor[f.sensitive!] ?? 'Left for you to answer.' })),
     summary: '',
   };
@@ -1852,16 +1866,18 @@ async function fillStep(
     if (!ai) {
       // ChatGPT is unavailable, not wrong. Everything the saved answers and details cover is already in `plan`;
       // the questions that needed ChatGPT are handed to the person rather than losing the whole application.
-      plan.ask = rest
-        .filter(f => !f.sensitive && f.kind !== 'file')
-        .map(f => ({
-          id: f.id,
-          frame: f.frame,
-          label: f.label,
-          question: f.label,
-          ...(f.options?.length ? { options: f.options } : {}),
-          kind: f.kind,
-        }));
+      plan.ask = eeoAsk.concat(
+        rest
+          .filter(f => !f.sensitive && f.kind !== 'file')
+          .map(f => ({
+            id: f.id,
+            frame: f.frame,
+            label: f.label,
+            question: f.label,
+            ...(f.options?.length ? { options: f.options } : {}),
+            kind: f.kind,
+          })),
+      );
       await update(tabId, x => ({ ...x, message: aiUnavailableNote(aiDown || 'unreachable', plan.ask.length) }));
     } else {
       if (ai.job?.company)
@@ -1913,8 +1929,8 @@ async function fillStep(
       plan = {
         fill: [...local.fill, ...fill],
         files: [...local.files, ...files],
-        ask,
-        leftForYou: ai.leftForYou,
+        ask: [...eeoAsk, ...notEeoAsk(ask)],
+        leftForYou: notEeoAsk(ai.leftForYou),
         summary: ai.summary,
         ...(ai.add ? { add: ai.add } : {}),
         ...(ai.items ? { items: ai.items } : {}),
@@ -3005,7 +3021,10 @@ async function answer(tabId: number, answers: { id: string; value: string; remem
   if (!s?.form) throw new Error('Nothing is being filled.');
   const items = answers
     .map(a => ({ a, f: s.form!.find(f => f.id === a.id) }))
-    .filter((x): x is { a: (typeof answers)[number]; f: FormField } => !!x.f && !!x.a.value.trim() && !x.f.sensitive);
+    // A diversity answer the person typed themselves is theirs to keep; other sensitive fields never are.
+    .filter(
+      (x): x is { a: (typeof answers)[number]; f: FormField } => !!x.f && !!x.a.value.trim() && (!x.f.sensitive || x.f.sensitive === 'eeo'),
+    );
   // Questions the person chose to answer on the page themselves.
   const skipped = (s.ask ?? []).filter(q => skip.includes(q.id));
   if (!items.length && !skipped.length) throw new Error('Type an answer first.');

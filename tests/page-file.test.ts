@@ -94,3 +94,29 @@ it('never matches two names that each have a word of their own', async () => {
     'Computer Science and Engineering',
   );
 });
+
+it('reuses a diversity answer the person gave themselves, and never invents one', async () => {
+  const { localPlan, questionKey } = await import('../src/shared/apply');
+  const gender = {
+    id: 'g',
+    frame: 0,
+    kind: 'select',
+    label: 'Gender',
+    required: true,
+    options: ['Male', 'Female', 'Other'],
+    sensitive: 'eeo',
+  } as Parameters<typeof localPlan>[0][number];
+  const ctx = { linkedinUrl: '', photo: false };
+  expect(localPlan([gender], emptyApplyProfile(), ctx).fill).toEqual([]);
+  const answered = { ...emptyApplyProfile(), answers: { [questionKey('Gender')]: 'male' } };
+  expect(localPlan([gender], answered, ctx).fill.map(f => f.value)).toEqual(['Male']);
+});
+
+it('tells ChatGPT how to date each entry and never to ask for salary or notice period', () => {
+  const prompt = fillPrompt({ page, background: 'CV', roles: [], profile: emptyApplyProfile(), name: 'A', linkedinUrl: '', photo: false });
+  expect(prompt).toMatch(/last day of that month for an end/);
+  expect(prompt).toMatch(/expected end date/);
+  expect(prompt).toMatch(/never entered as experience/);
+  expect(prompt).toMatch(/TODAY: \d{4}-\d{2}-\d{2}/);
+  expect(prompt).not.toMatch(/facts only, from the details or earlier answers; otherwise "ask"/);
+});
