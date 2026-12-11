@@ -11,6 +11,7 @@
 
 import { canonicalCompany } from '../../../shared/domain/job';
 import { opportunityWorkspace } from '../components/opportunity-workspace';
+import { jobKey, writeSelectedJob } from '../../../shared/journey';
 import {
   ago,
   button,
@@ -174,8 +175,12 @@ function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<stri
               }),
           )
         : null,
-      copyLinkButton(job.url, 'Copy'),
-      button(openJob === job.id ? 'Hide' : 'Why?', 'btn btn-sm', () => {
+      // Acting on a job happens in one place, Home, with the job selected beside its next step.
+      button('Apply or ask →', 'btn btn-sm btn-primary', () => {
+        writeSelectedJob(jobKey(job.url));
+        ctx.go('overview');
+      }),
+      button(openJob === job.id ? 'Hide' : 'Why?', 'btn btn-sm btn-ghost', () => {
         openJob = openJob === job.id ? null : job.id;
         ctx.redraw();
       }),
@@ -277,7 +282,13 @@ export function jobs(ctx: Ctx): HTMLElement {
     userSelectedFilter = false;
     showLeftovers = false;
   }
-  const all = leftovers.length && !showLeftovers ? pool.filter(forThisGoal) : pool;
+  /*
+   * When every job came from an earlier goal, hiding them all left an empty screen saying the search "finished
+   * without producing jobs", while Home counted the very same jobs as ready to review. Those jobs are shown, and the
+   * note above the list says where they came from.
+   */
+  const onlyLeftovers = leftovers.length > 0 && leftovers.length === pool.length;
+  const all = leftovers.length && !showLeftovers && !onlyLeftovers ? pool.filter(forThisGoal) : pool;
   const capturedCard = feedPostsCard(ctx);
   const contacts = ctx.workspace?.contacts ?? [];
   const queuedUrls = new Set(ctx.view.queue.flatMap(q => [q.jobId, q.url].filter((v): v is string => !!v)));
@@ -666,18 +677,25 @@ export function jobs(ctx: Ctx): HTMLElement {
         ])
       : null;
 
-  const leftoverNote = leftovers.length
+  const leftoverNote = onlyLeftovers
     ? div('banner', [
         icon('search', 18),
-        `${leftovers.length} ${leftovers.length === 1 ? 'job' : 'jobs'} found under an earlier goal ${
-          goals.length ? `are not shown, because this campaign is now “${goals.join(', ')}”.` : 'are not shown.'
-        }`,
-        button('Show them too', 'btn btn-sm', () => {
-          showLeftovers = true;
-          ctx.redraw();
-        }),
+        `These ${leftovers.length} ${leftovers.length === 1 ? 'job was' : 'jobs were'} found under an earlier goal${
+          goals.length ? `, before this campaign became “${goals.join(', ')}”` : ''
+        }. Find jobs to search for the current goal.`,
       ])
-    : null;
+    : leftovers.length && !showLeftovers
+      ? div('banner', [
+          icon('search', 18),
+          `${leftovers.length} ${leftovers.length === 1 ? 'job' : 'jobs'} found under an earlier goal ${
+            goals.length ? `are not shown, because this campaign is now “${goals.join(', ')}”.` : 'are not shown.'
+          }`,
+          button('Show them too', 'btn btn-sm', () => {
+            showLeftovers = true;
+            ctx.redraw();
+          }),
+        ])
+      : null;
 
   const list = card('Discovered jobs', {
     sub: 'Eligibility first, then how well your evidence matches. Click any title to open the posting.',

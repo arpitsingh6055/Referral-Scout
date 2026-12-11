@@ -51,6 +51,9 @@ import { profile, profileHeader } from './screens/profile';
 import { answers, answersHeader } from './screens/answers';
 import { settings, settingsHeader } from './screens/settings';
 import { welcome, welcomeHeader } from './screens/welcome';
+import { journeyHome, journeyHomeHeader } from './screens/journey-home';
+import { SELECTED_JOB_KEY } from '../../shared/journey';
+import type { JourneyView } from '../../background/journey-actions';
 
 export type Theme = 'system' | 'light' | 'dark';
 const THEME_KEY = 'rs-theme';
@@ -112,16 +115,24 @@ export interface Ctx {
 const EXTRA_ROUTES: Route[] = ['welcome', 'referrals', 'activity', 'answers', 'setup'];
 
 const NAV: { route: Route; label: string; icon: string; section: 'Workspace' | 'Candidate' | 'System' }[] = [
-  { route: 'overview', label: 'Overview', icon: 'home', section: 'Workspace' },
+  { route: 'overview', label: 'Home', icon: 'home', section: 'Workspace' },
   { route: 'jobs', label: 'Jobs', icon: 'briefcase', section: 'Workspace' },
   { route: 'people', label: 'People', icon: 'people', section: 'Workspace' },
-  { route: 'applications', label: 'Pipeline', icon: 'list', section: 'Workspace' },
+  { route: 'applications', label: 'Applications', icon: 'list', section: 'Workspace' },
   { route: 'needs-you', label: 'Needs you', icon: 'bell', section: 'Workspace' },
   { route: 'profile', label: 'Profile & Answers', icon: 'person', section: 'Candidate' },
   { route: 'settings', label: 'Settings & Help', icon: 'gear', section: 'System' },
 ];
 
 let current: Route = 'overview';
+/** Every job as one journey (shared/journey), read from the same records the side panel uses. */
+let journeyData: JourneyView | null = null;
+async function loadJourney(): Promise<JourneyView | null> {
+  const reply = (await chrome.runtime.sendMessage({ kind: 'journey', action: 'view' }).catch(() => undefined)) as
+    { ok?: boolean; data?: JourneyView } | undefined;
+  if (reply?.ok && reply.data) journeyData = reply.data;
+  return journeyData;
+}
 let state: CampaignView | null = null;
 let shop: WorkspaceView | null = null;
 let error = '';
@@ -448,8 +459,12 @@ function screenFor(ctx: Ctx): { header: Header; body: HTMLElement } {
       return { header: settingsHeader(), body: settings(ctx) };
     case 'welcome':
       return { header: welcomeHeader(), body: welcome(ctx) };
-    default:
-      return { header: overviewHeader(ctx), body: overview(ctx) };
+    default: {
+      if (!ctx.view.campaign) return { header: overviewHeader(ctx), body: overview(ctx) };
+      // Home leads with the person's jobs. The campaign's own numbers are still here, one click down.
+      const more = el('details', { class: 'card jh-campaign' }, [el('summary', {}, ['Campaign details and automation']), overview(ctx)]);
+      return { header: journeyHomeHeader(ctx), body: div('stack', [journeyHome(ctx, journeyData), more]) };
+    }
   }
 }
 
@@ -466,6 +481,7 @@ const signature = (): string =>
     mobileDrawerOpen,
     state,
     shop,
+    journeyData,
   ]);
 
 function actionProgress(action: string): string {
@@ -725,6 +741,7 @@ function render(force = false): void {
     redraw: () => render(true),
     refresh: async () => {
       try {
+        await loadJourney();
         const [a, b] = await Promise.all([view(), workspace().catch(() => shop)]);
         state = a;
         shop = b;
@@ -938,9 +955,16 @@ function render(force = false): void {
 
   const { aside, backdrop } = rail(ctx);
   lastSyncFloatingHud = syncFloatingHud;
+  // The progress card used to float over the bottom-right corner of every screen, on top of buttons and inputs. It
+  // now sits in the page under the heading, where it reads as part of the screen and covers nothing.
+  const hudEl = document.querySelector<HTMLElement>('aside.floating-hud');
   preserveViewportState(root, () => {
     root.replaceChildren(div('app', [aside, backdrop, div('page-wrap', [mobileBar, page])]));
   });
+  if (hudEl) {
+    hudEl.classList.add('is-docked');
+    head.after(hudEl);
+  }
   restoreForm(root, snap);
   syncFloatingHud();
 }
@@ -981,6 +1005,7 @@ export async function mount(): Promise<void> {
       }),
       readProgressTasks().catch(() => ({})),
       readActiveMission().catch(() => getCachedActiveMission()),
+      loadJourney(),
     ]);
     state = a;
     shop = b;
@@ -1005,7 +1030,7 @@ export async function mount(): Promise<void> {
 
   const poll = setInterval(() => {
     if (document.visibilityState !== 'visible') return;
-    void Promise.all([view(), workspace().catch(() => shop)])
+    void Promise.all([view(), workspace().catch(() => shop), loadJourney()])
       .then(([a, b]) => {
         if (shouldSkipRenderWhileEditing(root)) {
           deferred = { view: a, workspace: b };
@@ -1035,6 +1060,8 @@ export async function mount(): Promise<void> {
       applyTheme(currentTheme());
       render(true);
     }
+    // A job picked in the side panel is the selected job here too.
+    if (e.key === SELECTED_JOB_KEY) render(true);
   });
 
   const replaceTransientBanner = (kind: 'progress' | 'error', message: string): void => {

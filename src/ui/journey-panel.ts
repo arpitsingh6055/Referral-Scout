@@ -1,0 +1,429 @@
+/**
+ * Side panel: jobs as journeys.
+ *
+ * Every job the person has met is drawn from one model (`shared/journey`), so a job looks the same on Home, in the
+ * Jobs list, on its own screen and on the dashboard. A job's screen answers three questions in order: which job is
+ * this, where do I stand with it, and what do I do next. Applying is always on offer; a referral is a step the person
+ * can add before it, never a gate in front of it.
+ */
+import { node, icon, button, notify, ui, flags, rerender, ago, link } from './core';
+import { personCard } from './people';
+import { latestApplyDetect, startApplyForJob } from './apply';
+import {
+  GROUPS,
+  MILESTONES,
+  STAGE_LABEL,
+  groupOf,
+  jobKey,
+  journeys,
+  milestoneStates,
+  readSelectedJob,
+  referralLine,
+  writeSelectedJob,
+  guideStep,
+  type GroupId,
+  type JobJourney,
+} from '../shared/journey';
+import type { NetworkState } from '../shared/network';
+import type { Detect } from '../background/apply';
+import type { JourneyRequest, JourneyView } from '../background/journey-actions';
+
+/* ---------- data ---------- */
+export function panelJourneys(s: NetworkState): JobJourney[] {
+  return journeys({ network: s, history: latestApplyDetect()?.history ?? [] });
+}
+
+async function journeyRequest(req: JourneyRequest): Promise<JourneyView> {
+  const reply = (await chrome.runtime.sendMessage(req)) as { ok: boolean; data?: JourneyView; error?: string };
+  if (!reply?.ok || !reply.data) throw new Error(reply?.error || 'The extension did not respond. Reload it and retry.');
+  return reply.data;
+}
+const jobOf = (j: JobJourney) => ({ url: j.url, title: j.title, company: j.company, location: j.location });
+async function journeyAct(req: JourneyRequest, done: string): Promise<void> {
+  const view = await journeyRequest(req);
+  rerender(view.network);
+  notify('success', done);
+  flags.spoke = true;
+}
+
+/* ---------- navigation to a job ---------- */
+let previousTab: typeof ui.tab = 'home';
+let go: (tab: typeof ui.tab) => void = () => undefined;
+/** Set by the side panel shell so a job row can switch screens. */
+export function bindNavigation(setTab: (tab: typeof ui.tab) => void): void {
+  go = setTab;
+}
+export function openJob(key: string): void {
+  if (ui.tab !== 'job') previousTab = ui.tab;
+  writeSelectedJob(key);
+  // The job's screen is built from the selection, so it is rebuilt rather than only shown.
+  ui.tab = 'job';
+  if (flags.last) rerender(flags.last);
+  document.scrollingElement?.scrollTo({ top: 0 });
+}
+export function closeJob(): void {
+  go(previousTab === 'job' ? 'home' : previousTab);
+}
+
+/* ---------- actions ---------- */
+export async function applyNow(j: JobJourney): Promise<void> {
+  writeSelectedJob(j.key);
+  await startApplyForJob(jobOf(j));
+  notify('info', `Opening ${j.company} and filling your application. Nothing is submitted without you.`);
+  flags.spoke = true;
+  go('home');
+  document.scrollingElement?.scrollTo({ top: 0 });
+}
+const askReferral = (j: JobJourney): Promise<void> =>
+  journeyAct(
+    { kind: 'journey', action: 'askReferral', ...jobOf(j) },
+    `Looking for people at ${j.company} who can refer you. Every message waits for your approval.`,
+  );
+const toggleSave = (j: JobJourney): Promise<void> =>
+  j.saved
+    ? journeyAct({ kind: 'journey', action: 'unsave', url: j.url }, 'Removed from saved jobs.')
+    : journeyAct({ kind: 'journey', action: 'save', ...jobOf(j) }, `Saved. Find it under Jobs → To decide.`);
+const markApplied = (j: JobJourney, applied: boolean): Promise<void> =>
+  journeyAct(
+    { kind: 'journey', action: 'applied', ...jobOf(j), applied },
+    applied ? `Marked as applied: ${j.title}.` : 'No longer marked as applied.',
+  );
+const showApprovals = async (j: JobJourney): Promise<void> => {
+  ui.filter = 'needs';
+  ui.filterChosen = true;
+  ui.search = j.company;
+  go('people');
+};
+
+/* ---------- small parts ---------- */
+const TONE: Record<JobJourney['stage'], string> = {
+  new: 'neutral',
+  saved: 'neutral',
+  asking: 'info',
+  talking: 'good',
+  referred: 'good',
+  applying: 'info',
+  applied: 'done',
+};
+export function stageChip(j: JobJourney): HTMLElement {
+  return node('span', STAGE_LABEL[j.stage], `jr-chip ${TONE[j.stage]}`);
+}
+function fitBadge(j: JobJourney): HTMLElement | null {
+  if (typeof j.fit !== 'number') return null;
+  const b = node('span', `${j.fit}% fit`, `jr-fit ${j.fit >= 75 ? 'high' : j.fit >= 55 ? 'mid' : 'low'}`);
+  b.title = j.why ?? 'How well this job matches your CV and profile';
+  return b;
+}
+
+/** The primary button for a job's next step, plus the alternatives that are always available. */
+function actions(j: JobJourney, compact = false): HTMLElement {
+  const row = node('div', '', compact ? 'jr-actions compact' : 'jr-actions');
+  const primaryClass = compact ? 'btn sm primary' : 'btn primary';
+  const secondary = compact ? 'btn sm' : 'btn';
+  if (j.next.kind === 'approve') {
+    row.append(button(j.next.label, () => showApprovals(j), primaryClass, 'Showing who is waiting for your approval.'));
+    if (!compact) row.append(button('Apply now', () => applyNow(j), secondary));
+    return row;
+  }
+  if (j.stage === 'applied') {
+    if (!compact) row.append(button('Not applied yet', () => markApplied(j, false), 'btn ghost'));
+    return row;
+  }
+  row.append(button('Apply now', () => applyNow(j), primaryClass, 'Opening the application…'));
+  if (!j.referral.asked) row.append(button('Ask for a referral', () => askReferral(j), secondary));
+  if (!compact && !j.saved && j.stage === 'new') row.append(button('Save for later', () => toggleSave(j), 'btn ghost'));
+  return row;
+}
+
+/* ---------- a job in a list ---------- */
+export function journeyRow(j: JobJourney, opts: { actions?: boolean; selected?: boolean } = {}): HTMLElement {
+  const row = node('article', '', `jr-row${opts.selected ? ' selected' : ''}`);
+  row.dataset.job = j.key;
+  const open = node('button', '', 'jr-open');
+  open.type = 'button';
+  open.setAttribute('aria-label', `Open ${j.title} at ${j.company}`);
+  const head = node('div', '', 'jr-head');
+  head.append(node('b', j.title, 'jr-title'));
+  const fit = fitBadge(j);
+  if (fit) head.append(fit);
+  const meta = node('div', '', 'jr-meta');
+  meta.append(stageChip(j), node('span', [j.company, j.location].filter(Boolean).join(' · ')));
+  const why = node('p', j.next.why, 'jr-why');
+  open.append(head, meta, why, icon('chevron'));
+  open.addEventListener('click', () => openJob(j.key));
+  row.append(open);
+  if (opts.actions !== false) row.append(actions(j, true));
+  return row;
+}
+
+/* ---------- Home: what to do next ---------- */
+export function upNext(list: JobJourney[]): HTMLElement | null {
+  const due = list.filter(
+    j => j.stage !== 'applied' && (['referred', 'talking', 'applying'].includes(j.stage) || j.next.kind === 'approve'),
+  );
+  if (!due.length) return null;
+  const box = node('section', '', 'jr-section');
+  box.append(node('h2', `Up next (${due.length})`, 'section-title'));
+  box.append(node('p', 'Jobs waiting on you, most important first.', 'jr-section-sub'));
+  for (const j of due.slice(0, 3)) box.append(journeyRow(j));
+  if (due.length > 3) {
+    const more = node('button', `See all ${due.length} in Jobs`, 'linkish');
+    more.type = 'button';
+    more.addEventListener('click', () => go('referrals'));
+    box.append(more);
+  }
+  return box;
+}
+
+/** Counts by group, each opening Jobs on that group: the whole search at a glance, in the person's words. */
+export function journeySummary(list: JobJourney[]): HTMLElement | null {
+  if (!list.length) return null;
+  const bar = node('nav', '', 'jr-summary');
+  bar.setAttribute('aria-label', 'Your jobs by stage');
+  for (const g of GROUPS) {
+    const n = list.filter(j => groupOf(j) === g.id).length;
+    const b = node('button', '', `jr-summary-item${n ? '' : ' empty'}`);
+    b.type = 'button';
+    b.append(node('b', String(n)), node('span', g.label));
+    b.addEventListener('click', () => {
+      jobsFilter = g.id;
+      go('referrals');
+    });
+    bar.append(b);
+  }
+  return bar;
+}
+
+/* ---------- Jobs tab ---------- */
+let jobsFilter: GroupId | 'all' = 'all';
+export function jobsList(
+  s: NetworkState,
+  extras: { chooser?: HTMLElement | null; referrals?: HTMLElement; saved?: HTMLElement },
+): HTMLElement {
+  const list = panelJourneys(s);
+  const wrap = node('div', '', 'jr-jobs');
+  const bar = node('div', '', 'filters');
+  bar.setAttribute('role', 'tablist');
+  const draw = (): void => {
+    body.replaceChildren();
+    const shown = list.filter(j => jobsFilter === 'all' || groupOf(j) === jobsFilter);
+    if (!list.length) {
+      const e = node('div', '', 'empty');
+      e.append(
+        node('b', 'No jobs yet'),
+        node('span', 'Press “Find jobs” on Home, or open any job on LinkedIn and use Apply, Ask for a referral or Save there.'),
+      );
+      body.append(e);
+      return;
+    }
+    if (jobsFilter === 'all') {
+      for (const g of GROUPS) {
+        const inGroup = shown.filter(j => groupOf(j) === g.id);
+        if (!inGroup.length) continue;
+        const sec = node('section', '', 'jr-group');
+        sec.append(node('h3', `${g.label} · ${inGroup.length}`, 'jr-group-title'), node('p', g.hint, 'jr-section-sub'));
+        for (const j of inGroup) sec.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
+        body.append(sec);
+      }
+    } else if (!shown.length) body.append(node('p', 'Nothing here right now.', 'all-clear'));
+    else for (const j of shown) body.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
+  };
+  const filters: [GroupId | 'all', string][] = [['all', 'All'], ...GROUPS.map(g => [g.id, g.label] as [GroupId, string])];
+  for (const [id, label] of filters) {
+    const n = id === 'all' ? list.length : list.filter(j => groupOf(j) === id).length;
+    if (id !== 'all' && !n && jobsFilter !== id) continue;
+    const b = node('button', `${label} ${n}`, 'filter');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(jobsFilter === id));
+    b.addEventListener('click', () => {
+      jobsFilter = id;
+      for (const x of bar.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+      draw();
+    });
+    bar.append(b);
+  }
+  const body = node('div', '', 'jr-body');
+  if (extras.chooser) wrap.append(extras.chooser);
+  wrap.append(bar, body);
+  draw();
+  if (extras.referrals) wrap.append(extras.referrals);
+  if (extras.saved) wrap.append(extras.saved);
+  return wrap;
+}
+
+/* ---------- one job ---------- */
+function track(j: JobJourney): HTMLElement {
+  const states = milestoneStates(j);
+  const lines = [
+    j.saved ? `Saved ${j.savedAt ? ago(j.savedAt) : ''}`.trim() : states[0] === 'skipped' ? 'Not needed' : 'Not saved',
+    referralLine(j.referral),
+    j.appliedAt ? `Applied ${ago(j.appliedAt)}` : j.queued ? 'In your apply queue' : 'Not yet',
+  ];
+  const ol = node('ol', '', 'jr-track');
+  ol.setAttribute('aria-label', 'Where you are with this job');
+  MILESTONES.forEach((label, i) => {
+    const li = node('li', '', states[i]!);
+    const dot = node('i');
+    if (states[i] === 'done') dot.append(icon('check'));
+    else dot.textContent = String(i + 1);
+    li.append(dot, node('b', label), node('span', lines[i]!));
+    ol.append(li);
+  });
+  return ol;
+}
+
+export function jobScreen(s: NetworkState): HTMLElement {
+  const box = node('div', '', 'jr-detail');
+  const list = panelJourneys(s);
+  const j = list.find(x => x.key === readSelectedJob());
+  const back = node('button', '', 'jr-back');
+  back.type = 'button';
+  back.append(icon('back'), node('span', 'Back'));
+  back.addEventListener('click', closeJob);
+  box.append(back);
+  if (!j) {
+    const e = node('div', '', 'empty');
+    e.append(node('b', 'Pick a job'), node('span', 'Choose a job under Jobs to see where you stand with it.'));
+    box.append(e);
+    return box;
+  }
+  const head = node('header', '', 'jr-detail-head');
+  head.append(
+    node('p', 'Selected job', 'jr-eyebrow'),
+    node('h1', j.title, 'jr-detail-title'),
+    node('p', [j.company, j.location].filter(Boolean).join(' · '), 'jr-detail-sub'),
+  );
+  const tags = node('div', '', 'jr-meta');
+  tags.append(stageChip(j));
+  const fit = fitBadge(j);
+  if (fit) tags.append(fit);
+  if (j.easyApply) tags.append(node('span', 'Easy Apply', 'jr-chip neutral'));
+  head.append(tags);
+  box.append(head, track(j));
+
+  const next = node('section', '', `jr-next ${j.next.kind}`);
+  next.setAttribute('aria-live', 'polite');
+  next.append(node('p', 'Next step', 'jr-eyebrow'), node('p', j.next.why, 'jr-next-why'), actions(j));
+  box.append(next);
+
+  if (j.why) {
+    const why = node('section', '', 'jr-block');
+    why.append(node('h2', 'Why it matches you', 'jr-block-title'), node('p', j.why));
+    box.append(why);
+  }
+
+  // People at the company, for this job: the referral half of the journey, with their own approve/outcome controls.
+  const people = node('section', '', 'jr-block');
+  people.append(node('h2', `People at ${j.company}`, 'jr-block-title'));
+  if (!j.people.length)
+    people.append(
+      node(
+        'p',
+        j.referral.asked
+          ? j.referral.searching
+            ? 'Looking for recruiters, the hiring team and people you know there…'
+            : 'Nobody suitable was found yet.'
+          : 'Nobody contacted. “Ask for a referral” finds recruiters, the hiring team and people you know there, and drafts each message for your approval.',
+        'fine',
+      ),
+    );
+  else {
+    const order = (p: JobJourney['people'][number]): number =>
+      p.outcome === 'referred' ? 0 : p.outcome === 'replied' ? 1 : p.state === 'review' ? 2 : p.state === 'attention' ? 3 : 4;
+    for (const p of [...j.people].sort((a, b) => order(a) - order(b))) people.append(personCard(s, p));
+  }
+  box.append(people);
+
+  box.append(applyHelp(j));
+
+  const more = node('section', '', 'jr-block jr-links');
+  more.append(link('Open the job posting ↗', j.url, 'linkish'));
+  if (j.stage !== 'applied') more.append(button('I already applied', () => markApplied(j, true), 'linkish', 'Marked as applied.'));
+  if (j.saved || j.stage === 'new') more.append(button(j.saved ? 'Remove from saved' : 'Save for later', () => toggleSave(j), 'linkish'));
+  box.append(more);
+  return box;
+}
+
+/** What applying with Referral Scout involves, said before the person starts, so the first fill is not a surprise. */
+function applyHelp(j: JobJourney): HTMLElement {
+  const d = node('details', '', 'jr-block jr-help');
+  d.open = j.stage === 'referred' || j.stage === 'applying';
+  d.append(node('summary', 'How applying works'));
+  const steps: [string, string][] = [
+    ['Apply now', 'Opens the job and its application form in a new tab.'],
+    ['Referral Scout fills the form', 'From your CV and saved answers. Multi-page forms are followed page by page.'],
+    ['You answer what only you know', 'Anything it is unsure of is asked here, in this panel, never guessed.'],
+    ['Check the highlighted fields', 'Written answers are shown in full so you can edit, rewrite or shorten them.'],
+    ['You press Submit', 'Referral Scout never submits. It marks the job applied when the site confirms.'],
+  ];
+  if (j.referral.champion) steps.push(['Tell ' + j.referral.champion, 'Let them know you applied, so they can put your name forward.']);
+  const ol = node('ol', '', 'jr-steps');
+  for (const [title, text] of steps) {
+    const li = node('li');
+    li.append(node('b', title), node('span', text));
+    ol.append(li);
+  }
+  d.append(ol);
+  return d;
+}
+
+/* ---------- Home: the application in this tab ---------- */
+const GUIDE: { label: string; hint: string }[] = [
+  { label: 'Open the application', hint: 'The job’s form is open in this tab.' },
+  { label: 'Fill what is known', hint: 'From your CV and saved answers.' },
+  { label: 'Answer what only you know', hint: 'Questions appear below. Nothing is guessed.' },
+  { label: 'Check highlighted answers', hint: 'Edit anything that does not sound like you.' },
+  { label: 'Press Submit yourself', hint: 'Referral Scout never submits.' },
+];
+/**
+ * A five-step guide above the application card. It reads only what the card already knows (the fill session of the
+ * active tab), so it can never disagree with it, and it names the job being applied for so the person always knows
+ * which application they are looking at.
+ */
+export function applyGuide(d: Detect | null, list: JobJourney[]): HTMLElement | null {
+  const s = d?.session;
+  if (!d || (!s && !d.canFill)) return null;
+  if (s && (s.stage === 'submitted' || s.stage === 'permission' || s.closed)) return null;
+  const { now, questions, toCheck } = guideStep(s);
+  const job = list.find(x => x.key === jobKey(s?.job?.url || d.url));
+  const box = node('section', '', 'jr-guide');
+  box.setAttribute('aria-label', 'Application steps');
+  const title = s?.job?.title || job?.title;
+  const company = s?.job?.company || job?.company;
+  box.append(
+    node('p', 'Applying to', 'jr-eyebrow'),
+    node('h2', title ? `${title}${company ? ` · ${company}` : ''}` : 'This application', 'jr-guide-title'),
+  );
+  if (job?.referral.champion)
+    box.append(
+      node(
+        'p',
+        job.referral.referred
+          ? `${job.referral.champion} agreed to refer you for this job. Mention them where the form asks how you heard about it.`
+          : `${job.referral.champion} replied about this job.`,
+        'jr-guide-note',
+      ),
+    );
+  const ol = node('ol', '', 'jr-guide-steps');
+  GUIDE.forEach((g, i) => {
+    const state = !s ? (i === 0 ? 'now' : 'todo') : i < now ? 'done' : i === now ? 'now' : 'todo';
+    const li = node('li', '', state);
+    const dot = node('i');
+    if (state === 'done') dot.append(icon('check'));
+    else dot.textContent = String(i + 1);
+    const extra =
+      i === 2 && questions
+        ? ` ${questions} waiting below.`
+        : i === 3 && toCheck
+          ? ` ${toCheck} to check.`
+          : i === 1 && s?.stepCount
+            ? ` Page ${s.stepCount}.`
+            : '';
+    const words = node('div');
+    words.append(node('b', g.label), node('span', g.hint + extra));
+    li.append(dot, words);
+    ol.append(li);
+  });
+  box.append(ol);
+  return box;
+}

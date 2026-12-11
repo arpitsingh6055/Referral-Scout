@@ -125,10 +125,10 @@ export function computePanelHudState(input: {
       mode: 'completion',
       percent: 0,
       count: s.jobSearch.found.length,
-      title: 'Your shortlist is ready',
-      detail: `${s.jobSearch.found.length} ${s.jobSearch.found.length === 1 ? 'job' : 'jobs'} to keep or skip`,
-      ctaLabel: 'Choose →',
-      action: { kind: 'tab-home-turn' },
+      title: `${s.jobSearch.found.length} new ${s.jobSearch.found.length === 1 ? 'job' : 'jobs'} found`,
+      detail: 'Apply, ask for a referral, or save each one',
+      ctaLabel: 'See jobs →',
+      action: { kind: 'tab-referrals' },
     };
   }
 

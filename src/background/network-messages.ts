@@ -122,7 +122,7 @@ async function importProfile(): Promise<void> {
     status: 'Your LinkedIn profile is saved. Next: say what you are looking for.',
   }));
 }
-function statusView(s: NetworkState): NetworkState {
+export function statusView(s: NetworkState): NetworkState {
   // Polls are metadata only. Exact CV/profile text is read by the background
   // when needed for a user-initiated ChatGPT job; never sent on each sidepanel poll.
   // Only the qualification ids read from that text go to the panel, to pre-tick its checklist.

@@ -3989,3 +3989,318 @@ input.switch:disabled {
   font-weight: 650;
   color: var(--text-primary);
 }
+
+/* ---------- Home: jobs as journeys (screens/journey-home.ts) ---------- */
+.page > .floating-hud {
+  position: static;
+  width: auto;
+  margin: 0 0 var(--sp-4);
+  box-shadow: none;
+  border-color: var(--border-subtle);
+}
+.jh-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+.jh-muted {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.jh-tiles {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-4);
+}
+.jh-tile {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.jh-tile b {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.jh-tile span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.jh-tile:hover {
+  border-color: var(--border-strong);
+}
+.jh-tile[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+}
+.jh-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 420px);
+  gap: var(--sp-5);
+  align-items: start;
+}
+.jh-group {
+  margin-bottom: var(--sp-5);
+}
+.jh-group-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-2);
+}
+.jh-group-title {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0;
+}
+.jh-row {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--sp-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.jh-row:hover {
+  border-color: var(--border-strong);
+}
+.jh-row.is-selected {
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 1px var(--accent-primary);
+  background: color-mix(in srgb, var(--accent-tint) 35%, var(--bg-surface));
+}
+.jh-open {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+  min-width: 0;
+}
+.jh-row-head {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+.jh-row-title {
+  font-weight: 650;
+  font-size: 14.5px;
+}
+.jh-fit {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.jh-fit.high {
+  color: var(--success);
+}
+.jh-fit.mid {
+  color: var(--accent-primary);
+}
+.jh-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+.jh-row-why {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin: 4px 0 0;
+}
+.jh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+.jh-actions.compact {
+  margin: 0;
+  padding: 0 var(--sp-4) 0 0;
+  justify-content: flex-end;
+}
+.jh-detail {
+  position: sticky;
+  top: var(--sp-4);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.jh-detail-title {
+  font-size: 20px;
+  line-height: 1.25;
+  margin: 0;
+}
+.jh-detail-sub {
+  color: var(--text-muted);
+  margin: 2px 0 var(--sp-2);
+}
+.jh-track {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-4) 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+}
+.jh-track li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 6px;
+  padding: var(--sp-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
+.jh-track li i {
+  grid-row: 1 / span 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--bg-elevated);
+  color: var(--text-muted);
+}
+.jh-track li b {
+  font-size: 13px;
+}
+.jh-track li span {
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+.jh-track li.done i {
+  background: var(--success);
+  color: var(--on-success);
+}
+.jh-track li.now {
+  border-color: var(--accent-primary);
+}
+.jh-track li.now i {
+  background: var(--accent-solid);
+  color: var(--on-accent);
+}
+.jh-track li.skipped {
+  opacity: 0.7;
+}
+.jh-next {
+  background: var(--accent-tint);
+  border-radius: var(--radius-md);
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+.jh-next-wait,
+.jh-next-track {
+  background: var(--bg-elevated);
+}
+.jh-next-why {
+  font-weight: 600;
+  margin: 0;
+}
+.jh-block {
+  border-top: 1px solid var(--border-subtle);
+  padding: var(--sp-3) 0;
+}
+.jh-block-title {
+  font-size: 13.5px;
+  margin: 0 0 var(--sp-2);
+}
+.jh-people {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: var(--sp-2);
+}
+.jh-people li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.jh-people li div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.jh-people li .jh-muted {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jh-help summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.jh-steps {
+  margin: var(--sp-2) 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+}
+.jh-steps li b {
+  display: block;
+  font-size: 13px;
+}
+.jh-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-4);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-subtle);
+}
+.jh-campaign {
+  margin-top: var(--sp-5);
+}
+.jh-campaign > summary {
+  font-weight: 650;
+  cursor: pointer;
+}
+.jh-campaign[open] > summary {
+  margin-bottom: var(--sp-4);
+}
+@media (max-width: 1100px) {
+  .jh-split {
+    grid-template-columns: 1fr;
+  }
+  .jh-detail {
+    position: static;
+    max-height: none;
+    order: -1;
+  }
+  .jh-tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .jh-row {
+    grid-template-columns: 1fr;
+  }
+  .jh-actions.compact {
+    padding: 0 var(--sp-4) var(--sp-3);
+    justify-content: flex-start;
+  }
+}

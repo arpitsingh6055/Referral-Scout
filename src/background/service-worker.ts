@@ -21,6 +21,7 @@ import { registerWorkspaceMessages } from './workspace';
 import { registerRunner, ensureRunnerAlarm, recoverQueue, tick, abortAll } from './runner';
 import { refreshSetupStatus } from './setup-status';
 import { registerJobSiteMessages, registerJobSiteWatchers } from './job-sites';
+import { registerJourneyMessages } from './journey-actions';
 registerNetworkMessages();
 registerAiMessages();
 registerApplyMessages();
@@ -34,6 +35,7 @@ registerSidePanelLifecycle();
 registerWorkspaceMessages();
 registerJobSiteMessages();
 registerJobSiteWatchers();
+registerJourneyMessages();
 /*
  * The "is setup finished" mirror that LinkedIn tabs read. Rather than threading a refresh through every handler
  * that can finish a step, it is recomputed shortly after any message that could have changed the answer. The

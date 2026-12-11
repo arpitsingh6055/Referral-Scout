@@ -801,7 +801,7 @@ p.callout {
   z-index: 30;
   height: var(--nav-h);
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   background: var(--surface);
   border-top: 1px solid var(--border);
   padding: 6px max(6px, calc((100% - 560px) / 2)) 8px;
@@ -2749,4 +2749,428 @@ body.rs-apply-active .rs-campaign-host {
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
   font-size: 13px;
   font-weight: 600;
+}
+
+/* ---------- jobs as journeys (journey-panel.ts) ---------- */
+.jr-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 2px;
+}
+.jr-section {
+  margin: 18px 0 6px;
+}
+.jr-section-sub {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin: 0 0 8px;
+}
+.jr-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.jr-chip.info {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.jr-chip.good {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.jr-chip.done {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.jr-fit {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.jr-fit.high {
+  color: var(--ok);
+}
+.jr-fit.mid {
+  color: var(--primary);
+}
+.jr-row {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  margin: 0 0 8px;
+  box-shadow: var(--shadow);
+  transition: border-color var(--dur) var(--ease-out);
+}
+.jr-row:hover {
+  border-color: var(--border-strong);
+}
+.jr-row.selected {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
+}
+.jr-open {
+  appearance: none;
+  display: grid;
+  grid-template-columns: 1fr 18px;
+  gap: 4px 8px;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  padding: 12px 12px 4px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--r) var(--r) 0 0;
+}
+.jr-open > :not(.ico) {
+  grid-column: 1;
+}
+.jr-open > .ico {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+  width: 18px;
+  height: 18px;
+  color: var(--muted);
+}
+.jr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.jr-title {
+  font-size: 14.5px;
+  line-height: 1.3;
+}
+.jr-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.jr-why {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.jr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.jr-actions.compact {
+  margin: 0;
+  padding: 6px 12px 12px;
+}
+.jr-actions .btn {
+  flex: 0 0 auto;
+}
+.jr-summary {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 12px 0 4px;
+}
+.jr-summary-item {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  min-height: 64px;
+}
+.jr-summary-item b {
+  font-size: 18px;
+  line-height: 1;
+}
+.jr-summary-item span {
+  font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.jr-summary-item.empty b {
+  color: var(--muted);
+}
+.jr-summary-item:hover {
+  border-color: var(--primary);
+}
+.jr-group {
+  margin: 14px 0 4px;
+}
+.jr-group-title {
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+}
+.jr-saved-link {
+  display: block;
+  margin: 14px 0;
+}
+/* a job's own screen */
+.jr-detail {
+  padding-top: 8px;
+}
+.jr-back {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px 4px 8px 0;
+  min-height: 36px;
+}
+.jr-back .ico {
+  width: 16px;
+  height: 16px;
+}
+.jr-detail-head {
+  margin: 4px 0 14px;
+}
+.jr-detail-title {
+  font-size: 20px;
+  line-height: 1.25;
+  margin: 0 0 2px;
+}
+.jr-detail-sub {
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.jr-track {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.jr-track li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 6px;
+  padding: 8px;
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.jr-track li i,
+.jr-guide-steps li i {
+  grid-row: 1 / span 2;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.jr-track li i .ico,
+.jr-guide-steps li i .ico {
+  width: 14px;
+  height: 14px;
+}
+.jr-track li b {
+  font-size: 12.5px;
+}
+.jr-track li span {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+.jr-track li.done i,
+.jr-guide-steps li.done i {
+  background: var(--ok);
+  color: var(--on-ok);
+}
+.jr-track li.now,
+.jr-guide-steps li.now {
+  border-color: var(--primary);
+}
+.jr-track li.now i,
+.jr-guide-steps li.now i {
+  background: var(--primary-solid);
+  color: var(--on-primary);
+}
+.jr-track li.skipped {
+  opacity: 0.7;
+}
+.jr-next {
+  border-radius: var(--r);
+  padding: 14px;
+  background: var(--primary-soft);
+  border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+  margin: 0 0 14px;
+}
+.jr-next.wait,
+.jr-next.track {
+  background: var(--surface);
+  border-color: var(--border);
+}
+.jr-next-why {
+  font-weight: 600;
+  line-height: 1.4;
+}
+.jr-block {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 14px;
+  margin: 0 0 12px;
+}
+.jr-block-title {
+  font-size: 13.5px;
+  margin: 0 0 8px;
+}
+.jr-block .person {
+  margin: 8px 0 0;
+}
+.jr-help summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.jr-steps {
+  margin: 10px 0 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 8px;
+}
+.jr-steps li b,
+.jr-guide-steps li b {
+  display: block;
+  font-size: 13px;
+}
+.jr-steps li span,
+.jr-guide-steps li span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.jr-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+}
+/* the steps above the application card */
+.jr-guide {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 14px;
+  margin: 12px 0 10px;
+}
+.jr-guide-title {
+  font-size: 15px;
+  line-height: 1.3;
+  margin: 0 0 6px;
+}
+.jr-guide-note {
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-weight: 600;
+  font-size: 12.5px;
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  margin: 0 0 8px;
+}
+.jr-guide-steps {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 4px;
+}
+.jr-guide-steps li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  column-gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid transparent;
+}
+.jr-guide-steps li.todo b {
+  color: var(--muted);
+  font-weight: 600;
+}
+.jr-guide-steps li.done b {
+  font-weight: 600;
+}
+.jr-guide-steps li.done span,
+.jr-guide-steps li.todo span {
+  display: none;
+}
+.jr-guide-steps li.now {
+  background: var(--primary-soft);
+}
+@media (max-width: 360px) {
+  .jr-summary,
+  .jr-track {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* One row, always: the settings button wrapped onto a line of its own beside nothing. The name gives way first. */
+.top {
+  flex-wrap: nowrap;
+}
+.top .name {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.top .pill {
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 0 1 auto;
+}
+.top .icon-btn {
+  flex: 0 0 auto;
+}
+.run .jr-target {
+  font-size: 12.5px;
+  opacity: 0.9;
+  margin: 2px 0 6px;
+}
+.run .jr-eyebrow,
+.run summary,
+.run .jr-target .linkish {
+  color: inherit;
+}
+.run .jr-target .linkish {
+  text-decoration: underline;
+  font-size: inherit;
 }

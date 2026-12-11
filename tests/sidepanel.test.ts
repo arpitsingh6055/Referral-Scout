@@ -138,7 +138,8 @@ it('shows where the person is on the way to a referral, and answers the per-comp
       },
     ],
   });
-  expect([...document.querySelectorAll('.journey li')].map(li => li.className)).toEqual(['done', 'done', 'now', '', '']);
+  // The old five-step stepper is gone: Home shows the job itself, with one next step.
+  expect(document.querySelector('.journey')).toBeNull();
   byText('.todo button', 'Only them')!.click();
   await vi.waitFor(() => expect(sent.find(r => r.action === 'referralDecision')).toMatchObject({ widen: false }));
 });
@@ -150,7 +151,7 @@ it('switches tabs without losing what the user typed', async () => {
   roles.dispatchEvent(new Event('input', { bubbles: true }));
   byText('.tab', 'Activity')!.click();
   expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Activity');
-  $<HTMLElement>('[aria-label="Outreach settings"]')!.click();
+  $<HTMLElement>('[aria-label="Settings"]')!.click();
   expect($<HTMLTextAreaElement>('textarea')!.value).toBe('Data Analytics internship');
 });
 
@@ -274,7 +275,7 @@ it('routes CV management to Candidate profile instead of exposing a second uploa
 
 it('goes back to Home after Save changes in Settings', async () => {
   await open();
-  $<HTMLElement>('[aria-label="Outreach settings"]')!.click();
+  $<HTMLElement>('[aria-label="Settings"]')!.click();
   byText('button', 'Save changes')!.click();
   await vi.waitFor(() => expect(byText('.toast', 'Changes saved.')).toBeTruthy());
   expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Home');
@@ -315,7 +316,7 @@ it('warns in the company list when the choice adds up to more than a careful day
   expect(caution.textContent).toContain('11 companies × 3 people is up to 33 invitations');
 });
 
-it('says when it is the person’s turn, and takes them to the company list the moment a search finishes', async () => {
+it('says when new jobs are found, and leads to the Jobs list where each one can be acted on', async () => {
   const found = [
     {
       id: '111111',
@@ -334,13 +335,13 @@ it('says when it is the person’s turn, and takes them to the company list the 
   expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Home');
   state = { ...state, jobSearch: { status: 'choosing', cursor: 1, found, startedAt: 1 } };
   await vi.advanceTimersByTimeAsync(2600);
-  // The list appears on Home itself, right under the status, with no button to notice first.
+  // Home says what was found and leads to Jobs, where each job can be applied to, asked about or saved.
   await vi.waitFor(() => expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Home'));
-  const home = [...document.querySelectorAll<HTMLElement>('.home-turn')].find(el => el.offsetParent !== null || !el.closest('[hidden]'));
-  expect(home?.textContent).toContain('Shortlist your jobs');
-  expect(home?.textContent).toContain('Ops Intern');
-  expect($('.run-title')!.textContent).toBe('Choose your companies');
-  expect($('.pill')!.textContent).toBe('Your turn');
+  expect($('.run-title')!.textContent).toBe('1 new job found');
+  byText('button', 'See the new jobs')!.click();
+  expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Jobs');
+  const jobs = [...document.querySelectorAll<HTMLElement>('.jr-row')].map(r => r.textContent);
+  expect(jobs.join(' ')).toContain('Ops Intern');
   expect(byText('button', 'Choose companies (1 found)')).toBeFalsy();
 });
 
@@ -538,7 +539,7 @@ it('does not block the extension when optional usage reporting is off', async ()
 
 it('exposes the workbench link in the Side Panel header, short enough not to clip the wordmark beside it', async () => {
   await open();
-  const expandBtn = byText('button', 'Open workbench →')!;
+  const expandBtn = byText('button', 'Dashboard')!;
   expect(expandBtn).toBeTruthy();
   expandBtn.click();
   await vi.waitFor(() => expect(sent.some(r => r.action === 'open-tab')).toBe(true));
@@ -579,7 +580,7 @@ it('walks every Side Panel tab cleanly and clears localStorage on ui.cleared bro
     tab!.click();
     expect($('.tab[aria-selected=true]')!.textContent).toContain(label);
   }
-  const settingsBtn = $<HTMLElement>('[aria-label="Outreach settings"]');
+  const settingsBtn = $<HTMLElement>('[aria-label="Settings"]');
   expect(settingsBtn).toBeTruthy();
   settingsBtn!.click();
 

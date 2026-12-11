@@ -35,6 +35,8 @@ import { buildPeople } from './people';
 import { buildActivity } from './activity';
 import { applyHome, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
 import { openWorkbench, renderCampaignCard } from './side-panel/campaign-card';
+import { applyGuide, bindNavigation, jobScreen, jobsList, journeySummary, panelJourneys, upNext } from './journey-panel';
+import { SELECTED_JOB_KEY } from '../shared/journey';
 import { computePanelHudState, createSidePanelHud, hudLeadsTo, type PanelHudAction } from './side-panel/floating-hud';
 import type { CampaignView } from '../background/campaign';
 import {
@@ -52,6 +54,13 @@ import {
 
 /** Where the compact campaign card is drawn; it survives redraws so the panel does not flicker. */
 const campaignHost = node('div', '', 'rs-campaign-host');
+/** The application steps above the fill card; redrawn whenever the card changes, without redrawing the panel. */
+const guideHost = node('div', '', 'jr-guide-host');
+const redrawGuide = (): void => {
+  if (!flags.last) return;
+  const guide = applyGuide(latestApplyDetect(), panelJourneys(flags.last));
+  guideHost.replaceChildren(...(guide ? [guide] : []));
+};
 const panelHud = createSidePanelHud(document.body);
 let cachedCampaignView: CampaignView | null = null;
 let cachedProgressTasks: Partial<Record<ProcessId, ProgressTask>> = getCachedProgressTasks();
@@ -144,7 +153,12 @@ const syncPanelHud = (): void => {
   // on Jobs alike.
   const leadsTo = state?.count !== undefined ? hudLeadsTo(state.action) : null;
   const choosing = flags.last?.jobSearch?.status === 'choosing';
-  const onScreen = !!leadsTo && (leadsTo === ui.tab || (leadsTo === 'home' && choosing && ui.tab === 'referrals'));
+  // New results are announced on Home and badged on Jobs, so the floating reminder only appears elsewhere.
+  const onScreen =
+    !!leadsTo &&
+    (leadsTo === ui.tab ||
+      (leadsTo === 'referrals' && (ui.tab === 'job' || ui.tab === 'home')) ||
+      (leadsTo === 'home' && choosing && ui.tab === 'referrals'));
   panelHud.update(onScreen ? null : state, handlePanelHudAction);
 };
 
@@ -169,8 +183,8 @@ function render(s: NetworkState): void {
       page.append(applyHome(), welcome(s));
       return;
     }
-    page.append(campaignHost);
-    void renderCampaignCard(campaignHost).catch(() => campaignHost.replaceChildren());
+    // The compact campaign card used to sit above the panel's own header, repeating "Find jobs" a second time. The
+    // search card on Home owns those controls now.
     const status = runStatus(s),
       settings = s.settings ?? defaultSettings,
       search = s.jobSearch,
@@ -186,11 +200,13 @@ function render(s: NetworkState): void {
     const panels: Record<Tab, HTMLElement> = {
       setup: setup.panel,
       home,
-      referrals: buildReferrals(s),
+      referrals: node('div'),
       people,
       saved: buildSaved(s),
       activity,
+      job: jobScreen(s),
     };
+    const allJourneys = panelJourneys(s);
     const peopleList = node('div'),
       refreshPeople = (): void => {
         buildPeople(s, peopleList, refreshPeople);
@@ -198,9 +214,9 @@ function render(s: NetworkState): void {
     people.append(peopleList);
     for (const [tab, title, sub] of [
       ['setup', 'Outreach settings', `Your messages, qualification signals and outreach limits.${version ? ` Version ${version}.` : ''}`],
-      ['referrals', 'Jobs', 'The companies you chose and who can refer you at each.'],
+      ['referrals', 'Jobs', 'Every job you have found, saved or applied to, grouped by what to do next.'],
       ['people', 'People', 'Everyone queued, invited or contacted.'],
-      ['saved', 'Saved', 'Feed hiring posts, jobs and people you remembered on LinkedIn.'],
+      ['saved', 'Saved from LinkedIn', 'Hiring posts, jobs and people you remembered on LinkedIn.'],
       ['activity', 'Activity', 'Everything the extension did for you.'],
     ] as const) {
       const head = node('div', '', 'view-head');
@@ -215,10 +231,13 @@ function render(s: NetworkState): void {
     const setTab = (tab: Tab, top = false): void => {
       ui.tab = tab;
       for (const [name, panel] of Object.entries(panels)) panel.hidden = name !== tab;
-      for (const [name, b] of tabButtons) b.setAttribute(name === 'setup' ? 'aria-pressed' : 'aria-selected', String(name === tab));
+      // A job's own screen belongs to Jobs, and Saved is reached from Jobs, so Jobs stays highlighted on both.
+      const lit = tab === 'job' || tab === 'saved' ? 'referrals' : tab;
+      for (const [name, b] of tabButtons) b.setAttribute(name === 'setup' ? 'aria-pressed' : 'aria-selected', String(name === lit));
       syncPanelHud();
       if (top) document.scrollingElement?.scrollTo({ top: 0 });
     };
+    bindNavigation(t => setTab(t, true));
     const toApprove = s.contacts.filter(p => p.state === 'review' && !p.approved).length,
       attention = count('attention');
     const waiting = jobs.filter(j => j.waiting && j.finishedAt === undefined),
@@ -226,9 +245,13 @@ function render(s: NetworkState): void {
     // A badge means "something here needs you", never a plain total.
     for (const [tab, label, glyph, n] of [
       ['home', 'Home', 'home', 0],
-      ['referrals', 'Jobs', 'jobs', waiting.length + (choosing ? 1 : 0)],
+      [
+        'referrals',
+        'Jobs',
+        'jobs',
+        waiting.length + (choosing ? 1 : 0) + allJourneys.filter(j => j.stage === 'referred' || j.stage === 'talking').length,
+      ],
       ['people', 'People', 'people', toApprove + attention],
-      ['saved', 'Saved', 'saved', dueReminders(s).length],
       ['activity', 'Activity', 'activity', 0],
     ] as const) {
       const b = node('button', '', 'tab'),
@@ -251,8 +274,8 @@ function render(s: NetworkState): void {
     }
     const gear = node('button', '', 'icon-btn');
     gear.type = 'button';
-    gear.title = 'Outreach settings';
-    gear.setAttribute('aria-label', 'Outreach settings');
+    gear.title = 'Settings';
+    gear.setAttribute('aria-label', 'Settings');
     gear.append(icon('settings'));
     gear.addEventListener('click', () => setTab(ui.tab === 'setup' ? 'home' : 'setup', true));
     tabButtons.set('setup', gear);
@@ -274,7 +297,8 @@ function render(s: NetworkState): void {
       )?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
     // Short enough that the wordmark beside it is not clipped to "Ref…" at the panel's narrowest.
-    const dashboard = node('button', 'Open workbench →', 'dashboard-link');
+    const dashboard = node('button', 'Dashboard', 'dashboard-link');
+    dashboard.title = 'Open the full dashboard in a tab';
     dashboard.type = 'button';
     dashboard.addEventListener('click', () => {
       void openDashboard(cachedMission.activeRoute || 'overview').catch(e => notify('error', errorText(e)));
@@ -306,9 +330,12 @@ function render(s: NetworkState): void {
     // controls it was introducing. It stays, small and above, and the heading is now what the person is here for.
     const firstName = (s.profile?.name ?? '').split(/\s+/)[0] ?? '';
     if (firstName) hello.append(node('p', `Hi ${firstName}`, 'view-greeting'));
-    hello.append(node('h1', 'Your search', 'view-title'), target);
+    // Home is about the person's jobs; the search goal is a setting of the search, shown inside its card below.
+    hello.append(node('h1', 'Your jobs', 'view-title'));
+    void target;
 
-    const run = node('section', '', `card run apply-defer ${status.tone}`),
+    // While new results wait under Jobs the search itself is idle: the card stays calm and points there.
+    const run = node('section', '', `card run apply-defer ${choosing ? 'idle' : status.tone}`),
       stage = journey(s),
       stepper = node('ol', '', 'journey');
     run.setAttribute('role', 'status');
@@ -325,7 +352,22 @@ function render(s: NetworkState): void {
       li.append(dot, node('span', label));
       stepper.append(li);
     });
-    run.append(stepper, node('h2', status.title, 'run-title'), node('p', status.sub, 'run-sub'));
+    // The five-step stepper (Discover → Shortlist → Referrers → Reach out → Apply) put applying last, behind referrals.
+    // Applying is the main path, so the search card now only says what the search is doing.
+    void stepper;
+    const goal = node('p', '', 'jr-target');
+    goal.append(
+      `Looking for ${settings.roles[0] ?? s.target}${settings.roles.length > 1 ? ` +${settings.roles.length - 1} more` : ''}${s.location ? ` in ${s.location}` : ''} · `,
+      change,
+    );
+    change.className = 'linkish';
+    change.textContent = 'Change';
+    run.append(
+      node('p', 'Job search', 'jr-eyebrow'),
+      node('h2', choosing ? `${search!.found.length} new job${search!.found.length === 1 ? '' : 's'} found` : status.title, 'run-title'),
+      node('p', choosing ? 'They are listed under Jobs with Apply, Ask for a referral and Save on each.' : status.sub, 'run-sub'),
+      goal,
+    );
     // One main action at a time. General networking outreach lives in Settings.
     // Pause stops searches as well as sending; Resume picks everything up where it stopped.
     // One primary action at a time; secondary actions are folded under "More" so the card stays readable.
@@ -382,8 +424,7 @@ function render(s: NetworkState): void {
         ),
       );
     } else if (choosing) {
-      // The list itself is right below on Home: nothing to find, no button to notice.
-      run.append(node('p', 'Tick the companies below, then press the button at the end of the list.', 'field-help'));
+      run.append(button('See the new jobs', async () => setTab('referrals', true), 'btn primary block'));
     } else {
       // People are lined up and nobody is being contacted: that is the next step, so it is the main button.
       const ready = readyToContact(s);
@@ -592,14 +633,34 @@ function render(s: NetworkState): void {
       k.addEventListener('click', go);
       kpis.append(k);
     }
-    home.append(applyHome(), hello, run);
-    // The person's turn comes first: the company list when it is ready, then anything else waiting for them.
-    if (choosing) {
-      const pick = jobChooser(search!);
-      pick.classList.add('home-turn');
-      home.append(pick);
+    // Home reads top to bottom as: the application in this tab (with its steps), what is waiting on you, then the search.
+    guideHost.replaceChildren();
+    const guide = applyGuide(latestApplyDetect(), allJourneys);
+    if (guide) guideHost.append(guide);
+    home.append(guideHost, applyHome(), hello);
+    for (const part of [journeySummary(allJourneys), upNext(allJourneys)]) {
+      if (!part) continue;
+      part.classList.add('apply-defer');
+      if (hasActiveApplyCard) part.hidden = true;
+      home.append(part);
     }
     if (needs) home.append(todos);
+    home.append(run);
+
+    /* ----- jobs ----- */
+    const referralBox = accordion(
+      'referral-searches',
+      choosing ? 'Ask for referrals at several companies at once' : 'Referral searches by company',
+      String(choosing ? search!.found.length : jobs.length),
+    );
+    referralBox.body.append(buildReferrals(s));
+    const savedLink = node('button', `Saved from LinkedIn (${(s.saved ?? []).length}) →`, 'linkish jr-saved-link');
+    savedLink.type = 'button';
+    savedLink.addEventListener('click', () => setTab('saved', true));
+    panels.referrals.append(
+      jobsList(s, { ...(jobs.length || choosing || search ? { referrals: referralBox.box } : {}), saved: savedLink }),
+    );
+    void jobChooser;
     const tracker = live(s, stage);
     if (tracker) {
       tracker.classList.add('apply-defer');
@@ -781,7 +842,7 @@ function render(s: NetworkState): void {
     }
 
     home.append(...below);
-    page.append(top, panels.setup, panels.home, panels.referrals, panels.people, panels.saved, panels.activity, tabs);
+    page.append(top, panels.setup, panels.home, panels.referrals, panels.job, panels.people, panels.saved, panels.activity, tabs);
     refreshPeople();
     setTab(ui.tab);
     tick();
@@ -808,16 +869,14 @@ async function refresh(force = false): Promise<void> {
     !x || x.paused
       ? ''
       : x.jobSearch?.status === 'choosing' && x.jobSearch.found.length
-        ? `Your turn: ${x.jobSearch.found.length} companies found. Tick the ones worth going after.`
+        ? `${x.jobSearch.found.length} new job${x.jobSearch.found.length === 1 ? '' : 's'} found. Open Jobs to apply, ask for a referral or save each one.`
         : (x.referralJobs ?? []).some(j => j.waiting && j.finishedAt === undefined)
           ? 'Your turn: one question about a company before the search carries on.'
           : '';
   const turn = blocking(current);
-  if (turn && turn !== blocking(before) && ui.tab !== 'setup') {
-    ui.tab = 'home';
-    toaster.show('info', turn);
-    requestAnimationFrame(() => document.querySelector('.home-turn, .todos')?.scrollIntoView?.({ block: 'start' }));
-  }
+  // Said once, without moving the person: being pulled off the screen they are reading was one of the most
+  // disorienting things the panel did.
+  if (turn && turn !== blocking(before) && ui.tab !== 'setup') toaster.show('info', turn);
   const approvals = (x: NetworkState | null): number => (x?.contacts ?? []).filter(p => p.state === 'review' && !p.approved).length;
   if (before && approvals(current) > approvals(before))
     toaster.show(
@@ -893,6 +952,12 @@ subscribeProgressTasks(tasks => {
 });
 if (typeof window !== 'undefined') {
   window.addEventListener('rs-apply-card-updated', syncPanelHud);
+  window.addEventListener('rs-apply-card-updated', redrawGuide);
+  // A job picked on the dashboard is the selected job here too; the screens showing a selection follow it.
+  window.addEventListener('storage', e => {
+    if (e.key !== SELECTED_JOB_KEY || !flags.last) return;
+    if (ui.tab === 'job' || ui.tab === 'referrals') render(flags.last);
+  });
 }
 
 // Important milestones are broadcast by the service worker so the side panel and dashboard share one feedback model.

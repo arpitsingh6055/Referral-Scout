@@ -4,7 +4,7 @@ import { appRoot, element, errorText } from './render';
 import { type ContactState, type NetworkRequest, type NetworkState } from '../shared/network';
 import { createToaster, type ToastKind } from './toast';
 
-export type Tab = 'home' | 'referrals' | 'people' | 'saved' | 'activity' | 'setup';
+export type Tab = 'home' | 'referrals' | 'people' | 'saved' | 'activity' | 'setup' | 'job';
 export const ui = {
   tab: 'home' as Tab,
   filter: 'all',
@@ -132,6 +132,10 @@ export const ICONS = {
   activity: 'M3 12h4l3-7 4 14 3-7h4',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   check: 'M5 12l4 4 10-10',
+  back: 'M15 5l-7 7 7 7',
+  chevron: 'M9 5l7 7-7 7',
+  send: 'M4 12l16-8-6 16-3-7z',
+  external: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
 };
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg',
