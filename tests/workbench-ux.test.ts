@@ -10,6 +10,8 @@ import { people } from '../src/ui/workbench/screens/people';
 import { answers } from '../src/ui/workbench/screens/answers';
 import { profile } from '../src/ui/workbench/screens/profile';
 import { welcome } from '../src/ui/workbench/screens/welcome';
+import { journeyHome, journeyHomeHeader } from '../src/ui/workbench/screens/journey-home';
+import { emptyNetwork } from '../src/shared/network';
 import { settings } from '../src/ui/workbench/screens/settings';
 import { applications } from '../src/ui/workbench/screens/applications';
 import { activity } from '../src/ui/workbench/screens/activity';
@@ -148,6 +150,30 @@ it('overviewHeader suggests queueing shortlisted jobs or reviewing discovered jo
   expect(clickable).toBeTruthy();
   clickable!.click();
   expect(ctx.go).toHaveBeenCalledWith('needs-you');
+});
+
+it('Home cannot be skipped past an unread LinkedIn profile: it is the one step shown, with the button to read it', async () => {
+  const ctx = makeCtx();
+  ctx.workspace!.connections.linkedin = false;
+  ctx.runNetwork = vi.fn(async () => undefined) as Ctx['runNetwork'];
+  document.body.replaceChildren(journeyHome(ctx, { network: { ...emptyNetwork(), profile: null } as never, history: [] }));
+  expect(document.body.textContent).toContain('Read your LinkedIn profile');
+  expect(document.body.textContent).not.toContain('No jobs yet');
+  [...document.querySelectorAll('button')].find(b => b.textContent?.includes('read my profile'))!.click();
+  await vi.waitFor(() => expect(ctx.runNetwork).toHaveBeenCalledWith({ kind: 'network', action: 'import' }));
+  const find = journeyHomeHeader(ctx).actions[0] as HTMLButtonElement;
+  expect(find.disabled).toBe(true);
+});
+
+it('setup counts reading LinkedIn as required and will not create a campaign before it', async () => {
+  const ctx = makeCtx({ view: { ...makeCtx().view, campaign: null } as Ctx['view'] });
+  ctx.workspace!.connections.linkedin = false;
+  document.body.replaceChildren(welcome(ctx));
+  expect(document.querySelector('.onboarding-meter-value')!.textContent).toMatch(/\/3$/);
+  const step = [...document.querySelectorAll('.setup-step')].find(e => e.textContent?.includes('Connect LinkedIn'))!;
+  expect(step.textContent).toContain('Required');
+  [...document.querySelectorAll('button')].find(b => b.textContent === 'Create my campaign')!.click();
+  await vi.waitFor(() => expect(ctx.fail).toHaveBeenCalledWith(expect.stringContaining('Read your LinkedIn profile first')));
 });
 
 it('jobs screen guides disconnected users to Profile & Answers and flags queued/dismissed jobs cleanly', async () => {
