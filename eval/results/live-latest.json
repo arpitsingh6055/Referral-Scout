@@ -1,0 +1,25 @@
+{
+  "at": "2026-12-11T13:42:23.663Z",
+  "version": "0.66.0",
+  "sites": [
+    {
+      "ats": "ashby",
+      "url": "https://jobs.ashbyhq.com/ramp/34413f8d-26bf-4bbc-8ade-eb309a0e2245/application",
+      "dumped": 15
+    },
+    {
+      "ats": "ashby",
+      "url": "https://jobs.ashbyhq.com/notion/939da8ac-3f55-4e23-8b13-ed4867a8f4e0/application",
+      "dumped": 19
+    }
+  ],
+  "byAts": {
+    "ashby": {
+      "answered": 0,
+      "filled": 0,
+      "pages": 2,
+      "errors": 0,
+      "rate": null
+    }
+  }
+}
