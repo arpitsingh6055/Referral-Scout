@@ -89,7 +89,7 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   const sitesOn = Object.values(w.jobSites ?? {}).filter(x => x?.enabled && x.session === 'signed-in').length;
-  const requiredDone = Number(riskAccepted && privacyConfirmed) + Number(!!ctx.view.campaign);
+  const requiredDone = Number(riskAccepted && privacyConfirmed) + Number(linkedInReady) + Number(!!ctx.view.campaign);
   const steps = div('setup-steps', [
     step(
       '1',
@@ -99,7 +99,7 @@ export function welcome(ctx: Ctx): HTMLElement {
       'Required',
       'setup-consent',
     ),
-    step('2', 'Connect LinkedIn', 'Read your own profile from your signed-in session.', linkedInReady, 'Optional', 'setup-linkedin'),
+    step('2', 'Connect LinkedIn', 'Read your own profile from your signed-in session.', linkedInReady, 'Required', 'setup-linkedin'),
     step('3', 'Add your CV', 'PDF or DOCX, read on this device.', cvReady, 'Optional', 'setup-cv'),
     step(
       '4',
@@ -240,6 +240,10 @@ export function welcome(ctx: Ctx): HTMLElement {
             .filter(Boolean);
           setFieldError(target);
           setFieldError(locations);
+          if (!linkedInReady) {
+            profileCard.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+            return ctx.fail('Read your LinkedIn profile first (step 2): sign in to LinkedIn, then press “I’ve signed in — read profile”.');
+          }
           if (!roles.length) {
             setFieldError(target, 'Enter at least one role, such as “Product Management Intern”.');
             target.focus();
@@ -644,12 +648,12 @@ export function welcome(ctx: Ctx): HTMLElement {
           text(
             'p',
             'onboarding-intro',
-            'Two steps are required: your privacy choices and a search goal. The rest make results better and can be done now or later.',
+            'Three steps are required: your privacy choices, reading your LinkedIn profile, and a search goal. The rest make results better and can be done now or later.',
           ),
         ]),
         div('onboarding-meter', [
-          text('div', 'onboarding-meter-value', `${requiredDone}/2`),
-          text('div', 'onboarding-meter-label', requiredDone === 2 ? 'Setup complete' : 'required steps done'),
+          text('div', 'onboarding-meter-value', `${requiredDone}/3`),
+          text('div', 'onboarding-meter-label', requiredDone === 3 ? 'Setup complete' : 'required steps done'),
         ]),
       ]),
       steps,

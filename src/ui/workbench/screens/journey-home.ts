@@ -253,7 +253,42 @@ function detail(ctx: Ctx, j: JobJourney | undefined): HTMLElement {
   ]);
 }
 
+/**
+ * Reading the person's own LinkedIn profile comes first, always: searching, scoring and every message start from
+ * it, and a person who skipped it was left with an error and no idea where to go. So until it is read, Home is
+ * that one step, with the buttons to do it right here.
+ */
+export function linkedInFirst(ctx: Ctx): HTMLElement {
+  const busy = ctx.busyAction === 'network:import';
+  const card = div('card jh-linkedin-first', [
+    text('div', 'jh-eyebrow', 'Step 1 · required'),
+    text('h2', 'jh-first-title', 'Read your LinkedIn profile'),
+    text(
+      'p',
+      'jh-first-sub',
+      'Everything starts from your own profile: which jobs fit you, who can refer you, and what your messages say. Sign in to LinkedIn in this browser, then let Referral Scout read your profile. It takes about a minute.',
+    ),
+    el('ol', { class: 'jh-first-steps' }, [
+      el('li', {}, ['Open LinkedIn and sign in to your own account.']),
+      el('li', {}, ['Come back here and press “I’ve signed in — read my profile”.']),
+    ]),
+    div('inline', [
+      button('Open LinkedIn to sign in', 'btn', () => ctx.openExternal('https://www.linkedin.com/login')),
+      button(
+        busy ? 'Reading your profile…' : 'I’ve signed in — read my profile',
+        'btn btn-primary',
+        () => ctx.runNetwork({ kind: 'network', action: 'import' }),
+        { disabled: busy, 'aria-busy': busy, 'data-busy-label': 'Reading your profile…' },
+      ),
+    ]),
+    text('p', 'field-help', 'Referral Scout never asks for or stores your password. Job search unlocks once your profile is read.'),
+  ]);
+  card.id = 'setup-linkedin';
+  return card;
+}
+
 export function journeyHome(ctx: Ctx, data: JourneyView | null): HTMLElement {
+  if (data && !data.network.profile) return linkedInFirst(ctx);
   const list = data ? journeys({ network: data.network, history: data.history }) : [];
   if (!list.length)
     return div('card', [
@@ -314,8 +349,10 @@ export const journeyHomeHeader = (ctx: Ctx): { title: string; sub: string; actio
   title: 'Home',
   sub: 'Your jobs, where you stand with each, and the next step. Applying is always one click away.',
   actions: [
-    ctx.workspace?.jobSearch?.status === 'finding'
-      ? button('Searching for jobs…', 'btn', () => ctx.go('jobs'), { disabled: true })
-      : button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
+    !ctx.workspace?.connections?.linkedin
+      ? button('Find more jobs', 'btn', () => undefined, { disabled: true, title: 'Read your LinkedIn profile first' })
+      : ctx.workspace?.jobSearch?.status === 'finding'
+        ? button('Searching for jobs…', 'btn', () => ctx.go('jobs'), { disabled: true })
+        : button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
   ],
 });

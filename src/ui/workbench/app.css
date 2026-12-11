@@ -4304,3 +4304,34 @@ input.switch:disabled {
     justify-content: flex-start;
   }
 }
+
+/* Home before the LinkedIn profile is read: that one step, nothing else. */
+.jh-linkedin-first {
+  max-width: 640px;
+  margin: 8px auto;
+  padding: 28px;
+  display: grid;
+  gap: 12px;
+}
+.jh-linkedin-first .jh-eyebrow {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+}
+.jh-first-title {
+  margin: 0;
+  font-size: 22px;
+}
+.jh-first-sub {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+.jh-first-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}
