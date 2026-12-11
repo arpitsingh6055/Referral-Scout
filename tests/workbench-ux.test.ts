@@ -1401,6 +1401,29 @@ it('jobs screen defaults to Strong matches post-scan and removes redundant per-c
   expect(document.body.textContent).toContain('1 role shortlisted');
 });
 
+it('on-page HUD says to refresh the page, not "Extension context invalidated", after the extension is reloaded', async () => {
+  const { sendHudAction, STALE } = await import('../src/content/floating-hud');
+  // A reloaded extension leaves old pages with a runtime that has no id and throws on every message.
+  vi.stubGlobal('chrome', {
+    runtime: {
+      id: undefined,
+      sendMessage: () => {
+        throw new Error('Extension context invalidated.');
+      },
+    },
+  });
+  expect(await sendHudAction('x')).toEqual({ ok: false, error: STALE });
+  vi.stubGlobal('chrome', {
+    runtime: {
+      id: 'ext',
+      sendMessage: () => Promise.reject(new Error('Extension context invalidated.')),
+    },
+  });
+  expect(await sendHudAction('x')).toEqual({ ok: false, error: STALE });
+  expect(STALE).toMatch(/Refresh this page/);
+  vi.unstubAllGlobals();
+});
+
 it('content floating-hud expands Shadow-DOM Quick-Control Drawer immediately on toggle without blocking on sidePanel.open', async () => {
   const { renderWayfinding, toggleQuickControlDrawer } = await import('../src/content/floating-hud');
   const mission = {

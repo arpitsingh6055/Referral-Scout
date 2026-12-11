@@ -68,9 +68,35 @@ let hideTimer: ReturnType<typeof setTimeout> | undefined;
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 let wayfindingInitialized = false;
 
+/**
+ * After the extension is reloaded or updated, this script keeps running in the open tab but can no longer reach
+ * the extension ("Extension context invalidated."). Nothing fixes that except reloading the page, so say exactly
+ * that, with the button to do it, instead of showing the browser's raw error.
+ */
+export const STALE = 'Referral Scout was updated. Refresh this page to reconnect.';
+const isStale = (text: string): boolean => /context invalidated|Receiving end does not exist|runtime unavailable/i.test(text);
+function staleContext(): boolean {
+  try {
+    return !(globalThis as { chrome?: typeof chrome }).chrome?.runtime?.id;
+  } catch {
+    return true;
+  }
+}
+
 function showDrawerStatus(msg: string, isError = false): void {
   if (!drawerStatusEl) return;
   clearTimeout(statusTimer);
+  if (msg === STALE || isStale(msg)) {
+    const refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.className = 'drawer-refresh';
+    refresh.textContent = 'Refresh page';
+    refresh.addEventListener('click', () => location.reload());
+    drawerStatusEl.replaceChildren(document.createTextNode(STALE + ' '), refresh);
+    drawerStatusEl.className = 'drawer-status is-err';
+    drawerStatusEl.style.display = 'block';
+    return; // stays until the page is refreshed: the buttons above cannot work before then
+  }
   drawerStatusEl.textContent = msg.slice(0, 60);
   drawerStatusEl.className = isError ? 'drawer-status is-err' : 'drawer-status is-ok';
   drawerStatusEl.style.display = 'block';
@@ -79,10 +105,11 @@ function showDrawerStatus(msg: string, isError = false): void {
   }, 3500);
 }
 
-async function sendHudAction(type: string, extra: Record<string, unknown> = {}, allowRetry = true): Promise<HudActionReply> {
+export async function sendHudAction(type: string, extra: Record<string, unknown> = {}, allowRetry = true): Promise<HudActionReply> {
+  if (staleContext()) return { ok: false, error: STALE };
   try {
     const runtime = (globalThis as { chrome?: typeof chrome }).chrome?.runtime;
-    if (!runtime?.sendMessage) return { ok: false, error: 'Extension runtime unavailable' };
+    if (!runtime?.sendMessage) return { ok: false, error: STALE };
     const res = (await runtime.sendMessage({ type, ...extra })) as HudActionReply | undefined;
     return res ?? { ok: false, error: 'No response from background' };
   } catch (err) {
@@ -90,7 +117,8 @@ async function sendHudAction(type: string, extra: Record<string, unknown> = {}, 
       await new Promise(r => setTimeout(r, 120));
       return sendHudAction(type, extra, false);
     }
-    return { ok: false, error: err instanceof Error ? err.message.slice(0, 56) : 'Action failed' };
+    const message = err instanceof Error ? err.message : 'Action failed';
+    return { ok: false, error: isStale(message) || staleContext() ? STALE : message.slice(0, 56) };
   }
 }
 
@@ -174,6 +202,7 @@ function ensureHost(): boolean {
       `.drawer-status{${FONT};font-size:11.5px;padding:6px 8px;border-radius:7px;display:none}` +
       `.drawer-status.is-ok{background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35)}` +
       `.drawer-status.is-err{background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.35)}` +
+      `.drawer-refresh{${FONT};margin-left:6px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:6px;border:0;background:#7c66ff;color:#fff;cursor:pointer}` +
       `.drawer-guide{${FONT};font-size:11.5px;padding:8px 10px;border-radius:8px;background:rgba(124,102,255,0.2);border:1px solid rgba(124,102,255,0.45);color:#ede9fe;display:none;line-height:1.4}` +
       `.drawer-guide-arrow{display:inline-block;margin-right:4px;animation:rs-cd-bounce 1.2s ease-in-out infinite}` +
       `.drawer-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}` +
@@ -300,7 +329,8 @@ function ensureHost(): boolean {
       if (reply.ok && reply.opened) {
         if (drawerGuideEl) drawerGuideEl.style.display = 'none';
         showDrawerStatus('Side Panel opened ✓');
-      } else {
+      } else if (reply.error === STALE) showDrawerStatus(STALE, true);
+      else {
         if (drawerGuideEl) drawerGuideEl.style.display = 'block';
         showDrawerStatus('Click RS icon in toolbar ↑');
       }
