@@ -11,6 +11,7 @@ import { buttonRole, sensitivity, weakNext } from '../shared/fields';
 import type { FieldKind, FormField, PageSnapshot, Widget } from '../shared/apply';
 import { limitsFromText } from '../shared/limits';
 import { matchOption, sameThingLonger } from '../shared/normalize';
+import { formatDateLike, looksLikeDateHint } from '../shared/dates';
 import { atsSelectors } from '../shared/selectors.config';
 import { updatePageHud, type PageHudPayload } from './floating-hud';
 import { readJobPosting, readJobPostings } from '../shared/domain/job-posting-ld';
@@ -266,7 +267,11 @@ function textBefore(el: Element, count: number): string {
 /** A label that names some other control: tied to it by `for`, or wrapping one. */
 function ownedElsewhere(label: Element, el: Element): boolean {
   const target = label.getAttribute('for');
-  if (target) return target !== el.getAttribute('id');
+  // Only a `for` that names a real, different control counts: Keka's labels name ids that are not on the page.
+  if (target) {
+    const named = label.ownerDocument.getElementById(target);
+    return !!named && named !== el && named.matches('input, select, textarea, [role="combobox"]');
+  }
   return !!label.querySelector('input, select, textarea, [role="combobox"], [contenteditable="true"]');
 }
 /** Hidden itself, or inside something hidden, up to (not including) `top`. */
@@ -1068,12 +1073,14 @@ function dateFor(el: HTMLInputElement, iso: string): string {
   // A month box (type="month") takes YYYY-MM; ChatGPT may give a full date or just the month.
   if (el.type === 'month') return /^(\d{4})-(\d{2})/.exec(iso)?.slice(1, 3).join('-') ?? iso;
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!m || el.type === 'date') return iso;
-  const [, y, mo, d] = m;
-  const p = (el.placeholder || '').toLowerCase();
-  if (/^dd/.test(p)) return `${d}/${mo}/${y}`;
-  if (/^mm/.test(p)) return `${mo}/${d}/${y}`;
-  return iso;
+  if (el.type === 'date') return m ? iso : iso.replace(/^(\d{4}-\d{2})$/, '$1-01');
+  // A text box shows what it wants in its placeholder, as a format or as an example date.
+  const own = el.placeholder || el.getAttribute('data-date-format') || '';
+  if (looksLikeDateHint(own)) return formatDateLike(own, iso);
+  // No hint of its own (Keka's Date of Birth): the form's other date boxes show the format its pickers share.
+  const root = el.closest('form') ?? el.ownerDocument;
+  const shared = [...root.querySelectorAll<HTMLInputElement>('input[placeholder]')].map(other => other.placeholder).find(looksLikeDateHint);
+  return formatDateLike(shared ?? own, iso);
 }
 const digits = (v: string): string => v.replace(/\D+/g, '');
 /** A pause that varies like a person moving between fields (sites score an instant, evenly spaced fill as a bot). */
@@ -1425,6 +1432,8 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
     }
     default: {
       const input = first as HTMLInputElement | HTMLTextAreaElement;
+      if (input.disabled && !(await waitFor(() => !input.disabled, 2500)))
+        return { ok: false, note: 'This box is locked until the one before it is filled; fill it on the page.' };
       let text = one;
       if (input instanceof HTMLInputElement) {
         if (entry.kind === 'number' || input.type === 'number' || input.getAttribute('role') === 'spinbutton') {
@@ -1504,6 +1513,8 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
           return { ok: false, note: 'The site did not keep the suggestion; choose it on the page.' };
         }
       }
+      // A date picker opened by typing stays open over the next fields: close it as a person would, with Escape.
+      if (entry.kind === 'date' && input instanceof HTMLInputElement && input.type === 'text') pressKey(input, 'Escape');
       commit(input);
       return settled(input, text);
     }
@@ -1663,7 +1674,13 @@ function create(): ApplyApi {
         const input = el instanceof HTMLInputElement ? el : null;
         const type = (input?.type ?? '').toLowerCase();
         if (input && ['hidden', 'submit', 'button', 'reset', 'image', 'search'].includes(type)) continue;
-        if ((el as HTMLInputElement).disabled || el.getAttribute('aria-disabled') === 'true') continue;
+        // A locked box is not a field, except an end date that unlocks once its start date is set (Keka's "Date of
+        // Relieving" and "End of Course"): it is read now and filled after the start date, in page order.
+        if (
+          ((el as HTMLInputElement).disabled || el.getAttribute('aria-disabled') === 'true') &&
+          !(input && type === 'text' && (looksLikeDateHint(input.placeholder) || /\b(date|end|relieving|to)\b/i.test(labelOf(input))))
+        )
+          continue;
         if (ownedLists.has(el)) continue;
         // Rich text shown for reading (Ashby renders its question descriptions as read-only editors) is not a field.
         if (roleOf(el) === 'textbox' && (el.getAttribute('contenteditable') === 'false' || el.getAttribute('aria-readonly') === 'true'))
@@ -1754,6 +1771,9 @@ function create(): ApplyApi {
           if (list.length) options = list;
           if (kind === 'combobox' && !options && harvested.get(input)?.length) options = harvested.get(input);
           label = labelOf(input);
+          // A date picker on a plain text box (Keka: "Date of Joining", example "16 June 2014") is a date, written the
+          // way its example shows; typed any other way the picker rejects it and the box stays empty.
+          if (kind === 'text' && (looksLikeDateHint(input.placeholder) || /\b(date|dob)\b/i.test(label))) kind = 'date';
           // Segmented dates (Workday: separate Month / Day / Year spin buttons) name only the part; add the question.
           if (input.getAttribute('role') === 'spinbutton') {
             kind = 'number';
