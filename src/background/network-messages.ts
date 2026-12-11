@@ -1145,6 +1145,20 @@ export function registerNetworkMessages(): void {
                 p.state = 'shortlisted';
                 p.reason = 'Queued again after a wrong "already connected" reading.';
               }
+            // Before Dec 2026's fix, LinkedIn's message page was never recognised, so messages to connections failed
+            // and were finally skipped. They were never sent: they go back in line for their message.
+            for (const p of s.contacts)
+              if (
+                (p.state === 'skipped' || p.state === 'attention') &&
+                !p.messagedAt &&
+                /message composer did not open|message window for this person did not open/i.test(p.reason)
+              ) {
+                p.state = 'connected';
+                p.failures = 0;
+                delete p.retryAfter;
+                delete p.lastError;
+                p.reason = 'Queued again: an earlier message attempt failed because of a bug that is now fixed.';
+              }
             return {
               ...s,
               active: true,

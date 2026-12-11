@@ -84,4 +84,38 @@ describe('full-page composer routing', () => {
     composePage('https://www.linkedin.com/in/abhijeet-singh-kaushal/');
     expect(openThreadFor(document, 'Abhijeet Singh Kaushal', { pathname: '/messaging/compose/', search: '' })).toBeNull();
   });
+
+  describe('the composer as LinkedIn renders it in Dec 2026: people named by member id only', () => {
+    const ID = 'ACoAAAbCdEfGhIjKlMnOpQrStUvWxYz0123456789';
+    const search = `?profileUrn=urn%3Ali%3Afsd_profile%3A${ID}&recipient=${ID}&interop=msgOverlay`;
+    const page = (cardId: string, history = '') => {
+      document.body.innerHTML = `<div class="msg-convo-wrapper msg-thread msg-compose-container"><ul class="msg-s-message-list">
+        <li><div class="profile-card-one-to-one"><a href="https://www.linkedin.com/in/${cardId}">Rajat Sharma</a></div></li>
+        ${history}</ul>
+        <div class="msg-form__contenteditable" contenteditable="true" role="textbox"><p><br></p></div></div>`;
+    };
+    it('accepts the composer whose only person is the member id the profile’s Message link carried', async () => {
+      const { openComposeFor } = await import('../src/content/network');
+      page(ID);
+      expect(openComposeFor(document, TARGET, { pathname: '/messaging/compose/', search })).not.toBeNull();
+    });
+    it('accepts it when earlier messages are there, whoever wrote them, so the conversation is recognised', async () => {
+      const { openComposeFor } = await import('../src/content/network');
+      page(
+        ID,
+        `<li class="msg-s-message-list__event"><div class="msg-s-event-listitem"><a class="msg-s-event-listitem__link" href="https://www.linkedin.com/in/ACoAMe000/">View Arpit’s profile</a><p class="msg-s-event-listitem__body">Hi Rajat</p></div></li>`,
+      );
+      expect(openComposeFor(document, TARGET, { pathname: '/messaging/compose/', search })).not.toBeNull();
+    });
+    it('refuses a composer for a different member id', async () => {
+      const { openComposeFor } = await import('../src/content/network');
+      page('ACoAOtherPerson999');
+      expect(openComposeFor(document, TARGET, { pathname: '/messaging/compose/', search })).toBeNull();
+    });
+    it('refuses a member id when the address carries none to compare it with', async () => {
+      const { openComposeFor } = await import('../src/content/network');
+      page(ID);
+      expect(openComposeFor(document, TARGET, { pathname: '/messaging/compose/', search: '' })).toBeNull();
+    });
+  });
 });

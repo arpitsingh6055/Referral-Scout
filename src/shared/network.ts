@@ -160,6 +160,8 @@ export interface NetworkContact extends NetworkProfile {
   category?: string;
   failures?: number;
   retryAfter?: number;
+  /** LinkedIn's buttons could not be read once; the next unreadable look goes to the person. */
+  unreadOnce?: boolean;
 }
 /** The note before v0.11.1. It asked a recruiter about "your work", which is the wrong thing to say to someone who hires. */
 export const legacyNoteTemplate =

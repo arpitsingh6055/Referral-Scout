@@ -348,7 +348,7 @@ export function openThreadFor(root: ParentNode, name: string, loc: { pathname: s
  * that profile must be the expected one, so a draft can never be typed into somebody else's conversation.
  * Exported for testing; `loc` is passed in so it can be tested without navigating.
  */
-export function openComposeFor(root: ParentNode, expected: string, loc: { pathname: string }): HTMLElement | null {
+export function openComposeFor(root: ParentNode, expected: string, loc: { pathname: string; search?: string }): HTMLElement | null {
   if (!/^\/messaging\/compose\//.test(loc.pathname)) return null;
   const composer = [...root.querySelectorAll<HTMLElement>('.msg-form__contenteditable, [role="textbox"][contenteditable="true"]')].find(
     visible,
@@ -358,11 +358,27 @@ export function openComposeFor(root: ParentNode, expected: string, loc: { pathna
     '.msg-compose, .msg-convo-wrapper, .msg-thread, .msg__list-detail, .scaffold-layout__detail, main',
   );
   if (!scope) return null;
+  /*
+   * Who the recipient is. The profile's address (/in/name/) is one way of naming them; LinkedIn's composer (live,
+   * Dec 2026) names them only by member id (/in/ACoA…/), the same id the profile's own Message link carried here in
+   * `profileUrn`. Either one names the intended person. Before this, every compose page was refused, because its
+   * links never carried the /in/name/ address: no message could be sent, and people already in conversation got
+   * an error instead of being recognised.
+   */
+  const params = new URLSearchParams(loc.search ?? '');
+  const memberId = /(ACoA[\w-]+)/.exec(`${params.get('profileUrn') ?? ''} ${params.get('recipient') ?? ''}`)?.[1];
+  const recipient = new Set([expected, ...(memberId ? [`https://www.linkedin.com/in/${memberId}/`] : [])]);
   // LinkedIn's own recipient links first; only if it renders none does this fall back to every profile link in scope.
+  // Links inside earlier messages name who wrote them (often the person themself) and say nothing about the recipient.
   const explicit = [...scope.querySelectorAll<HTMLAnchorElement>('a.msg-compose__profile-link, a.msg-thread__link-to-profile')];
-  const links = explicit.length ? explicit : [...scope.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')];
-  const people = new Set(links.map(a => profileUrl(a.href)).filter(Boolean));
-  return people.size === 1 && people.has(expected) ? scope : null;
+  const links = explicit.length
+    ? explicit
+    : [...scope.querySelectorAll<HTMLAnchorElement>('a[href*="/in/"]')].filter(
+        a => !a.closest('.msg-s-message-list__event, .msg-s-event-listitem'),
+      );
+  const people = new Set(links.map(a => profileUrl(a.href)).filter((u): u is string => !!u));
+  // Exactly one person, and that person is the intended recipient: never a draft into somebody else's conversation.
+  return people.size >= 1 && [...people].every(u => recipient.has(u)) ? scope : null;
 }
 async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unknown> {
   const top = topCard(cmd.url);

@@ -1741,6 +1741,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   const now = Date.now();
   p.checkedAt = now;
   if (approved) delete p.approved;
+  if (relation.state !== 'unknown') delete p.unreadOnce;
   if (relation.state === 'pending') {
     if (!p.requestedAt && p.attemptedAt) {
       // The earlier send did go through after all.
@@ -1815,6 +1816,15 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
     p.followOnly = true;
     const first = p.name.split(/\s+/)[0] || 'this person';
     p.reason = `LinkedIn showed only Follow for ${first} when checked: no Connect in the header or under More. If you see Connect on their profile, press Try again.`;
+    await saveContact(p);
+    return;
+  }
+  if (kind === 'connect' && relation.state === 'unknown' && !p.unreadOnce) {
+    // LinkedIn's buttons had not painted (a slow page, a window in the background). That says nothing about the
+    // person, so look again later before asking anyone: most such profiles show Connect on the second look.
+    p.unreadOnce = true;
+    p.retryAfter = now + 20 * 60000;
+    p.reason = 'LinkedIn’s buttons had not loaded for this person. Looking again in 20 minutes.';
     await saveContact(p);
     return;
   }
