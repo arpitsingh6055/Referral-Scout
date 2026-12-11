@@ -42,7 +42,8 @@ describe('the router sorts fields instead of the page', () => {
   const essay = f({ id: 'e', kind: 'textarea', label: 'Why this role?' });
   const choice = f({ id: 'c', kind: 'radio', label: 'Do you need sponsorship?', options: ['Yes', 'No'] });
   const phone = f({ id: 'p', kind: 'tel', label: 'Mobile number' });
-  const secret = f({ id: 's', kind: 'text', label: 'Signature', sensitive: 'signature' });
+  // Only what nobody else may type goes to the person; a typed signature is the applicant's name and is filled.
+  const secret = f({ id: 's', kind: 'text', label: 'Password', sensitive: 'password' });
 
   it('puts each field in its own tier', () => {
     const r = routeFields([essay, choice, phone, secret]);

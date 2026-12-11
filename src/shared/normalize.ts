@@ -20,6 +20,7 @@ export function fold(value: string): string {
 }
 
 const tokens = (value: string): string[] => fold(value).split(' ').filter(Boolean);
+const SMALL_WORDS = new Set(['of', 'the', 'and', 'for', 'in', 'at', 'a', 'an', 'to', 'on']);
 
 /** Two-way alias groups: every member of a group means the same answer. */
 type Group = readonly string[];
@@ -307,11 +308,44 @@ export function matchOption(value: string, options: readonly string[]): string |
     });
     if (inside) return inside;
   }
+  // Word overlap, with two guards. Small words ("of", "the") are not evidence. And when each side has a word of its
+  // own, they name different things however many words they share: "Indian Institute of Technology Delhi" is not
+  // "... Bombay", and "Institute of Management Technology Ghaziabad" is not "Royal Melbourne Institute of Technology".
+  const content = (text: string) => tokens(text).filter(word => !SMALL_WORDS.has(word));
+  const mine = content(raw);
   const scored = candidates
-    .map(option => ({ option, score: tokenOverlap(raw, option) }))
+    .filter(option => {
+      const theirs = content(option);
+      return !(mine.some(word => !theirs.includes(word)) && theirs.some(word => !mine.includes(word)));
+    })
+    .map(option => ({ option, score: tokenOverlap(mine.join(' '), content(option).join(' ')) }))
     .filter(hit => hit.score >= 0.6)
     .sort((a, b) => b.score - a.score)[0];
   return scored?.option;
+}
+
+/**
+ * A suggestion that names the same thing as the typed answer, only written longer: every part of it (split at commas
+ * and brackets) is either said in the answer or is a state, country or other value the tables know. "Ghaziabad,
+ * Uttar Pradesh, IND" for "Ghaziabad, India" is one; "Royal Melbourne Institute of Technology" for "Institute of
+ * Management Technology Ghaziabad" is not, although the two share words. Used only after `matchOption` found nothing.
+ */
+export function sameThingLonger(value: string, option: string): boolean {
+  const said = fold(value);
+  if (!said) return false;
+  const parts = option
+    .split(/[,()|]/)
+    .map(part => part.trim())
+    .filter(Boolean);
+  if (!parts.length) return false;
+  let shared = 0;
+  for (const part of parts) {
+    const key = fold(part);
+    if (!key) continue;
+    if (said.includes(key)) shared++;
+    else if (!known(part)) return false;
+  }
+  return shared > 0;
 }
 
 /** The shortest text that will surface this option in a list that loads its choices as you type. */

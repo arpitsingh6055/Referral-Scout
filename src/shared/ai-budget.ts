@@ -166,7 +166,9 @@ export function setCustomPerWindow(b: AiBudget, limit: number | null): AiBudget 
 /** Whether this task may use thinking mode. The dossier always may: it is asked once and it is worth the wait. */
 export function thinkingAllowed(tier: AiTier, kind: string, wanted: boolean): boolean {
   if (!wanted) return false;
-  if (kind === 'BUILD_DOSSIER') return true;
+  // Filling an application is what the person asked for right now, and they prefer thinking mode for it; whether
+  // their ChatGPT plan has thinking is found out on the page itself, which falls back to the standard model.
+  if (kind === 'BUILD_DOSSIER' || kind === 'FILL_APPLICATION') return true;
   return TIERS[tier].thinkingBeyondDossier;
 }
 

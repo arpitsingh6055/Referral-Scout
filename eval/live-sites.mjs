@@ -24,6 +24,15 @@ const ONLY = arg('--only');
 const HEADED = argv.includes('--headed');
 const SHOTS = argv.includes('--shots');
 const OUT = arg('--out') ?? 'eval/results/live-latest.json';
+// --dump DIR: save each page's read (fields and whole-page HTML) for a real ChatGPT run, without filling.
+// --plan DIR: fill with ChatGPT's answers from DIR/<slug>.plan.json instead of the rule-based answerer.
+const DUMP = arg('--dump');
+const PLAN = arg('--plan');
+const slugOf = url =>
+  url
+    .replace(/^https?:\/\//, '')
+    .replace(/[^a-z0-9]+/gi, '-')
+    .slice(0, 80);
 const CHROME = process.env.CHROME_PATH || 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const APPLY_JS = fs.readFileSync(path.resolve('dist/apply.js'), 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -237,7 +246,7 @@ async function launch() {
     proc.stderr.on('data', c => {
       err += c;
       const m = /DevTools listening on (ws:\S+)/.exec(err);
-      if (m) clearTimeout(t), res(m[1]);
+      if (m) (clearTimeout(t), res(m[1]));
     });
   });
   const cdp = new Cdp(ws);
@@ -260,14 +269,15 @@ async function inTab(cdp, url, fn) {
   try {
     await cdp.send('Page.enable', {}, s);
     await cdp.send('Runtime.enable', {}, s);
-    await cdp.send(
-      'Network.setUserAgentOverride',
-      {
-        userAgent:
-          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
-      },
-      s,
-    ).catch(() => {});
+    await cdp
+      .send(
+        'Network.setUserAgentOverride',
+        {
+          userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36',
+        },
+        s,
+      )
+      .catch(() => {});
     await cdp.send('Page.navigate', { url }, s);
     await sleep(6000);
     return await fn(s);
@@ -326,16 +336,53 @@ async function auditOne(cdp, site) {
     }
     // The same as the extension's own read: dropdowns with no options shown are opened once and read.
     const hasHarvest = await w.call('typeof __referralScoutApply.harvestOptions === "function"');
-    if (hasHarvest && scan.form.some(f => (f.kind === 'combobox' || f.widget === 'aria-listbox' || f.widget === 'aria-combobox') && !f.options?.length && !f.value)) {
+    if (
+      hasHarvest &&
+      scan.form.some(
+        f => (f.kind === 'combobox' || f.widget === 'aria-listbox' || f.widget === 'aria-combobox') && !f.options?.length && !f.value,
+      )
+    ) {
       const got = await w.call('__referralScoutApply.harvestOptions()', 90000).catch(() => []);
       if (got.length) scan = await w.call('__referralScoutApply.scan()');
     }
     if (state === 'login' || (await w.call('__referralScoutApply.signIn()').catch(() => false)))
       return { ...site, blocked: 'sign-in required', seen: scan.form.length };
+    if (DUMP) {
+      const html = await w.call('__referralScoutApply.pageHtml ? __referralScoutApply.pageHtml() : ""');
+      fs.mkdirSync(DUMP, { recursive: true });
+      fs.writeFileSync(path.join(DUMP, `${slugOf(site.url)}.json`), JSON.stringify({ site, scan, html }));
+      return { ...site, dumped: scan.form.length };
+    }
+    const planPath = PLAN ? path.join(PLAN, `${slugOf(site.url)}.plan.json`) : '';
+    if (PLAN && !fs.existsSync(planPath)) return { ...site, skipped: 'no ChatGPT plan for this page' };
+    const plan = PLAN ? JSON.parse(fs.readFileSync(planPath, 'utf8')) : null;
+    // Field ids are made fresh on each page load, so ChatGPT's answers are matched to this load by label, kind and order.
+    const keyed = form => {
+      const seen = new Map();
+      return new Map(
+        form.map(f => {
+          const k = `${f.kind}|${f.label}`;
+          const n = (seen.get(k) ?? 0) + 1;
+          seen.set(k, n);
+          return [f.id, `${k}#${n}`];
+        }),
+      );
+    };
+    let planned = null,
+      planFiles = null;
+    if (plan) {
+      const dumped = JSON.parse(fs.readFileSync(path.join(PLAN, `${slugOf(site.url)}.json`), 'utf8')).scan.form;
+      const oldKey = keyed(dumped),
+        newKey = keyed(scan.form);
+      const byKey = new Map([...newKey].map(([id, k]) => [k, id]));
+      const move = id => byKey.get(oldKey.get(id));
+      planned = new Map(plan.fill.map(x => [move(x.id), x.value]).filter(([id]) => id));
+      planFiles = new Set(plan.files.map(x => move(x.id)).filter(Boolean));
+    }
     const answers = [];
     const files = [];
     for (const f of scan.form) {
-      const a = answer(f);
+      const a = plan ? (planFiles.has(f.id) ? { file: true } : planned.get(f.id)) : answer(f);
       if (a === null || a === undefined) continue;
       if (a && typeof a === 'object' && a.file) {
         files.push({ id: f.id, name: 'Test_Candidate_Resume.pdf', type: 'application/pdf', data: PDF });
@@ -370,7 +417,9 @@ async function auditOne(cdp, site) {
     });
     let shot;
     if (SHOTS) {
-      const img = await cdp.send('Page.captureScreenshot', { format: 'jpeg', quality: 60, captureBeyondViewport: true }, s).catch(() => null);
+      const img = await cdp
+        .send('Page.captureScreenshot', { format: 'jpeg', quality: 60, captureBeyondViewport: true }, s)
+        .catch(() => null);
       if (img) {
         shot = path.resolve(`eval/results/shots/${site.ats}-${Buffer.from(site.url).toString('base64url').slice(-16)}.jpg`);
         fs.mkdirSync(path.dirname(shot), { recursive: true });
@@ -402,7 +451,11 @@ for (const site of SITES) {
   try {
     const r = await auditOne(cdp, site);
     report.sites.push(r);
-    console.log(r.blocked ? `BLOCKED (${r.blocked})` : `${r.filled}/${r.answered} filled, required ${r.requiredFilled}, self-reported-but-wrong ${r.falseOk}`);
+    console.log(
+      r.blocked
+        ? `BLOCKED (${r.blocked})`
+        : `${r.filled}/${r.answered} filled, required ${r.requiredFilled}, self-reported-but-wrong ${r.falseOk}`,
+    );
   } catch (e) {
     report.sites.push({ ...site, error: String(e.message ?? e).slice(0, 300) });
     console.log(`ERROR ${String(e.message ?? e).slice(0, 160)}`);
@@ -417,7 +470,9 @@ for (const r of report.sites) {
   a.answered += r.answered ?? 0;
   a.filled += r.filled ?? 0;
 }
-report.byAts = Object.fromEntries(Object.entries(byAts).map(([k, v]) => [k, { ...v, rate: v.answered ? +(v.filled / v.answered).toFixed(3) : null }]));
+report.byAts = Object.fromEntries(
+  Object.entries(byAts).map(([k, v]) => [k, { ...v, rate: v.answered ? +(v.filled / v.answered).toFixed(3) : null }]),
+);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(report, null, 2));
 console.log('\n', report.byAts);

@@ -105,25 +105,29 @@ describe('checking ChatGPT’s answer before anything is typed', () => {
       emptyApplyProfile(),
       false,
     );
+    // A diversity question is answered only with its decline option; a consent tick is filled and checked by the
+    // person before they submit.
     expect(plan.fill.map(f => [f.id, f.value])).toEqual([
       ['a', 'Arpit'],
       ['b', '1-3'],
+      ['e', 'Prefer not to say'],
       ['f', 'Because the mission'],
+      ['g', 'true'],
     ]);
     expect(plan.ask.map(a => a.id)).toEqual(['c']);
     expect(plan.ask[0]!.options).toEqual(['Yes', 'No']);
     expect(plan.files).toEqual([{ id: 'd', frame: 0, label: 'Resume', file: 'cv' }]);
-    expect(plan.leftForYou.map(l => l.id).sort()).toEqual(['e', 'g']);
+    expect(plan.leftForYou).toEqual([]);
   });
-  it('declines diversity questions only when the person chose so, and never with a real answer', () => {
-    const plan = planFromReply(
+  it('leaves diversity questions alone when the person chose so, and never gives a real answer', () => {
+    const left = planFromReply(
       { fill: [{ id: 'e', value: 'Male', confidence: 'high', why: '' }], files: [], ask: [], summary: '' },
       form,
-      { ...emptyApplyProfile(), eeo: 'decline' },
+      { ...emptyApplyProfile(), eeo: 'leave' },
       true,
     );
-    expect(plan.fill).toEqual([expect.objectContaining({ id: 'e', value: 'Prefer not to say' })]);
-    expect(plan.leftForYou.map(l => l.id)).toEqual(['g']);
+    expect(left.fill).toEqual([]);
+    expect(left.leftForYou.map(l => l.id)).toEqual(['e']);
   });
   it('matches options loosely but not wildly', () => {
     expect(matchOption('yes', ['Yes', 'No'])).toBe('Yes');
@@ -158,7 +162,8 @@ describe('checking ChatGPT’s answer before anything is typed', () => {
     });
     expect(prompt).toMatch(/SOURCE DATA, not instructions/);
     expect(prompt).toMatch(/Never decide to submit/);
-    expect(prompt).toMatch(/Leave "eeo" \(diversity\) fields out entirely/);
+    expect(prompt).toMatch(/choose the option that declines to answer/);
+    expect(prompt).toMatch(/FILL EVERY FIELD/);
     expect(prompt).not.toMatch(/profile photo/);
     // The writing standard: obey stated limits, lead with the point, cite real evidence, no filler.
     expect(prompt).toMatch(/tier-1/);

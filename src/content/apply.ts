@@ -10,7 +10,7 @@
 import { buttonRole, sensitivity, weakNext } from '../shared/fields';
 import type { FieldKind, FormField, PageSnapshot, Widget } from '../shared/apply';
 import { limitsFromText } from '../shared/limits';
-import { matchOption } from '../shared/normalize';
+import { matchOption, sameThingLonger } from '../shared/normalize';
 import { atsSelectors } from '../shared/selectors.config';
 import { updatePageHud, type PageHudPayload } from './floating-hud';
 import { readJobPosting, readJobPostings } from '../shared/domain/job-posting-ld';
@@ -155,6 +155,11 @@ export interface ApplyApi {
    * answer can be chosen from the real list instead of guessed. Later reads include these options.
    */
   harvestOptions?(max?: number): Promise<{ id: string; options: string[]; truncated: boolean }[]>;
+  /**
+   * The whole page as a person sees it, as cleaned HTML (scripts, styles and hidden text removed; every field keeps
+   * its data-rs-id), for ChatGPT to read as a file. Call after scan, so the ids are on the page.
+   */
+  pageHtml?(): string;
   /** Audit-only: reads back the live DOM state of scanned fields after filling without mutating anything. */
   inspectStates?(ids: string[]): {
     id: string;
@@ -733,7 +738,7 @@ function markHidden(root: Element): Element[] {
   for (const el of hidden) el.setAttribute('data-rs-hidden', '1');
   return hidden;
 }
-function cleanedHtml(root: Element): string {
+function cleanedHtml(root: Element, max = 16000): string {
   // Computed style exists only on the live tree, so the hidden parts are marked before the copy is taken and the
   // marks are removed straight afterwards.
   const marked = markHidden(root);
@@ -745,7 +750,7 @@ function cleanedHtml(root: Element): string {
     for (const a of [...el.attributes]) if (!KEEP.has(a.name)) el.removeAttribute(a.name);
     if (el.getAttribute('type') === 'hidden') el.remove();
   }
-  return copy.innerHTML.replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim().slice(0, 16000);
+  return copy.innerHTML.replace(/>\s+</g, '><').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 const buttonText = (b: Element): string =>
   clean(b.getAttribute('aria-label')) || clean(b.textContent) || clean((b as HTMLInputElement).value);
@@ -1421,7 +1426,9 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
       if (offers && before) {
         const opts = await stableChoices(() => choicesFor(input, before), 2200);
         const firstWord = (queriesFor(text).at(-1) ?? text).toLowerCase();
-        const hit = bestChoice(text, opts) ?? opts.find(o => optionText(o).toLowerCase().includes(firstWord));
+        // Only a suggestion that is the same thing written longer is taken; one that merely shares a word ("Institute")
+        // is a different school or city, and choosing it would be a wrong answer sent under the person's name.
+        const hit = bestChoice(text, opts) ?? opts.find(o => sameThingLonger(text, optionText(o)));
         if (hit) {
           const chosen = optionText(hit);
           chooseOption(hit);
@@ -2123,6 +2130,9 @@ function create(): ApplyApi {
       }
       undoSteps[undoSteps.length - 1]!.push(...record);
       return [...items.map(i => results.get(i.id)!), ...files.map(f => results.get(f.id)!)].filter(Boolean);
+    },
+    pageHtml() {
+      return document.body ? cleanedHtml(document.body, 1_500_000) : '';
     },
     async harvestOptions(max = 20) {
       const out: { id: string; options: string[]; truncated: boolean }[] = [];

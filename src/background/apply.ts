@@ -6,6 +6,7 @@
  * The CV file and profile photo are kept only on this device, under their own keys, and leave it only when they are
  * put into an upload field of an application the person chose to fill.
  */
+import { withAttachment } from '../shared/attachment';
 import { z } from 'zod';
 import { activeCampaign, getProfile } from '../shared/persistence/campaign-store';
 import {
@@ -30,7 +31,6 @@ import {
   outboundUrl,
   needsWork,
   localPlan,
-  batchFields,
   mergePlans,
   routeFields,
   modeLine,
@@ -47,6 +47,8 @@ import {
   consentTick,
   DAILY_SOFT_CAP,
   reasonFor,
+  personOnly,
+  pageFile,
   type ApplyProfile,
   type FillPlan,
   type FormField,
@@ -688,6 +690,7 @@ const aiWords: Record<string, string> = {
   thinking_unverified: 'Thinking mode could not be confirmed; continuing',
   thinking_skipped: 'Thinking mode is not available on this account; using the standard model',
   composer_stable: 'Pasting the application into ChatGPT',
+  file_attached: 'The whole page is attached to ChatGPT as a file',
   prompt_inserted: 'Checking the question was pasted completely',
   insertion_verified: 'Sending',
   send_clicked: 'Waiting for ChatGPT to accept it',
@@ -1680,7 +1683,7 @@ async function fillStep(
     files: local.files,
     ask: [],
     leftForYou: page.form
-      .filter(f => f.sensitive && !(f.sensitive === 'eeo' && profile.eeo === 'decline'))
+      .filter(f => f.sensitive && personOnly(f, profile))
       .map(f => ({ id: f.id, label: f.label, reason: reasonFor[f.sensitive!] ?? 'Left for you to answer.' })),
     summary: '',
   };
@@ -1713,18 +1716,13 @@ async function fillStep(
       noModelNeeded: routing.noModelNeeded,
     };
   }
-  const hasSecurityGate = !linkedin && (page.captcha || page.form.some(f => f.sensitive === 'otp' || f.sensitive === 'captcha'));
-  if (hasSecurityGate && (quick.length || essays.length || openLists.length)) {
-    plan.ask = rest
-      .filter(f => !f.sensitive && f.kind !== 'file')
-      .map(f => ({
-        id: f.id,
-        frame: f.frame,
-        label: f.label,
-        question: f.label,
-        ...(f.options?.length ? { options: f.options } : {}),
-      }));
-  } else if (quick.length || essays.length || openLists.length) {
+  /*
+   * A security check on the page never stops the rest of the form being filled. It used to: Greenhouse, Lever, Ashby
+   * and Workable carry an invisible reCAPTCHA on every application, so `page.captcha` was true there and every field
+   * was handed back to the person to type, without ChatGPT ever being asked. The check itself is still the person's,
+   * and a page showing one is never submitted for them.
+   */
+  if (quick.length || essays.length || openLists.length) {
     let aiDown: 'limit' | 'signed-out' | 'unreachable' | null = null;
     const onStage = (stage: string) => void update(tabId, s => ({ ...s, aiStage: stage, message: `${aiWords[stage] ?? 'Working'}…` }));
     const askOnce = async (
@@ -1734,7 +1732,9 @@ async function fillStep(
       meta: { callKind: ApplyTracePrompt['callKind']; batchIndex?: number; thinkingGranted?: boolean },
     ): Promise<string> => {
       let info: AskTraceInfo | undefined;
-      const out = await askChatGpt(prompt, signal, 'FILL_APPLICATION', bg.url, '', {
+      const out = await askChatGpt(withAttachment(prompt, file), signal, 'FILL_APPLICATION', bg.url, '', {
+        // The person started this fill: it is never held back by the background allowance.
+        priority: 'interactive',
         startMs: 90000,
         totalMs: minutes * 60000,
         thinking,
@@ -1762,6 +1762,13 @@ async function fillStep(
     };
     // A new request after "Fill again" must not be mistaken for the earlier one (the request id is a hash of the text).
     const fresh = attempt > 1 ? `\n(New request ${attempt}: work it out from scratch.)` : '';
+    // The whole page, the whole form, the job and the whole background, as one file ChatGPT reads in full.
+    const pageHtml = (
+      await everyFrame(tabId, () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.pageHtml?.() ?? '')
+    )
+      .filter((h): h is string => typeof h === 'string' && !!h)
+      .join('\n<!-- next frame -->\n');
+    const file = pageFile({ page, html: pageHtml, background: bg.text, profile, name: bg.name });
     const truthEvidence = [bg.text, ...Object.values(profile.details), ...Object.values(profile.addresses?.current ?? {})]
       .filter(Boolean)
       .join('\n');
@@ -1795,7 +1802,8 @@ async function fillStep(
     /* Everything else: choices, screening questions, short facts and the lists, batched so big steps stay accurate. */
     const quickParts: FillPlan[] = [];
     if (quick.length || openLists.length) {
-      const batches = quick.length ? batchFields(quick) : [[]];
+      // One request for the whole step: the page file carries everything, so nothing needs splitting to fit.
+      const batches = [quick];
       for (let i = 0; i < batches.length; i++) {
         const batch = batches[i]!;
         const prompt =
@@ -1812,8 +1820,13 @@ async function fillStep(
             linkedinUrl: bg.url,
             photo: !!photo,
           }) + fresh;
-        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(false, false, quick.length) }));
-        const quickReply = await askOnce(prompt, false, 3, { callKind: 'quick', batchIndex: i, thinkingGranted: false });
+        const thinkQuick = await thinkingAvailable('FILL_APPLICATION');
+        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(thinkQuick, thinkQuick, quick.length) }));
+        const quickReply = await askOnce(prompt, thinkQuick, thinkQuick ? 8 : 3, {
+          callKind: 'quick',
+          batchIndex: i,
+          thinkingGranted: thinkQuick,
+        });
         signal.throwIfAborted();
         if (quickReply) {
           try {

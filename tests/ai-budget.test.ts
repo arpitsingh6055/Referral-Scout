@@ -89,9 +89,11 @@ describe('AI budget', () => {
     expect(budgetLine(b, NOW)).toMatch(/Saved wording is used meanwhile/);
   });
 
-  it('allows thinking for the dossier on every plan, and beyond it only where the plan can afford it', () => {
+  it('allows thinking for the dossier and for filling applications on every plan, and beyond them only where the plan can afford it', () => {
     expect(thinkingAllowed('free', 'BUILD_DOSSIER', true)).toBe(true);
-    expect(thinkingAllowed('free', 'FILL_APPLICATION', true)).toBe(false);
+    // Filling an application is the person's own request, and they prefer thinking mode for it.
+    expect(thinkingAllowed('free', 'FILL_APPLICATION', true)).toBe(true);
+    expect(thinkingAllowed('free', 'RANK_JOBS', true)).toBe(false);
     expect(thinkingAllowed('go', 'FILL_APPLICATION', true)).toBe(true);
     // A task that did not want thinking never gets it, whatever the plan.
     expect(thinkingAllowed('plus', 'FILL_APPLICATION', false)).toBe(false);

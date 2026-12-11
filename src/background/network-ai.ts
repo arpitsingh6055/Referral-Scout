@@ -1,3 +1,4 @@
+import { inlineAttachment } from '../shared/attachment';
 import { read as readState, write as writeState } from '../storage/state';
 /** Durable ChatGPT tasks, executed through an ordinary visible ChatGPT tab. */
 import { z } from 'zod';
@@ -38,6 +39,7 @@ export type AiStage =
   | 'thinking_skipped'
   | 'thinking_unverified'
   | 'composer_stable'
+  | 'file_attached'
   | 'prompt_inserted'
   | 'insertion_verified'
   | 'send_clicked'
@@ -124,6 +126,7 @@ export function registerAiMessages(): void {
           'thinking_skipped',
           'thinking_unverified',
           'composer_stable',
+          'file_attached',
           'prompt_inserted',
           'insertion_verified',
           'send_clicked',
@@ -515,7 +518,7 @@ async function askChatGptOnce(
   limits?: AskLimits,
 ): Promise<string> {
   const api = await apiConfig();
-  if (api) return askApi(prompt, signal, api, !!limits?.thinking);
+  if (api) return askApi(inlineAttachment(prompt), signal, api, !!limits?.thinking);
   const id = await aiJobId(prompt, kind, owner, parentId);
   let job = await load(id);
   if (job?.result) {

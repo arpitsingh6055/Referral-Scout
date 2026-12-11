@@ -1,4 +1,5 @@
 /** Visible, main-frame ChatGPT DOM bridge. No API calls or page-context injection. */
+import { ATTACH_OPEN, type AttachedFile } from '../shared/attachment';
 import { z } from 'zod';
 import { describeMismatch, find, guard, insert, readEditor, sameText, sleep, visible, wait, send } from './dom';
 import { selectors } from '../shared/selectors.config';
@@ -327,9 +328,48 @@ async function setTemporaryChat(id: string, want: boolean, signal: AbortSignal):
   await progress(id, isTemporaryChatActive() === want ? 'temporary_chat_verified' : 'temporary_chat_skipped');
 }
 
-async function perform(id: string, prompt: string, parentId?: string, thinking?: boolean, temporaryChat?: boolean): Promise<void> {
+/**
+ * Attaches a file to the message, the way a person pastes or drops one: through the composer's own file input, or a
+ * paste of the file when that input is missing. Waits until ChatGPT shows the file and lets the message be sent,
+ * which is when its upload has finished. Long page captures go this way, so nothing is cut to fit the message box.
+ */
+async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): Promise<void> {
+  const editor = composer();
+  const form = editor?.closest('form') ?? document.querySelector('form[data-chatgpt-composer]');
+  if (!editor || !form) throw new Error('ChatGPT composer was not found, so the page file could not be attached. Nothing was sent.');
+  const blob = new File([file.text], file.name, { type: 'text/plain' });
+  const shown = (): boolean => (form.textContent ?? '').includes(file.name) || !!form.querySelector(`[title="${CSS.escape(file.name)}"]`);
+  // The general "add files" input takes any type (no accept); the others are for images only (checked live, Dec 2026).
+  const inputs = [...form.querySelectorAll<HTMLInputElement>('input[type="file"]')];
+  const input = inputs.find(i => !i.accept) ?? inputs.find(i => /text\/|\.txt|\*\/\*/i.test(i.accept));
+  if (input) {
+    const dt = new DataTransfer();
+    dt.items.add(blob);
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  if (!(await wait(() => (shown() ? true : null), signal, 4000).catch(() => null))) {
+    const dt = new DataTransfer();
+    dt.items.add(blob);
+    editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }
+  await wait(() => (shown() ? true : null), signal, 20000).catch(() => {
+    throw new Error('ChatGPT did not accept the page file. Nothing was sent.');
+  });
+  await progress(id, 'file_attached');
+}
+/** Splits a prompt into the words typed in the message box and the file attached to it (see `withAttachment`). */
+function splitAttachment(prompt: string): { typed: string; file?: AttachedFile } {
+  const at = prompt.indexOf(ATTACH_OPEN);
+  if (at < 0) return { typed: prompt };
+  const rest = prompt.slice(at + ATTACH_OPEN.length);
+  const nameEnd = rest.indexOf('\n');
+  return { typed: prompt.slice(0, at).trimEnd(), file: { name: rest.slice(0, nameEnd).trim(), text: rest.slice(nameEnd + 1) } };
+}
+async function perform(id: string, whole: string, parentId?: string, thinking?: boolean, temporaryChat?: boolean): Promise<void> {
   const signal = new AbortController().signal;
   let clicked = false; // once Send was pressed, a failure may hide a real submission
+  const { typed: prompt, file } = splitAttachment(whole);
   const full = `${marker(id)}\n${prompt}`;
   try {
     await progress(id, 'current_document_ready');
@@ -362,7 +402,8 @@ async function perform(id: string, prompt: string, parentId?: string, thinking?:
             'An earlier unsent prompt could not be cleared from ChatGPT. Delete the text in ChatGPT’s message box, then try again.',
           );
       }
-      insert(editor, full);
+      if (file) await attachFile(id, file, signal);
+      insert(composer() ?? editor, full);
       await progress(id, 'prompt_inserted');
       // Rich editors re-render a long paste asynchronously. Poll for the complete text rather than
       // judging a single 250 ms snapshot, and compare whitespace-insensitively (paragraph breaks are
