@@ -161,6 +161,8 @@ export interface ApplyApi {
    * its data-rs-id), for ChatGPT to read as a file. Call after scan, so the ids are on the page.
    */
   pageHtml?(): string;
+  /** Tells the extension when the person moves the form on themselves (the site's own Next, a new page of fields). */
+  watchSteps?(): void;
   /** Audit-only: reads back the live DOM state of scanned fields after filling without mutating anything. */
   inspectStates?(ids: string[]): {
     id: string;
@@ -2530,6 +2532,34 @@ function create(): ApplyApi {
         }, 250);
         const timer = setTimeout(() => done('timeout'), timeoutMs);
       });
+    },
+    watchSteps() {
+      const g = globalThis as typeof globalThis & { __rsStepWatch?: boolean };
+      if (g.__rsStepWatch || typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      g.__rsStepWatch = true;
+      // What a step looks like from outside: the address, how many fields are shown, and the first heading. Typing
+      // changes none of these; the site's Next, a new page, or questions that appear do.
+      const look = (): string => {
+        const shown = [...document.querySelectorAll('input:not([type="hidden"]), select, textarea')].filter(
+          el => (el as HTMLElement).offsetParent !== null,
+        ).length;
+        const heading = clean(document.querySelector('h1, h2, h3, [role="heading"]')?.textContent).slice(0, 80);
+        return `${location.href}|${shown}|${heading}`;
+      };
+      let last = look();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const check = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const now = look();
+          if (now === last) return;
+          last = now;
+          void chrome.runtime.sendMessage({ kind: 'apply-page-changed' }).catch(() => undefined);
+        }, 900);
+      };
+      new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true });
+      addEventListener('popstate', check);
+      addEventListener('hashchange', check);
     },
     dismissCookies() {
       const REJECT =

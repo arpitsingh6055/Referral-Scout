@@ -377,6 +377,8 @@ async function scanAll(tabId: number, linkedin = false): Promise<Frame[]> {
     func: async (li: boolean) => {
       const api = (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply;
       if (!api) return null;
+      // From the first read on, the page reports when the person moves the form on themselves.
+      api.watchSteps?.();
       let snap = api.scan({ linkedin: li });
       const unread = snap.form.some(
         f => (f.kind === 'combobox' || f.widget === 'aria-listbox' || f.widget === 'aria-combobox') && !f.options?.length && !f.value,
@@ -2501,7 +2503,7 @@ function reviewMessage(plan: FillPlan, failed: number, page: PageSnapshot, lists
   if (page.captcha) parts.push('There is a security check on the page for you to complete.');
   parts.push(
     page.hasNext
-      ? 'Answer what is left, then press Next step and the rest is filled for you.'
+      ? 'Answer what is left, then press Go to next step and the rest is filled for you.'
       : page.hasSubmit
         ? 'This is the last step: review the application and press Submit on the page yourself.'
         : 'Check the page before you submit it yourself.',
@@ -2919,7 +2921,7 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
     await update(tabId, x => ({
       ...x,
       stage: 'review',
-      message: said || 'The site highlighted a required field on this step. Fix it on the page, then press Next step.',
+      message: said || 'The site highlighted a required field on this step. Fix it on the page, then press Go to next step.',
     }));
     return false;
   }
@@ -2969,7 +2971,8 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
   await update(tabId, x => ({
     ...x,
     stage: 'review',
-    message: said || 'The site stayed on this step. It usually marks what is missing in red: fix it on the page, then press Next step.',
+    message:
+      said || 'The site stayed on this step. It usually marks what is missing in red: fix it on the page, then press Go to next step.',
   }));
   return false;
 }
@@ -2996,7 +2999,7 @@ async function autoRun(tabId: number, signal: AbortSignal, attempt: number, move
       await update(tabId, x => ({
         ...x,
         stage: 'review',
-        message: 'New questions kept appearing as answers were filled. Check this step on the page, then press Next step.',
+        message: 'New questions kept appearing as answers were filled. Check this step on the page, then press Go to next step.',
       }));
       return;
     }
@@ -3007,14 +3010,92 @@ async function autoRun(tabId: number, signal: AbortSignal, attempt: number, move
   await update(tabId, x => ({
     ...x,
     stage: 'review',
-    message: 'This application has many steps. Check the page, then press Next step to keep going.',
+    message: 'This application has many steps. Check the page, then press Go to next step to keep going.',
   }));
 }
 async function nextStep(tabId: number): Promise<void> {
   const s = await loadSession(tabId);
   if (!s) throw new Error('Nothing is being filled.');
+  // The person may already have pressed the site's own Next: pressing it again would skip a step unfilled. When the
+  // page is no longer the step that was filled, this step is filled instead of being moved past.
+  const moved = await movedOn(tabId, s);
+  if (moved) {
+    await markMoved(tabId, moved);
+    void run(tabId, signal => autoRun(s.tabId, signal, 1, false));
+    return;
+  }
   await update(tabId, x => ({ ...x, stage: 'moving', message: 'Moving to the next step…' }));
   void run(tabId, signal => autoRun(s.tabId, signal, 1, true));
+}
+/**
+ * Whether the page is no longer the step that was filled: 'step' when it shows a different step (the person pressed
+ * the site's Next, or a new page loaded), 'grew' when new questions appeared on the same step, or null.
+ */
+async function movedOn(tabId: number, s: ApplySession): Promise<'step' | 'grew' | null> {
+  if (!s.form) return null;
+  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (!tab || tab.status === 'loading') return null;
+  const frames = await scanAll(tabId, pageKindFromUrl(tab.url ?? '') === 'linkedin-job').catch(() => [] as Frame[]);
+  const page = merge(frames, tab.url ?? '', tab.title ?? '');
+  if (!page.form.length && !page.hasSubmit && !page.hasNext) return null;
+  if (signature(page) === signature({ form: s.form, step: s.step })) return null;
+  const before = new Set(s.form.map(f => `${f.section ?? ''}|${f.label}`));
+  const kept = page.form.filter(f => before.has(`${f.section ?? ''}|${f.label}`)).length;
+  return kept * 2 < page.form.length || kept * 2 < s.form.length ? 'step' : 'grew';
+}
+async function markMoved(tabId: number, how: 'step' | 'grew'): Promise<void> {
+  await update(tabId, x => {
+    if (how === 'grew') return { ...x, stage: 'reading', message: 'New questions appeared on this step. Filling them…' };
+    const { listItems, nextControl, ...rest } = x;
+    void listItems;
+    void nextControl;
+    return {
+      ...rest,
+      ask: [],
+      leftForYou: [],
+      stepCount: x.stepCount + 1,
+      stage: 'reading',
+      message: `You moved on to step ${x.stepCount + 1}. Filling it…`,
+    };
+  });
+}
+/** Debounced per tab: the page says it changed several times while a step loads. */
+const pageChecks = new Map<number, ReturnType<typeof setTimeout>>();
+function schedulePageCheck(tabId: number, delay = 1500): void {
+  clearTimeout(pageChecks.get(tabId));
+  pageChecks.set(
+    tabId,
+    setTimeout(() => {
+      pageChecks.delete(tabId);
+      void followPerson(tabId).catch(() => undefined);
+    }, delay),
+  );
+}
+/**
+ * The person moved the form on themselves (the site's Next, a new page, a section that opened) while Referral Scout
+ * was waiting for them: it follows, and fills what is new from where they are, exactly as after its own Next.
+ */
+async function followPerson(tabId: number): Promise<void> {
+  if (isRunning(tabId)) return;
+  const s = await loadSession(tabId);
+  if (!s || s.sent || s.waitSignIn || s.preview || !['review', 'done', 'error'].includes(s.stage)) return;
+  const moved = await movedOn(tabId, s);
+  if (!moved || isRunning(tabId)) return;
+  await markMoved(tabId, moved);
+  // The person is driving: the step is filled, never moved past (they may have gone back to fix something).
+  void run(tabId, async signal => {
+    for (let i = 0; i < 4; i++) {
+      const r = await fillStep(tabId, signal, 1);
+      if (r && (r.again || r.opened)) continue;
+      if (r?.advance)
+        await update(tabId, x => ({
+          ...x,
+          stage: 'review',
+          message: `Step ${x.stepCount} filled. Check it, then press Next on the page or Next step here.`,
+        }));
+      return;
+    }
+  });
 }
 async function answer(tabId: number, answers: { id: string; value: string; remember: boolean }[], skip: string[] = []): Promise<void> {
   const s = await loadSession(tabId);
@@ -3075,7 +3156,7 @@ async function answer(tabId: number, answers: { id: string; value: string; remem
         .map(i => ({ id: i.f.id, label: i.f.label, value: i.a.value.trim(), confidence: 'high' as const, why: 'Your answer', ok: true })),
     ],
     message: skippedRequired.length
-      ? `Answer \u201c${skippedRequired[0]!.label.slice(0, 80)}\u201d on the page (it is required), then press Next step.`
+      ? `Answer \u201c${skippedRequired[0]!.label.slice(0, 80)}\u201d on the page (it is required), then press Go to next step.`
       : done.size === items.length
         ? items.length
           ? `Added your answer${items.length === 1 ? '' : 's'}.`
@@ -3208,9 +3289,22 @@ export function registerApplyMessages(): void {
       // Signed in: once a page finishes loading without a password field, the fill picks up where it stopped.
       if (s?.waitSignIn && (info.status === 'complete' || info.url) && !isRunning(tabId))
         setTimeout(() => void resumeAfterSignIn(tabId).catch(() => undefined), 1500);
+      // A form whose next step is a new page: the person pressed Next on it, and the new page is filled from here.
+      else if (s && info.status === 'complete' && !isRunning(tabId)) schedulePageCheck(tabId, 1800);
     });
   });
   chrome.runtime.onMessage.addListener((input: unknown, sender, respond) => {
+    // A page being filled says it changed (see watchSteps). It carries no data: the page is read again here.
+    if (
+      input &&
+      typeof input === 'object' &&
+      (input as { kind?: unknown }).kind === 'apply-page-changed' &&
+      sender.id === chrome.runtime.id &&
+      typeof sender.tab?.id === 'number'
+    ) {
+      schedulePageCheck(sender.tab.id);
+      return false;
+    }
     if (!input || typeof input !== 'object' || (input as { kind?: unknown }).kind !== 'apply') return false;
     if (!trustedExtension(sender, chrome.runtime.id)) return false;
     const parsed = applyRequest.safeParse(input);

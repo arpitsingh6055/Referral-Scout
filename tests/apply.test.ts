@@ -666,7 +666,7 @@ describe('plain-English errors', () => {
     expect(refusalSentence([])).toBe('');
     const one = refusalSentence([{ label: 'Mobile phone number', message: 'Please enter a valid phone number' }]);
     expect(one).toContain('Please enter a valid phone number');
-    expect(one).toMatch(/press Next step\.$/);
+    expect(one).toMatch(/Go to next step\.$/);
     // The label is dropped when the site already names the field in its message.
     expect(refusalSentence([{ label: 'Phone number', message: 'Phone number is required' }])).not.toMatch(/Phone number: Phone number/);
     // Several complaints are joined, and the sentence stays short enough to read in the panel.

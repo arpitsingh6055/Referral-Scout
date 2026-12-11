@@ -1356,7 +1356,8 @@ export function localPlan(
       // A diversity question the person answered themselves (Keka's required Gender) is reused as they gave it.
       const own = f.sensitive === 'eeo' ? profile.answers[questionKey(f.label)] : undefined;
       const value = own && (f.options?.length ? matchOption(own, f.options) : own);
-      if (value) out.fill.push({ id: f.id, frame: f.frame, kind: f.kind, label: f.label, value, confidence: 'high', why: 'Your earlier answer' });
+      if (value)
+        out.fill.push({ id: f.id, frame: f.frame, kind: f.kind, label: f.label, value, confidence: 'high', why: 'Your earlier answer' });
       continue;
     }
     if (f.kind === 'file') {
@@ -1707,7 +1708,7 @@ export function refusalSentence(errors: { label: string; message: string }[]): s
     return named ? `${e.label}: ${msg}` : msg;
   });
   const said = parts.join(' ').slice(0, 200);
-  return `The site will not move on: ${said}${/[.!?]$/.test(said) ? '' : '.'} Fix it on the page, then press Next step.`;
+  return `The site will not move on: ${said}${/[.!?]$/.test(said) ? '' : '.'} Fix it on the page, then press Next on the page or Go to next step.`;
 }
 
 /**

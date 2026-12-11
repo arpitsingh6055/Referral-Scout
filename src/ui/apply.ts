@@ -550,7 +550,7 @@ function drawInner(d: Detect): void {
   if (s.hasNext && !s.ask.length && s.stage !== 'error' && s.stage !== 'done')
     actions.append(
       button(
-        'Next step',
+        'Go to next step',
         async () => draw(await applyRequest({ kind: 'apply', action: 'next' })),
         'btn primary',
         'Moving to the next step…',
@@ -585,6 +585,17 @@ function drawInner(d: Detect): void {
     );
   actions.append(button('Close', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Closed.'));
   card.append(actions);
+  // The site's own Next works as well as this panel's: say so, so the person never wonders which one to use.
+  if (s.hasNext && !s.preview && (s.stage === 'review' || s.stage === 'done'))
+    card.append(
+      node(
+        'p',
+        s.ask.length
+          ? 'Answer the questions above, or type them on the page. You can also press Next on the page yourself: Referral Scout follows and fills the next step.'
+          : 'You can also press Next on the page yourself: Referral Scout follows and fills the next step.',
+        'fine',
+      ),
+    );
   if (s.hasSubmit && !s.hasNext)
     card.append(
       node(
