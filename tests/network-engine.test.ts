@@ -237,7 +237,7 @@ it('sets a person aside after two failed attempts', async () => {
   expect(p.reason).toMatch(/Could not be processed twice/);
 });
 
-it('stops and says why when several pages in a row fail, since LinkedIn probably changed', async () => {
+it('never stops because several pages in a row failed: each person is retried or set aside on their own', async () => {
   await seed({ contacts: ['a', 'b', 'c', 'd'].map((n, i) => person(n, { score: 100 - i })) });
   vi.mocked(networkCommand).mockRejectedValue(new Error('The profile header is not available yet.'));
   for (let i = 0; i < 4; i++) {
@@ -245,8 +245,15 @@ it('stops and says why when several pages in a row fail, since LinkedIn probably
     await networkTick();
   }
   const saved = await getNetwork();
-  expect(saved.active).toBe(false);
-  expect(saved.status).toMatch(/3 LinkedIn pages in a row could not be handled/);
+  expect(saved.active).toBe(true);
+  expect(saved.paused).toBeUndefined();
+  expect(saved.contacts.filter(p => p.lastError).length).toBe(4);
+});
+it('a LinkedIn page that was slow to load does not pause outreach', async () => {
+  await seed({ contacts: [person('slow')] });
+  vi.mocked(networkCommand).mockRejectedValue(new Error('LinkedIn did not finish loading. Refresh LinkedIn and try again.'));
+  await networkTick();
+  expect((await getNetwork()).active).toBe(true);
 });
 
 it('pauses straight away for account-level signals such as a checkpoint', async () => {
@@ -1462,19 +1469,19 @@ describe('a failing tick retries instead of pausing the whole campaign', () => {
     expect(s.paused).toBeUndefined();
     expect(s.active).toBe(true);
     expect(s.failureStreak).toBe(1);
-    expect(String(s.status)).toMatch(/Trying again shortly \(1 of 3\)/);
+    expect(String(s.status)).toMatch(/Trying again in 2 minutes/);
   });
 
-  it('stops after three failures in a row rather than looping forever', async () => {
+  it('never stops on failures in a row; it waits a little longer before each new try', async () => {
     await seed({ nextDiscoveryAt: 0 });
     vi.mocked(networkTab).mockRejectedValue(new Error('The page did not finish rendering in time.'));
     await networkTick();
     await networkTick();
-    expect((await getNetwork()).paused).toBeUndefined();
     await networkTick();
     const s = await getNetwork();
-    expect(s.paused).toBeTruthy();
-    expect(String(s.status)).toMatch(/3 attempts in a row failed/);
+    expect(s.paused).toBeUndefined();
+    expect(s.active).toBe(true);
+    expect(String(s.status)).toMatch(/Trying again in 8 minutes/);
   });
 
   it('an account-level problem still stops immediately, without burning the retries', async () => {

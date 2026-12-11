@@ -1707,13 +1707,13 @@ async function pace(minMs: number, maxMs: number): Promise<void> {
     nextActionAt: Math.max(c.nextActionAt, Date.now() + minMs + Math.floor(Math.random() * (maxMs - minMs))),
   }));
 }
-/** Account-level signals pause everything. Anything else is about one contact. */
+/**
+ * Account-level signals pause everything. Anything else is about one contact. A page that was slow to load ("did not
+ * finish loading") is not account-level: it used to pause all outreach for one slow page, and is now retried.
+ */
 const ACCOUNT_LEVEL =
-  /HALT:|sign in to linkedin|signed out|signed-in linkedin account|different linkedin account|checkpoint|outreach (?:was|is|has been) paused|no longer authorized|did not finish loading/i;
-const MAX_ATTEMPTS = 2,
-  STREAK_LIMIT = 3,
-  /** How long sending waits after a run of identical failures before trying itself again. */
-  SEND_BLOCK_MS = 60 * 60_000;
+  /HALT:|sign in to linkedin|signed out|signed-in linkedin account|different linkedin account|checkpoint|outreach (?:was|is|has been) paused|no longer authorized/i;
+const MAX_ATTEMPTS = 2;
 /** Errors raised before anything is submitted that are about this recipient only. */
 const RECIPIENT_ONLY =
   /Connect is unavailable on this recipient|requires a recipient email|Message button is unavailable|already have a conversation|unsent draft|already contains a draft|permits \d+ characters|open profile changed/i;
@@ -2170,32 +2170,17 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
         p.retryAfter = Date.now() + 5 * 60000;
         p.reason = `Did not go through (${message}). Trying again in 5 minutes.`;
       }
-      let streak = 0;
+      /*
+       * One person's failure is that person's, and only theirs: it is retried or set aside above, and everyone else
+       * carries on. Sending used to be held for an hour after three failures in a row, which stopped outreach for
+       * people LinkedIn would have accepted (seen Dec 2026: errors on profiles the person then connected with by hand).
+       */
       await updateNetwork(current => {
         if (!unsure) current.actions = current.actions.filter(a => !(a.at === intent.at && a.url === p.url && a.kind === kind));
-        streak = (current.failureStreak ?? 0) + 1;
-        current.failureStreak = streak;
         current.status = `Could not send to ${p.name}: ${message} Carrying on with the others.`;
         return current;
       });
       await saveContact(p);
-      if (streak >= STREAK_LIMIT)
-        /*
-         * Hold the sends, not the whole campaign.
-         *
-         * This used to pause everything and ask the person to press Start. When the cause is LinkedIn having
-         * changed its messaging markup -- which it did: every `.msg-*` class the sender looks for returns nothing
-         * on the current site -- pressing Start sends the next message into the same wall, so the person is put
-         * in a loop of resuming something that cannot work. Searching and scanning are unaffected and keep
-         * running; only sending waits, and the reason says what actually happened instead of blaming the window.
-         */
-        await updateNetwork(current => ({
-          ...current,
-          failureStreak: 0,
-          sendBlockedUntil: Date.now() + SEND_BLOCK_MS,
-          sendBlockedWhy: `${STREAK_LIMIT} sends in a row failed the same way (${message}) — this usually means LinkedIn changed its messaging page. Searching and finding referrers carry on; sending is held for an hour, then tried again on its own. Nothing was sent and nobody was skipped.`,
-          status: `Sending held for an hour after ${STREAK_LIMIT} failures. The rest of the campaign carries on.`,
-        }));
       return false;
     }
   }
@@ -2206,9 +2191,6 @@ function idleReason(s: NetworkState, now = Date.now()): string | null {
   const st = s.settings ?? defaultSettings,
     count = (k: 'connect' | 'message', span: number) =>
       s.actions.filter(a => a.kind === k && a.confirmed !== false && now - a.at < span).length;
-  // Sending is on hold after a run of identical failures; the rest of the engine is not.
-  if (s.sendBlockedUntil && now < s.sendBlockedUntil)
-    return s.sendBlockedWhy ?? 'Sending is paused for a short while after repeated failures.';
   if (s.contacts.filter(p => p.state === 'review' && !p.approved).length >= MAX_REVIEW_QUEUE)
     return `${MAX_REVIEW_QUEUE} drafts are waiting for your review. Approve or skip them to continue.`;
   if (!s.contacts.some(p => p.state === 'shortlisted' || (p.state === 'connected' && !p.messagedAt))) return null;
@@ -2371,12 +2353,9 @@ async function run(): Promise<void> {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         if (abort.signal.aborted || ACCOUNT_LEVEL.test(message)) throw error;
-        // One unreadable or unusable profile must not stop the campaign, and must not be retried forever.
-        let streak = 0;
+        // One unreadable or unusable profile never stops the campaign, and is not retried forever.
         await updateNetwork(c => {
           const p = c.contacts.find(x => x.url === person.url);
-          streak = (c.failureStreak ?? 0) + 1;
-          c.failureStreak = streak;
           c.intent = null;
           if (p) {
             p.failures = (p.failures ?? 0) + 1;
@@ -2389,10 +2368,6 @@ async function run(): Promise<void> {
           c.status = `Could not process ${person.name}: ${message} Moving on.`;
           return c;
         });
-        if (streak >= STREAK_LIMIT)
-          throw new Error(
-            `${STREAK_LIMIT} LinkedIn pages in a row could not be handled (${message}). LinkedIn may have changed its layout or shown a notice. Check LinkedIn, then resume.`,
-          );
       }
       return;
     }
@@ -2443,22 +2418,23 @@ async function run(): Promise<void> {
      *
      * The two categories this file already distinguishes elsewhere are the right ones. An account-level problem —
      * a checkpoint, a sign-out, a verification demand — will not fix itself and must stop and say so. Anything
-     * else is retried, with the existing failure streak as the backstop so a genuinely broken run still stops
-     * after three rather than looping. `failureStreak` is already cleared on the first success at line 2103.
+     * else is retried, waiting a little longer after each failure in a row so a broken page is not hammered.
+     * `failureStreak` only sets that wait; it is cleared on the first success.
      */
     if (!abort.signal.aborted) {
       const message = error instanceof Error ? error.message : String(error);
       if (ACCOUNT_LEVEL.test(message)) await pauseNetwork(message);
       else {
-        let streak = 0;
+        // Never a stop: the next try waits a little longer each time (2, 4, 8 … up to 15 minutes), and the first
+        // success resets it. Only an account-level problem (above) pauses outreach.
         await updateNetwork(c => {
-          streak = (c.failureStreak ?? 0) + 1;
+          const streak = (c.failureStreak ?? 0) + 1;
+          const wait = Math.min(15, 2 ** streak) * 60_000;
           c.failureStreak = streak;
-          c.status = `${message} Trying again shortly (${streak} of ${STREAK_LIMIT}).`;
+          c.nextActionAt = Math.max(c.nextActionAt, Date.now() + wait);
+          c.status = `${message} Trying again in ${Math.round(wait / 60_000)} minutes.`;
           return c;
         }).catch(() => undefined);
-        if (streak >= STREAK_LIMIT)
-          await pauseNetwork(`${STREAK_LIMIT} attempts in a row failed (${message}). Check the LinkedIn window, then press Resume.`);
       }
     }
   } finally {
