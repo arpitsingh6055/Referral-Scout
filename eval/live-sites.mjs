@@ -48,6 +48,8 @@ const DEFAULT_SITES = [
   { ats: 'smartrecruiters', url: 'https://jobs.smartrecruiters.com/BoschGroup/744000165773689' },
   { ats: 'smartrecruiters', url: 'https://jobs.smartrecruiters.com/Equinox/744000165766809' },
   { ats: 'workable', url: 'https://apply.workable.com/huggingface/j/2F83B48969/apply/' },
+  // Keka (common in India): its only resume box also says it auto-fills the form.
+  { ats: 'keka', url: 'https://nutrabay.keka.com/careers/applyjob/149126' },
 ];
 const listFile = path.resolve('eval/live-sites.json');
 const SITES = (fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, 'utf8')) : DEFAULT_SITES).filter(

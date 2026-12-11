@@ -114,6 +114,16 @@ describe('a site that re-draws the form after the CV is attached (Ashby, Lever)'
     const files = api.scan().form.filter(f => f.kind === 'file');
     expect(files.map(f => f.label)).toEqual(['Resume']);
   });
+  it('keeps a resume uploader that also auto-fills when it is the only place for the resume (Keka)', async () => {
+    const api = await boot(`<form>
+      <div><a>Upload resume</a> <span>*</span><p>This will auto-fill the fields below. 10MB max file size.</p><input type="file"></div>
+      <label for="n">First Name</label><input id="n">
+      <div><h4>Additional Documents</h4><button type="button">Add attachment</button><input type="file"></div>
+    </form>`);
+    const files = api.scan().form.filter(f => f.kind === 'file');
+    expect(files.length).toBe(2);
+    expect(files[0]!.label).toMatch(/resume/i);
+  });
 });
 
 describe('reading the page', () => {

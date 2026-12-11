@@ -226,8 +226,11 @@ function labelOf(el: Element): string {
   for (let depth = 0; node && depth < 4; depth++) {
     node = node.parentElement;
     if (!node) break;
-    const label = node.querySelector('label, legend, [class*="label" i], [class*="question" i]');
-    if (label && !label.contains(el) && clean(label.textContent)) return clean(label.textContent).slice(0, 300);
+    // Never a label that is hidden (an error shown only after a failed upload) or that belongs to another field.
+    const label = [...node.querySelectorAll('label, legend, [class*="label" i], [class*="question" i]')].find(
+      l => !l.contains(el) && !ownedElsewhere(l, el) && !hiddenWithin(l, node!) && clean(l.textContent),
+    );
+    if (label) return clean(label.textContent).slice(0, 300);
   }
   const own = clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title'));
   if (own) return own;
@@ -244,13 +247,48 @@ function labelOf(el: Element): string {
   if (heading && part) return `${heading} (${part})`;
   return heading || part || named;
 }
+const FILE_NOUN = /r[eé]sum[eé]|\bcv\b|curriculum|cover letter|photo|picture|transcript|portfolio|certificate|document|attachment/i;
+/** The texts that introduce an element, nearest first, joined from up to `count` earlier siblings that are shown. */
+function textBefore(el: Element, count: number): string {
+  const found: string[] = [];
+  let box: Element | null = el;
+  for (let depth = 0; box && depth < 5 && found.length < count; depth++, box = box.parentElement) {
+    for (let sib = box.previousElementSibling; sib && found.length < count; sib = sib.previousElementSibling) {
+      if (sib.matches('script, style, template') || sib.querySelector('input, select, textarea')) break;
+      if (hiddenNow(sib)) continue;
+      const t = clean((sib as HTMLElement).innerText ?? sib.textContent);
+      // A lone required mark ("*") is not a line of text.
+      if (t && /\p{L}/u.test(t) && t.length <= 300) found.push(t);
+    }
+  }
+  return found.reverse().join(' ');
+}
+/** A label that names some other control: tied to it by `for`, or wrapping one. */
+function ownedElsewhere(label: Element, el: Element): boolean {
+  const target = label.getAttribute('for');
+  if (target) return target !== el.getAttribute('id');
+  return !!label.querySelector('input, select, textarea, [role="combobox"], [contenteditable="true"]');
+}
+/** Hidden itself, or inside something hidden, up to (not including) `top`. */
+function hiddenWithin(el: Element, top: Element): boolean {
+  for (let n: Element | null = el; n && n !== top; n = n.parentElement) if (hiddenNow(n)) return true;
+  return false;
+}
+/** Not shown on the page right now: hidden, or styled out of the layout. */
+function hiddenNow(el: Element): boolean {
+  if ((el as HTMLElement).hidden || el.getAttribute('aria-hidden') === 'true') return true;
+  const style = el.ownerDocument.defaultView?.getComputedStyle(el);
+  return !!style && (style.display === 'none' || style.visibility === 'hidden');
+}
 /** The text that introduces an element: the nearest earlier sibling (of it or an ancestor) that has text and no fields. */
 function precedingText(el: Element, levels = 4): string {
   let box: Element | null = el;
   for (let depth = 0; box && depth < levels; depth++, box = box.parentElement) {
     for (let sib = box.previousElementSibling; sib; sib = sib.previousElementSibling) {
       if (sib.matches('script, style, template') || sib.querySelector('input, select, textarea')) break;
-      const t = clean(sib.textContent);
+      // A hidden message (Keka's "Unable to process this file", shown only after a failed upload) is not the label.
+      if (hiddenNow(sib)) continue;
+      const t = clean((sib as HTMLElement).innerText ?? sib.textContent);
       if (t) return t.length <= 300 ? t : '';
     }
   }
@@ -993,6 +1031,25 @@ async function putFile(input: HTMLInputElement, file: File): Promise<{ ok: boole
         zone.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt }));
   }
   return uploadOutcome(input, file.name);
+}
+/** The text around a file input: its label, what precedes it and the start of its box. */
+function uploaderText(el: Element, label: string): string {
+  let box: Element = el;
+  for (let i = 0; i < 4 && box.parentElement && !box.parentElement.matches('form, body'); i++) box = box.parentElement;
+  return `${label} ${precedingText(el, 6)} ${clean(box.textContent).slice(0, 300)}`;
+}
+/** An uploader that reads a resume to fill the form in ("Autofill from resume", "This will auto-fill the fields"). */
+function autofillUploader(el: Element, label: string): boolean {
+  return /\bautofill\b|\bauto-fill\b|parse (your )?r[eé]sum[eé]/i.test(uploaderText(el, label));
+}
+/** Whether the form has another file field for the resume, one that is not itself an autofill uploader. */
+function otherResumeField(el: Element): boolean {
+  const root = el.closest('form') ?? el.ownerDocument;
+  return [...root.querySelectorAll('input[type="file"]')].some(other => {
+    if (other === el) return false;
+    const text = uploaderText(other, '');
+    return /r[eé]sum[eé]|\bcv\b|curriculum vitae/i.test(text) && !autofillUploader(other, '');
+  });
 }
 /**
  * The item whose text names a value. The matching itself lives in `shared/normalize.ts`, so a state dropdown of
@@ -1799,18 +1856,17 @@ function create(): ApplyApi {
           const heading = hostLabel || precedingText(el.closest('label') ?? el, 5);
           if (heading) label = hostLabel || (label ? `${heading} (${label})` : heading);
         }
-        if (!label && kind !== 'file') continue;
-        // "Autofill from resume" (Ashby, Lever) is not a question: uploading there re-draws the whole form.
-        if (kind === 'file' && !isRequired(el, label)) {
-          let box: Element = el;
-          for (let i = 0; i < 4 && box.parentElement && !box.parentElement.matches('form, body'); i++) box = box.parentElement;
-          if (
-            /\bautofill\b|\bauto-fill\b|parse (your )?r[eé]sum[eé]/i.test(
-              `${label} ${precedingText(el, 6)} ${clean(box.textContent).slice(0, 300)}`,
-            )
-          )
-            continue;
+        // A file box whose nearest text is only help ("This will auto-fill the fields below. 10MB max") is named by
+        // the line before that ("Upload resume *"), so it is known for the resume box it is.
+        if (kind === 'file' && !FILE_NOUN.test(label)) {
+          const earlier = textBefore(el, 3);
+          if (FILE_NOUN.test(earlier)) label = label ? `${earlier} (${label})` : earlier;
         }
+        if (!label && kind !== 'file') continue;
+        // "Autofill from resume" (Ashby, Lever) is not a question when the form has its own resume field as well:
+        // uploading there only re-draws the form. Where it is the only place for the resume (Keka: "Upload resume. This
+        // will auto-fill the fields below"), it is the resume field, and the CV is attached there.
+        if (kind === 'file' && !isRequired(el, label) && autofillUploader(el, label) && otherResumeField(el)) continue;
         const id = idFor(el);
         {
           const base = `${kind}|${label.slice(0, 80)}|${el.getAttribute('name') ?? ''}|${sectionOf(el)}`;

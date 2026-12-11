@@ -706,6 +706,8 @@ export function planFromReply(
   for (const item of parsed.files) {
     const f = byId.get(item.id);
     if (!f || f.kind !== 'file' || used.has(f.id) || blocked(f) || (item.file === 'photo' && !photo)) continue;
+    // One CV per form: a second resume box (Keka keeps a hidden one) would read and re-draw the form again.
+    if (item.file === 'cv' && plan.files.some(x => x.file === 'cv')) continue;
     used.add(f.id);
     plan.files.push({ id: f.id, frame: f.frame, label: f.label, file: item.file });
   }
@@ -1351,8 +1353,10 @@ export function localPlan(
   for (const f of fields) {
     if (f.sensitive) continue;
     if (f.kind === 'file') {
-      if (/\b(resume|résumé|cv|curriculum)\b/i.test(f.label)) out.files.push({ id: f.id, frame: f.frame, label: f.label, file: 'cv' });
-      else if (ctx.photo && /\b(photo|picture|headshot|image)\b/i.test(f.label))
+      // One CV per form, in the first resume box: a second one (Keka keeps a hidden copy) would read it again.
+      if (/\b(resume|résumé|cv|curriculum)\b/i.test(f.label)) {
+        if (!out.files.some(x => x.file === 'cv')) out.files.push({ id: f.id, frame: f.frame, label: f.label, file: 'cv' });
+      } else if (ctx.photo && /\b(photo|picture|headshot|image)\b/i.test(f.label))
         out.files.push({ id: f.id, frame: f.frame, label: f.label, file: 'photo' });
       continue;
     }
