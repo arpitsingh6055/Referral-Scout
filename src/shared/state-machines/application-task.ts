@@ -226,6 +226,8 @@ export interface AdmissionCandidate {
   alreadyApplied?: boolean;
   /** Set when a hard filter of the campaign rules is not met (wrong country, wrong employment type). */
   ineligible?: string;
+  /** The person picked this job themselves: their choice outranks the minimum-fit rule. */
+  picked?: boolean;
 }
 
 /** Decides whether one job may enter the queue. Every refusal carries a reason the person can read. */
@@ -237,13 +239,14 @@ export function admit(
   if (candidate.closed) return { ok: false, reason: 'This posting is closed.', state: 'skipped' };
   if (candidate.alreadyApplied) return { ok: false, reason: 'You have already applied for this job.', state: 'skipped' };
   if (candidate.ineligible) return { ok: false, reason: candidate.ineligible, state: 'skipped' };
-  if (!rules.routes.includes(candidate.route))
+  // A route not known yet ('unknown') is found out when the job is opened, so it never keeps a job out.
+  if (candidate.route !== 'unknown' && !rules.routes.includes(candidate.route))
     return {
       ok: false,
       reason: `You have turned off ${candidate.route === 'easy-apply' ? 'Easy Apply' : candidate.route} applications.`,
       state: 'skipped',
     };
-  if (candidate.fit < rules.minFit)
+  if (!candidate.picked && candidate.fit < rules.minFit)
     return { ok: false, reason: `Fit ${candidate.fit} is below your minimum of ${rules.minFit}.`, state: 'skipped' };
   const key = vacancyKey(candidate);
   for (const e of existing)

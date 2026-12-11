@@ -352,6 +352,7 @@ export async function enqueueShortlisted(): Promise<{ added: number; skipped: st
       title: j.title,
       location: j.location,
       fit: j.qualification?.fit ?? 0,
+      picked: true,
       route: j.applyType === 'easy-apply' ? ('easy-apply' as const) : j.applyType === 'ats' ? ('external' as const) : ('unknown' as const),
       source: j.sourceName,
       ...(j.postedAt ? { postedAt: j.postedAt } : {}),

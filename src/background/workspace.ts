@@ -1103,7 +1103,21 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
     }
     case 'enqueueShortlisted': {
       const report = await enqueueShortlisted();
-      if (!report.added && report.skipped.length) throw new Error(`Nothing was added. ${report.skipped[0]}`);
+      const queuedAlready = report.skipped.filter(line => /already in the queue/i.test(line)).length;
+      if (!report.added && queuedAlready && queuedAlready === report.skipped.length) {
+        message = `All ${queuedAlready} shortlisted ${queuedAlready === 1 ? 'job is' : 'jobs are'} already in the application queue.`;
+        break;
+      }
+      if (!report.added && report.skipped.length) {
+        // Say why for every job, grouped, so "nothing happened" is never the whole answer.
+        const why = new Map<string, number>();
+        for (const line of report.skipped) {
+          const reason = line.split(' — ').slice(1).join(' — ') || line;
+          why.set(reason, (why.get(reason) ?? 0) + 1);
+        }
+        const parts = [...why].map(([reason, n]) => `${n} ${n === 1 ? 'job' : 'jobs'}: ${reason.replace(/\.$/, '')}`);
+        throw new Error(`None of the ${report.skipped.length} shortlisted jobs were added. ${parts.join('; ')}.`);
+      }
       if (!report.added) throw new Error('Shortlist a job first — pick “Why?” on one and press Shortlist.');
       message = `${report.added} ${report.added === 1 ? 'job' : 'jobs'} added to the application queue.`;
       break;

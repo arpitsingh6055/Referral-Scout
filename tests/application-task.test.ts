@@ -119,6 +119,16 @@ describe('admission', () => {
     if (!v.ok) expect(v.reason).toContain('below your minimum');
   });
 
+  it('lets in a job the person picked themselves, and one whose apply route is not known yet', () => {
+    expect(admit({ company: 'X', title: 'Y', location: 'Z', fit: 0, route: 'external', picked: true }, rules, [])).toEqual({ ok: true });
+    expect(admit({ company: 'X', title: 'Y', location: 'Z', fit: 90, route: 'unknown' }, rules, [])).toEqual({ ok: true });
+    expect(
+      admit({ company: 'X', title: 'Y', location: 'Z', fit: 90, route: 'external' }, { ...rules, routes: ['easy-apply'] }, []),
+    ).toMatchObject({
+      ok: false,
+    });
+  });
+
   it('skips a job already applied for rather than queueing it again', () => {
     const v = admit({ company: 'X', title: 'Y', location: 'Z', fit: 90, route: 'external', alreadyApplied: true }, rules, []);
     expect(v).toMatchObject({ ok: false, state: 'skipped' });
