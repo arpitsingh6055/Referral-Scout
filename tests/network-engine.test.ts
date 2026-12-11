@@ -184,6 +184,18 @@ it('falls back to the template when ChatGPT personalisation fails, instead of st
   expect(saved.contacts[0]!.invitationNote).toMatch(/^Hi fallback/);
 });
 
+it('sends invitations one after another, with no wait before the next person', async () => {
+  await seed({ contacts: [person('first'), person('second', { score: 50 })] }, { outreachMode: 'automatic', noteMode: 'none' });
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) =>
+    (cmd as { action: string }).action === 'relationship' ? { state: 'not-connected' } : { state: 'pending' },
+  );
+  await networkTick();
+  await networkTick(); // straight after: the second person goes out too
+  const saved = await getNetwork();
+  expect(saved.actions.filter(a => a.kind === 'connect')).toHaveLength(2);
+  expect(saved.nextActionAt).toBeLessThanOrEqual(Date.now());
+});
+
 it('skips one unusable profile and keeps the campaign running', async () => {
   await seed({ contacts: [person('follow-only'), person('second', { score: 50 })] }, { outreachMode: 'automatic', noteMode: 'none' });
   vi.mocked(networkCommand)

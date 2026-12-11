@@ -150,13 +150,6 @@ export function buildSetup(
     'With set hours, Home shows a “Run now anyway” button whenever work is waiting for them.',
   );
   const num = (label: string, value: number | null) => field({ label, value: value?.toString() ?? '', type: 'number', min: '1' });
-  const pace = field({
-    label: 'Seconds between sends',
-    value: String(Math.round(settings.paceMinutes * 60)),
-    type: 'number',
-    min: '5',
-    max: '86400',
-  });
   const invites = num('Invitations per day', settings.dailyInvites),
     weekly = num('Invitations per week', settings.weeklyInvites),
     messages = num('Follow-ups per day', settings.dailyMessages),
@@ -178,7 +171,7 @@ export function buildSetup(
   );
   const advanced = accordion('advanced', 'Pace, limits and safety', 'recommended defaults');
   const grid = node('div', '', 'grid2');
-  grid.append(invites.wrap, weekly.wrap, messages.wrap, pendingCap.wrap, pace.wrap);
+  grid.append(invites.wrap, weekly.wrap, messages.wrap, pendingCap.wrap);
   // The standing caution, and a live warning the moment a value leaves the safe range.
   const caution = node(
       'p',
@@ -187,13 +180,13 @@ export function buildSetup(
     ),
     risk = node('p', '', 'callout bad');
   const weigh = (): void => {
-    const notes = riskNotes(optional(invites.input.value), optional(weekly.input.value), Number(pace.input.value) || 0);
+    const notes = riskNotes(optional(invites.input.value), optional(weekly.input.value));
     risk.hidden = !notes.length;
     risk.textContent = notes.length
       ? `Riskier than recommended: ${notes.join('; ')}. LinkedIn may warn or restrict your account. Lower these unless you accept that.`
       : '';
   };
-  for (const f of [invites, weekly, pace]) f.input.addEventListener('input', weigh);
+  for (const f of [invites, weekly]) f.input.addEventListener('input', weigh);
   weigh();
   const behaviour = node('div');
   behaviour.append(outreachMode.wrap, followupMode.wrap, noteMode.wrap, hours.wrap);
@@ -212,7 +205,6 @@ export function buildSetup(
       outreachMode: outreachMode.input.value as OutreachSettings['outreachMode'],
       noteMode: noteMode.input.value as OutreachSettings['noteMode'],
       followupMode: followupMode.input.value as OutreachSettings['followupMode'],
-      paceMinutes: Math.min(86400, Math.max(5, Number(pace.input.value) || 30)) / 60,
       dailyInvites: optional(invites.input.value),
       dailyMessages: optional(messages.input.value),
       maxPending: optional(pendingCap.input.value),

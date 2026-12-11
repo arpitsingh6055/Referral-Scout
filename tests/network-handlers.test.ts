@@ -197,10 +197,10 @@ it('refuses a setting that is out of range in plain words instead of going silen
     target: 'Ops intern',
     location: 'India',
     template: 'Hi {firstName}, thanks for connecting!',
-    settings: { ...defaultSettings, roles: ['Ops intern'], paceMinutes: 0.01 },
+    settings: { ...defaultSettings, roles: ['Ops intern'], dailyInvites: -5 },
   })) as Reply;
   expect(r).toMatchObject({ ok: false });
-  expect(r.error).toMatch(/^Not saved\. Please check: Seconds between sends/);
+  expect(r.error).toMatch(/^Not saved\. Please check: Invitations per day/);
 });
 
 it('Skip stops a person for good, and Approve all approves every waiting draft at once', async () => {

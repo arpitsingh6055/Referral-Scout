@@ -76,7 +76,6 @@ import { matchSpecializations, SPECIALIZATIONS } from '../shared/specializations
 import { seekerEvidence, suggestSpecializationsFromProfile, type SeekerSource } from '../shared/seeker';
 import { extractJson } from '../parsers/json';
 import { networkCommand, networkTab, readyNetworkTab, closeWorkWindow, readPagesInParallel, PARALLEL_PAGES } from './network-browser';
-import { paceMultiplier } from './memory-governor';
 import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai';
 import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
 import { validateOutboundMessage } from '../shared/outreach-validator';
@@ -96,7 +95,6 @@ function settingsOf(s: NetworkState): NonNullable<NetworkState['settings']> {
     ...s.settings,
     roles: s.settings?.roles?.length ? s.settings.roles : [s.target],
     ...(s.aiDefaultV3 ? {} : { aiMode: 'template' as const }),
-    ...(s.paceV2 ? {} : { paceMinutes: defaultSettings.paceMinutes }),
     ...(!s.noteV2 && s.settings?.noteTemplate === legacyNoteTemplate ? { noteTemplate: defaultSettings.noteTemplate } : {}),
     ...(s.hoursV2 ? {} : { activeHours: null }),
     // The default went from 15 to 30 a day; an install still on the old default follows it once, a chosen value is kept.
@@ -1700,7 +1698,7 @@ async function sweepAcceptances(s: NetworkState, signal: AbortSignal, onRequest 
   });
   if ((await getNetwork()).contacts.some(p => p.state === 'pending' && p.requestedAt > 0)) await closeGoneInvitations(connected, signal);
 }
-/** Checks are spaced out too, so a laptop waking up never fires a burst of page loads. */
+/** Re-checks of invitations already sent are spaced out, so a laptop waking up never fires a burst of page loads. Sending is not. */
 async function pace(minMs: number, maxMs: number): Promise<void> {
   await updateNetwork(c => ({
     ...c,
@@ -2019,13 +2017,13 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   };
   p.state = kind === 'connect' ? 'requesting' : 'messaging';
   delete p.approvalKind;
-  // The person's pacing setting is theirs: under memory pressure the governor widens the gap, never shortens it.
-  const pacing = await paceMultiplier();
   await updateNetwork(current => {
     if (!current.active || current.revision !== s.revision) throw new Error('Outreach was paused.');
     current.contacts = current.contacts.map(c => (c.url === p.url ? mergeContact(c, p, snapshots.get(p)) : c));
     current.intent = intent;
-    current.nextActionAt = Date.now() + Math.round(settings.paceMinutes * 60000 * pacing * (0.75 + Math.random() * 0.7));
+    // No waiting between people: invitations go out one after another, the way a person sends several in a minute.
+    // The daily, weekly and pending limits are what bound how many go out.
+    current.nextActionAt = 0;
     current.actions.push({
       at: intent.at,
       kind,
@@ -2474,14 +2472,14 @@ export async function networkTick(): Promise<void> {
     }, 300);
     return;
   }
-  // The alarm only fires once a minute. When a step just finished and more can be done, carry on after a short,
-  // irregular pause instead of leaving the person staring at an idle screen. Sending still obeys the pace setting.
+  // The alarm only fires once a minute. When a step just finished and more can be done, carry straight on to the
+  // next person instead of leaving the person staring at an idle screen.
   if (worked && typeof chrome !== 'undefined' && chrome.alarms?.onAlarm)
     setTimeout(
       () => {
         void networkTick();
       },
-      5000 + Math.floor(Math.random() * 7000),
+      1000 + Math.floor(Math.random() * 1000),
     );
 }
 

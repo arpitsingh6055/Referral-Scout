@@ -237,7 +237,7 @@ describe('who goes next', () => {
       followupMode: 'review',
       activeHours: null,
     }); // set hours are opt-in
-    expect(defaultSettings.paceMinutes).toBe(0.5); // 30 seconds, varied 22 to 43 s; the daily and weekly caps are what bound volume
+    expect(defaultSettings.paceMinutes).toBeUndefined(); // no wait between sends; the daily and weekly caps are what bound volume
   });
 });
 

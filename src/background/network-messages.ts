@@ -893,7 +893,6 @@ export function registerNetworkMessages(): void {
       const issue = parsed.error.issues[0],
         field = String(issue?.path.at(-1) ?? '');
       const names: Record<string, string> = {
-        paceMinutes: 'Seconds between sends (5 or more)',
         dailyInvites: 'Invitations per day',
         dailyMessages: 'Messages per day',
         weeklyInvites: 'Invitations per week',

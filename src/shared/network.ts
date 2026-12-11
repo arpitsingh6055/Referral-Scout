@@ -196,7 +196,8 @@ export const outreachSettingsSchema = z.object({
   outreachMode: z.enum(['automatic', 'review']),
   noteMode: z.enum(['require', 'preferred', 'none']),
   followupMode: z.enum(['automatic', 'review']),
-  paceMinutes: z.number().min(0.08).max(1440), // minutes between sends; fractions allowed (0.5 = 30 seconds)
+  /** No longer used: invitations are not spaced out. Kept so settings saved by older versions still load. */
+  paceMinutes: z.number().optional(),
   dailyInvites: z.number().int().positive().nullable(),
   dailyMessages: z.number().int().positive().nullable(),
   maxPending: z.number().int().positive().nullable(),
@@ -238,14 +239,13 @@ export type OutreachSettings = z.infer<typeof outreachSettingsSchema>;
  * reach their first send without being told. This is the text for that gate.
  */
 export const OUTREACH_RISK_DISCLOSURE =
-  'LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn’s limits and sends nothing you have not approved, but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. That risk is yours to accept, and no pacing removes it.';
+  'LinkedIn does not permit automated activity. Referral Scout keeps to daily and weekly limits well below LinkedIn’s own and sends nothing you have not approved, but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. That risk is yours to accept, and no limit removes it.';
 
 export const defaultSettings: OutreachSettings = {
   roles: ['Product Management internship'],
   outreachMode: 'review',
   noteMode: 'preferred',
   followupMode: 'review',
-  paceMinutes: 0.5,
   dailyInvites: 30,
   dailyMessages: 20,
   maxPending: 100,
@@ -713,15 +713,14 @@ export function unfinished(s: NetworkState, sending = s.resumeTo?.active ?? s.ac
 }
 
 /** The range that rarely draws LinkedIn's attention. Above it the person is warned, never blocked. */
-export const SAFE = { daily: 30, weekly: 100, paceSeconds: 20, companies: 10 };
+export const SAFE = { daily: 30, weekly: 100, companies: 10 };
 /** Plain-words reasons why these limits are riskier than recommended; empty when they are within the safe range. */
-export function riskNotes(daily: number | null, weekly: number | null, paceSeconds: number): string[] {
+export function riskNotes(daily: number | null, weekly: number | null): string[] {
   const out: string[] = [];
   if (daily === null) out.push('no daily limit on invitations');
   else if (daily > SAFE.daily) out.push(`${daily} invitations a day (recommended: ${SAFE.daily} or fewer)`);
   if (weekly === null) out.push('no weekly limit');
   else if (weekly > SAFE.weekly) out.push(`${weekly} invitations a week (LinkedIn itself allows about ${SAFE.weekly})`);
-  if (paceSeconds < SAFE.paceSeconds) out.push(`only ${paceSeconds} seconds between sends (recommended: ${SAFE.paceSeconds} or more)`);
   return out;
 }
 
