@@ -382,7 +382,8 @@ const GUIDE: { label: string; hint: string }[] = [
  */
 export function applyGuide(d: Detect | null, list: JobJourney[]): HTMLElement | null {
   const s = d?.session;
-  if (!d || (!s && !d.canFill)) return null;
+  // The steps belong to a fill that is under way; before one starts, the card below already says what happens.
+  if (!d || !s) return null;
   if (s && (s.stage === 'submitted' || s.stage === 'permission' || s.closed)) return null;
   const { now, questions, toCheck } = guideStep(s);
   const job = list.find(x => x.key === jobKey(s?.job?.url || d.url));

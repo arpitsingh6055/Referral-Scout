@@ -362,3 +362,31 @@ export function guideStep(s: GuideSession | null | undefined): { now: number; qu
   const now = busy ? 1 : questions ? 2 : toCheck ? 3 : final ? 4 : s.hasNext ? 1 : 3;
   return { now, questions, toCheck };
 }
+
+/**
+ * The application this tab just sent, when the session for it is over: the newest entry in the history, sent in the
+ * last half hour, and this tab is on the same site or on a thank-you page. Without this, closing the card on a
+ * "Thank you for applying" page put "Fill this application" right back, as if nothing had been sent.
+ */
+export function justApplied<H extends { url: string; at: number }>(d: { url: string; history: H[] }, now = Date.now()): H | null {
+  const last = d.history[0];
+  if (!last || now - last.at > 30 * 60_000) return null;
+  const hostOf = (u: string): string => {
+    try {
+      return new URL(u).hostname.replace(/^www\./, '');
+    } catch {
+      return '';
+    }
+  };
+  const confirmation = /\/(thank|thanks|thank-?you|confirm|confirmation|success|submitted|complete|completed|applied)\b/i.test(
+    (() => {
+      try {
+        return new URL(d.url).pathname;
+      } catch {
+        return '';
+      }
+    })(),
+  );
+  const sameSite = !!hostOf(d.url) && hostOf(d.url) === hostOf(last.url);
+  return confirmation || sameSite ? last : null;
+}

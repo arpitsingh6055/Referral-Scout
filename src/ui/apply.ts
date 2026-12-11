@@ -6,6 +6,7 @@ import { node, button, notify, flags, accordion, field, choice, rerender, reques
 import { errorText } from './render';
 import type { ApplyRequest, Detect, ApplySession } from '../background/apply';
 import { DAILY_SOFT_CAP, looksLikeRedirect, questionKey, type ApplyProfile } from '../shared/apply';
+import { justApplied } from '../shared/journey';
 
 export async function applyRequest(data: ApplyRequest): Promise<Detect> {
   // Each tab has its own fill: every request says which tab it is about (the one this card shows).
@@ -271,10 +272,52 @@ function draw(d: Detect): void {
   drawInner(d);
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rs-apply-card-updated'));
 }
+/** After an application is sent and its card closed: say so plainly, and offer what comes next. */
+function appliedBox(d: Detect, sent: Detect['history'][number]): void {
+  card.className = 'card apply-card';
+  const head = node('div', '', 'apply-head');
+  head.append(node('span', 'Application sent', 'eyebrow'), node('h2', '\u2713 You applied', 'card-title'));
+  card.append(head);
+  if (sent.title || sent.company) card.append(node('p', `${sent.title}${sent.company ? ` \u00b7 ${sent.company}` : ''}`, 'fine'));
+  card.append(node('p', 'It is saved in your jobs as Applied. Nothing more to do on this page.', 'card-sub'));
+  const row = node('div', '', 'row wrap');
+  if (sent.company)
+    row.append(
+      button(
+        `Ask someone at ${sent.company} for a referral`,
+        async () => {
+          draw(await applyRequest({ kind: 'apply', action: 'referral', url: sent.url }));
+          openReferrals();
+        },
+        'btn primary',
+        'Looking for people who can refer you…',
+      ),
+    );
+  row.append(
+    button(
+      'Back to my jobs',
+      async () => {
+        ui.tab = 'referrals';
+        if (flags.last) rerender(flags.last);
+      },
+      sent.company ? 'btn' : 'btn primary',
+    ),
+  );
+  card.append(row);
+  const more = nextJobRow(d);
+  if (more) card.append(more);
+}
 function drawInner(d: Detect): void {
   last = d;
   drawHistory(d);
   const s = d.session;
+  const sentHere = !s && d.onboarded ? justApplied(d) : null;
+  if (sentHere) {
+    card.hidden = false;
+    card.replaceChildren();
+    appliedBox(d, sentHere);
+    return;
+  }
   const show = d.onboarded && (d.canFill || !!s) && d.kind !== 'unsupported';
   card.hidden = !show && d.kind !== 'linkedin-list';
   card.replaceChildren();
@@ -663,7 +706,7 @@ function sentBox(s: ApplySession, d: Detect): HTMLElement {
       );
     const row = node('div', '', 'row');
     row.append(button('See who it finds', async () => openReferrals(), 'btn primary', 'Opening Referrals…'));
-    row.append(button('Done', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Closed.'));
+    row.append(button('Close', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Closed.'));
     box.append(row);
     const more = nextJobRow(d);
     if (more) box.append(more);
@@ -698,7 +741,7 @@ function sentBox(s: ApplySession, d: Detect): HTMLElement {
       'btn primary',
       'Looking for people who can refer you…',
     ),
-    button('Done', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Closed.'),
+    button('No referral, close', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Closed.'),
   );
   box.append(row);
   const more = nextJobRow(d);
