@@ -486,10 +486,22 @@ export function nextContact(s: NetworkState, now = Date.now()): NetworkContact |
     return kind === 'message' || settings.weeklyInvites === null || within('connect', 7 * DAY) < settings.weeklyInvites;
   };
   const ready = (p: NetworkContact) => (p.retryAfter ?? 0) <= now;
-  const due = s.contacts.find(
+  // Checking whether an invitation was accepted waits until the queue is empty: everyone waiting to be contacted
+  // goes out first, and only then are sent invitations looked at again.
+  const send = nextToSend(s, now, settings, permit, ready);
+  if (send) return send;
+  return s.contacts.find(
     p => ready(p) && p.state === 'pending' && p.requestedAt > 0 && now >= (p.nextCheckAt ?? (p.checkedAt || p.requestedAt) + DAY),
   );
-  if (due) return due;
+}
+/** The next person to send an invitation or message to, if any can go now. */
+function nextToSend(
+  s: NetworkState,
+  now: number,
+  settings: OutreachSettings,
+  permit: (kind: 'connect' | 'message') => boolean,
+  ready: (p: NetworkContact) => boolean,
+): NetworkContact | undefined {
   // Messages the person approved go next, ahead of new drafts and searches.
   const approved = s.contacts.find(
     p => ready(p) && p.state === 'review' && p.approved && permit(p.approvalKind === 'message' ? 'message' : 'connect'),
@@ -515,6 +527,18 @@ export function nextContact(s: NetworkState, now = Date.now()): NetworkContact |
   return s.contacts
     .filter(p => ready(p) && p.state === 'shortlisted')
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.addedAt - b.addedAt)[0];
+}
+/**
+ * Everyone waiting to be contacted, in the order they go out: approved drafts, then follow-ups to people who
+ * accepted, then new invitations, best matches first. Drafts still waiting for approval are not in it.
+ */
+export function sendQueue(s: NetworkState, now = Date.now()): NetworkContact[] {
+  const approved = s.contacts.filter(p => p.state === 'review' && p.approved);
+  const followUps = s.contacts.filter(p => p.state === 'connected' && !p.messagedAt && !openingNoteTooRecent(p, now));
+  const invites = s.contacts
+    .filter(p => p.state === 'shortlisted')
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.addedAt - b.addedAt);
+  return [...approved, ...followUps, ...invites];
 }
 /** How long an opening note stands as the last word before a follow-up is reasonable. */
 export const FOLLOW_UP_WAIT_MS = 2 * 24 * 60 * 60 * 1000;

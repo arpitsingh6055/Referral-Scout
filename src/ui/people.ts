@@ -1,6 +1,6 @@
 /** People screen: filters and the card for one person, with its draft, actions and outcome. */
 import { outcomeLabels, outcomeRow } from './pipeline';
-import { type NetworkContact, type NetworkState } from '../shared/network';
+import { type NetworkContact, type NetworkState, sendQueue } from '../shared/network';
 import {
   ui,
   node,
@@ -24,8 +24,11 @@ export function buildPeople(s: NetworkState, list: HTMLElement, redraw: () => vo
   // Four views cover real use; the card itself shows the exact state. The finer views (reached from the numbers on
   // Home) appear as a chip only while selected.
   const IN_PROGRESS = ['shortlisted', 'requesting', 'pending', 'connected', 'messaging'];
+  const queue = sendQueue(s),
+    queued = new Set(queue.map(p => p.url));
   const filters: [string, string, (p: NetworkContact) => boolean, boolean][] = [
     ['all', 'All', p => p.state !== 'skipped' && p.state !== 'found', true],
+    ['queue', 'Queue', p => queued.has(p.url), true],
     ['needs', 'Needs you', p => p.state === 'review' || p.state === 'attention', true],
     ['progress', 'In progress', p => IN_PROGRESS.includes(p.state) && !p.outcome, true],
     ['done', 'Messaged', p => p.state === 'messaged' || !!p.outcome, true],
@@ -68,7 +71,18 @@ export function buildPeople(s: NetworkState, list: HTMLElement, redraw: () => vo
   list.append(searchBox);
   const test = filters.find(f => f[0] === ui.filter)?.[2] ?? filters[0]![2];
   const urgency = (p: NetworkContact): number => (p.state === 'review' ? 0 : p.state === 'attention' ? 1 : 2); // what needs you comes first
-  const people = s.contacts.filter(test).sort((a, b) => urgency(a) - urgency(b) || (b.score ?? 0) - (a.score ?? 0));
+  const people =
+    ui.filter === 'queue' ? queue : s.contacts.filter(test).sort((a, b) => urgency(a) - urgency(b) || (b.score ?? 0) - (a.score ?? 0));
+  if (ui.filter === 'queue')
+    list.append(
+      node(
+        'p',
+        queue.length
+          ? `${queue.length} ${queue.length === 1 ? 'person' : 'people'} waiting to be contacted, in the order they go out. Accepted invitations are checked only once this queue is empty.`
+          : 'Nobody is waiting to be contacted. Accepted invitations are being checked.',
+        'muted small queue-note',
+      ),
+    );
   if (!people.length) {
     const e = node('div', '', 'empty');
     e.append(
@@ -76,13 +90,19 @@ export function buildPeople(s: NetworkState, list: HTMLElement, redraw: () => vo
       node(
         'span',
         s.contacts.length
-          ? 'Try another filter.'
+          ? ui.filter === 'queue'
+            ? 'Everyone found has been contacted.'
+            : 'Try another filter.'
           : 'Press \u201cFind jobs and referrals\u201d on Home. The people who can refer you are listed here, best matches first.',
       ),
     );
     list.append(e);
   }
-  for (const p of people) list.append(personCard(s, p));
+  people.forEach((p, i) => {
+    const card = personCard(s, p);
+    if (ui.filter === 'queue') card.querySelector('.person-head')?.prepend(node('span', String(i + 1), 'queue-pos'));
+    list.append(card);
+  });
   applySearch();
 }
 export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {

@@ -101,6 +101,24 @@ it('tells the user what is happening instead of looking dead outside active hour
   expect(byText('button', 'Run now anyway')).toBeTruthy();
 });
 
+it('People has a Queue view listing who is waiting to be contacted, in the order they go out', async () => {
+  await open({
+    active: true,
+    contacts: [
+      person('low', 'shortlisted', { score: 40 }),
+      person('high', 'shortlisted', { score: 90 }),
+      person('sent', 'pending', { requestedAt: 1 }),
+      person('ok', 'review', { approvalKind: 'connect', invitationNote: 'Hi', approved: true }),
+    ],
+  });
+  byText('.tab', 'People')!.click();
+  byText('.filter', 'Queue')!.click();
+  const list = $('.queue-note')!.parentElement!;
+  expect([...list.querySelectorAll('.person-name')].map(e => e.textContent)).toEqual(['ok', 'high', 'low']);
+  expect([...list.querySelectorAll('.queue-pos')].map(e => e.textContent)).toEqual(['1', '2', '3']);
+  expect($('.queue-note')!.textContent).toContain('checked only once this queue is empty');
+});
+
 it('opens on Home, lists what needs the person there, and Review jumps to the drafts that need approval', async () => {
   await open({
     active: true,

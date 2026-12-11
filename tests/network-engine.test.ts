@@ -196,6 +196,25 @@ it('sends invitations one after another, with no wait before the next person', a
   expect(saved.nextActionAt).toBeLessThanOrEqual(Date.now());
 });
 
+it('does not check accepted invitations while anyone is still waiting in the queue', async () => {
+  const requested = Date.now() - 2 * 86400000;
+  await seed(
+    {
+      nextSweepAt: Date.now() + 3600000,
+      contacts: [person('waiting', { state: 'pending', requestedAt: requested, nextCheckAt: requested }), person('queued')],
+    },
+    { outreachMode: 'automatic', noteMode: 'none' },
+  );
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) =>
+    (cmd as { action: string }).action === 'relationship' ? { state: 'not-connected' } : { state: 'pending' },
+  );
+  await networkTick();
+  const saved = await getNetwork();
+  // The queued person was contacted; the sent invitation was not looked at.
+  expect(saved.contacts.find(c => c.name === 'queued')!.state).not.toBe('shortlisted');
+  expect(saved.contacts.find(c => c.name === 'waiting')!.checkedAt ?? 0).toBeLessThan(requested + 1);
+});
+
 it('skips one unusable profile and keeps the campaign running', async () => {
   await seed({ contacts: [person('follow-only'), person('second', { score: 50 })] }, { outreachMode: 'automatic', noteMode: 'none' });
   vi.mocked(networkCommand)
