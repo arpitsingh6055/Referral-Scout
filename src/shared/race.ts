@@ -600,7 +600,7 @@ export const VOICE_DISCIPLINE_RULES = [
   '- Note to someone on the team: "Hi Rohan, I’m applying for the analyst intern role at Swiggy and would love to connect."',
   '- After they accept: "Thanks for connecting, Rohan! I’ve applied for the analyst intern role at Swiggy. Would you be open to referring me? Happy to send my CV and a two-line note you can forward."',
   '- After they accept, no specific job: "Thanks for connecting, Neha! I’m looking for analyst internships. Is there anything open at Swiggy I should apply for?"',
-  '- No reply after a few days: "Hi Rohan, in case this got buried: would you be open to referring me for the analyst intern role? Totally fine if not."',
+  '- No reply after a few days: "Hi Rohan, in case this got buried: would you be open to referring me for the analyst intern role? If someone else handles hiring for it, I’d be glad to know who."',
   '- They said "sure, send details": "Thanks Rohan! Here’s the role: <link>. Sending my CV right after this."',
   '- They said no: "No worries, thanks for letting me know, Neha."',
   'BAD (never like this): "Hi Rohan, I hope you’re doing well. I’m a PGDM candidate at IMT Ghaziabad with nearly three years at Oracle building release tools for 50+ teams and agentic-AI workflows. I’m reaching out to explore how my product execution could add value to your team..."',

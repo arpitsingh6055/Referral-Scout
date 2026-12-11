@@ -332,8 +332,8 @@ export function fallbackReply(input: {
 
     case 'Gentle Follow-up':
       return shorter
-        ? `Hi ${cleanFirst}, in case this got buried: would you be open to referring me? Totally fine if not.`
-        : `Hi ${cleanFirst}, in case this got buried: would you be open to referring me for ${rolePhrase}? Totally fine if not, and if someone else is better to ask, I'd be glad to know.`;
+        ? `Hi ${cleanFirst}, in case this got buried: would you be open to referring me?${cv}`
+        : `Hi ${cleanFirst}, in case this got buried: would you be open to referring me for ${rolePhrase}? If someone else handles hiring for it, I'd be glad to know who.${cv}${link}`;
 
     case 'Thank & Close':
       return warmer ? `Thanks a lot, ${cleanFirst}. Really appreciate you taking the time.` : `Thanks ${cleanFirst}, appreciate it.`;

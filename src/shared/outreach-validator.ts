@@ -71,6 +71,10 @@ export function sliceByGraphemeAndUtf16(text: string, maxLen: number): string {
 }
 
 const BANNED_VOICE_EXTRA = [
+  // Talks the ask down: the person asked for these to go.
+  'totally fine if not',
+  'no worries if not',
+  'no pressure at all',
   'i hope this message finds you well',
   'i hope this email finds you well',
   "hope you're doing well",

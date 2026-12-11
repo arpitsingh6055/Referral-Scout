@@ -581,7 +581,7 @@ const INTENT_GUIDE: Record<string, string> = {
     'They said yes or asked for details: thank them in a few words, give the role and its link, and handle the CV as the CV rule says.',
   'Ask Who to Contact': 'Ask simply who handles hiring for the role, so you can reach out to them.',
   'Gentle Follow-up':
-    'You wrote last and heard nothing. One or two short lines that make the ask easier to answer (for example "Totally fine if not"). Never write "just following up" or "bumping this", and do not repeat the last message.',
+    'You wrote last and heard nothing. One or two short, confident lines: restate the ask plainly, or ask who else handles hiring. Never write "just following up", "bumping this", "totally fine if not", "no worries if not" or anything else that talks the ask down, and do not repeat the last message.',
   'Thank & Close': 'Thank them in one short sentence and stop. No ask.',
 };
 
