@@ -691,10 +691,7 @@ export function buildReferrals(s: NetworkState): HTMLElement {
       const preview = node('details', '', 'inline');
       preview.append(node('summary', 'Preview what will be sent'));
       for (const [label, text] of [
-        [
-          'Connection note, to people you do not know yet',
-          wording.note ? fill(wording.note, words) : referralNote(job, sample, me, 200, s.profile.headline),
-        ],
+        ['Connection note, to people you do not know yet', referralNote(job, sample, me, 200, s.profile.headline, s.plan?.background)],
         [
           'Message to people you already know',
           wording.ask ? fill(wording.ask, words) : referralAsk(job, sample, me, false, s.profile.headline),

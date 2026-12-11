@@ -333,7 +333,15 @@ describe('referrals for one job', () => {
     const headline = 'PGDM @ IMT Ghaziabad | Ex-Accenture';
     const note = fitNote(referralNote(job, { name: 'Asha Rao', category: 'recruiter' }, 'Arpit Singh', 200, headline));
     // One plain sentence: LinkedIn already shows the sender's headline beside the invitation.
-    expect(note).toBe("Hi Asha, I'm applying for the Software Engineer role at Barclays. Would be great to connect.");
+    expect(note).toBe("Hi Asha, I'm exploring the Software Engineer role at Barclays. Would love to connect!");
+    // With a line of background, the shape the person asked for.
+    expect(referralNote(job, { name: 'Asha Rao' }, 'Arpit Singh', 200, headline, 'Cross-team execution and AI-enabled workflows.')).toBe(
+      "Hi Asha, I'm exploring the Software Engineer role at Barclays. My background is in cross-team execution and AI-enabled workflows. Would love to connect!",
+    );
+    // A background that is a sentence, a number or a link is left out rather than sent.
+    expect(referralNote(job, { name: 'Asha Rao' }, 'Arpit Singh', 200, headline, 'I led 5 teams at Oracle. And more')).not.toMatch(
+      /background/,
+    );
     expect(note.length).toBeLessThanOrEqual(200);
     // LinkedIn already shows the sender's name, so the note never spends characters on "I'm Arpit".
     expect(note).not.toMatch(/I'm Arpit|I’m Arpit/);
@@ -349,7 +357,7 @@ describe('referrals for one job', () => {
     const long = { ...job, title: 'Senior Software Development Engineer, Payments Platform Infrastructure' };
     const headline = 'MBA at Indian Institute of Management Ahmedabad | Ex-Goldman Sachs | Ex-McKinsey';
     const note = referralNote(long, { name: 'Asha Rao' }, 'Arpit Singh', 160, headline);
-    expect(note).toBe("Hi Asha, I'm applying for the Senior Software Development Engineer role at Barclays and would love to connect.");
+    expect(note).toBe("Hi Asha, I'm exploring the Senior Software Development Engineer role at Barclays. Would love to connect!");
     expect(note.length).toBeLessThanOrEqual(160);
     expect(note).not.toMatch(/Goldman|McKinsey|Background/);
   });

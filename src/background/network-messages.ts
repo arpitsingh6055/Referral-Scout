@@ -1271,7 +1271,7 @@ export function registerNetworkMessages(): void {
                 : job
                   ? forMessage
                     ? referralAsk(job, p, s.profile.name, !p.direct, s.profile.headline)
-                    : fitNote(referralNote(job, p, s.profile.name, 200, s.profile.headline))
+                    : fitNote(referralNote(job, p, s.profile.name, 200, s.profile.headline, s.plan?.background))
                   : p.direct
                     ? directMessage(s, p, s.profile.name, s.profile.headline)
                     : forMessage

@@ -461,17 +461,35 @@ export function referralNote(
   _me: string,
   limit = 200,
   _headline?: string,
+  background?: string,
 ): string {
+  // The shape people answer: which role, a few words on what you are good at, and a plain ask.
+  // "Hi Rupesh, I'm exploring the Founder's Office Intern role at Fairplum. My background is in cross-team
+  // execution and AI-enabled workflows. Would love to connect!"
   const hi = `Hi ${first(person.name)},`;
-  const what = `${applying(job)} ${role(job)}`;
-  const close = person.category === 'recruiter' ? '. Would be great to connect.' : ' and would love to connect.';
-  for (const candidate of [`${hi} ${what}${close}`, `${hi} ${what}.`]) if (candidate.length <= limit) return candidate;
-  const bare = `${hi} ${what}.`;
+  const what = `${job.applied ? "I've applied for" : "I'm exploring"} ${role(job)}.`;
+  const bg = cleanBackground(background);
+  const about = bg ? ` My background is in ${bg}.` : '';
+  for (const candidate of [`${hi} ${what}${about} Would love to connect!`, `${hi} ${what} Would love to connect!`, `${hi} ${what}`])
+    if (candidate.length <= limit) return candidate;
+  const bare = `${hi} ${what}`;
   const cut = bare
     .slice(0, Math.max(0, limit - 1))
     .replace(/\s+\S*$/, '')
     .trim();
   return cut ? `${cut}…` : bare.slice(0, limit);
+}
+/**
+ * A few words on what the seeker is good at, as it follows "My background is in": "cross-team execution and
+ * AI-enabled workflows". Anything longer, with numbers, links or a full sentence, is left out rather than sent.
+ */
+export function cleanBackground(text: string | undefined): string {
+  const t = (text ?? '')
+    .trim()
+    .replace(/^my background is in\s+/i, '')
+    .replace(/[.!\s]+$/, '');
+  if (t.length < 4 || t.length > 70 || /\d|https?:|www\.|@|[{}]|[.!?;:]/.test(t)) return '';
+  return t.charAt(0).toLowerCase() + t.slice(1);
 }
 
 /**

@@ -634,7 +634,7 @@ describe('referral messages after applying', () => {
   it('say "I’ve applied" once the application is in, and accept a company-site job', async () => {
     const { referralNote, referralAsk, referralJobInput } = await import('../src/shared/referral');
     const job = { title: 'Product Analyst', company: 'Acme', url: 'https://jobs.lever.co/acme/123' };
-    expect(referralNote(job, { name: 'Priya Shah' }, 'Arpit Singh')).toMatch(/I'm applying for the Product Analyst role at Acme/);
+    expect(referralNote(job, { name: 'Priya Shah' }, 'Arpit Singh')).toMatch(/I'm exploring the Product Analyst role at Acme/);
     expect(referralNote({ ...job, applied: 1 }, { name: 'Priya Shah' }, 'Arpit Singh')).toMatch(
       /I've applied for the Product Analyst role at Acme/,
     );

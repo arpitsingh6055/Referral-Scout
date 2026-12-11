@@ -204,6 +204,6 @@ describe('outreach title and company humanization', () => {
       200,
     );
     expect(longNote.length).toBeLessThanOrEqual(200);
-    expect(longNote.endsWith('…') || longNote.endsWith('.')).toBe(true);
+    expect(/[….!]$/.test(longNote)).toBe(true);
   });
 });

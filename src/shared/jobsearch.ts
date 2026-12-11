@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { functionWords, geoFor, normalizeCompany } from './targeting';
 import { FIRST_TOUCH_JARGON } from './outreach-validator';
+import { cleanBackground } from './referral';
 import { EVIDENCE_DISCIPLINE_RULES, PLATFORM_LIMITS, VOICE_DISCIPLINE_RULES, professionalJudgementBlock } from './race';
 /** The plain shape of each campaign template, shown to ChatGPT as the tone to match. */
 export const PLAIN_EXAMPLES = {
-  note: 'Hi {firstName}, I’m applying for the {title} role at {company} and would love to connect.',
+  note: 'Hi {firstName}, I’m exploring the {title} role at {company}. My background is in {background}. Would love to connect!',
   ask: 'Hi {firstName}, I’m applying for the {title} role at {company}. Would you be open to referring me, or pointing me to whoever’s hiring? Happy to send my CV.\n{jobUrl}',
   followUp:
     'Thanks for connecting, {firstName}! I’m applying for the {title} role at {company}. Would you be open to referring me? Happy to send my CV and a short note you can forward.\n{jobUrl}',
@@ -118,6 +119,8 @@ export interface SearchPlan {
   note?: string;
   ask?: string;
   followUp?: string;
+  /** A few words on what the seeker is good at, for "My background is in …". Empty when ChatGPT gave none. */
+  background?: string;
   source: 'chatgpt' | 'rules';
   at: number;
 }
@@ -213,10 +216,11 @@ export function planPrompt(roles: string[], location: string, about: string): st
     'Return exactly these keys:',
     `"searchTerms": up to ${MAX_TERMS} job titles to search for on LinkedIn Jobs. Include the target role and its real parallel titles (for example an "operations intern" search should also try "supply chain intern", "logistics intern", "business operations intern"). Keep the seniority of the target (intern stays intern). 2 to 4 words each.`,
     '"referralTitles": {"large": [...], "mid": [...], "small": [...]} with up to 8 job titles each: the people at a company of that size whose referral for these roles carries weight AND who are likely to answer a polite stranger. For large companies (over 1,000 staff) do NOT list founders, CEOs, directors or VPs: list recruiters, HR/HRBP, campus hiring, team leads, senior consultants, senior associates and managers in the relevant function. For small companies (under 200) founders and heads of function belong on the list. Titles as they appear in LinkedIn headlines, 1 to 3 words each.',
-    `"note": a LinkedIn connection note, at most 170 characters, using {firstName}, {title}, {company}. One sentence after "Hi {firstName},": the seeker is applying for the role and would like to connect. Example: ${JSON.stringify(PLAIN_EXAMPLES.note)}`,
+    '"background": 3 to 8 words naming the seeker\'s two strongest areas of work, taken only from ABOUT THE SEEKER, written to follow "My background is in" (for example "cross-team execution and AI-enabled workflows"). No school, degree, employer, job title, numbers or tool names.',
+    `"note": a LinkedIn connection note, at most 200 characters, using {firstName}, {title}, {company}, {background}, in exactly this shape: ${JSON.stringify(PLAIN_EXAMPLES.note)}`,
     `"ask": a message to someone the seeker is ALREADY connected with at the company, two or three short sentences, under 400 characters, using {firstName}, {title}, {company}, {jobUrl}: which role, would they refer them or point them to whoever is hiring, happy to send the CV, then {jobUrl} alone on the last line. Example: ${JSON.stringify(PLAIN_EXAMPLES.ask)}`,
     `"followUp": the same request for a new connection who just accepted, opening with thanks for connecting, same length and placeholders. Example: ${JSON.stringify(PLAIN_EXAMPLES.followUp)}`,
-    'Keep all three plain: no facts about the seeker beyond one short phrase at most, no skills, tools, numbers or job-description words.',
+    'Keep all three plain: apart from {background} in the note, no facts about the seeker, no skills, tools, numbers or job-description words.',
     'Use the placeholders literally. Do not invent facts about the seeker. No links other than {jobUrl}, no emails, no phone numbers.',
   ].join('\n');
 }
@@ -230,6 +234,7 @@ const reply = z.object({
   note: z.string().max(400).optional(),
   ask: z.string().max(PLATFORM_LIMITS.planTemplateMax).optional(),
   followUp: z.string().max(PLATFORM_LIMITS.planTemplateMax).optional(),
+  background: z.string().max(200).optional(),
 });
 const unsafe = /https?:\/\/|www\.|[\w.+-]+@[\w-]+\.[\w.]+|\+?\d[\d\s().-]{8,}\d/i;
 const usable = (text: string | undefined, needs: string[], max: number): string | undefined =>
@@ -237,7 +242,7 @@ const usable = (text: string | undefined, needs: string[], max: number): string 
   text.length <= max &&
   needs.every(n => text.includes(n)) &&
   !unsafe.test(text.replace(/\{jobUrl\}/g, '').replace(/\b(?:19|20)\d{2}\s*[-–]\s*(?:19|20)\d{2}\b/g, '')) &&
-  !/\{(?!firstName\}|myFirstName\}|title\}|company\}|jobUrl\})[^}]*\}/.test(text) &&
+  !/\{(?!firstName\}|myFirstName\}|title\}|company\}|jobUrl\}|background\})[^}]*\}/.test(text) &&
   // A template that talks tools, numbers or job-description language reads like a CV: the built-in wording is used.
   !FIRST_TOUCH_JARGON.test(text.replace(/\{[a-zA-Z]+\}/g, ''))
     ? text.trim()
@@ -272,13 +277,17 @@ export function planFromReply(json: unknown, roles: string[], now = Date.now()):
     ...(note ? { note } : {}),
     ...(ask ? { ask } : {}),
     ...(followUp ? { followUp } : {}),
+    background: cleanBackground(parsed.background),
   };
 }
 export function fill(
   template: string,
-  v: { firstName: string; myFirstName: string; title: string; company: string; jobUrl: string },
+  v: { firstName: string; myFirstName: string; title: string; company: string; jobUrl: string; background?: string },
 ): string {
+  const bg = cleanBackground(v.background);
   return template
+    .replace(bg ? /(?!)/ : /\s*My background is in \{background\}[.!]?/gi, '')
+    .replace(/\{background\}/g, bg)
     .replace(/\{firstName\}/g, v.firstName)
     .replace(/\{myFirstName\}/g, v.myFirstName)
     .replace(/\{title\}/g, v.title)

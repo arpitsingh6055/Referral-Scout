@@ -233,7 +233,8 @@ export function validateOutboundMessage(text: string, opts: OutreachValidationOp
 
   if (opts.firstTouch) {
     const words = cleaned.replace(/https?:\/\/\S+/g, '').trim();
-    const jargon = FIRST_TOUCH_JARGON.exec(words);
+    // One short "My background is in …" line is what the person asked for; work words are fine there and only there.
+    const jargon = FIRST_TOUCH_JARGON.exec(words.replace(/\bMy background is in [^.!?\n]{1,70}[.!]/i, ''));
     if (jargon) reasons.push(`Reads like a CV, not a message ("${jargon[0]}").`);
     else if (words.length > FIRST_TOUCH_MAX) reasons.push(`Too long for a first message (${words.length} characters).`);
     else checksPassed.push('plain_first_touch');

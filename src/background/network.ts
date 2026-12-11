@@ -850,7 +850,8 @@ const hashesFrom = (cache: DescCache): Record<string, string> => {
 async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void> {
   const roles = s.settings?.roles?.length ? s.settings.roles : [s.target],
     search = s.jobSearch!;
-  if (!s.plan || s.plan.forRoles !== roles.join('|')) {
+  // A plan from ChatGPT made before notes carried a line of background is made again once, to get that line.
+  if (!s.plan || s.plan.forRoles !== roles.join('|') || (s.plan.source === 'chatgpt' && s.plan.background === undefined)) {
     await note(
       s,
       'Planning your search: asking ChatGPT for similar job titles (up to 3 minutes; a built-in list is used if it does not answer)…',
@@ -1881,6 +1882,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
           title: humanizeJobTitle(job?.title ?? settings.roles?.[0] ?? fresh.target),
           company: humanizeCompanyName(job?.company ?? p.companyName ?? ''),
           jobUrl: job?.url ?? '',
+          background: fresh.plan?.background ?? '',
         }
       : undefined;
   // ChatGPT personalisation is optional. If it is off, or fails, the user's own template is used so outreach never stalls.
@@ -1905,8 +1907,9 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
     }
   };
   if (kind === 'connect' && settings.noteMode !== 'none' && !p.invitationNote)
+    // A note for a job always takes the same plain shape: the role, a few words of background, "Would love to connect!".
     p.invitationNote = job
-      ? fitNote(wording?.note ? fill(wording.note, words!) : referralNote(job, p, me, 200, fresh.profile?.headline))
+      ? fitNote(referralNote(job, p, me, 200, fresh.profile?.headline, fresh.plan?.background))
       : wording?.note
         ? fitNote(fill(wording.note, words!))
         : await draft(
@@ -1954,7 +1957,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
       const safeFallback =
         kind === 'connect'
           ? job
-            ? fitNote(referralNote(job, p, me, 200, fresh.profile?.headline))
+            ? fitNote(referralNote(job, p, me, 200, fresh.profile?.headline, fresh.plan?.background))
             : renderNote(settings, fresh.target, p, me)
           : job
             ? referralAsk(job, p, me, !p.direct, fresh.profile?.headline)
