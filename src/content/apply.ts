@@ -2548,16 +2548,34 @@ function create(): ApplyApi {
       };
       let last = look();
       let timer: ReturnType<typeof setTimeout> | undefined;
+      /*
+       * Once the extension is reloaded or updated, a tab that stayed open keeps this old script, and
+       * chrome.runtime.sendMessage then THROWS "Extension context invalidated" synchronously (no promise to catch).
+       * On a busy page such as the LinkedIn feed this fired on every DOM change and filled the extension's Errors
+       * page (seen 12 Dec 2026). The watcher now stops itself the first time it finds the extension gone.
+       */
+      const stop = (): void => {
+        clearTimeout(timer);
+        observer.disconnect();
+        removeEventListener('popstate', check);
+        removeEventListener('hashchange', check);
+      };
       const check = () => {
         clearTimeout(timer);
         timer = setTimeout(() => {
+          if (!chrome.runtime?.id) return stop();
           const now = look();
           if (now === last) return;
           last = now;
-          void chrome.runtime.sendMessage({ kind: 'apply-page-changed' }).catch(() => undefined);
+          try {
+            void chrome.runtime.sendMessage({ kind: 'apply-page-changed' })?.catch(() => undefined);
+          } catch {
+            stop();
+          }
         }, 900);
       };
-      new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true });
+      const observer = new MutationObserver(check);
+      observer.observe(document.documentElement, { childList: true, subtree: true });
       addEventListener('popstate', check);
       addEventListener('hashchange', check);
     },
