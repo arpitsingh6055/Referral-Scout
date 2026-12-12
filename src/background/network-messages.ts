@@ -1597,10 +1597,12 @@ export function registerNetworkMessages(): void {
             delete j.finishedAt;
             delete j.waiting;
             delete j.planLength;
+            delete j.planLabels;
+            delete j.searchLog;
             delete j.error;
             delete j.failures;
             referralsOn(s);
-            s.status = `${j.company}: looking for recruiters and senior managers.`;
+            s.status = `${j.company}: looking for recruiters and senior managers. Each search and what it finds is listed on the job.`;
             return s;
           });
         // The person picked who to contact: they are queued at once, without a second approval each, and anyone not

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import type { ReferralJob } from '../src/shared/referral';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSettings, emptyNetwork, releaseStuckMessages, type NetworkContact } from '../src/shared/network';
 import { getNetwork, networkTick, updateNetwork } from '../src/background/network';
@@ -546,7 +547,7 @@ it('"My connections here" only lists people; nobody is queued until asked', asyn
   const saved = await getNetwork();
   expect(saved.contacts[0]).toMatchObject({ name: 'pal', state: 'found' });
   expect(saved.referralJobs![0]!.finishedAt).toBeGreaterThan(0);
-  expect(saved.status).toMatch(/TBX: found 1 person/);
+  expect(saved.status).toBe('TBX: 1 new person found for Sales Lead.');
 });
 
 it('reads the company number from its page first, then searches with the Current company filter', async () => {
@@ -1580,4 +1581,104 @@ describe('a failing tick retries instead of pausing the whole campaign', () => {
     expect(s.paused).toBeTruthy();
     expect(s.failureStreak ?? 0).toBe(0); // not counted as a retryable attempt
   });
+});
+
+it('"Find better referrers" records every search it runs, says when a page could not be read, and ends in a pick list', async () => {
+  const jobUrl = 'https://www.linkedin.com/jobs/view/4498550222/';
+  await seed({
+    active: false,
+    referralJobs: [
+      {
+        url: jobUrl,
+        title: 'Product intern',
+        company: 'Acme',
+        location: '',
+        mode: 'referral',
+        addedAt: 1,
+        cursor: 0,
+        found: 1,
+        companyId: '42',
+        idTried: true,
+        infoTried: true,
+        lookupTried: true,
+        strategyTried: true,
+        focus: 'deciders',
+        decision: 'widen',
+        searchStartedAt: 10,
+      },
+    ],
+    // Found by the first search: seen again now, and not counted as new.
+    contacts: [person('old-recruiter', { referralJob: jobUrl, state: 'found', score: 6000, category: 'recruiter' })],
+  });
+  const plan = (await getNetwork()).referralJobs![0]!;
+  // 1: recruiters, a full page with one already listed, one recruiter and a peer (kept out: not a decider).
+  vi.mocked(networkCommand).mockResolvedValueOnce([
+    card('old-recruiter', 'Recruiter at Acme'),
+    card('new-recruiter', 'Talent Acquisition Partner at Acme'),
+    card('peer', 'Analyst at Acme'),
+    ...Array.from({ length: 7 }, (_, i) => card(`filler-${i}`, 'Software Engineer at Acme')),
+  ]);
+  await networkTick();
+  let job = (await getNetwork()).referralJobs![0]!;
+  expect(job.searchLog).toEqual([expect.objectContaining({ step: 0, seen: 10, added: 1, listed: 1 })]);
+  expect(job.planLabels!.length).toBeGreaterThan(2);
+  expect(job.finishedAt).toBeUndefined();
+  // 2: the page cannot be read.
+  vi.mocked(networkCommand).mockRejectedValueOnce(new Error('LinkedIn search results could not be read.'));
+  await networkTick();
+  job = (await getNetwork()).referralJobs![0]!;
+  expect(job.searchLog![1]).toMatchObject({ step: 1, seen: 0, added: 0, failed: 'LinkedIn search results could not be read.' });
+  // The rest: a head of product, then empty pages.
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce([card('head', 'Head of Product at Acme')])
+    .mockResolvedValue([]);
+  for (let i = 0; i < 6 && (await getNetwork()).referralJobs![0]!.finishedAt === undefined; i++) await networkTick();
+  const s = await getNetwork();
+  job = s.referralJobs![0]!;
+  expect(job.finishedAt).toBeGreaterThan(0);
+  expect(job.picking).toBe(true);
+  expect(job.searchLog!.reduce((n, e) => n + e.added, 0)).toBe(2);
+  expect(s.status).toBe(
+    `Acme: 2 new people found for Product intern. 1 of ${job.searchLog!.length} LinkedIn searches could not be read. Pick who to contact.`,
+  );
+  expect(
+    s.contacts
+      .filter(p => p.recommended)
+      .map(p => p.name)
+      .sort(),
+  ).toEqual(['head', 'new recruiter', 'old recruiter']);
+  expect(s.contacts.some(p => p.auto)).toBe(false); // nothing is sent before the pick
+  void plan;
+});
+
+it('runs the search the person asked for first, instead of asking ChatGPT about other companies in the queue', async () => {
+  const asked = (url: string, patch: Partial<ReferralJob> = {}): ReferralJob => ({
+    url,
+    title: 'Product intern',
+    company: url.includes('/1/') ? 'Acme' : 'Zepto',
+    location: '',
+    mode: 'referral',
+    addedAt: 1,
+    cursor: 0,
+    found: 0,
+    ...patch,
+  });
+  await seed({
+    active: false,
+    referralJobs: [
+      asked('https://www.linkedin.com/jobs/view/1/', {
+        companyId: '42',
+        idTried: true,
+        infoTried: true,
+        lookupTried: true,
+        strategyTried: true,
+        focus: 'deciders',
+      }),
+      asked('https://www.linkedin.com/jobs/view/2/'), // no plan yet
+    ],
+  });
+  vi.mocked(networkCommand).mockResolvedValueOnce([]);
+  await networkTick();
+  expect(urls()[0]!.pathname).toBe('/search/results/people/');
+  expect((await getNetwork()).referralJobs![0]!.searchLog).toHaveLength(1);
 });

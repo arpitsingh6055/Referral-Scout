@@ -105,3 +105,42 @@ it('shows who the running search has found so far, and after the pick where each
   expect(card.querySelector('.jr-pp-title')!.textContent).toBe('Contacting (2)');
   expect([...card.querySelectorAll('.jr-pp-state')].map(x => x.textContent)).toEqual(['Invitation sent', 'Queued']);
 });
+
+it('lists each search of the run on the job: what it found, which could not be read, which runs now', async () => {
+  const { referralCard } = await import('../src/ui/journey-panel');
+  const { finishedAt: _f, picking: _p, ...base } = job;
+  void _f;
+  void _p;
+  const running: ReferralJob = {
+    ...base,
+    focus: 'deciders',
+    cursor: 2,
+    planLength: 4,
+    infoTried: true,
+    companyId: '1',
+    strategyTried: true,
+    planLabels: ['recruiters and HR', 'more recruiters and HR', 'senior product people', 'senior managers'],
+    searchLog: [
+      { step: 0, label: 'recruiters and HR', seen: 10, added: 3, listed: 1, at: 1 },
+      {
+        step: 1,
+        label: 'more recruiters and HR',
+        seen: 0,
+        added: 0,
+        listed: 0,
+        failed: 'LinkedIn search results could not be read.',
+        at: 2,
+      },
+    ],
+  };
+  const s = { ...emptyNetwork(), active: true, referralJobs: [running], contacts: people };
+  const card = referralCard(referralProgress(s, running), { inJob: true, people, job: running });
+  expect(card.querySelector('.jr-steps-title')!.textContent).toBe('Recruiter and senior manager searches: 2 of 4 done');
+  const rows = [...card.querySelectorAll('.jr-steps-list li')].map(li => [li.className, li.textContent]);
+  expect(rows).toEqual([
+    ['st-done', 'Recruiters and HR10 shown · 3 new · 1 already listed'],
+    ['st-bad', 'More recruiters and HRCould not be read'],
+    ['st-now', 'Senior product peopleSearching LinkedIn now…'],
+    ['st-todo', 'Senior managersComing up'],
+  ]);
+});

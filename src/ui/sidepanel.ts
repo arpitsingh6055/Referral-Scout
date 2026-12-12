@@ -1,4 +1,5 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
+import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
 import { errorText, preserveViewportState, shouldSkipRenderWhileEditing } from './render';
@@ -978,10 +979,12 @@ async function refresh(force = false): Promise<void> {
       'info',
       `${approvals(current)} ${approvals(current) === 1 ? 'message is' : 'messages are'} ready for your approval. Nothing is sent before you approve.`,
     );
-  const open = (x: NetworkState | null): number => (x?.referralJobs ?? []).filter(j => j.finishedAt === undefined).length;
-  if (before && open(before) > 0 && open(current) === 0 && (current.referralJobs ?? []).length) {
-    ui.tab = 'home';
-    document.scrollingElement?.scrollTo({ top: 0 });
+  // A referral search that just ended is said once, where the person already is. It used to switch the panel to Home,
+  // which threw people off the job they had just pressed "Find better referrers" on, seconds later and unexplained
+  // (12 Dec 2026).
+  for (const j of current.referralJobs ?? []) {
+    const was = before?.referralJobs?.find(x => x.url === j.url);
+    if (was && was.finishedAt === undefined && j.finishedAt !== undefined) toaster.show('info', searchOutcome(j));
   }
   if (JSON.stringify(current) !== flags.signature) render(current);
   else {

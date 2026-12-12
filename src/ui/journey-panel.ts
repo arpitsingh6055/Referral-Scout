@@ -26,6 +26,7 @@ import {
   type JobJourney,
 } from '../shared/journey';
 import { pickable, type NetworkContact, type NetworkState } from '../shared/network';
+import type { ReferralJob } from '../shared/referral';
 import type { Detect } from '../background/apply';
 import type { JourneyRequest, JourneyView } from '../background/journey-actions';
 
@@ -465,6 +466,7 @@ export function jobScreen(s: NetworkState): HTMLElement {
         people: s.contacts.filter(p => p.referralJob === refJob.url),
         startedAt: refJob.searchStartedAt,
         dailyInvites: s.settings?.dailyInvites ?? null,
+        job: refJob,
       }),
     );
     box.append(live);
@@ -667,7 +669,13 @@ export function thisJobCard(d: Detect | null, list: JobJourney[]): HTMLElement |
  */
 export function referralCard(
   p: ReferralProgress,
-  opts: { inJob?: boolean; people?: NetworkContact[]; startedAt?: number | undefined; dailyInvites?: number | null } = {},
+  opts: {
+    inJob?: boolean;
+    people?: NetworkContact[];
+    startedAt?: number | undefined;
+    dailyInvites?: number | null;
+    job?: ReferralJob | undefined;
+  } = {},
 ): HTMLElement {
   const box = node('article', '', `jr-ref ${p.phase}${p.needs ? ' needs' : ''}`);
   box.dataset.job = jobKey(p.url);
@@ -709,10 +717,12 @@ export function referralCard(
   ].filter(Boolean);
   if (tally.length) box.append(node('p', tally.join(' · '), 'jr-ref-tally'));
   const people = opts.people ?? [];
+  // Every search of the run, on the job's own screen: done (with what it found), running now, or still to come.
+  if (opts.inJob && opts.job?.planLabels?.length) box.append(searchSteps(opts.job, p.finishedAt === undefined));
   // While the search runs: who it has found so far, newest first, so it is never a black box.
   if (p.finishedAt === undefined && people.length) box.append(foundSoFar(people, opts.startedAt, opts.inJob ? 8 : 3));
   // The search is done: the person picks who to contact (on the job's own screen; Home leads there).
-  if (p.needs === 'pick' && opts.inJob) box.append(pickList(p, people, opts.dailyInvites));
+  if (p.needs === 'pick' && opts.inJob) box.append(pickList(p, people, opts.dailyInvites, opts.startedAt));
   // After picking: each person being contacted and where they are.
   if (opts.inJob && p.needs !== 'pick') {
     const moving = contactStatus(people);
@@ -786,7 +796,11 @@ export function referralCard(
   if (p.canFindBetter && (p.finishedAt !== undefined || opts.inJob)) {
     const better = button(
       'Find better referrers',
-      net({ action: 'findBetterReferrers', url: p.url }, `Looking for recruiters and senior managers at ${p.company}.`),
+      async () => {
+        await net({ action: 'findBetterReferrers', url: p.url }, `Looking for recruiters and senior managers at ${p.company}.`)();
+        // Taken to the job, where each search and who it finds is listed as it runs.
+        if (!opts.inJob) openJob(jobKey(p.url));
+      },
       p.finishedAt !== undefined && !p.needs ? 'btn sm' : 'btn sm ghost',
       'Starting…',
     );
@@ -872,7 +886,7 @@ function foundSoFar(people: NetworkContact[], startedAt: number | undefined, max
   const ul = node('ul', '', 'jr-pp-list');
   for (const p of fresh.slice(0, max)) {
     const li = node('li');
-    li.append(personLine(p, false));
+    li.append(personLine(p, !!startedAt && p.addedAt >= startedAt));
     ul.append(li);
   }
   if (fresh.length) box.append(ul);
@@ -886,7 +900,12 @@ function foundSoFar(people: NetworkContact[], startedAt: number | undefined, max
  * sent until Contact is pressed; then the picked people go out one at a time within the daily limits, with no second
  * approval each.
  */
-function pickList(p: ReferralProgress, people: NetworkContact[], dailyInvites: number | null | undefined): HTMLElement {
+function pickList(
+  p: ReferralProgress,
+  people: NetworkContact[],
+  dailyInvites: number | null | undefined,
+  startedAt: number | undefined,
+): HTMLElement {
   const form = node('form', '', 'jr-pick');
   const open = people.filter(pickable).sort(byScore);
   const groups: [string, (x: NetworkContact) => boolean][] = [
@@ -910,7 +929,11 @@ function pickList(p: ReferralProgress, people: NetworkContact[], dailyInvites: n
       box.checked = !!who.recommended;
       box.value = who.url;
       boxes.push({ el: box, who });
-      row.append(box, personLine(who, false), node('span', who.direct ? 'Message' : 'Invite', 'jr-pick-how'));
+      row.append(
+        box,
+        personLine(who, !!startedAt && who.addedAt >= startedAt),
+        node('span', who.direct ? 'Message' : 'Invite', 'jr-pick-how'),
+      );
       set.append(row);
     }
     form.append(set);
@@ -1011,4 +1034,52 @@ function contactStatus(people: NetworkContact[]): HTMLElement | null {
   }
   box.append(ul);
   return box;
+}
+
+/** The searches of one run, in order: what each found, which one runs now, and which are still to come. */
+function searchSteps(job: ReferralJob, running: boolean): HTMLElement {
+  const labels = job.planLabels ?? [],
+    log = new Map((job.searchLog ?? []).map(e => [e.step, e]));
+  const wrap = node('details', '', 'jr-steps');
+  const done = [...log.values()],
+    unread = done.filter(e => e.failed).length;
+  (wrap as HTMLDetailsElement).open = running || unread > 0 || !done.some(e => e.added);
+  wrap.append(
+    node(
+      'summary',
+      running
+        ? `${job.focus === 'deciders' ? 'Recruiter and senior manager searches' : 'Searches'}: ${Math.min(job.cursor, labels.length)} of ${labels.length} done`
+        : `${labels.length} searches done${unread ? `, ${unread} could not be read` : ''}`,
+      'jr-steps-title',
+    ),
+  );
+  const ol = node('ol', '', 'jr-steps-list');
+  labels.forEach((label, i) => {
+    const e = log.get(i),
+      skipped = !e && log.get(i - 1)?.skippedNext;
+    const now = running && i === job.cursor;
+    const li = node('li', '', `st-${e?.failed ? 'bad' : e || skipped ? 'done' : now ? 'now' : 'todo'}`);
+    li.append(node('span', label[0]!.toUpperCase() + label.slice(1), 'jr-steps-label'));
+    li.append(
+      node(
+        'span',
+        e?.failed
+          ? 'Could not be read'
+          : e
+            ? `${e.seen} shown · ${e.added} new${e.listed ? ` · ${e.listed} already listed` : ''}`
+            : skipped
+              ? 'Not needed: the first page had everyone'
+              : now
+                ? 'Searching LinkedIn now…'
+                : running
+                  ? 'Coming up'
+                  : 'Not run',
+        'jr-steps-note',
+      ),
+    );
+    if (e?.failed) li.title = e.failed;
+    ol.append(li);
+  });
+  wrap.append(ol);
+  return wrap;
 }

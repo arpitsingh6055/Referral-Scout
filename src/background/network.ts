@@ -1,3 +1,4 @@
+import { searchOutcome } from '../shared/referral-progress';
 import { z } from 'zod';
 import { jobKey, searchInbox } from '../shared/journey';
 import {
@@ -1468,7 +1469,16 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
   let people: z.infer<typeof networkProfileSchema>[] = [],
     failed = '';
   if (step) {
-    await note(s, `${job.company}: searching ${step.label} (step ${job.cursor + 1} of ${plan.length})…`);
+    // The plan is saved before its first search, so the panel lists every search from the start, not only after one.
+    const labels = plan.map(x => x.label);
+    await updateNetwork(c => {
+      const saved = c.referralJobs?.find(j => j.url === job.url);
+      if (saved) {
+        saved.planLabels = labels;
+        saved.planLength = plan.length;
+      }
+      return { ...c, status: `${job.company}: searching ${step.label} (step ${job.cursor + 1} of ${plan.length})…` };
+    });
     try {
       const tab = await networkTab(referralSearchUrl(step, job.companyId), signal);
       people = z.array(networkProfileSchema).parse(await networkCommand(tab, { action: 'search' }, signal));
@@ -1481,7 +1491,8 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     const saved = current.referralJobs?.find(j => j.url === job.url);
     if (!saved) return current; // removed while searching
     const queue = saved.mode === 'referral';
-    let added = 0;
+    let added = 0,
+      listed = 0;
     // LinkedIn's own suggestions from the job page are ranked by the same rules, once. LinkedIn lists them because
     // they work at the hiring company (checked live: "Product Leader", no company in the headline, school alum), so
     // they count as verified like a Current company search; the school flag is carried over.
@@ -1526,6 +1537,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       const existing = current.contacts.find(c => c.url === person.url);
       if (existing) {
         // Someone already on the list is tied to this job only if nothing has been sent to them yet.
+        if (existing.referralJob === saved.url) listed++;
         if (
           existing.referralJob ||
           existing.requestedAt ||
@@ -1567,8 +1579,24 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       added++;
     }
     // A short page means there is no next page of the same search: skip it.
-    saved.cursor += plan[saved.cursor + 1]?.page && people.length < 10 ? 2 : 1;
+    const skipNext = !!plan[saved.cursor + 1]?.page && people.length < 10;
+    if (step)
+      saved.searchLog = [
+        ...(saved.searchLog ?? []).filter(e => e.step !== saved.cursor),
+        {
+          step: saved.cursor,
+          label: step.label,
+          seen: people.length,
+          added,
+          listed,
+          ...(failed ? { failed: failed.slice(0, 160) } : {}),
+          ...(skipNext && !failed ? { skippedNext: true } : {}),
+          at: Date.now(),
+        },
+      ].slice(-20);
+    saved.cursor += skipNext ? 2 : 1;
     saved.planLength = plan.length;
+    saved.planLabels = plan.map(x => x.label);
     saved.found += added;
     // The search used to stop after the people you know and wait for you to choose between them and a wider search,
     // before any recruiter had been looked for. It now always runs to the end and ranks everyone together: people
@@ -1576,9 +1604,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     if (saved.cursor >= plan.length) {
       saved.finishedAt = Date.now();
       if (queue) queueBest(current, saved);
-      current.status = saved.found
-        ? `${saved.company}: found ${saved.found} ${saved.found === 1 ? 'person' : 'people'} who can help with ${saved.title}. Pick who to contact.`
-        : `${saved.company}: nobody suitable was found for ${saved.title}. LinkedIn may be showing few people from this company.`;
+      current.status = searchOutcome(saved);
     } else
       current.status = failed
         ? `${saved.company}: one search could not be read (${failed.slice(0, 120)}). Carrying on.`
@@ -2282,11 +2308,14 @@ async function run(): Promise<void> {
         await findJobsStep(s, abort.signal);
         return;
       }
-      // Before any company is searched: one prompt covering every company that has no plan yet.
+      // Before a company is searched: one prompt covering every company that has no plan yet. Only when the company next
+      // in line needs one: a search the person just asked for ("Find better referrers" puts it first) used to wait
+      // behind a ChatGPT question about other companies while the panel said it was searching (12 Dec 2026).
+      const head = (s.referralJobs ?? []).find(j => j.finishedAt === undefined && !j.waiting);
       const unplanned = (s.referralJobs ?? [])
         .filter(j => j.finishedAt === undefined && j.mode === 'referral' && !j.strategy && !j.strategyTried)
         .slice(0, 20);
-      if (unplanned.length) {
+      if (head && unplanned.includes(head)) {
         lastWasSearch = true;
         worked = true;
         await planCompanies(s, unplanned, abort.signal);
@@ -2531,6 +2560,8 @@ export async function queueReferral(
       old.cursor = 0;
       old.found = s.contacts.filter(p => p.referralJob === job.url).length;
       old.searchStartedAt = Date.now();
+      delete old.searchLog;
+      delete old.planLabels;
       delete old.picking;
       delete old.focus;
       delete old.finishedAt;

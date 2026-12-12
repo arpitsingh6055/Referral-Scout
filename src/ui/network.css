@@ -3508,6 +3508,7 @@ body.rs-apply-active .rs-campaign-host {
   margin-top: 10px;
 }
 .jr-pick-group {
+  min-width: 0; /* a fieldset is as wide as its longest line by default */
   border: 0;
   margin: 0 0 8px;
   padding: 0;
@@ -3566,4 +3567,73 @@ body.rs-apply-active .rs-campaign-host {
 details.jr-people > summary {
   cursor: pointer;
   list-style: revert;
+}
+
+/* Each search of a referral run: done with its counts, running now, or still to come. */
+.jr-steps {
+  margin-top: 10px;
+}
+.jr-steps-title {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.jr-steps-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  counter-reset: step;
+}
+.jr-steps-list li {
+  counter-increment: step;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 5px 0 5px 26px;
+  border-top: 1px solid var(--border);
+  position: relative;
+  font-size: 12.5px;
+}
+.jr-steps-list li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.jr-steps-list li.st-done::before {
+  content: '✓';
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.jr-steps-list li.st-bad::before {
+  content: '!';
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.jr-steps-list li.st-now::before {
+  background: var(--primary);
+  color: #fff;
+}
+.jr-steps-list li.st-now .jr-steps-label {
+  font-weight: 650;
+}
+.jr-steps-list li.st-todo {
+  color: var(--muted);
+}
+.jr-steps-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+.jr-steps-list li.st-bad .jr-steps-note {
+  color: var(--warn);
 }

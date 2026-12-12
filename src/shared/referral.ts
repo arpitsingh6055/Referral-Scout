@@ -57,6 +57,22 @@ export const referralMessage = z.object({
   mode: z.enum(['referral', 'connections']),
   job: referralJobInput,
 });
+export interface SearchLogEntry {
+  /** Index in the plan. */
+  step: number;
+  label: string;
+  /** People LinkedIn showed on the page. */
+  seen: number;
+  /** New people added for this job. */
+  added: number;
+  /** People already listed for this job, seen again. */
+  listed: number;
+  /** The page could not be read: the error, shortened. */
+  failed?: string;
+  /** The next search was skipped because this page was short (no second page). */
+  skippedNext?: boolean;
+  at: number;
+}
 export interface ReferralJob extends z.infer<typeof referralJobInput> {
   mode: 'referral' | 'connections';
   addedAt: number;
@@ -64,6 +80,13 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   cursor: number;
   /** How many searches the plan has, recorded at each step so the panel can show "step 3 of 8". */
   planLength?: number;
+  /** The searches the plan holds, by name, so the panel can list what is done, what runs now and what comes next. */
+  planLabels?: string[];
+  /**
+   * What each search of the current run did: how many people LinkedIn showed, how many were new, how many were already
+   * listed, and whether the page could not be read. Without it a search that read nothing looked like one that ran.
+   */
+  searchLog?: SearchLogEntry[];
   /**
    * "Find better referrers": search again for the people who decide (recruiters and HR, senior managers and leaders),
    * and invite a few more of them, after the first search turned up people who cannot move an application.

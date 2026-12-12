@@ -159,7 +159,8 @@ export function referralProgress(
         headline = search
           ? `Finding recruiters and senior managers: step ${Math.min(search.done + 1, search.total)} of ${search.total}`
           : 'Finding recruiters and senior managers';
-        detail = 'Only people who can move your application. Up to 3 of the strongest new ones are invited when it ends.';
+        detail =
+          'Only people who can move your application. Each search and what it finds is listed below; you pick who to contact when it ends.';
         break;
       }
       headline = search ? `Searching LinkedIn: step ${Math.min(search.done + 1, search.total)} of ${search.total}` : 'Searching LinkedIn';
@@ -252,4 +253,19 @@ export function activeReferrals(
     .filter(
       p => p.phase !== 'done' || (p.counts.invited > p.counts.accepted && !p.counts.replied) || now - (p.finishedAt ?? 0) < 3 * 86400000,
     );
+}
+
+/** What a finished search did, in one sentence: what was new, what could not be read, and what to do next. */
+export function searchOutcome(job: ReferralJob): string {
+  const log = job.searchLog ?? [],
+    unread = log.filter(e => e.failed).length,
+    added = log.reduce((n, e) => n + e.added, 0),
+    seen = log.reduce((n, e) => n + e.seen, 0),
+    who = job.focus === 'deciders' ? 'recruiters or senior managers' : 'people';
+  const read = unread ? ` ${unread} of ${log.length} LinkedIn searches could not be read.` : '';
+  if (log.length && unread === log.length)
+    return `${job.company}: none of the ${log.length} LinkedIn searches could be read, so nothing new was found. Open LinkedIn to check you are signed in, then try again.`;
+  if (!added)
+    return `${job.company}: no new ${who} found. LinkedIn showed ${seen} ${seen === 1 ? 'person' : 'people'}; all were already listed or did not fit.${read}${job.picking ? ' Pick who to contact from the people listed.' : ''}`;
+  return `${job.company}: ${added} new ${added === 1 ? 'person' : 'people'} found for ${job.title}.${read}${job.picking ? ' Pick who to contact.' : ''}`;
 }
