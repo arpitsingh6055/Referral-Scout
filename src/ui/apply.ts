@@ -707,9 +707,9 @@ function sentBox(s: ApplySession, d: Detect): HTMLElement {
       node(
         'p',
         // What actually happens (network.ts referralPlan, queueBest): people you know there are searched first, then
-        // alumni of your school, recruiters and the team; the strongest few are then invited at the daily pace, without
+        // recruiters and senior managers, then alumni and the team; the strongest few are then invited at the daily pace, without
         // a second approval, because applying is the go-ahead. People you already know are messaged instead.
-        `${s.sent!.message} It checks people you know there first, then alumni of your school, recruiters and the team, and then invites the strongest few at your safe daily pace. You can follow it, or stop it, on Home.`,
+        `${s.sent!.message} It checks people you know there first, then recruiters and senior managers, then alumni of your school and the team, and then invites the strongest few, recruiters first, at your safe daily pace. You can follow it, or stop it, on Home.`,
         'card-sub',
       ),
     );

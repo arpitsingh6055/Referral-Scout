@@ -153,70 +153,55 @@ export function referralPlan(
 ): ReferralSearch[] {
   const fn = functionWords([job.title])[0] ?? '',
     at = job.company;
-  if (job.focus === 'deciders') {
-    // Only the people who can move an application: recruiters first, then senior people in the job's own team, then
-    // senior people anywhere at the company. Two pages each, since the first page of a big company is soon used up.
-    const SENIOR_KW = '(head OR director OR "senior manager" OR "general manager" OR VP OR lead)';
-    const net: ('S' | 'O' | 'F')[] = ['F', 'S', 'O'];
-    const scope = job.companyId ? '' : `"${at.replace(/"/g, '')}" `;
+  // The people who decide, searched early in every search, not only when asked: recruiters and HR, then senior people
+  // in the job's own team, then senior managers anywhere there (12 Dec 2026: the first search found classmates and
+  // peers, and recruiters only when the planned titles happened to name none).
+  const SENIOR_KW = '(head OR director OR "senior manager" OR "general manager" OR VP OR lead)';
+  const scope = job.companyId ? '' : `"${at.replace(/"/g, '')}" `;
+  const deciders = (net: ('F' | 'S' | 'O')[]): ReferralSearch[] => [
+    { label: `recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net },
+    { label: `more recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net, page: 2 },
+    ...(fn ? [{ label: `senior ${fn} people at ${at}`, keywords: `${scope}${SENIOR_KW} ${fn}`, network: net }] : []),
+    { label: `senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: net },
+  ];
+  if (job.focus === 'deciders')
+    // "Find better referrers": only those, with a second page of senior managers.
     return [
-      { label: `recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net },
-      { label: `more recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net, page: 2 },
-      ...(fn ? [{ label: `senior ${fn} people at ${at}`, keywords: `${scope}${SENIOR_KW} ${fn}`, network: net }] : []),
-      { label: `senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: net },
-      { label: `more senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: net, page: 2 },
+      ...deciders(['F', 'S', 'O']),
+      { label: `more senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: ['F', 'S', 'O'], page: 2 },
     ];
-  }
   if (job.companyId) {
     const known: ReferralSearch[] = [
       { label: `people you already know at ${at}`, keywords: '', network: ['F'] },
       { label: `more people you know at ${at}`, keywords: '', network: ['F'], page: 2 },
     ];
     if (job.mode === 'connections') return known;
-    // Alumni of the person's own school are among the most willing referrers, whatever their team: searched right
-    // after the people already known, with the school name as the keyword inside LinkedIn's Current company filter.
+    // Alumni of the person's own school are among the most willing referrers, whatever their team.
     const alumni: ReferralSearch[] = schools.map(school => ({
       label: `people from ${school} at ${at}`,
       keywords: `"${school.replace(/"/g, '')}"`,
       network: ['S', 'O'],
       alum: true,
     }));
-    // The team the job sits in (product, engineering, ...) is always searched: a planned list of titles for a company
-    // of this size is mostly recruiters and general managers, and would miss the people the person would work with.
+    // The team the job sits in (product, engineering, ...): the people the person would work with.
     const team: ReferralSearch[] = fn ? [{ label: `the ${fn} team at ${at}`, keywords: fn, network: ['S', 'O'] }] : [];
-    if (titles?.length) {
-      // Planned titles for a company of this size, searched in two groups so each query stays short enough for LinkedIn.
-      const groups = [titles.slice(0, 5), titles.slice(5, 10)].filter(g => g.length);
-      // Whoever decides gets searched for by name unless the planned titles already cover them. The plan comes back
-      // from a model and need not contain a single recruiter; when it does not, the people who can actually move an
-      // application are never found, so ranking them first achieves nothing. Contacts are pooled and sorted by score
-      // before anyone is approached (`queueBest`), so this adds a search rather than taking an invitation from
-      // someone better. It is skipped when the titles already name hiring people, where it would spend a page load
-      // on a query returning the same profiles.
-      const hiring: ReferralSearch[] = titles.some(t => HIRING.test(t))
-        ? []
-        : [{ label: `recruiters and the hiring team at ${at}`, keywords: COMPANY_KINDS[0]!, network: ['S', 'O'] }];
-      return [
-        ...known,
-        ...alumni,
-        ...hiring,
-        ...groups.map((g, i) => ({
-          label: i ? `more likely referrers at ${at}` : `likely referrers at ${at}`,
-          keywords: `(${g.map(t => (/\s/.test(t) ? `"${t}"` : t)).join(' OR ')})`,
-          network: ['S', 'O'] as ('S' | 'O')[],
-        })),
-        ...team,
-      ];
-    }
+    // Planned titles for a company of this size, searched in two groups so each query stays short enough for LinkedIn.
+    // Recruiters and HR are already searched above, so they are left out of these.
+    const planned = (titles ?? []).filter(t => !HIRING.test(t));
+    const groups = [planned.slice(0, 5), planned.slice(5, 10)].filter(g => g.length);
+    // Everyone found is pooled and ranked before anyone is contacted (`queueBest`), so the order here decides only
+    // what is found if the search is stopped early: the people who decide come right after the people you know.
     return [
-      known[0]!,
+      ...known,
+      ...deciders(['S', 'O']),
       ...alumni,
-      { label: `recruiters and HR at ${at}`, keywords: COMPANY_KINDS[0]!, network: ['S', 'O'] },
-      { label: `more recruiters and HR at ${at}`, keywords: COMPANY_KINDS[0]!, network: ['S', 'O'], page: 2 },
-      // Without a recognisable function in the job title this would repeat the managers search below.
-      ...(fn ? [{ label: `the ${fn} team at ${at}`, keywords: fn, network: ['S', 'O'] as ('S' | 'O')[] }] : []),
-      { label: `managers and leaders at ${at}`, keywords: COMPANY_KINDS[1]!, network: ['S', 'O'] },
-      { label: `founders at ${at}`, keywords: COMPANY_KINDS[2]!, network: ['S', 'O'] },
+      ...groups.map((g, i) => ({
+        label: i ? `more likely referrers at ${at}` : `likely referrers at ${at}`,
+        keywords: `(${g.map(t => (/\s/.test(t) ? `"${t}"` : t)).join(' OR ')})`,
+        network: ['S', 'O'] as ('S' | 'O')[],
+      })),
+      ...(titles?.length ? [] : [{ label: `founders at ${at}`, keywords: COMPANY_KINDS[2]!, network: ['S', 'O'] as ('S' | 'O')[] }]),
+      ...team,
     ];
   }
   const company = `"${at.replace(/"/g, '')}"`,

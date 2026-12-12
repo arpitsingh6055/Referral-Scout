@@ -160,7 +160,7 @@ export function referralProgress(
       headline = search ? `Searching LinkedIn: step ${Math.min(search.done + 1, search.total)} of ${search.total}` : 'Searching LinkedIn';
       detail = c.found
         ? `${plural(c.found, 'person', 'people')} found so far. The strongest few are contacted when the search ends.`
-        : 'People you know there first, then alumni of your school, recruiters and the team.';
+        : 'People you know there first, then recruiters and senior managers, then alumni of your school and the team.';
       break;
     case 'decide':
       headline = `You already know ${plural(job.known ?? c.found, 'person', 'people')} at ${at}`;

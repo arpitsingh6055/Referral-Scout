@@ -1577,17 +1577,9 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     saved.cursor += plan[saved.cursor + 1]?.page && people.length < 10 ? 2 : 1;
     saved.planLength = plan.length;
     saved.found += added;
-    // After the "people you know" searches: if there are some, the person decides whether that is enough.
-    const knownSteps = plan.filter(st => st.network.join() === 'F').length;
-    if (queue && verified && saved.decision === undefined && !saved.focus && saved.cursor >= knownSteps && saved.cursor < plan.length) {
-      saved.known = current.contacts.filter(p => p.referralJob === saved.url && p.direct).length;
-      if (saved.known) {
-        saved.waiting = true;
-        current.status = `You already know ${saved.known} ${saved.known === 1 ? 'person' : 'people'} at ${saved.company}. Choose on Home: ask only them, or also look for stronger referrers.`;
-        return current;
-      }
-      saved.decision = 'widen';
-    }
+    // The search used to stop after the people you know and wait for you to choose between them and a wider search,
+    // before any recruiter had been looked for. It now always runs to the end and ranks everyone together: people
+    // you know who decide come first, then recruiters and senior managers, then everyone else (12 Dec 2026).
     if (saved.cursor >= plan.length) {
       saved.finishedAt = Date.now();
       if (queue) queueBest(current, saved);

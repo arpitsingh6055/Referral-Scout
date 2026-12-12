@@ -742,7 +742,7 @@ it('falls back to built-in titles when ChatGPT is not available, and says so', a
   expect(saved.status).toMatch(/ChatGPT was not available/);
 });
 
-it('for a chosen company: opens the job, reads the company size, and asks before looking wider when the person already knows people there', async () => {
+it('for a chosen company: opens the job, reads the company size, and goes on to recruiters and senior managers after the people you know', async () => {
   const jobUrl = 'https://www.linkedin.com/jobs/view/11/';
   await seed({
     scope: 'referrals',
@@ -772,12 +772,16 @@ it('for a chosen company: opens the job, reads the company size, and asks before
   expect((await getNetwork()).referralJobs![0]).toMatchObject({ companyId: '2135371', size: 'large' });
   vi.mocked(networkCommand).mockResolvedValueOnce([card('friend', 'Operations Associate at Stripe', 1)]);
   await networkTick();
-  let saved = await getNetwork();
-  expect(saved.referralJobs![0]).toMatchObject({ waiting: true, known: 1 });
-  expect(saved.status).toMatch(/You already know 1 person at Stripe/);
+  const saved = await getNetwork();
+  // It used to stop here and wait for the person to choose; it now carries on without asking.
+  expect(saved.referralJobs![0]!.waiting).toBeUndefined();
   vi.mocked(networkCommand).mockClear();
-  await networkTick(); // nothing more is searched for this company until the person decides
-  expect(vi.mocked(networkCommand).mock.calls.some(c => (c[1] as { action: string }).action === 'search')).toBe(false);
+  vi.mocked(networkCommand).mockResolvedValue([]);
+  vi.mocked(networkTab).mockClear();
+  await networkTick(); // the second page of people you know
+  await networkTick(); // then recruiters and HR
+  const searched = vi.mocked(networkTab).mock.calls.map(c => new URL(c[0] as string).searchParams.get('keywords') ?? '');
+  expect(searched.some(k => /recruiter/.test(k))).toBe(true);
 });
 
 it('asks ChatGPT once, for every chosen company together, who can refer there, before any company is searched', async () => {

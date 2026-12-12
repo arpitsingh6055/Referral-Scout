@@ -403,7 +403,7 @@ describe('referrals with LinkedIn’s Current company filter (checked live on De
   it('filters every search by the company number instead of hoping the name appears in a headline', () => {
     const plan = referralPlan(job);
     expect(plan[0]).toMatchObject({ keywords: '', network: ['F'] });
-    const url = new URL(referralSearchUrl(plan[1]!, job.companyId));
+    const url = new URL(referralSearchUrl(plan[2]!, job.companyId));
     expect(url.searchParams.get('currentCompany')).toBe('["13396287"]');
     expect(url.searchParams.get('keywords')).toContain('recruiter');
     expect(referralPlan({ ...job, mode: 'connections' }).map(step => step.network.join())).toEqual(['F', 'F']);
@@ -478,7 +478,10 @@ describe('referral audit: people who hire under other titles, and people who can
     // never searched for cannot be ranked first however high the band.
     const plan = referralPlan(job, ['Product Manager', 'Senior Product Manager', 'Group Product Manager']);
     expect(plan.some(step => /recruiter/i.test(step.keywords))).toBe(true);
-    expect(plan.filter(step => /recruiter/i.test(step.keywords))).toHaveLength(1);
+    expect(plan.filter(step => /recruiter/i.test(step.keywords)).map(step => step.page ?? 1)).toEqual([1, 2]);
+    // ...and senior managers too, right after them, before the planned titles.
+    const labels = plan.map(step => step.label);
+    expect(labels.findIndex(l => /senior managers/.test(l))).toBeLessThan(labels.findIndex(l => /likely referrers/.test(l)));
   });
   it('keeps recruiters and the hiring team above everyone else, however well the others are known', () => {
     // The bug this pins: relationship bonuses used to outweigh the tiers, so an accountant who happened to be a
@@ -509,9 +512,9 @@ describe('referral audit: people who hire under other titles, and people who can
   });
   it('searches for HR and HRBP as well as recruiters, looks at a second page of them, and does not repeat a search when the job has no clear function', () => {
     const plan = referralPlan(job);
-    expect(plan[1]!.keywords).toMatch(/HRBP/);
-    expect(plan[1]!.keywords).toMatch(/"human resources"/);
-    expect(plan[2]).toMatchObject({ page: 2 });
+    expect(plan[2]!.keywords).toMatch(/HRBP/);
+    expect(plan[2]!.keywords).toMatch(/"human resources"/);
+    expect(plan[3]).toMatchObject({ page: 2 });
     const vague = referralPlan({ ...job, title: 'Associate' });
     expect(new Set(vague.map(step => `${step.keywords}|${step.page ?? 1}|${step.network.join()}`)).size).toBe(vague.length);
   });
@@ -545,14 +548,21 @@ describe('school alumni and LinkedIn’s own suggestions', () => {
       kind: 'recruiter',
     });
   });
-  it('reads the schools from the Education section and searches alumni at the company right after people already known', () => {
+  it('reads the schools from the Education section and searches alumni right after the people who decide', () => {
     const schools = schoolsOf(
       'Education Institute of Management Technology, Ghaziabad Post Graduate Diploma in Management - PGDM 2024 - 2026 Delhi University Bachelor of Commerce 2019 - 2022',
     );
     expect(schools).toEqual(['Institute of Management Technology', 'Delhi University']);
     const plan = referralPlan(gp, ['recruiter', 'talent acquisition'], schools);
-    expect(plan[2]).toMatchObject({ keywords: '"Institute of Management Technology"', network: ['S', 'O'], alum: true });
-    expect(plan[3]).toMatchObject({ keywords: '"Delhi University"', alum: true });
+    const at = plan.findIndex(step => step.alum);
+    expect(plan.slice(2, at).map(step => step.label.replace(/ at .*/, ''))).toEqual([
+      'recruiters and HR',
+      'more recruiters and HR',
+      'senior product people',
+      'senior managers',
+    ]);
+    expect(plan[at]).toMatchObject({ keywords: '"Institute of Management Technology"', network: ['S', 'O'], alum: true });
+    expect(plan[at + 1]).toMatchObject({ keywords: '"Delhi University"', alum: true });
     expect(plan.at(-1)!.label).toMatch(/product team/i);
   });
 });
