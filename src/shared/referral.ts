@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { COMPANY_KINDS, classify, companyMatches, functionWords, normalizeCompany } from './targeting';
+import { COMPANY_KINDS, classify, companyMatches, functionWords, normalizeCompany, teamWord } from './targeting';
 import type { CompanySize, CompanyStrategy } from './jobsearch';
 import { hiringPostDm } from './hiring-outreach';
 import { firstNameOf, selfIntro } from './outreach-voice';
@@ -71,6 +71,12 @@ export interface SearchLogEntry {
   failed?: string;
   /** The next search was skipped because this page was short (no second page). */
   skippedNext?: boolean;
+  /** How many following pages of the same search were skipped (short or unreadable page). */
+  skipped?: number;
+  /** Not run: the same search ran for this job on this date, within 30 days. */
+  reused?: number;
+  /** LinkedIn's monthly search limit was reached on this page. */
+  limited?: boolean;
   at: number;
 }
 export interface ReferralJob extends z.infer<typeof referralJobInput> {
@@ -114,6 +120,11 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   picking?: boolean;
   /** When the current search started, so people found by it can be told apart from those found before. */
   searchStartedAt?: number;
+  /**
+   * Each LinkedIn search already run for this job, and when: the same search is not run again within 30 days, because
+   * every people search counts toward LinkedIn's monthly limit and would show the same people.
+   */
+  searched?: Record<string, number>;
   /** Who to approach at this company, decided by ChatGPT from what it knows of the company. `strategyTried` stops a second prompt. */
   strategy?: CompanyStrategy;
   strategyTried?: boolean;
@@ -137,6 +148,10 @@ export interface ReferralSearch {
   /** A search for people from the person's own school: everyone it returns counts as an alum. */
   alum?: boolean;
 }
+/** What makes two searches the same search (keywords, degree filter, page), for not repeating one. */
+export const searchKey = (step: ReferralSearch): string => `${step.keywords}|${step.network.join('')}|${step.page ?? 1}`;
+/** How long a search is not repeated for the same job. */
+export const SEARCH_REUSE_MS = 30 * 86400000;
 /**
  * The person's schools, read from their profile's Education section (stored as one line of text), for the alumni
  * search. A school is a run of capitalised words around Institute, University, College, School or Academy, cut at the
@@ -182,23 +197,43 @@ export function referralPlan(
   schools: string[] = [],
 ): ReferralSearch[] {
   const fn = functionWords([job.title])[0] ?? '',
+    team = teamWord(job.title),
     at = job.company;
-  // The people who decide, searched early in every search, not only when asked: recruiters and HR, then senior people
-  // in the job's own team, then senior managers anywhere there (12 Dec 2026: the first search found classmates and
-  // peers, and recruiters only when the planned titles happened to name none).
-  const SENIOR_KW = '(head OR director OR "senior manager" OR "general manager" OR VP OR lead)';
+  /*
+   * Few searches, each like one a person would type (12 Dec 2026). The person's own search, "recruiter" with
+   * LinkedIn's Current company filter, found Dr. Reddy's talent acquisition people at once. The extension ran nine
+   * searches per company (five more for "Find better referrers") with long OR lists ("HR", "lead", "campus"...), and
+   * every people search counts toward LinkedIn's monthly limit: the account reached it, after which each search shows
+   * three people and hides the rest. So: recruiters, then the hiring team for the job's own function, then people
+   * you know and your school, and nothing else unless asked.
+   */
+  const RECRUITERS = '(recruiter OR "talent acquisition" OR "campus hiring" OR HRBP OR "HR business partner")';
+  const HIRING = team ? `(head OR director OR "senior manager" OR manager) ${team}` : '(head OR director OR "senior manager")';
+  const SENIOR = '(head OR director OR "senior manager" OR "general manager" OR VP)';
   const scope = job.companyId ? '' : `"${at.replace(/"/g, '')}" `;
-  const deciders = (net: ('F' | 'S' | 'O')[]): ReferralSearch[] => [
-    { label: `recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net },
-    { label: `more recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net, page: 2 },
-    ...(fn ? [{ label: `senior ${fn} people at ${at}`, keywords: `${scope}${SENIOR_KW} ${fn}`, network: net }] : []),
-    { label: `senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: net },
-  ];
+  const all: ('F' | 'S' | 'O')[] = ['F', 'S', 'O'];
+  const recruiters = (page?: number): ReferralSearch => ({
+    label: `${page && page > 1 ? `more recruiters (page ${page})` : 'recruiters'} at ${at}`,
+    keywords: `${scope}${RECRUITERS}`,
+    network: all,
+    ...(page && page > 1 ? { page } : {}),
+  });
+  const hiring = (page?: number): ReferralSearch => ({
+    label: `${page && page > 1 ? `more of ` : ''}the ${team ? `${team} ` : ''}hiring team${page && page > 1 ? ` (page ${page})` : ''} at ${at}`,
+    keywords: `${scope}${HIRING}`,
+    network: all,
+    ...(page && page > 1 ? { page } : {}),
+  });
   if (job.focus === 'deciders')
-    // "Find better referrers": only those, with a second page of senior managers.
+    // "Find better referrers": further pages of the same searches, and senior managers anywhere there. A search
+    // already run for this job is skipped by the engine (`searched`), so this reaches people not seen before.
     return [
-      ...deciders(['F', 'S', 'O']),
-      { label: `more senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: ['F', 'S', 'O'], page: 2 },
+      recruiters(),
+      recruiters(2),
+      recruiters(3),
+      hiring(),
+      hiring(2),
+      { label: `senior managers at ${at}`, keywords: `${scope}${SENIOR}`, network: all },
     ];
   if (job.companyId) {
     const known: ReferralSearch[] = [
@@ -206,33 +241,15 @@ export function referralPlan(
       { label: `more people you know at ${at}`, keywords: '', network: ['F'], page: 2 },
     ];
     if (job.mode === 'connections') return known;
-    // Alumni of the person's own school are among the most willing referrers, whatever their team.
-    const alumni: ReferralSearch[] = schools.map(school => ({
+    // Alumni of the person's own school are among the most willing referrers, whatever their team. One school.
+    const alumni: ReferralSearch[] = schools.slice(0, 1).map(school => ({
       label: `people from ${school} at ${at}`,
       keywords: `"${school.replace(/"/g, '')}"`,
       network: ['S', 'O'],
       alum: true,
     }));
-    // The team the job sits in (product, engineering, ...): the people the person would work with.
-    const team: ReferralSearch[] = fn ? [{ label: `the ${fn} team at ${at}`, keywords: fn, network: ['S', 'O'] }] : [];
-    // Planned titles for a company of this size, searched in two groups so each query stays short enough for LinkedIn.
-    // Recruiters and HR are already searched above, so they are left out of these.
-    const planned = (titles ?? []).filter(t => !HIRING.test(t));
-    const groups = [planned.slice(0, 5), planned.slice(5, 10)].filter(g => g.length);
-    // Everyone found is pooled and ranked before anyone is contacted (`queueBest`), so the order here decides only
-    // what is found if the search is stopped early: the people who decide come right after the people you know.
-    return [
-      ...known,
-      ...deciders(['S', 'O']),
-      ...alumni,
-      ...groups.map((g, i) => ({
-        label: i ? `more likely referrers at ${at}` : `likely referrers at ${at}`,
-        keywords: `(${g.map(t => (/\s/.test(t) ? `"${t}"` : t)).join(' OR ')})`,
-        network: ['S', 'O'] as ('S' | 'O')[],
-      })),
-      ...(titles?.length ? [] : [{ label: `founders at ${at}`, keywords: COMPANY_KINDS[2]!, network: ['S', 'O'] as ('S' | 'O')[] }]),
-      ...team,
-    ];
+    void titles;
+    return [recruiters(), recruiters(2), hiring(), known[0]!, ...alumni];
   }
   const company = `"${at.replace(/"/g, '')}"`,
     everyone: ('F' | 'S' | 'O')[] = job.mode === 'connections' ? ['F'] : ['F', 'S', 'O'];

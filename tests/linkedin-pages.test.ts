@@ -184,3 +184,16 @@ it('pairs each connection’s profile address with LinkedIn’s messaging id fro
     'https://www.linkedin.com/in/second-person/': 'ACoAAEwhVnsB3qa_xyz',
   });
 });
+
+it("notices LinkedIn's monthly search limit, where the results after the first few show as LinkedIn Member", async () => {
+  // Shape of the person's own search page, 12 Dec 2026, names changed: three results, the limit notice, hidden rows.
+  const { searchLimitReached } = await import('../src/parsers/network');
+  const doc = parse(`<main><div role="list">
+    ${result('asha', 'Asha Example', '2nd', ['Talent Acquisition @ Acme', 'Hyderabad, Telangana, India'], '<a href="/preload/search-custom-invite/?vanityName=asha" aria-label="Invite Asha Example to connect">Connect</a>')}
+    </div>
+    <section><h2>Arpit, keep your search going</h2><p>You’ve reached your monthly profile search limit. Keep searching and connecting without limits with Premium Business.</p></section>
+    <div role="list"><div role="listitem"><div><p>LinkedIn Member</p><p>HR Operations Partner at Acme</p><button>View</button></div></div></div></main>`);
+  expect(networkPeople(doc).map(p => p.name)).toEqual(['Asha Example']);
+  expect(searchLimitReached(doc)).toBe(true);
+  expect(searchLimitReached(parse('<main><p>Showing 120 results</p></main>'))).toBe(false);
+});

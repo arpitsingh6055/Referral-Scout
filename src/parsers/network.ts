@@ -364,3 +364,13 @@ export function companyFromCurrent(current: string | undefined): string | undefi
   const match = /\bat\s+(.+?)(?:\s+-\s+.*)?$/i.exec(current ?? '');
   return match?.[1]?.replace(/\.{3}.*$/, '').trim() || undefined;
 }
+
+/**
+ * LinkedIn's monthly limit on people searches for free accounts ("commercial use limit"). Seen 12 Dec 2026: "You've
+ * reached your monthly profile search limit", three results, then rows named "LinkedIn Member" with no profile link.
+ */
+export const SEARCH_LIMIT =
+  /monthly (?:profile )?search limit|commercial use limit|reached the (?:monthly )?limit for (?:profile )?searches/i;
+export function searchLimitReached(doc: Document): boolean {
+  return SEARCH_LIMIT.test(doc.querySelector('main')?.textContent ?? doc.body?.textContent ?? '');
+}

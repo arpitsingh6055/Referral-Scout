@@ -41,7 +41,7 @@ import { trustedExtension, trustedSite } from '../validators/security';
 import { referralMessage, referralAsk, referralNote, humanizeJobTitle, humanizeCompanyName } from '../shared/referral';
 import { companyMatches, companyOf } from '../shared/targeting';
 import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } from '../shared/reply-copilot';
-import { fitNote, pickable } from '../shared/network';
+import { fitNote, pickable, searchLimited } from '../shared/network';
 import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
 import { ensureDefaultCampaignFromNetwork, importContacts, syncFromNetwork } from './bridge';
 import type { FeedUserContext } from '../parsers/hiring-post';
@@ -1582,6 +1582,10 @@ export function registerNetworkMessages(): void {
             if (!j) throw new Error('Ask for a referral for this job first.');
             if (j.focus === 'deciders' && j.finishedAt === undefined)
               throw new Error('Already looking for recruiters and senior managers there.');
+            if (searchLimited(s))
+              throw new Error(
+                `LinkedIn's monthly search limit is reached: until it resets on ${new Date(s.searchLimitUntil!).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, a search shows only three people and hides the rest. Pick from the people already found.`,
+              );
             const invited = s.contacts.filter(
               p => p.referralJob === j.url && !p.direct && (p.requestedAt || ['review', 'requesting', 'pending'].includes(p.state)),
             ).length;

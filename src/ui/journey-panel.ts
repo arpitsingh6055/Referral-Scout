@@ -25,7 +25,7 @@ import {
   type GroupId,
   type JobJourney,
 } from '../shared/journey';
-import { pickable, type NetworkContact, type NetworkState } from '../shared/network';
+import { pickable, searchesThisMonth, type NetworkContact, type NetworkState } from '../shared/network';
 import type { ReferralJob } from '../shared/referral';
 import type { Detect } from '../background/apply';
 import type { JourneyRequest, JourneyView } from '../background/journey-actions';
@@ -467,6 +467,7 @@ export function jobScreen(s: NetworkState): HTMLElement {
         startedAt: refJob.searchStartedAt,
         dailyInvites: s.settings?.dailyInvites ?? null,
         job: refJob,
+        usage: searchesThisMonth(s),
       }),
     );
     box.append(live);
@@ -675,6 +676,7 @@ export function referralCard(
     startedAt?: number | undefined;
     dailyInvites?: number | null;
     job?: ReferralJob | undefined;
+    usage?: number;
   } = {},
 ): HTMLElement {
   const box = node('article', '', `jr-ref ${p.phase}${p.needs ? ' needs' : ''}`);
@@ -718,7 +720,7 @@ export function referralCard(
   if (tally.length) box.append(node('p', tally.join(' · '), 'jr-ref-tally'));
   const people = opts.people ?? [];
   // Every search of the run, on the job's own screen: done (with what it found), running now, or still to come.
-  if (opts.inJob && opts.job?.planLabels?.length) box.append(searchSteps(opts.job, p.finishedAt === undefined));
+  if (opts.inJob && opts.job?.planLabels?.length) box.append(searchSteps(opts.job, p.finishedAt === undefined, opts.usage));
   // While the search runs: who it has found so far, newest first, so it is never a black box.
   if (p.finishedAt === undefined && people.length) box.append(foundSoFar(people, opts.startedAt, opts.inJob ? 8 : 3));
   // The search is done: the person picks who to contact (on the job's own screen; Home leads there).
@@ -745,6 +747,14 @@ export function referralCard(
         'Also look wider',
         net({ action: 'referralDecision', url: p.url, widen: true }, 'Also looking for recruiters and the hiring team.'),
         'btn sm',
+      ),
+    );
+  if (p.needs === 'limited' && p.counts.found)
+    row.append(
+      button(
+        `Pick from the ${p.counts.found} found`,
+        net({ action: 'skipCompany', url: p.url }, `Pick who to contact at ${p.company}.`),
+        'btn sm primary',
       ),
     );
   if (p.needs === 'pick' && !opts.inJob)
@@ -807,7 +817,7 @@ export function referralCard(
     better.title = `Searches ${p.company} again for recruiters, HR and senior managers only. You then pick who to contact.`;
     row.append(better);
   }
-  if (p.finishedAt === undefined && p.phase !== 'decide')
+  if (p.finishedAt === undefined && p.phase !== 'decide' && p.phase !== 'limited')
     row.append(
       button(
         'Stop',
@@ -1037,43 +1047,51 @@ function contactStatus(people: NetworkContact[]): HTMLElement | null {
 }
 
 /** The searches of one run, in order: what each found, which one runs now, and which are still to come. */
-function searchSteps(job: ReferralJob, running: boolean): HTMLElement {
+function searchSteps(job: ReferralJob, running: boolean, usage?: number): HTMLElement {
   const labels = job.planLabels ?? [],
     log = new Map((job.searchLog ?? []).map(e => [e.step, e]));
   const wrap = node('details', '', 'jr-steps');
   const done = [...log.values()],
-    unread = done.filter(e => e.failed).length;
+    unread = done.filter(e => e.failed).length,
+    ran = done.filter(e => !e.reused).length;
   (wrap as HTMLDetailsElement).open = running || unread > 0 || !done.some(e => e.added);
   wrap.append(
     node(
       'summary',
       running
         ? `${job.focus === 'deciders' ? 'Recruiter and senior manager searches' : 'Searches'}: ${Math.min(job.cursor, labels.length)} of ${labels.length} done`
-        : `${labels.length} searches done${unread ? `, ${unread} could not be read` : ''}`,
+        : `${ran} LinkedIn ${ran === 1 ? 'search' : 'searches'} run${unread ? `, ${unread} could not be read` : ''}${done.some(x => x.limited) ? ", then LinkedIn's monthly limit" : ''}`,
       'jr-steps-title',
     ),
   );
   const ol = node('ol', '', 'jr-steps-list');
   labels.forEach((label, i) => {
     const e = log.get(i),
-      skipped = !e && log.get(i - 1)?.skippedNext;
+      by = e ? undefined : [...log.values()].find(x => x.step < i && i <= x.step + (x.skipped ?? (x.skippedNext ? 1 : 0))),
+      skipped = !!by;
     const now = running && i === job.cursor;
-    const li = node('li', '', `st-${e?.failed ? 'bad' : e || skipped ? 'done' : now ? 'now' : 'todo'}`);
+    const li = node('li', '', `st-${e?.failed || e?.limited ? 'bad' : e || skipped ? 'done' : now ? 'now' : 'todo'}`);
     li.append(node('span', label[0]!.toUpperCase() + label.slice(1), 'jr-steps-label'));
     li.append(
       node(
         'span',
         e?.failed
           ? 'Could not be read'
-          : e
-            ? `${e.seen} shown · ${e.added} new${e.listed ? ` · ${e.listed} already listed` : ''}`
-            : skipped
-              ? 'Not needed: the first page had everyone'
-              : now
-                ? 'Searching LinkedIn now…'
-                : running
-                  ? 'Coming up'
-                  : 'Not run',
+          : e?.reused
+            ? `Already searched on ${new Date(e.reused).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, not repeated`
+            : e?.limited
+              ? `LinkedIn's monthly limit: ${e.seen} shown, the rest hidden · ${e.added} new`
+              : e
+                ? `${e.seen} shown · ${e.added} new${e.listed ? ` · ${e.listed} already listed` : ''}`
+                : skipped
+                  ? by!.failed
+                    ? 'Skipped: the page before could not be read'
+                    : 'Not needed: the page before had everyone'
+                  : now
+                    ? 'Searching LinkedIn now…'
+                    : running
+                      ? 'Coming up'
+                      : 'Not run',
         'jr-steps-note',
       ),
     );
@@ -1081,5 +1099,13 @@ function searchSteps(job: ReferralJob, running: boolean): HTMLElement {
     ol.append(li);
   });
   wrap.append(ol);
+  if (usage !== undefined)
+    wrap.append(
+      node(
+        'p',
+        `LinkedIn people searches made this month: ${usage}. LinkedIn limits these for free accounts (it does not publish the number), so each search here is one a person would type, and none is repeated within 30 days.`,
+        'fine',
+      ),
+    );
   return wrap;
 }

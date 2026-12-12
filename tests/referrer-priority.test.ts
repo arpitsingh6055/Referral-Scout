@@ -86,12 +86,13 @@ it('a "Find better referrers" plan looks only for recruiters and senior people, 
     companyId: '1',
     focus: 'deciders',
   });
-  expect(plan.map(p => p.label)).toEqual([
-    "recruiters and HR at Dr. Reddy's Laboratories",
-    "more recruiters and HR at Dr. Reddy's Laboratories",
-    "senior product people at Dr. Reddy's Laboratories",
-    "senior managers at Dr. Reddy's Laboratories",
-    "more senior managers at Dr. Reddy's Laboratories",
+  expect(plan.map(p => p.label.replace(/ at .*/, ''))).toEqual([
+    'recruiters',
+    'more recruiters (page 2)',
+    'more recruiters (page 3)',
+    'the product hiring team',
+    'more of the product hiring team (page 2)',
+    'senior managers',
   ]);
   expect(plan.every(p => !p.alum && p.network.includes('S'))).toBe(true);
   const url = 'j';

@@ -352,6 +352,13 @@ export interface NetworkState {
    */
   sendBlockedUntil?: number;
   sendBlockedWhy?: string;
+  /**
+   * LinkedIn people searches made this calendar month, by this extension. LinkedIn caps free accounts at a number
+   * it does not publish; once reached, a search shows three people and hides the rest (seen 12 Dec 2026).
+   */
+  searchUsage?: { month: string; count: number };
+  /** LinkedIn said the monthly search limit is reached: no people search runs until this time (the 1st, LinkedIn's reset). */
+  searchLimitUntil?: number;
   nextDiscoveryAt: number;
   nextActionAt: number;
   actions: { at: number; kind: 'connect' | 'message' | 'check'; url: string; confirmed?: boolean; idempotencyKey?: string }[];
@@ -935,3 +942,19 @@ export function recommendedPicks(contacts: NetworkContact[], job: ReferralJob): 
     if (p.direct ? messages++ < KNOWN_AUTO : job.decision !== 'known' && invites++ < per) out.push(p.url);
   return out;
 }
+
+/** The calendar month a search counts toward, as LinkedIn counts it ("2026-12"). */
+export const searchMonth = (at = Date.now()): string => new Date(at).toISOString().slice(0, 7);
+/** One more LinkedIn people search this month. */
+export function countSearch(s: NetworkState, at = Date.now()): void {
+  const month = searchMonth(at);
+  s.searchUsage = { month, count: (s.searchUsage?.month === month ? s.searchUsage.count : 0) + 1 };
+}
+export const searchesThisMonth = (s: Pick<NetworkState, 'searchUsage'>, at = Date.now()): number =>
+  s.searchUsage?.month === searchMonth(at) ? s.searchUsage.count : 0;
+/** Until LinkedIn's limit resets: the start of next month, UTC, a little after LinkedIn's own reset (midnight Pacific). */
+export function nextSearchReset(at = Date.now()): number {
+  const d = new Date(at);
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 12);
+}
+export const searchLimited = (s: Pick<NetworkState, 'searchLimitUntil'>, at = Date.now()): boolean => (s.searchLimitUntil ?? 0) > at;

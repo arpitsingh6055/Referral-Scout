@@ -212,21 +212,17 @@ describe('who to ask depends on the size of the company', () => {
     expect(rankReferral({ headline: 'Director - Talent Acquisition', degree: 2 }, big, true, titles)).toMatchObject({ kind: 'recruiter' }); // people who hire are always worth asking
     expect(rankReferral({ headline: 'Vice President, Operations', degree: 1 }, big, true, titles)).not.toBeNull(); // someone already known is different
   });
-  it('searches the planned titles with the company filter, in short queries', () => {
+  it('searches like a person would, with the company filter: recruiters, then the hiring team, then people you know', () => {
     const plan = referralPlan(big, ['recruiter', 'talent acquisition', 'HR', 'HRBP', 'campus recruiter', 'team lead', 'senior consultant']);
-    // People you know, then the people who decide (recruiters and HR, two pages; senior managers), then the planned
-    // titles other than hiring ones (already covered), then the job's own team.
+    // 12 Dec 2026: nine searches per company spent LinkedIn's monthly people-search limit. The planned titles still
+    // rank people (rankReferral) but are no longer searched one by one.
     expect(plan.map(s => s.label.replace(/ at .*/, ''))).toEqual([
+      'recruiters',
+      'more recruiters (page 2)',
+      'the operations hiring team',
       'people you already know',
-      'more people you know',
-      'recruiters and HR',
-      'more recruiters and HR',
-      'senior operations people',
-      'senior managers',
-      'likely referrers',
-      'the operations team',
     ]);
-    expect(plan.at(-2)!.keywords).toBe('("team lead" OR "senior consultant")');
+    expect(plan[2]!.keywords).toBe('(head OR director OR "senior manager" OR manager) operations');
   });
 });
 

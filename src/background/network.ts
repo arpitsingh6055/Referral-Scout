@@ -24,6 +24,9 @@ import {
   inConversation,
   releaseStuckMessages,
   recommendedPicks,
+  countSearch,
+  nextSearchReset,
+  searchLimited,
   pickable,
   dueReminders,
 } from '../shared/network';
@@ -39,6 +42,8 @@ import {
   referralNote,
   referralPlan,
   referralSearchUrl,
+  searchKey,
+  SEARCH_REUSE_MS,
   rankReferral,
   schoolsOf,
   type ReferralJob,
@@ -487,8 +492,18 @@ async function discover(s: NetworkState, signal: AbortSignal): Promise<void> {
   if (geo) url.searchParams.set('geoUrn', JSON.stringify([geo])); // LinkedIn's Locations filter
   const label = `${KIND_LABEL[plan.combo.kind]} for ${plan.combo.role} (page ${plan.page})`;
   await note(s, `Searching LinkedIn for ${label}…`);
+  await updateNetwork(c => {
+    countSearch(c);
+    return c;
+  });
   const tab = await networkTab(url.href, signal);
-  const people = z.array(networkProfileSchema).parse(await networkCommand(tab, { action: 'search' }, signal));
+  const { people, limited } = readSearch(await networkCommand(tab, { action: 'search' }, signal));
+  if (limited)
+    await updateNetwork(c => ({
+      ...c,
+      searchLimitUntil: nextSearchReset(),
+      status: `LinkedIn's monthly search limit is reached, so finding new people stops until ${new Date(nextSearchReset()).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}. Invitations and messages to people already found carry on.`,
+    }));
   await currentRun(s.revision, signal);
   let added = 0,
     rejected = 0;
@@ -1467,8 +1482,11 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     step = plan[job.cursor],
     verified = !!job.companyId;
   let people: z.infer<typeof networkProfileSchema>[] = [],
-    failed = '';
-  if (step) {
+    failed = '',
+    limited = false;
+  const key = step ? searchKey(step) : '',
+    reused = step && Date.now() - (job.searched?.[key] ?? 0) < SEARCH_REUSE_MS ? job.searched![key] : undefined;
+  if (step && !reused) {
     // The plan is saved before its first search, so the panel lists every search from the start, not only after one.
     const labels = plan.map(x => x.label);
     await updateNetwork(c => {
@@ -1480,8 +1498,12 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       return { ...c, status: `${job.company}: searching ${step.label} (step ${job.cursor + 1} of ${plan.length})…` };
     });
     try {
+      await updateNetwork(c => {
+        countSearch(c);
+        return c;
+      });
       const tab = await networkTab(referralSearchUrl(step, job.companyId), signal);
-      people = z.array(networkProfileSchema).parse(await networkCommand(tab, { action: 'search' }, signal));
+      ({ people, limited } = readSearch(await networkCommand(tab, { action: 'search' }, signal)));
     } catch (error) {
       failed = error instanceof Error ? error.message : String(error);
       if (signal.aborted || ACCOUNT_LEVEL.test(failed)) throw error; // signed out or a security check: stop and say so
@@ -1578,8 +1600,13 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       });
       added++;
     }
-    // A short page means there is no next page of the same search: skip it.
-    const skipNext = !!plan[saved.cursor + 1]?.page && people.length < 10;
+    // A short page means there is no next page of the same search: skip its further pages.
+    let skip = 0;
+    if (step && !reused && people.length < 10)
+      while (plan[saved.cursor + 1 + skip]?.page && plan[saved.cursor + 1 + skip]!.keywords === step.keywords) skip++;
+    const skipNext = skip > 0;
+    if (step && !reused && !failed) saved.searched = { ...pruneSearched(saved.searched), [key]: Date.now() };
+    if (limited) current.searchLimitUntil = nextSearchReset();
     if (step)
       saved.searchLog = [
         ...(saved.searchLog ?? []).filter(e => e.step !== saved.cursor),
@@ -1591,10 +1618,15 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
           listed,
           ...(failed ? { failed: failed.slice(0, 160) } : {}),
           ...(skipNext && !failed ? { skippedNext: true } : {}),
+          ...(skip ? { skipped: skip } : {}),
+          ...(reused ? { reused } : {}),
+          ...(limited ? { limited: true } : {}),
           at: Date.now(),
         },
       ].slice(-20);
-    saved.cursor += skipNext ? 2 : 1;
+    // LinkedIn's monthly limit: every further search would show three people and hide the rest, so this search ends
+    // here with what was found, and no other people search runs until the limit resets.
+    saved.cursor = limited ? plan.length : saved.cursor + 1 + skip;
     saved.planLength = plan.length;
     saved.planLabels = plan.map(x => x.label);
     saved.found += added;
@@ -1611,6 +1643,17 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
         : `${saved.company}: ${added} found in ${step?.label ?? 'this search'}. Next search in a few seconds.`;
     return current;
   });
+}
+/** A people search's answer: the people read, and whether LinkedIn's monthly search limit showed on the page. */
+function readSearch(raw: unknown): { people: z.infer<typeof networkProfileSchema>[]; limited: boolean } {
+  const got = z
+    .union([z.array(networkProfileSchema), z.object({ people: z.array(networkProfileSchema), limited: z.boolean() })])
+    .parse(raw);
+  return Array.isArray(got) ? { people: got, limited: false } : got;
+}
+/** Searches older than the reuse window are forgotten, so the record stays small. */
+function pruneSearched(searched: Record<string, number> | undefined): Record<string, number> {
+  return Object.fromEntries(Object.entries(searched ?? {}).filter(([, at]) => Date.now() - at < SEARCH_REUSE_MS));
 }
 /** Looks at LinkedIn messaging once and marks everyone who has written back. Reading only; a failure here stops nothing. */
 async function checkReplies(signal: AbortSignal): Promise<number> {
@@ -2311,7 +2354,9 @@ async function run(): Promise<void> {
       // Before a company is searched: one prompt covering every company that has no plan yet. Only when the company next
       // in line needs one: a search the person just asked for ("Find better referrers" puts it first) used to wait
       // behind a ChatGPT question about other companies while the panel said it was searching (12 Dec 2026).
-      const head = (s.referralJobs ?? []).find(j => j.finishedAt === undefined && !j.waiting);
+      // LinkedIn's monthly people-search limit: no company is searched until it resets (searchLimitUntil).
+      const limited = searchLimited(s);
+      const head = limited ? undefined : (s.referralJobs ?? []).find(j => j.finishedAt === undefined && !j.waiting);
       const unplanned = (s.referralJobs ?? [])
         .filter(j => j.finishedAt === undefined && j.mode === 'referral' && !j.strategy && !j.strategyTried)
         .slice(0, 20);
@@ -2321,7 +2366,7 @@ async function run(): Promise<void> {
         await planCompanies(s, unplanned, abort.signal);
         return;
       }
-      const scan = (s.referralJobs ?? []).find(j => j.finishedAt === undefined && !j.waiting);
+      const scan = head;
       if (scan) {
         lastWasSearch = true;
         worked = true;
@@ -2350,7 +2395,9 @@ async function run(): Promise<void> {
     lastWasSearch = false;
     // Acceptances and replies are looked at only when nothing else is going on: no job search, no company being
     // searched, nobody waiting to be contacted. (Or straight away when "Check LinkedIn now" is pressed, above.)
-    const searching = s.jobSearch?.status === 'finding' || (s.referralJobs ?? []).some(j => j.finishedAt === undefined && !j.waiting),
+    const searching =
+        s.jobSearch?.status === 'finding' ||
+        (!searchLimited(s) && (s.referralJobs ?? []).some(j => j.finishedAt === undefined && !j.waiting)),
       reachingOut = s.active && !!nextContact(scoped) && !idleReason(scoped);
     if (!searching && !reachingOut) {
       const waiting =
@@ -2458,7 +2505,7 @@ async function run(): Promise<void> {
       );
       return;
     }
-    if (Date.now() >= s.nextDiscoveryAt) {
+    if (Date.now() >= s.nextDiscoveryAt && !searchLimited(s)) {
       worked = true;
       await discover(s, abort.signal);
     }

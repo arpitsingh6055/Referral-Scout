@@ -14,6 +14,7 @@ import {
   jobRows,
   paneShowsJob,
   jobDescription,
+  searchLimitReached,
 } from '../parsers/network';
 import { pageItem } from './page-item';
 import { visible, wait, sleep, guard, insert, readEditor, sameText, canon, queryAll, send } from './dom';
@@ -801,6 +802,9 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
     return wait(
       () => {
         const people = networkPeople(document);
+        // LinkedIn's monthly people-search limit: a few results, then "LinkedIn Member" rows with names hidden. Said
+        // back with what could be read, so searching stops instead of spending more of the month on hidden pages.
+        if (searchLimitReached(document)) return { people, limited: true as const };
         if (people.length) return { people };
         if (/no results found|no results for|try shortening your search|no matching results/i.test(textOf(document.querySelector('main'))))
           return { people: [] };
@@ -809,7 +813,7 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
       signal,
       15000,
     )
-      .then(r => r.people)
+      .then(r => ('limited' in r ? { people: r.people, limited: true } : r.people))
       .catch(error => {
         if (signal.aborted) throw error;
         throw new Error('LinkedIn search results could not be read. Open the search tab to review its layout or account notice.');

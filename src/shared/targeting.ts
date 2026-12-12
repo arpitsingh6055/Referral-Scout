@@ -61,6 +61,17 @@ const FUNCTIONS: [RegExp, string[]][] = [
 ];
 export const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+/**
+ * The team a job title belongs to, as one plain word LinkedIn's search understands ("product", "engineering"), or ''
+ * when the title names no known function. Only the known functions: a raw token such as "dpex" made searches like
+ * "senior dpex people" that matched nobody (12 Dec 2026).
+ */
+export function teamWord(title: string): string {
+  const low = title.toLowerCase();
+  for (const [pattern, words] of FUNCTIONS) if (pattern.test(low)) return words[0] === 'software' ? 'engineering' : words[0]!;
+  return '';
+}
+
 /** Function keywords implied by the user's target roles (stems plus synonyms). */
 export function functionWords(roles: string[]): string[] {
   const out = new Set<string>();
