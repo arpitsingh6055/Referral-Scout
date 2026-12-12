@@ -40,8 +40,6 @@ import {
   referralNote,
   referralPlan,
   referralSearchUrl,
-  searchKey,
-  SEARCH_REUSE_MS,
   rankReferral,
   schoolsOf,
   type ReferralJob,
@@ -1494,9 +1492,8 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     failed = '',
     limited = false,
     tabId: number | undefined;
-  const key = step ? searchKey(step) : '',
-    reused = step && Date.now() - (job.searched?.[key] ?? 0) < SEARCH_REUSE_MS ? job.searched![key] : undefined;
-  if (step && !reused) {
+  // Every search runs, even one run before for this job: a repeat can find someone new (12 Dec 2026).
+  if (step) {
     // The plan is saved before its first search, so the panel lists every search from the start, not only after one.
     const labels = plan.map(x => x.label);
     await updateNetwork(c => {
@@ -1615,10 +1612,9 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     }
     // A short page means there is no next page of the same search: skip its further pages.
     let skip = 0;
-    if (step && !reused && people.length < 10)
+    if (step && people.length < 10)
       while (plan[saved.cursor + 1 + skip]?.page && plan[saved.cursor + 1 + skip]!.keywords === step.keywords) skip++;
     const skipNext = skip > 0;
-    if (step && !reused && !failed) saved.searched = { ...pruneSearched(saved.searched), [key]: Date.now() };
     if (step)
       saved.searchLog = [
         ...(saved.searchLog ?? []).filter(e => e.step !== saved.cursor),
@@ -1631,7 +1627,6 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
           ...(failed ? { failed: failed.slice(0, 160) } : {}),
           ...(skipNext && !failed ? { skippedNext: true } : {}),
           ...(skip ? { skipped: skip } : {}),
-          ...(reused ? { reused } : {}),
           ...(limited ? { limited: true } : {}),
           ...((failed || limited) && tabId !== undefined ? { tab: tabId } : {}),
           at: Date.now(),
@@ -1663,10 +1658,6 @@ function readSearch(raw: unknown): { people: z.infer<typeof networkProfileSchema
     .union([z.array(networkProfileSchema), z.object({ people: z.array(networkProfileSchema), limited: z.boolean() })])
     .parse(raw);
   return Array.isArray(got) ? { people: got, limited: false } : got;
-}
-/** Searches older than the reuse window are forgotten, so the record stays small. */
-function pruneSearched(searched: Record<string, number> | undefined): Record<string, number> {
-  return Object.fromEntries(Object.entries(searched ?? {}).filter(([, at]) => Date.now() - at < SEARCH_REUSE_MS));
 }
 /** Looks at LinkedIn messaging once and marks everyone who has written back. Reading only; a failure here stops nothing. */
 async function checkReplies(signal: AbortSignal): Promise<number> {

@@ -1720,34 +1720,39 @@ it("stops one company's search where LinkedIn shows a search-limit notice, keeps
   expect(s.referralJobs![1]!.cursor).toBeGreaterThan(0);
 });
 
-it('"Find better referrers" never repeats a search already run for the job; it goes to the next pages', async () => {
-  const { searchKey, referralPlan } = await import('../src/shared/referral');
-  const base = {
-    url: 'https://www.linkedin.com/jobs/view/81/',
-    title: 'Product intern',
-    company: 'Acme',
-    location: '',
-    mode: 'referral' as const,
-    addedAt: 1,
-    cursor: 0,
-    found: 0,
-    companyId: '81',
-    idTried: true,
-    infoTried: true,
-    lookupTried: true,
-    strategyTried: true,
-  };
-  const first = referralPlan(base);
-  const searched = Object.fromEntries(first.slice(0, 1).map(step => [searchKey(step), Date.now() - 86400000]));
-  await seed({ active: false, referralJobs: [{ ...base, focus: 'deciders', searched }] });
+it('runs a search again even when it was run for the job before: a repeat can find someone new', async () => {
+  await seed({
+    active: false,
+    referralJobs: [
+      {
+        url: 'https://www.linkedin.com/jobs/view/81/',
+        title: 'Product intern',
+        company: 'Acme',
+        location: '',
+        mode: 'referral',
+        addedAt: 1,
+        cursor: 0,
+        found: 0,
+        companyId: '81',
+        idTried: true,
+        infoTried: true,
+        lookupTried: true,
+        strategyTried: true,
+        focus: 'deciders',
+        searchLog: [{ step: 0, label: 'recruiters at Acme', seen: 3, added: 3, listed: 0, at: Date.now() - 86400000 }],
+        // What older versions saved to skip a repeat: it no longer stops anything.
+        ...({
+          searched: {
+            '(recruiter OR "talent acquisition" OR "campus hiring" OR HRBP OR "HR business partner")|FSO|1': Date.now() - 86400000,
+          },
+        } as object),
+      },
+    ],
+  });
   vi.mocked(networkTab).mockClear();
   vi.mocked(networkCommand).mockResolvedValue(Array.from({ length: 10 }, (_, i) => card(`p${i}`, 'Engineer at Acme')));
-  await networkTick(); // recruiters page 1: already searched yesterday, so not run
-  let job = (await getNetwork()).referralJobs![0]!;
-  expect(job.searchLog![0]).toMatchObject({ step: 0, reused: expect.any(Number), seen: 0 });
-  expect(urls()).toHaveLength(0);
-  await networkTick(); // recruiters page 2
-  expect(urls()[0]!.searchParams.get('page')).toBe('2');
-  job = (await getNetwork()).referralJobs![0]!;
-  expect(Object.keys(job.searched!)).toHaveLength(2);
+  await networkTick();
+  expect(urls().filter(u => u.pathname.startsWith('/search/results/people'))).toHaveLength(1);
+  const job = (await getNetwork()).referralJobs![0]!;
+  expect(job.searchLog![0]).toMatchObject({ step: 0, seen: 10 });
 });

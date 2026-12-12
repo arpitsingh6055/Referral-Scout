@@ -73,8 +73,6 @@ export interface SearchLogEntry {
   skippedNext?: boolean;
   /** How many following pages of the same search were skipped (short or unreadable page). */
   skipped?: number;
-  /** Not run: the same search ran for this job on this date, within 30 days. */
-  reused?: number;
   /** LinkedIn's monthly search limit was reached on this page. */
   limited?: boolean;
   at: number;
@@ -122,11 +120,6 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   picking?: boolean;
   /** When the current search started, so people found by it can be told apart from those found before. */
   searchStartedAt?: number;
-  /**
-   * Each LinkedIn search already run for this job, and when: the same search is not run again within 30 days, because
-   * every people search counts toward LinkedIn's monthly limit and would show the same people.
-   */
-  searched?: Record<string, number>;
   /** Who to approach at this company, decided by ChatGPT from what it knows of the company. `strategyTried` stops a second prompt. */
   strategy?: CompanyStrategy;
   strategyTried?: boolean;
@@ -150,10 +143,6 @@ export interface ReferralSearch {
   /** A search for people from the person's own school: everyone it returns counts as an alum. */
   alum?: boolean;
 }
-/** What makes two searches the same search (keywords, degree filter, page), for not repeating one. */
-export const searchKey = (step: ReferralSearch): string => `${step.keywords}|${step.network.join('')}|${step.page ?? 1}`;
-/** How long a search is not repeated for the same job. */
-export const SEARCH_REUSE_MS = 30 * 86400000;
 /**
  * The person's schools, read from their profile's Education section (stored as one line of text), for the alumni
  * search. A school is a run of capitalised words around Institute, University, College, School or Academy, cut at the

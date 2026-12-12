@@ -1045,7 +1045,7 @@ function searchSteps(job: ReferralJob, running: boolean, usage?: number): HTMLEl
   const wrap = node('details', '', 'jr-steps');
   const done = [...log.values()],
     unread = done.filter(e => e.failed).length,
-    ran = done.filter(e => !e.reused).length;
+    ran = done.length;
   (wrap as HTMLDetailsElement).open = running || unread > 0 || !done.some(e => e.added);
   wrap.append(
     node(
@@ -1069,21 +1069,19 @@ function searchSteps(job: ReferralJob, running: boolean, usage?: number): HTMLEl
         'span',
         e?.failed
           ? 'Could not be read'
-          : e?.reused
-            ? `Already searched on ${new Date(e.reused).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, not repeated`
-            : e?.limited
-              ? `LinkedIn showed a search-limit notice · ${e.seen} shown · ${e.added} new`
-              : e
-                ? `${e.seen} shown · ${e.added} new${e.listed ? ` · ${e.listed} already listed` : ''}`
-                : skipped
-                  ? by!.failed
-                    ? 'Skipped: the page before could not be read'
-                    : 'Not needed: the page before had everyone'
-                  : now
-                    ? 'Searching LinkedIn now…'
-                    : running
-                      ? 'Coming up'
-                      : 'Not run',
+          : e?.limited
+            ? `LinkedIn showed a search-limit notice · ${e.seen} shown · ${e.added} new`
+            : e
+              ? `${e.seen} shown · ${e.added} new${e.listed ? ` · ${e.listed} already listed` : ''}`
+              : skipped
+                ? by!.failed
+                  ? 'Skipped: the page before could not be read'
+                  : 'Not needed: the page before had everyone'
+                : now
+                  ? 'Searching LinkedIn now…'
+                  : running
+                    ? 'Coming up'
+                    : 'Not run',
         'jr-steps-note',
       ),
     );
