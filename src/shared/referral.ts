@@ -78,6 +78,8 @@ export interface SearchLogEntry {
   /** LinkedIn's monthly search limit was reached on this page. */
   limited?: boolean;
   at: number;
+  /** The LinkedIn tab kept open for the person to look at, when this search stopped on something LinkedIn showed. */
+  tab?: number;
 }
 export interface ReferralJob extends z.infer<typeof referralJobInput> {
   mode: 'referral' | 'connections';

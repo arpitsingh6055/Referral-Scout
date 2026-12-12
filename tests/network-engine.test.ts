@@ -20,6 +20,7 @@ vi.mock('../src/background/network-browser', () => ({
   networkTab: vi.fn().mockResolvedValue(9),
   readyNetworkTab: vi.fn(),
   showWorkTab: vi.fn(),
+  holdTab: vi.fn().mockResolvedValue(undefined),
   openWorkTab: vi.fn().mockResolvedValue(9),
   PARALLEL_PAGES: 4,
   // The pool is tested on its own (network-browser.test.ts); here pages are simply read one after another.
@@ -1684,7 +1685,8 @@ it('runs the search the person asked for first, instead of asking ChatGPT about 
   expect((await getNetwork()).referralJobs![0]!.searchLog).toHaveLength(1);
 });
 
-it("stops searching when LinkedIn's monthly search limit shows, keeps who was found, and waits for the reset", async () => {
+it("stops one company's search where LinkedIn shows a search-limit notice, keeps the tab for the person, and does not block other searches", async () => {
+  const { holdTab } = await import('../src/background/network-browser');
   const job = (n: number): ReferralJob => ({
     url: `https://www.linkedin.com/jobs/view/7${n}/`,
     title: 'Product intern',
@@ -1704,18 +1706,18 @@ it("stops searching when LinkedIn's monthly search limit shows, keeps who was fo
   vi.mocked(networkCommand).mockResolvedValueOnce({ people: [card('asha', 'Talent Acquisition at Company 1')], limited: true });
   await networkTick();
   let s = await getNetwork();
-  expect(s.searchLimitUntil).toBeGreaterThan(Date.now());
+  expect(vi.mocked(holdTab)).toHaveBeenCalledWith(9);
   expect(s.searchUsage).toMatchObject({ count: 1 });
   expect(s.referralJobs![0]).toMatchObject({ picking: true });
-  expect(s.referralJobs![0]!.finishedAt).toBeGreaterThan(0);
   expect(s.referralJobs![0]!.searchLog![0]).toMatchObject({ limited: true, added: 1 });
-  expect(s.status).toMatch(/monthly search limit was reached/);
-  // The next company is not searched until the limit resets.
+  expect(s.status).toMatch(/search-limit notice.*kept open/);
+  // Nothing is refused in advance: the next company is searched, and shows whatever LinkedIn shows.
   vi.mocked(networkTab).mockClear();
+  vi.mocked(networkCommand).mockResolvedValueOnce([]);
   await networkTick();
-  expect(urls().filter(u => u.pathname.startsWith('/search/results/people'))).toHaveLength(0);
+  expect(urls().filter(u => u.pathname.startsWith('/search/results/people'))).toHaveLength(1);
   s = await getNetwork();
-  expect(s.referralJobs![1]!.cursor).toBe(0);
+  expect(s.referralJobs![1]!.cursor).toBeGreaterThan(0);
 });
 
 it('"Find better referrers" never repeats a search already run for the job; it goes to the next pages', async () => {

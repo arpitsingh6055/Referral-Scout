@@ -770,10 +770,3 @@ it('queues exactly the people the person picked, without a second approval, and 
   expect(none.contacts[0]!.state).toBe('found');
   expect(none.referralJobs![0]!.picking).toBeUndefined();
 });
-
-it('"Find better referrers" says LinkedIn\'s search limit is reached instead of running searches that show three people', async () => {
-  await seed({ referralJobs: [job(1, { finishedAt: 9 })], searchLimitUntil: Date.now() + 86400000 });
-  const reply = await send({ action: 'findBetterReferrers', url: job(1).url });
-  expect(reply).toMatchObject({ ok: false });
-  expect(String((reply as { error?: string }).error)).toMatch(/monthly search limit is reached/);
-});

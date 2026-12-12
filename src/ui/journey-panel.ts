@@ -749,14 +749,6 @@ export function referralCard(
         'btn sm',
       ),
     );
-  if (p.needs === 'limited' && p.counts.found)
-    row.append(
-      button(
-        `Pick from the ${p.counts.found} found`,
-        net({ action: 'skipCompany', url: p.url }, `Pick who to contact at ${p.company}.`),
-        'btn sm primary',
-      ),
-    );
   if (p.needs === 'pick' && !opts.inJob)
     row.append(
       button(
@@ -817,7 +809,7 @@ export function referralCard(
     better.title = `Searches ${p.company} again for recruiters, HR and senior managers only. You then pick who to contact.`;
     row.append(better);
   }
-  if (p.finishedAt === undefined && p.phase !== 'decide' && p.phase !== 'limited')
+  if (p.finishedAt === undefined && p.phase !== 'decide')
     row.append(
       button(
         'Stop',
@@ -1060,7 +1052,7 @@ function searchSteps(job: ReferralJob, running: boolean, usage?: number): HTMLEl
       'summary',
       running
         ? `${job.focus === 'deciders' ? 'Recruiter and senior manager searches' : 'Searches'}: ${Math.min(job.cursor, labels.length)} of ${labels.length} done`
-        : `${ran} LinkedIn ${ran === 1 ? 'search' : 'searches'} run${unread ? `, ${unread} could not be read` : ''}${done.some(x => x.limited) ? ", then LinkedIn's monthly limit" : ''}`,
+        : `${ran} LinkedIn ${ran === 1 ? 'search' : 'searches'} run${unread ? `, ${unread} could not be read` : ''}${done.some(x => x.limited) ? ', then a LinkedIn notice' : ''}`,
       'jr-steps-title',
     ),
   );
@@ -1080,7 +1072,7 @@ function searchSteps(job: ReferralJob, running: boolean, usage?: number): HTMLEl
           : e?.reused
             ? `Already searched on ${new Date(e.reused).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, not repeated`
             : e?.limited
-              ? `LinkedIn's monthly limit: ${e.seen} shown, the rest hidden · ${e.added} new`
+              ? `LinkedIn showed a search-limit notice · ${e.seen} shown · ${e.added} new`
               : e
                 ? `${e.seen} shown · ${e.added} new${e.listed ? ` · ${e.listed} already listed` : ''}`
                 : skipped
@@ -1099,11 +1091,51 @@ function searchSteps(job: ReferralJob, running: boolean, usage?: number): HTMLEl
     ol.append(li);
   });
   wrap.append(ol);
+  // A search that stopped on something LinkedIn showed: the tab is kept as it was, one click away.
+  const last = [...done].sort((a, b) => b.at - a.at)[0];
+  if (last && (last.failed || last.limited)) {
+    const help = node('div', '', 'jr-steps-help');
+    help.append(
+      node(
+        'p',
+        last.limited
+          ? `LinkedIn's search page showed a notice about a search limit. See it for yourself in the tab, as LinkedIn left it.`
+          : `LinkedIn's page could not be read${last.failed ? ` (${last.failed.replace(/\.$/, '')})` : ''}. The tab is kept as it was, so you can see what LinkedIn showed.`,
+        'fine',
+      ),
+    );
+    const row = node('div', '', 'row wrap');
+    row.append(
+      button(
+        'Open the LinkedIn tab',
+        async () => {
+          rerender(
+            await request({ kind: 'network', action: 'showWorkTab', ...(last.tab !== undefined ? { tabId: last.tab } : {}) } as never),
+          );
+          flags.spoke = true;
+        },
+        'btn sm',
+      ),
+      button(
+        'Done looking',
+        async () => {
+          rerender(
+            await request({ kind: 'network', action: 'releaseWorkTab', ...(last.tab !== undefined ? { tabId: last.tab } : {}) } as never),
+          );
+          notify('success', 'The tab is free again for the next search.');
+          flags.spoke = true;
+        },
+        'btn sm ghost',
+      ),
+    );
+    help.append(row);
+    wrap.append(help);
+  }
   if (usage !== undefined)
     wrap.append(
       node(
         'p',
-        `LinkedIn people searches made this month: ${usage}. LinkedIn limits these for free accounts (it does not publish the number), so each search here is one a person would type, and none is repeated within 30 days.`,
+        `LinkedIn people searches made by Referral Scout this month: ${usage}. Each is one a person would type, and none is repeated for this job within 30 days.`,
         'fine',
       ),
     );

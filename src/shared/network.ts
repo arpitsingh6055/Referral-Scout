@@ -357,8 +357,6 @@ export interface NetworkState {
    * it does not publish; once reached, a search shows three people and hides the rest (seen 12 Dec 2026).
    */
   searchUsage?: { month: string; count: number };
-  /** LinkedIn said the monthly search limit is reached: no people search runs until this time (the 1st, LinkedIn's reset). */
-  searchLimitUntil?: number;
   nextDiscoveryAt: number;
   nextActionAt: number;
   actions: { at: number; kind: 'connect' | 'message' | 'check'; url: string; confirmed?: boolean; idempotencyKey?: string }[];
@@ -647,6 +645,8 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('followNow'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('skipCompany'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('findBetterReferrers'), url: z.string() }),
+  z.object({ kind: z.literal('network'), action: z.literal('showWorkTab'), tabId: z.number().int().optional() }),
+  z.object({ kind: z.literal('network'), action: z.literal('releaseWorkTab'), tabId: z.number().int().optional() }),
   z.object({ kind: z.literal('network'), action: z.literal('pickReferrers'), url: z.string(), picks: z.array(z.string()).max(200) }),
   z.object({ kind: z.literal('network'), action: z.literal('stopCompany'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('finishScans') }),
@@ -952,9 +952,3 @@ export function countSearch(s: NetworkState, at = Date.now()): void {
 }
 export const searchesThisMonth = (s: Pick<NetworkState, 'searchUsage'>, at = Date.now()): number =>
   s.searchUsage?.month === searchMonth(at) ? s.searchUsage.count : 0;
-/** Until LinkedIn's limit resets: the start of next month, UTC, a little after LinkedIn's own reset (midnight Pacific). */
-export function nextSearchReset(at = Date.now()): number {
-  const d = new Date(at);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1, 12);
-}
-export const searchLimited = (s: Pick<NetworkState, 'searchLimitUntil'>, at = Date.now()): boolean => (s.searchLimitUntil ?? 0) > at;

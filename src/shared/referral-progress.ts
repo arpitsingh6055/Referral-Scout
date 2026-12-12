@@ -7,7 +7,7 @@
  * same fields the engine itself moves forward (`network.ts`: referralScan, planCompanies, queueBest, processContact)
  * and never guesses: a phase is only named when the state that the engine checks for it is present.
  */
-import { pickable, searchLimited, type NetworkContact, type NetworkState } from './network';
+import { pickable, type NetworkContact, type NetworkState } from './network';
 import type { ReferralJob } from './referral';
 
 export type ReferralPhase =
@@ -19,7 +19,6 @@ export type ReferralPhase =
   | 'searching' // running the planned searches, one per turn
   | 'decide' // you already know people there: ask only them, or look wider
   | 'pick' // the search is done: you pick who to contact
-  | 'limited' // LinkedIn's monthly search limit: waits for the reset
   | 'reaching' // the search is done; the strongest are being invited or messaged
   | 'done'; // nothing left to send; replies are watched
 
@@ -54,7 +53,7 @@ export interface ReferralProgress {
     referred: number;
   };
   /** Something only the person can do. */
-  needs?: 'decide' | 'pick' | 'approve' | 'resume' | 'attention' | 'limited' | undefined;
+  needs?: 'decide' | 'pick' | 'approve' | 'resume' | 'attention' | undefined;
   /** People still open to be picked, and how many of them Referral Scout ticked. */
   pickable: number;
   recommended: number;
@@ -85,7 +84,7 @@ function counts(people: NetworkContact[]): ReferralProgress['counts'] {
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 export function referralProgress(
-  s: Pick<NetworkState, 'contacts' | 'referralJobs' | 'paused' | 'active' | 'jobSearch' | 'searchLimitUntil'>,
+  s: Pick<NetworkState, 'contacts' | 'referralJobs' | 'paused' | 'active' | 'jobSearch'>,
   job: ReferralJob,
 ): ReferralProgress {
   const people = s.contacts.filter(p => p.referralJob === job.url);
@@ -106,7 +105,6 @@ export function referralProgress(
   if (job.finishedAt === undefined) {
     if (job.waiting) phase = 'decide';
     else if (s.paused || !s.active) phase = 'paused';
-    else if (searchLimited(s)) phase = 'limited';
     else if (ahead > 0 || s.jobSearch?.status === 'finding') phase = 'queued';
     else if (!job.infoTried && !job.suggested?.length && (!job.companyUrl || job.mode === 'referral') && linkedinJob) phase = 'reading';
     else if (!job.companyId && !job.idTried) phase = 'company';
@@ -170,13 +168,6 @@ export function referralProgress(
         ? `${plural(c.found, 'person', 'people')} found so far. When the search ends you pick who to contact.`
         : 'People you know there first, then recruiters and senior managers, then alumni of your school and the team.';
       break;
-    case 'limited': {
-      const until = new Date(s.searchLimitUntil!).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-      headline = `Waiting for LinkedIn's search limit to reset on ${until}`;
-      detail = `LinkedIn limits how many people searches a free account makes each month, and this month's are used up: a search now shows three people and hides the rest. ${c.found ? `${plural(c.found, 'person', 'people')} found so far: pick from them now, or the search carries on after the reset.` : 'The search carries on after the reset.'}`;
-      needs = 'limited';
-      break;
-    }
     case 'pick': {
       const open = people.filter(pickable),
         rec = open.filter(p => p.recommended).length;
@@ -253,7 +244,7 @@ export function referralProgress(
  * Newest first.
  */
 export function activeReferrals(
-  s: Pick<NetworkState, 'contacts' | 'referralJobs' | 'paused' | 'active' | 'jobSearch' | 'searchLimitUntil'>,
+  s: Pick<NetworkState, 'contacts' | 'referralJobs' | 'paused' | 'active' | 'jobSearch'>,
   now = Date.now(),
 ): ReferralProgress[] {
   return (s.referralJobs ?? [])
@@ -273,7 +264,7 @@ export function searchOutcome(job: ReferralJob): string {
     who = job.focus === 'deciders' ? 'recruiters or senior managers' : 'people';
   const read = unread ? ` ${unread} of ${log.length} LinkedIn searches could not be read.` : '';
   if (log.some(e => e.limited))
-    return `${job.company}: LinkedIn's monthly search limit was reached, so it showed only a few people and hid the rest. ${added} new ${added === 1 ? 'person' : 'people'} found before that.${job.picking ? ' Pick who to contact from the people found.' : ''} Searching resumes when the limit resets on the 1st.`;
+    return `${job.company}: the LinkedIn search page showed a search-limit notice, so this search stopped there. ${added} new ${added === 1 ? 'person' : 'people'} found.${job.picking ? ' Pick who to contact.' : ''} The LinkedIn tab is kept open so you can see it.`;
   if (log.length && unread === log.length)
     return `${job.company}: none of the ${log.length} LinkedIn searches could be read, so nothing new was found. Open LinkedIn to check you are signed in, then try again.`;
   if (!added)

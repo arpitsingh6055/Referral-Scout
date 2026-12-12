@@ -263,3 +263,32 @@ describe('TabOrchestrator openManagedTab and focusManagedTab', () => {
     expect(windows.update).toHaveBeenCalledWith(1, { focused: true });
   });
 });
+
+it('keeps a tab the person is to look at: not tidied, not reused for the next page, and shown without reloading it', async () => {
+  const state = await import('../src/storage/state');
+  const holds = { 7: Date.now() };
+  vi.mocked(state.read).mockImplementation(async (key: string) =>
+    key === 'work-holds' ? holds : key === 'work-window' ? 3 : key === 'network-tab' ? 7 : undefined,
+  );
+  const { closeWorkWindow, showHeldTab, networkTab } = await import('../src/background/network-browser');
+  tabs.query.mockResolvedValue([
+    { id: 7, url: 'https://www.linkedin.com/search/results/people/?keywords=recruiter' },
+    { id: 9, url: 'https://www.linkedin.com/jobs/view/1/' },
+  ]);
+  await closeWorkWindow();
+  expect(tabs.remove).not.toHaveBeenCalled();
+  expect(tabs.update).not.toHaveBeenCalled();
+  // Shown as it is: focused, never navigated (a reload would run the search again).
+  windows.update.mockResolvedValue({});
+  expect(await showHeldTab(7)).toBe(true);
+  expect(await showHeldTab(99)).toBe(false); // a tab that was never kept is not brought up
+  expect(windows.update).toHaveBeenCalledWith(3, { focused: true, state: 'normal' });
+  expect(tabs.update).toHaveBeenCalledWith(7, { active: true });
+  // The next search opens another tab instead of navigating the kept one away.
+  tabs.update.mockClear();
+  tabs.create.mockResolvedValue({ id: 12 });
+  windows.get.mockResolvedValue({ id: 3 });
+  await networkTab('https://www.linkedin.com/search/results/people/?keywords=hr', new AbortController().signal).catch(() => undefined);
+  expect(tabs.update).not.toHaveBeenCalledWith(7, expect.objectContaining({ url: expect.any(String) }));
+  vi.mocked(state.read).mockReset();
+});

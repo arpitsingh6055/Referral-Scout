@@ -268,7 +268,59 @@ export function closeWorkTab(tabId: number): Promise<void> {
  * next task starts at once instead of opening a new window. A ChatGPT task still open in it is left alone.
  */
 const IDLE_CLOSE_MS = 30 * 60000;
+/**
+ * A LinkedIn tab kept as it is so the person can see what went wrong there (a notice, a limit, a page that could not
+ * be read). Nothing tidies it or reuses it until they say they are done, or for 30 minutes.
+ */
+const HOLD_MS = 30 * 60000;
+type Holds = Record<string, number>; // tab id → when it was kept
+async function liveHolds(): Promise<number[]> {
+  const holds = (await read<Holds>('work-holds')) ?? {};
+  const live: number[] = [];
+  for (const [id, at] of Object.entries(holds)) {
+    if (Date.now() - at > HOLD_MS) continue;
+    try {
+      await chrome.tabs.get(Number(id));
+      live.push(Number(id));
+    } catch {
+      /* the person closed it */
+    }
+  }
+  return live;
+}
+export async function holdTab(tabId: number): Promise<void> {
+  const holds = (await read<Holds>('work-holds')) ?? {};
+  await write('work-holds', { ...holds, [tabId]: Date.now() });
+}
+export async function isHeld(tabId: number): Promise<boolean> {
+  return (await liveHolds()).includes(tabId);
+}
+export async function releaseTab(tabId?: number): Promise<void> {
+  if (tabId === undefined) return write('work-holds', {});
+  const holds = { ...((await read<Holds>('work-holds')) ?? {}) };
+  delete holds[tabId];
+  await write('work-holds', holds);
+}
+/**
+ * Brings a kept LinkedIn tab to the front for the person to look at, as it is: no reload, which would run the search
+ * again and spend another of the month's searches.
+ */
+export async function showHeldTab(tabId?: number): Promise<boolean> {
+  const live = await liveHolds();
+  const id = tabId !== undefined && live.includes(tabId) ? tabId : tabId === undefined ? live.at(-1) : undefined;
+  if (id === undefined) return false;
+  try {
+    releaseBackgroundGuard(id); // the focus lock would otherwise send the person straight back
+    const tab = await chrome.tabs.get(id);
+    await chrome.windows.update(tab.windowId, { focused: true, state: 'normal' });
+    await chrome.tabs.update(id, { active: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function closeWorkWindow(): Promise<void> {
+  if ((await liveHolds()).length) return; // the person is to look at a tab there: leave the window as it is
   const windowId = await read<number>('work-window');
   if (windowId === undefined || windowId < 0) return;
   try {
@@ -500,6 +552,8 @@ export async function focusManagedTab(tabId?: number, fallbackUrl?: string): Pro
 export async function networkTab(url: string, signal: AbortSignal): Promise<number> {
   signal.throwIfAborted();
   let id = await read<number>('network-tab');
+  // A tab kept for the person to look at is never navigated away: the next page opens in another tab.
+  if (id !== undefined && id >= 0 && (await isHeld(id))) id = undefined;
   // Only reuse a tab that lives in the work window. A tab left in the person's own window (from an older version) is never taken over.
   if (id !== undefined) {
     try {

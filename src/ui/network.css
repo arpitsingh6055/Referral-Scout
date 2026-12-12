@@ -3637,3 +3637,14 @@ details.jr-people > summary {
 .jr-steps-list li.st-bad .jr-steps-note {
   color: var(--warn);
 }
+
+.jr-steps-help {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--warn-soft);
+}
+.jr-steps-help .fine {
+  margin: 0 0 6px;
+  color: var(--text);
+}
