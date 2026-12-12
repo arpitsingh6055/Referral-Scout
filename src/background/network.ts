@@ -1798,7 +1798,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
     /*
      * Found for a job, and it turns out you are already connected (search read the degree wrong, or they connected
      * since). Someone you already know at the company is the best person to ask, so ask them by message instead of
-     * dropping them. A direct message always waits for your approval below, so nothing goes out unseen.
+     * dropping them. It follows your outreach setting: in review mode it waits for your approval.
      */
     p.direct = true;
     p.state = 'connected';

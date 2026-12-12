@@ -261,6 +261,29 @@ const HR_SUPPORT =
   /\b(?:hr|human\s+resources?)\b[^|]{0,30}\b(?:operations|ops|analytics|payroll|hris|benefits|compensation|shared\s+services|systems|technology)\b|payroll|\bhris\b|data\s+analyst/i;
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// Someone with an offer who has not joined yet ("Dr Reddy's (PPO) | MBA (2025-27)", "Incoming Analyst at X") is
+// listed under the company by LinkedIn, but knows nobody there and cannot refer anyone (12 Dec 2026).
+const NOT_JOINED =
+  /\b(?:ppo|ppi|pre[-\s]?placement\s+(?:offer|interview)|incoming|upcoming|soon\s+to\s+join|joining\s+(?:soon|in|on)|will\s+be\s+joining|starting\s+(?:soon|in)|offer\s+(?:from|at))\b/i;
+const STUDY =
+  /\b(?:mba|pgdm|pgp|pgdba|epgp|b\.?\s?tech|m\.?\s?tech|b\.?e\b|bba|bcom|b\.?sc|m\.?sc|mca|bca|ph\.?d|llb|iim|iit|nit|bits|school of management|business school|university|college|institute|class of|batch of|candidate|pursuing)\b/i;
+// A job title that says they work somewhere now; with it, a degree in progress is an evening or executive course.
+const ROLE =
+  /\b(?:engineer|developer|analyst|manager|consultant|associate|officer|specialist|designer|scientist|architect|lead|head|director|vp|founder|recruiter|partner|accountant|advisor|strategist|executive\s+(?!mba))\b/i;
+/** Whether the headline says this person has an offer or is still studying, rather than working there now. */
+export function notJoinedYet(headline: string, now = new Date()): boolean {
+  if (NOT_JOINED.test(headline)) return true;
+  if (!STUDY.test(headline) || ROLE.test(headline.replace(STUDY, ' '))) return false;
+  // "MBA (2025-27)", "2025 - 2027", "Class of 2027": a course that ends after the summer it is in.
+  const year = now.getFullYear(),
+    done = now.getMonth() >= 5 ? year : year - 1;
+  for (const m of headline.matchAll(/\b(20\d\d)\s*[-–—/to]+\s*(20)?(\d\d)\b|\b(?:class|batch)\s+of\s+'?(20)?(\d\d)\b|'(\d\d)\b/gi)) {
+    const end = 2000 + Number(m[3] ?? m[5] ?? m[6]);
+    if (end > done) return true;
+  }
+  return false;
+}
+
 /**
  * Whether this person can help with a referral at this company, and how much.
  * `verified` means LinkedIn's Current company filter was used, so they are known to work there.
@@ -284,6 +307,7 @@ export function rankReferral(
     !/\b(?:recruit|talent|hr|campus|early careers?)\b/i.test(headline)
   )
     return null;
+  if (notJoinedYet(headline) && !/\b(?:recruit|talent|campus|early careers?)\b/i.test(headline)) return null;
   const fn = functionWords([job.title])[0];
   let kind: ReferralKind =
     classify({ headline }, { roles: [job.title] })?.category ??

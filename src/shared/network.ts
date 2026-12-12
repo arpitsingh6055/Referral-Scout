@@ -3,7 +3,7 @@ import { classify, suggestTarget } from './targeting';
 import { firstNameOf } from './outreach-voice';
 import { sliceByGraphemeAndUtf16 } from './outreach-validator';
 import { PLATFORM_LIMITS } from './race';
-import { humanizeCompanyName, type ReferralJob } from './referral';
+import { humanizeCompanyName, notJoinedYet, type ReferralJob } from './referral';
 import type { FoundJob, JobSearch, SearchPlan } from './jobsearch';
 import type { RunSummary } from './run-summary';
 import type { StrategyOrder } from './apply-status';
@@ -526,14 +526,26 @@ function nextToSend(
      * `messagedAt`. So the opening note counts as contact, and the follow-up waits the same two days the rest of
      * the product already recommends.
      */
-    const accepted = s.contacts.find(p => ready(p) && p.state === 'connected' && !p.messagedAt && !openingNoteTooRecent(p, now));
+    // Someone who accepted an invitation is followed up first: they were already chosen, and the moment matters.
+    const accepted = s.contacts.find(
+      p => ready(p) && p.state === 'connected' && p.requestedAt > 0 && !p.messagedAt && !openingNoteTooRecent(p, now),
+    );
     if (accepted) return accepted;
   }
   const pending = s.contacts.filter(p => p.state === 'pending').length;
-  if (!permit('connect') || (settings.maxPending !== null && pending >= settings.maxPending)) return undefined;
-  // Best candidates first: recruiters and 2nd-degree connections outrank everything else.
+  const invite = permit('connect') && (settings.maxPending === null || pending < settings.maxPending);
+  /*
+   * Then the strongest person, whether that means a message to someone you already know or an invitation to someone
+   * you do not. Messages to people you know used to go ahead of every invitation, so a classmate who merely listed
+   * the company was written to before the recruiter (12 Dec 2026). Scores put recruiters and the hiring team first.
+   */
   return s.contacts
-    .filter(p => ready(p) && p.state === 'shortlisted')
+    .filter(
+      p =>
+        ready(p) &&
+        ((p.state === 'shortlisted' && invite) ||
+          (p.state === 'connected' && !p.requestedAt && !p.messagedAt && permit('message') && !openingNoteTooRecent(p, now))),
+    )
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.addedAt - b.addedAt)[0];
 }
 /**
@@ -542,11 +554,11 @@ function nextToSend(
  */
 export function sendQueue(s: NetworkState, now = Date.now()): NetworkContact[] {
   const approved = s.contacts.filter(p => p.state === 'review' && p.approved);
-  const followUps = s.contacts.filter(p => p.state === 'connected' && !p.messagedAt && !openingNoteTooRecent(p, now));
-  const invites = s.contacts
-    .filter(p => p.state === 'shortlisted')
+  const followUps = s.contacts.filter(p => p.state === 'connected' && p.requestedAt > 0 && !p.messagedAt && !openingNoteTooRecent(p, now));
+  const rest = s.contacts
+    .filter(p => p.state === 'shortlisted' || (p.state === 'connected' && !p.requestedAt && !p.messagedAt && !openingNoteTooRecent(p, now)))
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || a.addedAt - b.addedAt);
-  return [...approved, ...followUps, ...invites];
+  return [...approved, ...followUps, ...rest];
 }
 /** How long an opening note stands as the last word before a follow-up is reasonable. */
 export const FOLLOW_UP_WAIT_MS = 2 * 24 * 60 * 60 * 1000;
@@ -843,6 +855,21 @@ const STUCK_BEFORE_TYPING =
   /Critical selector\/state did not become ready|message window for this person did not open|message composer did not open/i;
 export function releaseStuckMessages(contacts: NetworkContact[]): NetworkContact[] {
   return contacts.map(p => {
+    // Found for a referral before people with an offer or still studying were ruled out, and not contacted yet: they
+    // cannot refer anyone, so they are set aside rather than messaged.
+    if (
+      p.referralJob &&
+      !p.requestedAt &&
+      !p.messagedAt &&
+      ['found', 'shortlisted', 'connected', 'review'].includes(p.state) &&
+      !p.approved &&
+      notJoinedYet(p.headline)
+    )
+      return {
+        ...p,
+        state: 'skipped' as const,
+        reason: 'Has an offer there or is still studying, so cannot refer you yet. Not contacted.',
+      };
     // Messages to existing connections only: an invitation error can come after Connect was pressed.
     if (!p.direct || p.state !== 'attention' || p.messagedAt || !p.lastError || !STUCK_BEFORE_TYPING.test(p.lastError)) return p;
     const { lastError: _gone, ...rest } = p;
