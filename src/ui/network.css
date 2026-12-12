@@ -3209,3 +3209,18 @@ body.rs-apply-active .rs-campaign-host {
 .run details.inline > summary {
   color: rgba(255, 255, 255, 0.88);
 }
+
+/* The LinkedIn job open in this tab, above the application card. */
+.jr-this {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.jr-this .jr-why {
+  margin: 2px 0 4px;
+}
+.jr-this .jr-actions.compact {
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 4px 0 0;
+}

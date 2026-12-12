@@ -45,6 +45,7 @@ import {
   panelJourneys,
   setAsideRest,
   showJobs,
+  thisJobCard,
   upNext,
 } from './journey-panel';
 import { SELECTED_JOB_KEY, searchInbox } from '../shared/journey';
@@ -147,7 +148,10 @@ const updateTopPill = (pill: HTMLButtonElement, s: NetworkState): void => {
 
 const syncPanelHud = (): void => {
   const activeCardVisible = ui.tab === 'home' && !!document.querySelector('.apply-card:not([hidden])');
-  const activeApplySession = ui.tab === 'home' && !!document.querySelector('.apply-card:not([hidden]):not(.quiet)');
+  const activeApplySession =
+    ui.tab === 'home' &&
+    !!document.querySelector('.apply-card:not([hidden]):not(.quiet)') &&
+    cachedProgressTasks.apply_autofill?.status === 'running';
   document.body?.classList?.toggle('rs-apply-active', activeApplySession);
   const livePill = document.querySelector<HTMLButtonElement>('.top .pill');
   if (livePill && flags.last) updateTopPill(livePill, flags.last);
@@ -300,7 +304,10 @@ function render(s: NetworkState): void {
     const applyTask = cachedProgressTasks.apply_autofill;
     const applyLive = !!applyTask && (applyTask.status === 'running' || applyTask.status === 'waiting' || applyTask.status === 'error');
     const applyDetect = latestApplyDetect();
-    const hasActiveApplyCard = !!(applyDetect?.session && applyDetect.canFill) || applyLive;
+    // The rest of Home steps aside only while a fill is actually typing into the page. Before that, on any job page,
+    // everything stays: hiding it left the person with one card and no way to see their search or other jobs.
+    const hasActiveApplyCard = applyTask?.status === 'running';
+    void applyDetect;
     const pill = node('button', '', 'pill');
     pill.type = 'button';
     updateTopPill(pill, s);
@@ -707,7 +714,8 @@ function render(s: NetworkState): void {
     guideHost.replaceChildren();
     const guide = applyGuide(latestApplyDetect(), allJourneys);
     if (guide) guideHost.append(guide);
-    home.append(guideHost, applyHome(), hello);
+    const here = thisJobCard(latestApplyDetect(), allJourneys);
+    home.append(guideHost, ...(here ? [here] : []), applyHome(), hello);
     for (const part of [journeySummary(allJourneys), upNext(allJourneys)]) {
       if (!part) continue;
       part.classList.add('apply-defer');

@@ -62,7 +62,15 @@ export async function refreshCard(force = false): Promise<void> {
   try {
     const tabId = await activeTabId();
     const d = await applyRequest({ kind: 'apply', action: 'detect', ...(tabId !== undefined ? { tabId } : {}) });
+    // The "This job" card on Home is drawn from this reading: redraw Home when the tab shows another job (or none).
+    const jobChanged = (last?.pageJob?.url ?? '') !== (d.pageJob?.url ?? '');
     last = d;
+    if (
+      jobChanged &&
+      flags.last &&
+      !(typeof document !== 'undefined' && /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? ''))
+    )
+      rerender(flags.last);
     const sig = JSON.stringify(d);
     // Never redraw under the person's cursor while they type an answer.
     const typing = card.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName ?? '');

@@ -759,6 +759,8 @@ export interface Detect {
   linkedinPhoto: boolean;
   photoPermission: boolean;
   session: SessionView | null;
+  /** The LinkedIn job open in this tab, read from the page, so the panel can show where it stands. */
+  pageJob?: { url: string; title: string; company: string; location: string; companyUrl?: string } | null;
   /** The latest applications sent from the panel, newest first. */
   history: { title: string; company: string; url: string; at: number }[];
   /** Applications sent since midnight, for the gentle daily limit on assisted applying. */
@@ -819,6 +821,52 @@ async function externalFor(tabId: number | undefined, url: string): Promise<Dete
   if (!dest) return null;
   const u = new URL(dest);
   return { url: dest, host: u.host.replace(/^www\./, ''), origin: u.origin, permission: await allowed(u.origin) };
+}
+/** Title and company of a LinkedIn job page, read once per address. Nothing is clicked or typed. */
+const pageJobs = new Map<string, NonNullable<Detect['pageJob']>>();
+async function linkedinJobOf(tabId: number | undefined, url: string): Promise<Detect['pageJob']> {
+  const id =
+    /linkedin\.com\/jobs\/view\/(\d+)/.exec(url)?.[1] ??
+    (/linkedin\.com\/jobs\//.test(url) ? /[?&]currentJobId=(\d+)/.exec(url)?.[1] : undefined);
+  if (!id || tabId === undefined) return null;
+  const jobUrl = `https://www.linkedin.com/jobs/view/${id}/`;
+  const known = pageJobs.get(jobUrl);
+  if (known) return known;
+  const [r] = await chrome.scripting
+    .executeScript({
+      target: { tabId },
+      func: () => {
+        const clean = (t?: string | null): string => (t ?? '').replace(/\s+/g, ' ').trim();
+        // LinkedIn's tab title is "Title | Company | LinkedIn" on a job's own page.
+        const parts = document.title
+          .replace(/^\(\d+\)\s*/, '')
+          .split(' | ')
+          .map(clean);
+        const link = [...document.querySelectorAll<HTMLAnchorElement>('main a[href*="/company/"]')].find(a =>
+          /\/company\/[^/?#]+/.test(a.href),
+        );
+        const slug = link && /\/company\/([^/?#]+)/.exec(link.href)?.[1];
+        const top = clean(document.querySelector('main')?.textContent).slice(0, 2000);
+        return {
+          title: parts.length >= 3 ? parts[0]! : clean(document.querySelector('main h1')?.textContent),
+          company: parts.length >= 3 ? parts[1]! : clean(link?.textContent),
+          location: /\b([A-Z][\w ]+, [A-Z][\w ]+(?:, [A-Z][\w ]+)?)\s·/.exec(top)?.[1] ?? '',
+          companyUrl: slug ? `https://www.linkedin.com/company/${slug}/` : '',
+        };
+      },
+    })
+    .catch(() => []);
+  const m = r?.result as { title: string; company: string; location: string; companyUrl: string } | undefined;
+  if (!m?.title || !m.company) return null;
+  const job = {
+    url: jobUrl,
+    title: m.title,
+    company: m.company,
+    location: m.location,
+    ...(m.companyUrl ? { companyUrl: m.companyUrl } : {}),
+  };
+  pageJobs.set(jobUrl, job);
+  return job;
 }
 async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
   const tab =
@@ -883,6 +931,7 @@ async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
     linkedinPhoto: !!s.profile?.photo,
     photoPermission: await chrome.permissions.contains({ origins: [PHOTO_ORIGIN] }).catch(() => false),
     session: session ? sessionView(session) : null,
+    pageJob: (await linkedinJobOf(tab?.id, url).catch(() => null)) ?? null,
     history: history.slice(0, 15),
     today: history.filter(h => h.at >= since).length,
     external: session && session.stage !== 'error' ? null : await externalFor(tab?.id, url),

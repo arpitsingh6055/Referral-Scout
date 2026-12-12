@@ -456,3 +456,75 @@ export function applyGuide(d: Detect | null, list: JobJourney[]): HTMLElement | 
   box.append(ol);
   return box;
 }
+
+/* ---------- the LinkedIn job open in this tab ---------- */
+/**
+ * On a LinkedIn job page the panel used to show only the application card and hide everything else, so the person
+ * could not see where this job stood (new, saved, asking, referred), who they know there, or reach the rest of their
+ * jobs (12 Dec 2026). This card says where the job stands and offers every next step except Apply, which the
+ * application card right below it already owns.
+ */
+export function thisJobCard(d: Detect | null, list: JobJourney[]): HTMLElement | null {
+  const page = d?.pageJob;
+  if (!page) return null;
+  const j = list.find(x => x.key === jobKey(page.url));
+  const box = node('section', '', 'card jr-this');
+  box.setAttribute('aria-label', 'This job');
+  const head = node('div', '', 'jr-head');
+  head.append(node('b', j?.title || page.title, 'jr-title'));
+  const fit = j ? fitBadge(j) : null;
+  if (fit) head.append(fit);
+  const meta = node('div', '', 'jr-meta');
+  meta.append(
+    j ? stageChip(j) : node('span', 'Not in your jobs yet', 'jr-chip neutral'),
+    node('span', [j?.company || page.company, j?.location || page.location].filter(Boolean).join(' · ')),
+  );
+  box.append(node('p', 'This job', 'jr-eyebrow'), head, meta);
+  const row = node('div', '', 'jr-actions compact');
+  if (!j) {
+    box.append(node('p', 'Apply below, or ask someone there for a referral first. Saving keeps it under Jobs.', 'jr-why'));
+    const job = { url: page.url, title: page.title, company: page.company, location: page.location };
+    row.append(
+      button(
+        'Ask for a referral',
+        () =>
+          journeyAct(
+            { kind: 'journey', action: 'askReferral', ...job },
+            `Looking for people at ${page.company} who can refer you. Every message waits for your approval.`,
+          ),
+        'btn sm',
+      ),
+      button(
+        'Save for later',
+        () => journeyAct({ kind: 'journey', action: 'save', ...job }, 'Saved. Find it under Jobs → To decide.'),
+        'btn sm ghost',
+      ),
+    );
+    box.append(row);
+    return box;
+  }
+  box.append(node('p', j.referral.asked ? referralLine(j.referral) : j.next.why, 'jr-why'));
+  if (j.next.kind === 'approve') row.append(button(j.next.label, () => showApprovals(j), 'btn sm primary'));
+  if (j.referral.asked && j.referral.people)
+    row.append(
+      button(
+        `See the ${j.referral.people} ${j.referral.people === 1 ? 'person' : 'people'}`,
+        async () => {
+          ui.filter = 'all';
+          ui.filterChosen = true;
+          ui.search = j.company;
+          go('people');
+        },
+        'btn sm',
+      ),
+    );
+  if (!j.referral.asked && j.stage !== 'applied') row.append(button('Ask for a referral', () => askReferral(j), 'btn sm'));
+  if (!j.saved && j.stage === 'new') row.append(button('Save for later', () => toggleSave(j), 'btn sm ghost'));
+  if (j.stage === 'new' && j.fromSearch) row.append(button('Not for me', () => setAside(j), 'btn sm ghost'));
+  const more = node('button', 'Full details →', 'linkish');
+  more.type = 'button';
+  more.addEventListener('click', () => openJob(j.key));
+  row.append(more);
+  box.append(row);
+  return box;
+}
