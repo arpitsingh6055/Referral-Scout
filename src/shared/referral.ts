@@ -84,6 +84,13 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   known?: number;
   decision?: 'known' | 'widen';
   waiting?: boolean;
+  /**
+   * The search is done and the person picks who to contact from everyone found, with Referral Scout's choice ticked.
+   * Nothing is sent for this job until they press Contact (12 Dec 2026: people were contacted without being shown).
+   */
+  picking?: boolean;
+  /** When the current search started, so people found by it can be told apart from those found before. */
+  searchStartedAt?: number;
   /** Who to approach at this company, decided by ChatGPT from what it knows of the company. `strategyTried` stops a second prompt. */
   strategy?: CompanyStrategy;
   strategyTried?: boolean;

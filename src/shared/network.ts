@@ -155,6 +155,8 @@ export interface NetworkContact extends NetworkProfile {
   referralJob?: string;
   /** Queued by the person's own "Ask for referrals" click: that click is the approval, so no second one is asked for. */
   auto?: boolean;
+  /** Ticked in advance in the pick list when the search ends: who Referral Scout would contact. */
+  recommended?: boolean;
   lastError?: string;
   score?: number;
   category?: string;
@@ -638,6 +640,7 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('followNow'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('skipCompany'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('findBetterReferrers'), url: z.string() }),
+  z.object({ kind: z.literal('network'), action: z.literal('pickReferrers'), url: z.string(), picks: z.array(z.string()).max(200) }),
   z.object({ kind: z.literal('network'), action: z.literal('stopCompany'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('finishScans') }),
   z.object({ kind: z.literal('network'), action: z.literal('finishJobSearch') }),
@@ -903,4 +906,32 @@ const sameText = (a: string, b: string): boolean =>
 /** True when the conversation shows you writing something other than the note that went with the invitation. */
 export function wroteYourself(messages: { mine: boolean; text: string }[], invitationNote = ''): boolean {
   return messages.some(m => m.mine && !(invitationNote && sameText(m.text, invitationNote)));
+}
+
+/** How many people already known at one company are recommended for a message. */
+export const KNOWN_AUTO = 5;
+/** Whether someone found for a referral is still open to be picked: nothing sent to them, nothing waiting to go. */
+export const pickable = (p: NetworkContact): boolean =>
+  !p.requestedAt && !p.messagedAt && ['found', 'shortlisted', 'connected'].includes(p.state) && !p.approved;
+/**
+ * Who Referral Scout would contact for one job: the strongest people already known get a message (up to five), the
+ * strongest others an invitation, up to the job's own number. Recruiters and the hiring team rank first (see
+ * rankReferral's bands). Returns the addresses, best first.
+ */
+export function recommendedPicks(contacts: NetworkContact[], job: ReferralJob): string[] {
+  const mine = contacts.filter(p => p.referralJob === job.url);
+  const open = mine.filter(pickable).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
+  const sent = (direct: boolean): number =>
+    mine.filter(
+      p =>
+        !!p.direct === direct &&
+        (p.requestedAt || p.messagedAt || ['review', 'requesting', 'messaging', 'pending', 'messaged'].includes(p.state)),
+    ).length;
+  let messages = sent(true),
+    invites = sent(false);
+  const per = job.perCompany ?? 3;
+  const out: string[] = [];
+  for (const p of job.focus === 'deciders' ? open.filter(p => (p.score ?? 0) >= 3000) : open)
+    if (p.direct ? messages++ < KNOWN_AUTO : job.decision !== 'known' && invites++ < per) out.push(p.url);
+  return out;
 }

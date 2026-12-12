@@ -246,7 +246,7 @@ it('lets the person leave any stage: stop a job search with what was found, stop
   const stopped = await ok({ action: 'finishScans' });
   expect(stopped.referralJobs!.every(j => j.finishedAt! > 0 && !j.waiting)).toBe(true);
   expect(stopped).toMatchObject({ active: true, scope: 'referrals' });
-  expect(stopped.status).toBe('Stopped searching at 2 companies. Reaching out to the people already found.');
+  expect(stopped.status).toBe('Stopped searching at 2 companies. Pick who to contact from the people found.');
 
   await seed({ referralJobs: [job(1), job(2)] });
   const one = await ok({ action: 'skipCompany', url: job(1).url });
@@ -737,4 +737,36 @@ it('"Find better referrers" searches again for recruiters and senior managers on
   expect(((await send({ action: 'findBetterReferrers', url: job(1).url })) as Reply).error).toBe(
     'Already looking for recruiters and senior managers there.',
   );
+});
+
+it('queues exactly the people the person picked, without a second approval, and leaves the rest listed', async () => {
+  await seed({
+    active: false,
+    referralJobs: [job(1, { finishedAt: 9, picking: true })],
+    contacts: [
+      person('rec', { referralJob: job(1).url, state: 'found', recommended: true, score: 6000 }),
+      person('friend', { referralJob: job(1).url, state: 'found', direct: true, recommended: true, score: 1060 }),
+      person('peer', { referralJob: job(1).url, state: 'found', score: 2000 }),
+      person('asked', { referralJob: job(1).url, state: 'pending', requestedAt: 5 }),
+    ],
+  });
+  const s = await ok({ action: 'pickReferrers', url: job(1).url, picks: [person('rec').url, person('peer').url] });
+  const by = Object.fromEntries(s.contacts.map(p => [p.name, [p.state, !!p.auto, !!p.recommended]]));
+  expect(by).toEqual({
+    rec: ['shortlisted', true, false],
+    peer: ['shortlisted', true, false],
+    friend: ['found', false, false], // not picked: listed, never contacted
+    asked: ['pending', false, false],
+  });
+  expect(s.referralJobs![0]!.picking).toBeUndefined();
+  expect(s).toMatchObject({ active: true, scope: 'referrals' });
+  expect(s.status).toBe('Company 1: contacting 2 people you picked, one at a time within your daily limits.');
+  // An empty pick contacts nobody and closes the list.
+  await seed({
+    referralJobs: [job(2, { finishedAt: 9, picking: true })],
+    contacts: [person('x', { referralJob: job(2).url, state: 'found' })],
+  });
+  const none = await ok({ action: 'pickReferrers', url: job(2).url, picks: [] });
+  expect(none.contacts[0]!.state).toBe('found');
+  expect(none.referralJobs![0]!.picking).toBeUndefined();
 });

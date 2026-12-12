@@ -7,7 +7,7 @@
  * same fields the engine itself moves forward (`network.ts`: referralScan, planCompanies, queueBest, processContact)
  * and never guesses: a phase is only named when the state that the engine checks for it is present.
  */
-import type { NetworkContact, NetworkState } from './network';
+import { pickable, type NetworkContact, type NetworkState } from './network';
 import type { ReferralJob } from './referral';
 
 export type ReferralPhase =
@@ -18,6 +18,7 @@ export type ReferralPhase =
   | 'planning' // asking ChatGPT who is worth asking at this company
   | 'searching' // running the planned searches, one per turn
   | 'decide' // you already know people there: ask only them, or look wider
+  | 'pick' // the search is done: you pick who to contact
   | 'reaching' // the search is done; the strongest are being invited or messaged
   | 'done'; // nothing left to send; replies are watched
 
@@ -52,7 +53,10 @@ export interface ReferralProgress {
     referred: number;
   };
   /** Something only the person can do. */
-  needs?: 'decide' | 'approve' | 'resume' | 'attention' | undefined;
+  needs?: 'decide' | 'pick' | 'approve' | 'resume' | 'attention' | undefined;
+  /** People still open to be picked, and how many of them Referral Scout ticked. */
+  pickable: number;
+  recommended: number;
   /** True while a "Find better referrers" search can be started: none is running. */
   canFindBetter: boolean;
   /** Companies searched before this one. */
@@ -106,14 +110,15 @@ export function referralProgress(
     else if (!job.companyId && !job.idTried) phase = 'company';
     else if (job.mode === 'referral' && !job.strategy && !job.strategyTried) phase = 'planning';
     else phase = 'searching';
-  } else phase = c.lined || c.toApprove || people.some(p => p.state === 'requesting' || p.state === 'messaging') ? 'reaching' : 'done';
+  } else if (job.picking) phase = 'pick';
+  else phase = c.lined || c.toApprove || people.some(p => p.state === 'requesting' || p.state === 'messaging') ? 'reaching' : 'done';
 
   const searchDone = job.finishedAt !== undefined;
   const reached = c.invited + c.messaged > 0;
   const steps: StepState[] = [
     searchDone ? 'done' : 'now',
-    searchDone ? 'done' : 'todo',
-    !searchDone ? 'todo' : reached && !c.lined && !c.toApprove ? 'done' : 'now',
+    !searchDone ? 'todo' : phase === 'pick' ? 'now' : 'done',
+    !searchDone || phase === 'pick' ? 'todo' : reached && !c.lined && !c.toApprove ? 'done' : 'now',
     c.accepted || c.messaged ? 'done' : c.invited ? 'now' : 'todo',
     c.replied ? 'done' : c.messaged ? 'now' : 'todo',
   ];
@@ -159,9 +164,17 @@ export function referralProgress(
       }
       headline = search ? `Searching LinkedIn: step ${Math.min(search.done + 1, search.total)} of ${search.total}` : 'Searching LinkedIn';
       detail = c.found
-        ? `${plural(c.found, 'person', 'people')} found so far. The strongest few are contacted when the search ends.`
+        ? `${plural(c.found, 'person', 'people')} found so far. When the search ends you pick who to contact.`
         : 'People you know there first, then recruiters and senior managers, then alumni of your school and the team.';
       break;
+    case 'pick': {
+      const open = people.filter(pickable),
+        rec = open.filter(p => p.recommended).length;
+      headline = `Pick who to contact at ${at}`;
+      detail = `${plural(open.length, 'person', 'people')} found. ${rec ? `${rec} ticked for you, recruiters and the hiring team first. ` : ''}Nothing is sent until you press Contact.`;
+      needs = 'pick';
+      break;
+    }
     case 'decide':
       headline = `You already know ${plural(job.known ?? c.found, 'person', 'people')} at ${at}`;
       detail = 'Ask only them, or also look for recruiters and the hiring team.';
@@ -216,6 +229,8 @@ export function referralProgress(
     counts: c,
     needs,
     ahead,
+    pickable: people.filter(pickable).length,
+    recommended: people.filter(p => pickable(p) && p.recommended).length,
     canFindBetter: !(job.focus === 'deciders' && job.finishedAt === undefined) && !job.waiting,
     error: job.error,
     finishedAt: job.finishedAt,

@@ -116,10 +116,10 @@ it('a "Find better referrers" plan looks only for recruiters and senior people, 
     focus: 'deciders',
     perCompany: 4,
   });
-  expect(Object.fromEntries(s.contacts.map(p => [p.name, p.state]))).toEqual({
-    asked: 'pending',
-    rec: 'shortlisted',
-    director: 'shortlisted',
-    peer: 'found',
+  expect(Object.fromEntries(s.contacts.map(p => [p.name, [p.state, !!p.recommended]]))).toEqual({
+    asked: ['pending', false],
+    rec: ['found', true],
+    director: ['found', true],
+    peer: ['found', false],
   });
 });

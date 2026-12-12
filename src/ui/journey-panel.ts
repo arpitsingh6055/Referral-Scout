@@ -25,7 +25,7 @@ import {
   type GroupId,
   type JobJourney,
 } from '../shared/journey';
-import type { NetworkState } from '../shared/network';
+import { pickable, type NetworkContact, type NetworkState } from '../shared/network';
 import type { Detect } from '../background/apply';
 import type { JourneyRequest, JourneyView } from '../background/journey-actions';
 
@@ -458,12 +458,22 @@ export function jobScreen(s: NetworkState): HTMLElement {
   const refJob = (s.referralJobs ?? []).find(r => jobKey(r.url) === j.key && r.mode === 'referral');
   if (refJob) {
     const live = node('section', '', 'jr-block');
-    live.append(node('h2', 'Finding referrers', 'jr-block-title'), referralCard(referralProgress(s, refJob), { inJob: true }));
+    live.append(
+      node('h2', 'Finding referrers', 'jr-block-title'),
+      referralCard(referralProgress(s, refJob), {
+        inJob: true,
+        people: s.contacts.filter(p => p.referralJob === refJob.url),
+        startedAt: refJob.searchStartedAt,
+        dailyInvites: s.settings?.dailyInvites ?? null,
+      }),
+    );
     box.append(live);
   }
   // People at the company, for this job: the referral half of the journey, with their own approve/outcome controls.
-  const people = node('section', '', 'jr-block');
-  people.append(node('h2', `People at ${j.company}`, 'jr-block-title'));
+  // While the person picks, the pick list above is the list; the full cards come back once they have chosen.
+  const people = node('details', '', 'jr-block jr-people');
+  (people as HTMLDetailsElement).open = !refJob?.picking;
+  people.append(node('summary', `All people at ${j.company} (${j.people.filter(x => x.state !== 'skipped').length})`, 'jr-block-title'));
   if (!j.people.length)
     people.append(
       node(
@@ -655,7 +665,10 @@ export function thisJobCard(d: Detect | null, list: JobJourney[]): HTMLElement |
  * One referral search, live: what is happening now, how far it is, who was found and contacted, and the one thing
  * only the person can do (choose, approve, resume). Drawn from `referralProgress`, which reads the engine's own state.
  */
-export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}): HTMLElement {
+export function referralCard(
+  p: ReferralProgress,
+  opts: { inJob?: boolean; people?: NetworkContact[]; startedAt?: number | undefined; dailyInvites?: number | null } = {},
+): HTMLElement {
   const box = node('article', '', `jr-ref ${p.phase}${p.needs ? ' needs' : ''}`);
   box.dataset.job = jobKey(p.url);
   if (!opts.inJob) {
@@ -695,6 +708,16 @@ export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}
     c.replied ? `${c.replied} replied` : '',
   ].filter(Boolean);
   if (tally.length) box.append(node('p', tally.join(' · '), 'jr-ref-tally'));
+  const people = opts.people ?? [];
+  // While the search runs: who it has found so far, newest first, so it is never a black box.
+  if (p.finishedAt === undefined && people.length) box.append(foundSoFar(people, opts.startedAt, opts.inJob ? 8 : 3));
+  // The search is done: the person picks who to contact (on the job's own screen; Home leads there).
+  if (p.needs === 'pick' && opts.inJob) box.append(pickList(p, people, opts.dailyInvites));
+  // After picking: each person being contacted and where they are.
+  if (opts.inJob && p.needs !== 'pick') {
+    const moving = contactStatus(people);
+    if (moving) box.append(moving);
+  }
   const row = node('div', '', 'jr-actions compact');
   const net = (req: Record<string, unknown>, done: string) => async (): Promise<void> => {
     rerender(await request({ kind: 'network', ...req } as never));
@@ -712,6 +735,17 @@ export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}
         'Also look wider',
         net({ action: 'referralDecision', url: p.url, widen: true }, 'Also looking for recruiters and the hiring team.'),
         'btn sm',
+      ),
+    );
+  if (p.needs === 'pick' && !opts.inJob)
+    row.append(
+      button(
+        `Pick who to contact (${p.pickable})`,
+        async () => {
+          openJob(jobKey(p.url));
+          flags.spoke = true;
+        },
+        'btn sm primary',
       ),
     );
   if (p.needs === 'approve')
@@ -742,7 +776,7 @@ export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}
         'btn sm',
       ),
     );
-  if (c.found && !opts.inJob) {
+  if (c.found && !opts.inJob && p.needs !== 'pick') {
     const see = node('button', `See the ${c.found === 1 ? 'person' : `${c.found} people`} →`, 'linkish');
     see.type = 'button';
     see.addEventListener('click', () => openJob(jobKey(p.url)));
@@ -756,7 +790,7 @@ export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}
       p.finishedAt !== undefined && !p.needs ? 'btn sm' : 'btn sm ghost',
       'Starting…',
     );
-    better.title = `Searches ${p.company} again for recruiters, HR and senior managers only, and invites up to 3 of the strongest new ones.`;
+    better.title = `Searches ${p.company} again for recruiters, HR and senior managers only. You then pick who to contact.`;
     row.append(better);
   }
   if (p.finishedAt === undefined && p.phase !== 'decide')
@@ -781,16 +815,200 @@ export function referralTracker(s: NetworkState): HTMLElement | null {
     node('h2', `Finding referrers${running ? ` · ${running} running` : ''}`, 'section-title'),
     node(
       'p',
-      'After you apply or ask, Referral Scout looks for people at the company, then invites the strongest few at your safe daily pace.',
+      'After you apply or ask, Referral Scout looks for people at the company. You then pick who to contact, with the strongest ticked for you.',
       'jr-section-sub',
     ),
   );
-  for (const p of list.slice(0, 4)) box.append(referralCard(p));
+  for (const p of list.slice(0, 4)) {
+    const job = (s.referralJobs ?? []).find(j => j.url === p.url);
+    box.append(referralCard(p, { people: s.contacts.filter(c => c.referralJob === p.url), startedAt: job?.searchStartedAt }));
+  }
   if (list.length > 4) {
     const more = node('button', `See all ${list.length} in Jobs`, 'linkish');
     more.type = 'button';
     more.addEventListener('click', () => showJobs('all'));
     box.append(more);
   }
+  return box;
+}
+
+/* ---------- the people a referral search found: live, to pick from, and being contacted ---------- */
+const KIND: Record<string, string> = {
+  recruiter: 'Recruiter',
+  leader: 'Hiring team',
+  founder: 'Founder',
+  senior: 'Senior',
+  peer: 'Same team',
+  employee: 'Works there',
+};
+function personLine(p: NetworkContact, isNew: boolean): HTMLElement {
+  const who = node('div', '', 'jr-pp-who');
+  const name = link(p.name, p.url, 'jr-pp-name');
+  name.title = 'Open their LinkedIn profile in a new tab';
+  who.append(name);
+  const chips = node('span', '', 'jr-pp-chips');
+  if (p.category && KIND[p.category])
+    chips.append(
+      node(
+        'span',
+        KIND[p.category]!,
+        `jr-pp-chip k-${['recruiter', 'leader', 'founder', 'senior'].includes(p.category) ? 'decides' : 'other'}`,
+      ),
+    );
+  if (p.direct) chips.append(node('span', 'You know them', 'jr-pp-chip known'));
+  if (/from your school/.test(p.reason)) chips.append(node('span', 'Alum', 'jr-pp-chip known'));
+  if (isNew) chips.append(node('span', 'New', 'jr-pp-chip new'));
+  who.append(chips);
+  if (p.headline) who.append(node('span', p.headline, 'jr-pp-headline'));
+  return who;
+}
+const byScore = (a: NetworkContact, b: NetworkContact): number => (b.score ?? 0) - (a.score ?? 0);
+
+/** Who the running search has found so far: the strongest first, with the newest marked. */
+function foundSoFar(people: NetworkContact[], startedAt: number | undefined, max: number): HTMLElement {
+  const box = node('div', '', 'jr-pp');
+  const fresh = people.filter(p => p.state !== 'skipped' && (!startedAt || p.addedAt >= startedAt)).sort(byScore);
+  box.append(node('p', fresh.length ? `Found so far (${fresh.length})` : 'Nobody new found yet', 'jr-pp-title'));
+  const ul = node('ul', '', 'jr-pp-list');
+  for (const p of fresh.slice(0, max)) {
+    const li = node('li');
+    li.append(personLine(p, false));
+    ul.append(li);
+  }
+  if (fresh.length) box.append(ul);
+  if (fresh.length > max) box.append(node('p', `and ${fresh.length - max} more. You pick who to contact when the search ends.`, 'fine'));
+  else if (fresh.length) box.append(node('p', 'You pick who to contact when the search ends.', 'fine'));
+  return box;
+}
+
+/**
+ * Everyone the search found, grouped by who can move an application, with Referral Scout's choice ticked. Nothing is
+ * sent until Contact is pressed; then the picked people go out one at a time within the daily limits, with no second
+ * approval each.
+ */
+function pickList(p: ReferralProgress, people: NetworkContact[], dailyInvites: number | null | undefined): HTMLElement {
+  const form = node('form', '', 'jr-pick');
+  const open = people.filter(pickable).sort(byScore);
+  const groups: [string, (x: NetworkContact) => boolean][] = [
+    ['Recruiters and HR', x => x.category === 'recruiter'],
+    ['Hiring team and senior people', x => ['leader', 'senior', 'founder'].includes(x.category ?? '')],
+    ['People you know there', x => !!x.direct],
+    ['Others who work there', () => true],
+  ];
+  const placed = new Set<NetworkContact>();
+  const boxes: { el: HTMLInputElement; who: NetworkContact }[] = [];
+  for (const [title, test] of groups) {
+    const members = open.filter(x => !placed.has(x) && test(x));
+    if (!members.length) continue;
+    members.forEach(x => placed.add(x));
+    const set = node('fieldset', '', 'jr-pick-group');
+    set.append(node('legend', `${title} (${members.length})`));
+    for (const who of members) {
+      const row = node('label', '', 'jr-pick-row');
+      const box = node('input') as HTMLInputElement;
+      box.type = 'checkbox';
+      box.checked = !!who.recommended;
+      box.value = who.url;
+      boxes.push({ el: box, who });
+      row.append(box, personLine(who, false), node('span', who.direct ? 'Message' : 'Invite', 'jr-pick-how'));
+      set.append(row);
+    }
+    form.append(set);
+  }
+  const foot = node('div', '', 'jr-pick-foot');
+  const summary = node('p', '', 'jr-pick-summary');
+  const go = node('button', '', 'btn primary') as HTMLButtonElement;
+  go.type = 'submit';
+  const sync = (): void => {
+    const on = boxes.filter(b => b.el.checked);
+    const invites = on.filter(b => !b.who.direct).length,
+      messages = on.length - invites;
+    go.textContent = on.length ? `Contact ${on.length} ${on.length === 1 ? 'person' : 'people'}` : 'Pick at least one';
+    go.disabled = !on.length;
+    summary.textContent = on.length
+      ? [
+          invites ? `${invites} ${invites === 1 ? 'invitation' : 'invitations'}` : '',
+          messages ? `${messages} ${messages === 1 ? 'message' : 'messages'} to people you know` : '',
+        ]
+          .filter(Boolean)
+          .join(' and ') +
+        `. Sent one at a time${dailyInvites ? `, at most ${dailyInvites} invitations a day` : ''}, with no second approval.`
+      : 'Tick the people you want to contact.';
+  };
+  form.addEventListener('change', sync);
+  const tools = node('div', '', 'jr-pick-tools');
+  const quick = (label: string, pick: (x: NetworkContact) => boolean): HTMLButtonElement => {
+    const b = node('button', label, 'linkish') as HTMLButtonElement;
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      for (const x of boxes) x.el.checked = pick(x.who);
+      sync();
+    });
+    return b;
+  };
+  tools.append(
+    quick('Suggested', x => !!x.recommended),
+    quick('All recruiters and senior', x => ['recruiter', 'leader', 'senior', 'founder'].includes(x.category ?? '')),
+    quick('None', () => false),
+  );
+  const skip = button(
+    'Contact nobody',
+    async () => {
+      rerender(await request({ kind: 'network', action: 'pickReferrers', url: p.url, picks: [] } as never));
+      notify('success', 'Nobody is contacted. They stay listed here.');
+    },
+    'btn sm ghost',
+  );
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    const picks = boxes.filter(b => b.el.checked).map(b => b.who.url);
+    if (!picks.length || flags.busy) return;
+    go.disabled = true;
+    go.textContent = 'Starting…';
+    void request({ kind: 'network', action: 'pickReferrers', url: p.url, picks } as never)
+      .then(state => {
+        rerender(state);
+        notify('success', `Contacting ${picks.length} ${picks.length === 1 ? 'person' : 'people'} at ${p.company}.`);
+        flags.spoke = true;
+      })
+      .catch((error: unknown) => {
+        notify('error', error instanceof Error ? error.message : String(error));
+        sync();
+      });
+  });
+  const actions = node('div', '', 'row wrap');
+  actions.append(go, skip);
+  foot.append(tools, summary, actions);
+  form.append(foot);
+  sync();
+  return form;
+}
+
+/** The people picked or already contacted for this job, each with where they are now. */
+function contactStatus(people: NetworkContact[]): HTMLElement | null {
+  const status = (x: NetworkContact): [string, string] | null => {
+    if (x.outcome === 'referred') return ['Will refer you', 'ok'];
+    if (x.outcome === 'declined') return ['Said no', 'muted'];
+    if (x.outcome === 'replied' || (x.thread ?? []).some(m => !m.mine)) return ['Replied', 'ok'];
+    if (x.state === 'review') return [x.approved ? 'Approved, sending' : 'Waiting for your approval', 'warn'];
+    if (x.state === 'attention') return ['Needs you', 'warn'];
+    if (x.state === 'messaged') return ['Message sent', 'ok'];
+    if (x.state === 'pending') return ['Invitation sent', 'info'];
+    if (x.state === 'connected' && x.requestedAt) return ['Accepted, message next', 'info'];
+    if (x.state === 'requesting' || x.state === 'messaging') return ['Sending now', 'info'];
+    if ((x.state === 'shortlisted' || x.state === 'connected') && x.auto) return ['Queued', 'muted'];
+    return null;
+  };
+  const rows = people.map(x => ({ x, st: status(x) })).filter(r => r.st);
+  if (!rows.length) return null;
+  const box = node('div', '', 'jr-pp');
+  box.append(node('p', `Contacting (${rows.length})`, 'jr-pp-title'));
+  const ul = node('ul', '', 'jr-pp-list');
+  for (const { x, st } of rows.sort((a, b) => byScore(a.x, b.x))) {
+    const li = node('li', '', 'jr-pp-status');
+    li.append(personLine(x, false), node('span', st![0], `jr-pp-state ${st![1]}`));
+    ul.append(li);
+  }
+  box.append(ul);
   return box;
 }

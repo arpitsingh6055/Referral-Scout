@@ -41,7 +41,7 @@ import { trustedExtension, trustedSite } from '../validators/security';
 import { referralMessage, referralAsk, referralNote, humanizeJobTitle, humanizeCompanyName } from '../shared/referral';
 import { companyMatches, companyOf } from '../shared/targeting';
 import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } from '../shared/reply-copilot';
-import { fitNote } from '../shared/network';
+import { fitNote, pickable } from '../shared/network';
 import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
 import { ensureDefaultCampaignFromNetwork, importContacts, syncFromNetwork } from './bridge';
 import type { FeedUserContext } from '../parsers/hiring-post';
@@ -1474,7 +1474,7 @@ export function registerNetworkMessages(): void {
             delete job.waiting;
             if (!req.widen) {
               job.finishedAt = Date.now();
-              queueBest(s, job);
+              queueBest(s, job, true);
             }
             referralsOn(s);
             s.status = req.widen
@@ -1570,7 +1570,7 @@ export function registerNetworkMessages(): void {
               if (j.mode === 'referral') queueBest(s, j);
             }
             referralsOn(s);
-            s.status = `Stopped searching at ${open.length} ${open.length === 1 ? 'company' : 'companies'}. Reaching out to the people already found.`;
+            s.status = `Stopped searching at ${open.length} ${open.length === 1 ? 'company' : 'companies'}. Pick who to contact from the people found.`;
             return s;
           });
         // One company: stop searching it and go with who was found.
@@ -1585,6 +1585,10 @@ export function registerNetworkMessages(): void {
             const invited = s.contacts.filter(
               p => p.referralJob === j.url && !p.direct && (p.requestedAt || ['review', 'requesting', 'pending'].includes(p.state)),
             ).length;
+            // The person is waiting on this one: it goes to the front, ahead of companies still in the queue.
+            s.referralJobs = [j, ...(s.referralJobs ?? []).filter(x => x !== j)];
+            j.searchStartedAt = Date.now();
+            delete j.picking;
             j.mode = 'referral';
             j.focus = 'deciders';
             j.cursor = 0;
@@ -1599,6 +1603,34 @@ export function registerNetworkMessages(): void {
             s.status = `${j.company}: looking for recruiters and senior managers.`;
             return s;
           });
+        // The person picked who to contact: they are queued at once, without a second approval each, and anyone not
+        // picked is left listed. An empty pick contacts nobody.
+        if (req.action === 'pickReferrers')
+          await updateNetwork(s => {
+            const j = (s.referralJobs ?? []).find(j => j.url === req.url);
+            if (!j) throw new Error('This referral search was removed.');
+            const picked = new Set(req.picks);
+            let n = 0;
+            for (const p of s.contacts) {
+              if (p.referralJob !== j.url || !pickable(p)) continue;
+              delete p.recommended;
+              if (picked.has(p.url)) {
+                p.state = p.direct ? 'connected' : 'shortlisted';
+                p.auto = true;
+                p.reason = `${p.reason.replace(/\s*Picked by you\.$/, '').replace(/([^.])$/, '$1.')} Picked by you.`;
+                n++;
+              } else {
+                p.state = 'found';
+                delete p.auto;
+              }
+            }
+            delete j.picking;
+            if (n) referralsOn(s);
+            s.status = n
+              ? `${j.company}: contacting ${n} ${n === 1 ? 'person' : 'people'} you picked, one at a time within your daily limits.`
+              : `${j.company}: nobody picked, so nobody is contacted.`;
+            return s;
+          });
         if (req.action === 'skipCompany')
           await updateNetwork(s => {
             const j = (s.referralJobs ?? []).find(j => j.url === req.url);
@@ -1606,7 +1638,7 @@ export function registerNetworkMessages(): void {
             j.finishedAt = Date.now();
             delete j.waiting;
             if (j.mode === 'referral') queueBest(s, j);
-            s.status = `${j.company}: search stopped. People already found are kept.`;
+            s.status = `${j.company}: search stopped. Pick who to contact from the people found.`;
             return s;
           });
         // One company: nobody else there is contacted. People already asked stay as they are.
@@ -1835,6 +1867,7 @@ export function registerNetworkMessages(): void {
             'finishScans',
             'skipCompany',
             'findBetterReferrers',
+            'pickReferrers',
           ].includes(req.action)
         )
           void updateNetwork(s => {

@@ -511,11 +511,13 @@ it('a referral search runs even while outreach is paused, keeps only people at t
   expect(url.searchParams.get('keywords')).toContain('"Acme"');
   const saved = await getNetwork();
   expect(saved.contacts.sort((a, b) => b.score! - a.score!).map(c => [c.name, c.state, c.referralJob === jobUrl])).toEqual([
-    ['rec', 'shortlisted', true],
-    ['friend', 'connected', true],
+    ['rec', 'found', true],
+    ['friend', 'found', true],
   ]);
   expect(saved.contacts.find(c => c.name === 'friend')).toMatchObject({ direct: true, category: 'employee' });
-  expect(saved.contacts.every(c => c.auto)).toBe(true);
+  // Both are suggested and nothing is queued until the person picks.
+  expect(saved.contacts.every(c => c.recommended && !c.auto)).toBe(true);
+  expect(saved.referralJobs![0]!.picking).toBe(true);
   expect(saved.referralJobs![0]).toMatchObject({ cursor: 4, found: 2 });
   expect(saved.active).toBe(false);
 });
@@ -578,7 +580,7 @@ it('reads the company number from its page first, then searches with the Current
   expect(saved.referralJobs![0]!.finishedAt).toBeGreaterThan(0); // fewer than 10 people: no second page needed
 });
 
-it('messages the people already known and invites only the chosen number of others (3 unless set), leaving the rest listed', async () => {
+it('suggests messaging the people already known and inviting only the chosen number of others (3 unless set), then waits for the pick', async () => {
   const jobUrl = 'https://www.linkedin.com/jobs/view/77/';
   await seed({
     active: false,
@@ -602,10 +604,14 @@ it('messages the people already known and invites only the chosen number of othe
     Array.from({ length: 10 }, (_, i) => card(`rec-${i}`, 'Talent Acquisition at Infosys', i < 2 ? 1 : 2)),
   );
   await networkTick();
-  const people = (await getNetwork()).contacts;
-  expect(people.filter(p => p.auto && !p.direct).length).toBe(3);
-  expect(people.filter(p => p.state === 'found').length).toBe(5);
-  expect(people.filter(p => p.auto && p.direct).map(p => p.state)).toEqual(['connected', 'connected']); // people already known are always among the first
+  const saved = await getNetwork(),
+    people = saved.contacts;
+  // Nothing is queued: everyone found waits in the pick list, with the suggestion ticked.
+  expect(saved.referralJobs![0]!.picking).toBe(true);
+  expect(people.every(p => p.state === 'found' && !p.auto)).toBe(true);
+  expect(people.filter(p => p.recommended && !p.direct).length).toBe(3);
+  expect(people.filter(p => p.recommended && p.direct).length).toBe(2); // people already known are always among the first
+  expect(people.filter(p => !p.recommended).length).toBe(5);
 });
 
 it('messages an existing connection straight away when outreach is set to automatic, instead of parking them under Needs you', async () => {

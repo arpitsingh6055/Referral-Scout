@@ -22,6 +22,8 @@ import {
   repliesFrom,
   inConversation,
   releaseStuckMessages,
+  recommendedPicks,
+  pickable,
   dueReminders,
 } from '../shared/network';
 import { classify, geoFor, normalizeCompany, planSearch, companyOf } from '../shared/targeting';
@@ -543,37 +545,28 @@ async function discover(s: NetworkState, signal: AbortSignal): Promise<void> {
 }
 const PENDING_EXPIRY = 30 * DAY,
   OWNER_RECHECK = 6 * 3600000;
-/** How many people already known at one company are messaged by themselves. */
-const KNOWN_AUTO = 5;
 /**
- * Decides who is contacted for one job once its search is complete (or the person chose "only people I know"):
- * the strongest people already known get a message, the strongest others an invitation, up to the job's own number.
- * Everyone else stays listed with a button.
+ * The search for one job is complete (or was stopped): everyone found waits in a pick list, with Referral Scout's
+ * choice ticked, and nothing is sent until the person presses Contact. `send` skips the list and queues the choice at
+ * once, for the person's own "only the people I know" decision, which is already a choice of who to ask.
  */
-export function queueBest(current: NetworkState, job: ReferralJob): void {
-  const mine = current.contacts.filter(p => p.referralJob === job.url);
-  const open = mine
-    .filter(p => !p.requestedAt && !p.messagedAt && ['found', 'shortlisted', 'connected'].includes(p.state))
-    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  const sent = (direct: boolean): number =>
-    mine.filter(
-      p =>
-        !!p.direct === direct &&
-        (p.requestedAt || p.messagedAt || ['review', 'requesting', 'messaging', 'pending', 'messaged'].includes(p.state)),
-    ).length;
-  let messages = sent(true),
-    invites = sent(false);
-  const per = job.perCompany ?? 3;
-  for (const p of job.focus === 'deciders' ? open.filter(p => (p.score ?? 0) >= 3000) : open) {
-    const take = p.direct ? messages++ < KNOWN_AUTO : job.decision !== 'known' && invites++ < per;
-    if (take) {
+export function queueBest(current: NetworkState, job: ReferralJob, send = false): void {
+  const chosen = new Set(recommendedPicks(current.contacts, job));
+  const open = current.contacts.filter(p => p.referralJob === job.url && pickable(p));
+  for (const p of open) {
+    if (send && chosen.has(p.url)) {
       p.state = p.direct ? 'connected' : 'shortlisted';
       p.auto = true;
-    } else {
-      p.state = 'found';
-      delete p.auto;
+      delete p.recommended;
+      continue;
     }
+    p.state = 'found';
+    delete p.auto;
+    if (chosen.has(p.url)) p.recommended = true;
+    else delete p.recommended;
   }
+  if (send || !open.length) delete job.picking;
+  else job.picking = true;
 }
 const jobRowSchema = z.object({
   id: z.string().regex(/^\d+$/),
@@ -1584,7 +1577,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       saved.finishedAt = Date.now();
       if (queue) queueBest(current, saved);
       current.status = saved.found
-        ? `${saved.company}: found ${saved.found} ${saved.found === 1 ? 'person' : 'people'} who can help with ${saved.title}. The strongest are contacted next.`
+        ? `${saved.company}: found ${saved.found} ${saved.found === 1 ? 'person' : 'people'} who can help with ${saved.title}. Pick who to contact.`
         : `${saved.company}: nobody suitable was found for ${saved.title}. LinkedIn may be showing few people from this company.`;
     } else
       current.status = failed
@@ -2524,7 +2517,7 @@ export async function queueReferral(
     const list = s.referralJobs ?? (s.referralJobs = []),
       old = list.find(j => j.url === job.url);
     if (!old) {
-      list.unshift({ ...job, mode, addedAt: Date.now(), cursor: 0, found: 0 });
+      list.unshift({ ...job, mode, addedAt: Date.now(), cursor: 0, found: 0, searchStartedAt: Date.now() });
       s.referralJobs = list; // every job is kept: dropping old ones lost their people and progress
       message = 'Finding people who can refer you. Follow it on Home.';
     } else if (old.mode === 'connections' && mode === 'referral') {
@@ -2537,6 +2530,9 @@ export async function queueReferral(
       // Asked again: search again from the start (new people join, and the search itself may have improved).
       old.cursor = 0;
       old.found = s.contacts.filter(p => p.referralJob === job.url).length;
+      old.searchStartedAt = Date.now();
+      delete old.picking;
+      delete old.focus;
       delete old.finishedAt;
       delete old.idTried;
       message = 'Searching again. Follow it on Home.';
