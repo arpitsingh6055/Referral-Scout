@@ -159,7 +159,14 @@ export function journeyRow(j: JobJourney, opts: { actions?: boolean; selected?: 
   open.append(head, meta, why, icon('chevron'));
   open.addEventListener('click', () => openJob(j.key));
   row.append(open);
-  if (opts.actions !== false) row.append(actions(j, true));
+  // A direct way to the posting on every row, so the person can look at it without opening the job's screen first.
+  const acts = opts.actions !== false ? actions(j, true) : node('div', '', 'jr-actions compact');
+  if (j.url) {
+    const view = link('View job ↗', j.url, 'linkish jr-view');
+    view.title = `Open ${j.title} at ${j.company} in a new tab`;
+    acts.append(view);
+  }
+  if (acts.childElementCount) row.append(acts);
   return row;
 }
 

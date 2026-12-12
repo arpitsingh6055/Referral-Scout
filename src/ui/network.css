@@ -3224,3 +3224,10 @@ body.rs-apply-active .rs-campaign-host {
   align-items: center;
   padding: 4px 0 0;
 }
+
+/* "View job" on each job row: last in the row, pushed to the right edge. */
+.jr-actions .jr-view {
+  margin-left: auto;
+  font-size: 13px;
+  white-space: nowrap;
+}

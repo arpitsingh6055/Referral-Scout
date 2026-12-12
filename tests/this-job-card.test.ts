@@ -44,3 +44,19 @@ it('shows nothing off a LinkedIn job page', async () => {
   const { thisJobCard } = await import('../src/ui/journey-panel');
   expect(thisJobCard(detect(null), [])).toBeNull();
 });
+
+it('gives every job row a direct link to the posting, opening in a new tab', async () => {
+  const { journeyRow } = await import('../src/ui/journey-panel');
+  const network = {
+    ...emptyNetwork(),
+    jobSearch: {
+      status: 'choosing',
+      found: [{ id: '1', url: page.url, title: page.title, company: page.company, location: page.location }],
+    },
+  } as unknown as ReturnType<typeof emptyNetwork>;
+  const row = journeyRow(journeys({ network, history: [] })[0]!);
+  const a = [...row.querySelectorAll('a')].find(x => x.textContent === 'View job ↗')!;
+  expect(a.href).toBe(page.url);
+  expect(a.target).toBe('_blank');
+  expect(a.closest('button')).toBeNull(); // not nested inside the row's own button
+});
