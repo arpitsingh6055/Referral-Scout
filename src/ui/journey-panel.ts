@@ -216,18 +216,115 @@ export function showJobs(group: GroupId | 'all' = 'all'): void {
   flags.spoke = true; // moving to a screen is its own answer; no "done" toast
   go('referrals');
 }
+/* Search, quick filters and sort for the Jobs tab. Module state, so they survive the panel's redraws. */
+type QuickFilter = 'strong' | 'easy' | 'remote' | 'saved' | 'people';
+const QUICK: [QuickFilter, string, (j: JobJourney) => boolean][] = [
+  ['strong', 'Strong fit (75%+)', j => (j.fit ?? 0) >= 75],
+  ['easy', 'Easy Apply', j => j.easyApply],
+  ['remote', 'Remote', j => /\bremote\b/i.test(j.location)],
+  ['saved', 'Saved', j => j.saved],
+  ['people', 'People found', j => j.referral.people > 0],
+];
+type SortKey = 'next' | 'fit' | 'newest' | 'company';
+const SORTS: [SortKey, string][] = [
+  ['next', 'What to do next'],
+  ['fit', 'Best fit'],
+  ['newest', 'Newest'],
+  ['company', 'Company A–Z'],
+];
+const jobsView = { q: '', quick: new Set<QuickFilter>(), sort: 'next' as SortKey };
+/** True when the job matches the search words (all of them, in any order) and every quick filter that is on. */
+export function matchesJobsView(j: JobJourney, view: { q: string; quick: Set<QuickFilter> } = jobsView): boolean {
+  const hay = `${j.title} ${j.company} ${j.location} ${STAGE_LABEL[j.stage]}`.toLowerCase();
+  const words = view.q.toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.every(w => hay.includes(w))) return false;
+  return QUICK.every(([id, , test]) => !view.quick.has(id) || test(j));
+}
+function sortJobs(list: JobJourney[], key: SortKey): JobJourney[] {
+  if (key === 'next') return list;
+  const by: Record<Exclude<SortKey, 'next'>, (a: JobJourney, b: JobJourney) => number> = {
+    fit: (a, b) => (b.fit ?? -1) - (a.fit ?? -1),
+    newest: (a, b) => (b.postedAt ?? b.touchedAt) - (a.postedAt ?? a.touchedAt),
+    company: (a, b) => a.company.localeCompare(b.company) || a.title.localeCompare(b.title),
+  };
+  return [...list].sort(by[key]);
+}
+
 export function jobsList(
   s: NetworkState,
   extras: { chooser?: HTMLElement | null; referrals?: HTMLElement; saved?: HTMLElement },
 ): HTMLElement {
-  const list = panelJourneys(s);
+  const all = panelJourneys(s);
   const wrap = node('div', '', 'jr-jobs');
   const bar = node('div', '', 'filters');
   bar.setAttribute('role', 'tablist');
+
+  // Search box and sort: built once, so typing is never interrupted by a redraw of the list below.
+  const tools = node('div', '', 'jr-tools');
+  const search = node('input', '', 'people-search jr-search') as HTMLInputElement;
+  search.type = 'search';
+  search.placeholder = 'Search role, company, city';
+  search.setAttribute('aria-label', 'Search jobs');
+  search.title = 'Search by role, company or place';
+  search.value = jobsView.q;
+  search.addEventListener('input', () => {
+    jobsView.q = search.value;
+    draw();
+  });
+  const sort = node('select', '', 'jr-sort') as HTMLSelectElement;
+  sort.setAttribute('aria-label', 'Sort jobs');
+  for (const [id, label] of SORTS) {
+    const o = node('option', label) as HTMLOptionElement;
+    o.value = id;
+    sort.append(o);
+  }
+  sort.value = jobsView.sort;
+  sort.addEventListener('change', () => {
+    jobsView.sort = sort.value as SortKey;
+    draw();
+  });
+  tools.append(search, sort);
+  const quick = node('div', '', 'jr-quick');
+  quick.setAttribute('aria-label', 'Filter jobs');
+  for (const [id, label, test] of QUICK) {
+    if (!all.some(test) && !jobsView.quick.has(id)) continue; // no chip that can only empty the list
+    const b = node('button', label, 'chip-toggle');
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(jobsView.quick.has(id)));
+    b.addEventListener('click', () => {
+      if (jobsView.quick.has(id)) jobsView.quick.delete(id);
+      else jobsView.quick.add(id);
+      b.setAttribute('aria-pressed', String(jobsView.quick.has(id)));
+      draw();
+    });
+    quick.append(b);
+  }
+  const summary = node('div', '', 'jr-showing');
+
   const draw = (): void => {
+    const filtering = !!jobsView.q.trim() || jobsView.quick.size > 0;
+    const list = sortJobs(
+      all.filter(j => matchesJobsView(j)),
+      jobsView.sort,
+    );
+    drawBar(list);
+    summary.replaceChildren();
+    if (filtering && all.length) {
+      summary.append(node('span', `Showing ${list.length} of ${all.length} jobs`));
+      const clear = node('button', 'Clear', 'linkish');
+      clear.type = 'button';
+      clear.addEventListener('click', () => {
+        jobsView.q = '';
+        jobsView.quick.clear();
+        search.value = '';
+        for (const c of quick.querySelectorAll('button')) c.setAttribute('aria-pressed', 'false');
+        draw();
+      });
+      summary.append(clear);
+    }
     body.replaceChildren();
     const shown = list.filter(j => jobsFilter === 'all' || groupOf(j) === jobsFilter);
-    if (!list.length) {
+    if (!all.length) {
       const e = node('div', '', 'empty');
       e.append(
         node('b', 'No jobs yet'),
@@ -236,19 +333,24 @@ export function jobsList(
       body.append(e);
       return;
     }
+    if (!shown.length) {
+      body.append(node('p', filtering ? 'No jobs match. Try fewer words or filters.' : 'Nothing here right now.', 'all-clear'));
+      return;
+    }
+    // "Set aside N undecided" acts on every undecided job, so it is offered only when the whole list is in view.
+    const rest = (inGroup: JobJourney[]): HTMLElement[] => (filtering ? [] : restControl(inGroup));
     if (jobsFilter === 'all') {
       for (const g of GROUPS) {
         const inGroup = shown.filter(j => groupOf(j) === g.id);
         if (!inGroup.length) continue;
         const sec = node('section', '', 'jr-group');
         sec.append(node('h3', `${g.label} · ${inGroup.length}`, 'jr-group-title'), node('p', g.hint, 'jr-section-sub'));
-        if (g.id === 'new') sec.append(...restControl(inGroup));
+        if (g.id === 'new') sec.append(...rest(inGroup));
         for (const j of inGroup) sec.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
         body.append(sec);
       }
-    } else if (!shown.length) body.append(node('p', 'Nothing here right now.', 'all-clear'));
-    else {
-      if (jobsFilter === 'new') body.append(...restControl(shown));
+    } else {
+      if (jobsFilter === 'new') body.append(...rest(shown));
       for (const j of shown) body.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
     }
   };
@@ -256,29 +358,33 @@ export function jobsList(
   function restControl(inGroup: JobJourney[]): HTMLElement[] {
     const n = inGroup.filter(j => j.stage === 'new' && j.fromSearch).length;
     if (n < 2) return [];
-    const bar = node('div', '', 'jr-rest');
-    bar.append(
+    const box = node('div', '', 'jr-rest');
+    box.append(
       node('span', 'Done picking? The ones you did not act on can go. Saved jobs stay.', 'jr-section-sub'),
       button(`Set aside ${n} undecided`, () => setAsideRest(n), 'btn sm ghost'),
     );
-    return [bar];
+    return [box];
   }
-  const filters: [GroupId | 'all', string][] = [['all', 'All'], ...GROUPS.map(g => [g.id, g.label] as [GroupId, string])];
-  for (const [id, label] of filters) {
-    const n = id === 'all' ? list.length : list.filter(j => groupOf(j) === id).length;
-    if (id !== 'all' && !n && jobsFilter !== id) continue;
-    const b = node('button', `${label} ${n}`, 'filter');
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(jobsFilter === id));
-    b.addEventListener('click', () => {
-      jobsFilter = id;
-      for (const x of bar.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
-      draw();
-    });
-    bar.append(b);
+  /** The group tabs, counted over what the search and filters leave. */
+  function drawBar(list: JobJourney[]): void {
+    bar.replaceChildren();
+    const filters: [GroupId | 'all', string][] = [['all', 'All'], ...GROUPS.map(g => [g.id, g.label] as [GroupId, string])];
+    for (const [id, label] of filters) {
+      const n = id === 'all' ? list.length : list.filter(j => groupOf(j) === id).length;
+      if (id !== 'all' && !n && jobsFilter !== id) continue;
+      const b = node('button', `${label} ${n}`, 'filter');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(jobsFilter === id));
+      b.addEventListener('click', () => {
+        jobsFilter = id;
+        draw();
+      });
+      bar.append(b);
+    }
   }
   const body = node('div', '', 'jr-body');
   if (extras.chooser) wrap.append(extras.chooser);
+  if (all.length) wrap.append(tools, quick, summary);
   wrap.append(bar, body);
   draw();
   if (extras.referrals) wrap.append(extras.referrals);
