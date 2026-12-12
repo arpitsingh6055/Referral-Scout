@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defaultSettings, emptyNetwork, type NetworkContact } from '../src/shared/network';
+import { defaultSettings, emptyNetwork, releaseStuckMessages, type NetworkContact } from '../src/shared/network';
 import { getNetwork, networkTick, updateNetwork } from '../src/background/network';
 import { networkCommand, networkTab } from '../src/background/network-browser';
 import { prepareInvitation } from '../src/background/network-ai';
@@ -606,6 +606,53 @@ it('messages the people already known and invites only the chosen number of othe
   expect(people.filter(p => p.auto && !p.direct).length).toBe(3);
   expect(people.filter(p => p.state === 'found').length).toBe(5);
   expect(people.filter(p => p.auto && p.direct).map(p => p.state)).toEqual(['connected', 'connected']); // people already known are always among the first
+});
+
+it('messages an existing connection straight away when outreach is set to automatic, instead of parking them under Needs you', async () => {
+  await seed(
+    { contacts: [person('alex', { state: 'connected', direct: true, companyName: 'Acme', category: 'recruiter' })] },
+    { outreachMode: 'automatic' },
+  );
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce({ state: 'connected' })
+    .mockResolvedValueOnce(card('alex', 'Recruiter at Acme', 1))
+    .mockResolvedValueOnce({ state: 'messaged' });
+  await networkTick();
+  expect(vi.mocked(networkCommand).mock.calls[2]![1]).toMatchObject({ action: 'message' });
+  expect((await getNetwork()).contacts[0]).toMatchObject({ state: 'messaged' });
+});
+
+it('a message that failed before Send was pressed is retried, not filed as "check whether it was sent"', async () => {
+  // 12 Dec 2026: an existing connection sat under Needs you after an error raised before anything was typed.
+  await seed(
+    { contacts: [person('alex', { state: 'connected', direct: true, companyName: 'Acme', category: 'recruiter' })] },
+    { outreachMode: 'automatic' },
+  );
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce({ state: 'connected' })
+    .mockResolvedValueOnce(card('alex', 'Recruiter at Acme', 1))
+    .mockRejectedValueOnce(new Error('Critical selector/state did not become ready'));
+  await networkTick();
+  const p = (await getNetwork()).contacts[0]!;
+  expect(p.state).toBe('review');
+  expect(p).toMatchObject({ approved: true, approvalKind: 'message' });
+  expect(p.retryAfter).toBeGreaterThan(Date.now());
+});
+
+it('puts back in the queue the connections an old pre-typing failure left under Needs you, and nobody else', () => {
+  const stuck = person('alex', {
+    state: 'attention',
+    direct: true,
+    lastError: 'Critical selector/state did not become ready',
+    reason: 'Critical selector/state did not become ready Open the conversation to check whether it was sent. It will not be sent again.',
+  });
+  const invite = person('bea', { state: 'attention', lastError: 'Critical selector/state did not become ready' });
+  const sent = person('cy', { state: 'attention', direct: true, messagedAt: 5, lastError: 'Critical selector/state did not become ready' });
+  const [a, b, c] = releaseStuckMessages([stuck, invite, sent]);
+  expect(a).toMatchObject({ state: 'connected', failures: 0 });
+  expect(a!.lastError).toBeUndefined();
+  expect(b).toBe(invite); // an invitation error can follow a pressed Connect: left for the person
+  expect(c).toBe(sent);
 });
 
 it('referral outreach sends without a second approval, and leaves general contacts alone while only referrals are running', async () => {

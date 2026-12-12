@@ -21,6 +21,7 @@ import {
   type NetworkContact,
   repliesFrom,
   inConversation,
+  releaseStuckMessages,
   dueReminders,
 } from '../shared/network';
 import { classify, geoFor, normalizeCompany, planSearch, companyOf } from '../shared/targeting';
@@ -116,7 +117,7 @@ export async function getNetwork(): Promise<NetworkState> {
       }
     : null;
   if (cv && 'data' in cv) delete (cv as typeof cv & { data?: unknown }).data;
-  return { ...old, cv, settings: settingsOf(old) };
+  return { ...old, cv, settings: settingsOf(old), contacts: releaseStuckMessages(old.contacts ?? []) };
 }
 function announceImportantStatus(previous: string | undefined, next: string | undefined): void {
   if (!next || next === previous) return;
@@ -2008,9 +2009,10 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
       else p.message = recheck.cleaned;
     }
   }
-  // A direct message to someone already in your network always waits for your approval, whatever the follow-up
-  // setting: messaging an existing connection is higher-stakes than a note or a post-acceptance follow-up.
-  const review = kind === 'connect' ? settings.outreachMode === 'review' : p.direct ? true : settings.followupMode === 'review';
+  // A message to someone already in your network is first contact, like an invitation, so it follows the same
+  // choice: sent at once when invitations are, otherwise waiting for approval. It used to always wait, which put
+  // every existing connection under "Needs you" even for people who had chosen automatic outreach (Dec 2026).
+  const review = kind === 'connect' || p.direct ? settings.outreachMode === 'review' : settings.followupMode === 'review';
   if (review && !approved && !p.auto) {
     p.state = 'review';
     p.approvalKind = kind;
@@ -2170,7 +2172,16 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
       failed = true;
       p.failures = (p.failures ?? 0) + 1;
       // Only errors raised before the Send click are certain. Anything else (a lost reply, a timeout) might have gone out.
+      /*
+       * A message is claimed immediately before Send is clicked (see typeIntoConversationAndSend). An unclaimed
+       * intent therefore proves nothing went out, whatever the error said. Without this, an error raised before
+       * anything was typed (seen 12 Dec 2026: "Critical selector/state did not become ready" on the compose page)
+       * parked an existing connection under "Needs you" as "check whether it was sent", forever.
+       */
+      const latest = kind === 'message' ? (await getNetwork()).intent : undefined;
+      const pressed = kind === 'message' ? latest?.id === intent.id && !!latest.claimed : true;
       const unsure =
+        pressed &&
         !/No invitation was sent|no request was submitted|was NOT sent|nothing was sent|no longer authorized|left untouched|is unavailable|before sending|could not be verified\.$/i.test(
           message,
         );

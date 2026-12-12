@@ -19,6 +19,8 @@ import {
 } from './core';
 
 /* ---------- people tab ---------- */
+/** Filed by the extension when the conversation already had messages, so nothing was sent (see inConversation). */
+const ALREADY_TALKING = /already have a conversation|in conversation with them/i;
 export function buildPeople(s: NetworkState, list: HTMLElement, redraw: () => void): void {
   list.replaceChildren();
   // Four views cover real use; the card itself shows the exact state. The finer views (reached from the numbers on
@@ -29,8 +31,9 @@ export function buildPeople(s: NetworkState, list: HTMLElement, redraw: () => vo
   const filters: [string, string, (p: NetworkContact) => boolean, boolean][] = [
     ['all', 'All', p => p.state !== 'skipped' && p.state !== 'found', true],
     ['queue', 'Queue', p => queued.has(p.url), true],
-    ['needs', 'Needs you', p => p.state === 'review' || p.state === 'attention', true],
-    ['progress', 'In progress', p => IN_PROGRESS.includes(p.state) && !p.outcome, true],
+    // An approved message waiting for its retry is the extension's to send, not yours: it is "In progress".
+    ['needs', 'Needs you', p => (p.state === 'review' && !p.approved) || p.state === 'attention', true],
+    ['progress', 'In progress', p => (IN_PROGRESS.includes(p.state) || (p.state === 'review' && !!p.approved)) && !p.outcome, true],
     ['done', 'Messaged', p => p.state === 'messaged' || !!p.outcome, true],
     ['skipped', 'Skipped', p => p.state === 'skipped', true],
     ['review', 'To approve', p => p.state === 'review', false],
@@ -118,7 +121,11 @@ export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {
   badges.append(
     node(
       'span',
-      p.state === 'review' && p.approved ? 'Sending soon' : stateLabels[p.state],
+      p.state === 'review' && p.approved
+        ? 'Sending soon'
+        : p.state === 'messaged' && ALREADY_TALKING.test(p.reason ?? '')
+          ? 'Already talking'
+          : stateLabels[p.state],
       `badge ${p.state === 'review' && p.approved ? 'connected' : p.state}`,
     ),
   );

@@ -140,7 +140,11 @@ it('sets one uncertain message aside without stopping outreach, and never sends 
   vi.mocked(networkCommand)
     .mockResolvedValueOnce({ state: 'connected' })
     .mockResolvedValueOnce(contact())
-    .mockRejectedValueOnce(new Error('Response lost'));
+    .mockImplementationOnce(async () => {
+      // The page claims the intent just before it presses Send; then the reply is lost.
+      await updateNetwork(c => ({ ...c, intent: c.intent && { ...c.intent, claimed: true } }));
+      throw new Error('Response lost');
+    });
   await processContact(s, s.contacts[0]!, new AbortController().signal);
   const stored = await getNetwork();
   expect(stored.active).toBe(true);
@@ -148,6 +152,15 @@ it('sets one uncertain message aside without stopping outreach, and never sends 
   vi.mocked(networkCommand).mockResolvedValue([]);
   await networkTick();
   expect(vi.mocked(networkCommand).mock.calls.filter(c => (c[1] as { action: string }).action === 'message')).toHaveLength(1);
+});
+it('a message that failed before Send was pressed is retried instead of set aside as uncertain', async () => {
+  const s = await state(contact({ state: 'pending', requestedAt: 1 }));
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce({ state: 'connected' })
+    .mockResolvedValueOnce(contact())
+    .mockRejectedValueOnce(new Error('Response lost')); // never claimed: Send was not pressed
+  await processContact(s, s.contacts[0]!, new AbortController().signal);
+  expect((await getNetwork()).contacts[0]?.state).not.toBe('attention');
 });
 it('recovers interrupted actions into attention and respects a concurrent pause', async () => {
   await state(contact({ state: 'messaging' }));

@@ -828,6 +828,29 @@ export function historyLine(p: NetworkContact): string {
 }
 
 /**
+ * People an old bug left under "Needs you". Until 12 Dec 2026 every message to an existing connection failed on
+ * LinkedIn's compose page before anything was typed, and was filed as "check whether it was sent". Nothing was sent,
+ * so they go back in the queue. The send itself looks at the conversation before typing: if you already wrote to
+ * them, they are filed as in conversation (Messaged) and nothing is sent.
+ */
+const STUCK_BEFORE_TYPING =
+  /Critical selector\/state did not become ready|message window for this person did not open|message composer did not open/i;
+export function releaseStuckMessages(contacts: NetworkContact[]): NetworkContact[] {
+  return contacts.map(p => {
+    // Messages to existing connections only: an invitation error can come after Connect was pressed.
+    if (!p.direct || p.state !== 'attention' || p.messagedAt || !p.lastError || !STUCK_BEFORE_TYPING.test(p.lastError)) return p;
+    const { lastError: _gone, ...rest } = p;
+    void _gone;
+    return {
+      ...rest,
+      state: 'connected',
+      failures: 0,
+      reason:
+        'The last try stopped before anything was typed, so nothing was sent. Trying again; if you already have a conversation with them, nothing is sent.',
+    };
+  });
+}
+/**
  * The person and you are already in conversation (they replied, or you wrote to them yourself), so the extension
  * steps back: nothing automatic is sent any more, and they stop showing under "Needs you".
  */
