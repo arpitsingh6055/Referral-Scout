@@ -20,6 +20,8 @@ import {
   contactForThread,
   type NetworkContact,
   inConversation,
+  TEMPLATE_PLACEHOLDERS,
+  unsupportedPlaceholders,
   wroteYourself,
   historyLine,
   type SavedItem,
@@ -982,8 +984,13 @@ export function registerNetworkMessages(): void {
           }
         }
         if (req.action === 'save') {
-          if (/\{(?!firstName\}|target\})[^}]*\}/.test(req.template))
-            throw new Error('Only {firstName} and {target} are supported in the optional manual template.');
+          // Every placeholder introduction() fills. The check once allowed only {firstName} and {target}, so the
+          // default template (it uses {question}) failed every save, and "Find more jobs" with it (12 Dec 2026).
+          const unknown = unsupportedPlaceholders(req.template);
+          if (unknown.length)
+            throw new Error(
+              `Your message template uses ${unknown.join(', ')}, which is not filled in. Use ${TEMPLATE_PLACEHOLDERS.map(k => `{${k}}`).join(', ')}.`,
+            );
           const settings = req.settings ?? {
             ...(current.settings ?? defaultSettings),
             roles: req.target

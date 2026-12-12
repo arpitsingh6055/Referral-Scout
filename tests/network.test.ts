@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   DAY,
   defaultSettings,
+  defaultTemplate,
   dueReminders,
   staleRequests,
   emptyNetwork,
@@ -525,6 +526,18 @@ it('has no wait between sends, and still loads settings saved with the old gap',
   const base = { action: 'save', target: 'Product Management', location: 'India', template: 'Hi {firstName}, thanks for connecting!' };
   expect('paceMinutes' in defaultSettings).toBe(false);
   expect((await send({ ...base, settings: { ...defaultSettings, paceMinutes: 2 } })).ok).toBe(true);
+});
+
+it('saves the default message template (it uses {question}), and names an unknown placeholder in plain words', async () => {
+  // 12 Dec 2026: every save, and so "Find more jobs", failed with "Only {firstName} and {target} are supported".
+  const send = networkUi();
+  await updateNetwork(s => ({ ...s, profile }));
+  const base = { action: 'save', target: 'Product Management', location: 'India', settings: defaultSettings };
+  expect((await send({ ...base, template: defaultTemplate })).ok).toBe(true);
+  expect((await send({ ...base, template: 'Hi {firstName}, {ask} at {company}. {myFirstName}' })).ok).toBe(true);
+  const bad = await send({ ...base, template: 'Hi {firstName}, I saw {role} at {company}' });
+  expect(bad.ok).toBe(false);
+  expect(bad.error).toMatch(/uses \{role\}, which is not filled in/);
 });
 
 it('refuses to start outreach until the LinkedIn account risk has been accepted', async () => {

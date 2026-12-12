@@ -365,6 +365,12 @@ export interface NetworkState {
     manual?: boolean;
   } | null;
 }
+/** The placeholders introduction() fills in a message template; anything else would be sent literally. */
+export const TEMPLATE_PLACEHOLDERS = ['firstName', 'target', 'question', 'ask', 'company', 'myFirstName'] as const;
+export function unsupportedPlaceholders(template: string): string[] {
+  const known = new Set<string>(TEMPLATE_PLACEHOLDERS);
+  return [...new Set([...template.matchAll(/\{([^}]*)\}/g)].map(m => m[1]!).filter(k => !known.has(k)))].map(k => `{${k}}`);
+}
 export const defaultTemplate = 'Thanks for connecting, {firstName}! I’m looking for {target} roles. {question}';
 export function suggestedTarget(headline: string, experienceText = ''): string {
   return suggestTarget(headline, experienceText);
