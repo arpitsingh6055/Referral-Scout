@@ -87,16 +87,10 @@ it('lists everyone found by group, ticks the suggestion, and contacts exactly wh
 
 it('shows who the running search has found so far, and after the pick where each person is', async () => {
   const { referralCard } = await import('../src/ui/journey-panel');
-  const running = {
-    ...job,
-    finishedAt: undefined,
-    picking: undefined,
-    cursor: 2,
-    planLength: 9,
-    infoTried: true,
-    companyId: '1',
-    strategyTried: true,
-  };
+  const { finishedAt: _f, picking: _p, ...base } = job;
+  void _f;
+  void _p;
+  const running: ReferralJob = { ...base, cursor: 2, planLength: 9, infoTried: true, companyId: '1', strategyTried: true };
   const s = { ...emptyNetwork(), active: true, referralJobs: [running], contacts: people };
   const live = referralCard(referralProgress(s, running), { inJob: true, people, startedAt: 1 });
   expect(live.querySelector('.jr-pp-title')!.textContent).toBe('Found so far (4)');
@@ -106,7 +100,7 @@ it('shows who the running search has found so far, and after the pick where each
     person('head', { category: 'leader', score: 5950, state: 'shortlisted', auto: true }),
     person('peer', { category: 'peer', score: 2000 }),
   ];
-  const done = { ...job, picking: undefined };
+  const done: ReferralJob = { ...base, finishedAt: 5 };
   const card = referralCard(referralProgress({ ...s, referralJobs: [done], contacts: after }, done), { inJob: true, people: after });
   expect(card.querySelector('.jr-pp-title')!.textContent).toBe('Contacting (2)');
   expect([...card.querySelectorAll('.jr-pp-state')].map(x => x.textContent)).toEqual(['Invitation sent', 'Queued']);
