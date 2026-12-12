@@ -145,6 +145,7 @@ describe('referralLine', () => {
       referralLine({
         asked: true,
         searching: false,
+        picking: false,
         people: 3,
         toApprove: 0,
         waiting: 1,
@@ -157,7 +158,17 @@ describe('referralLine', () => {
   });
   it('says plainly when nothing was asked', () => {
     expect(
-      referralLine({ asked: false, searching: false, people: 0, toApprove: 0, waiting: 0, replied: 0, referred: 0, declined: 0 }),
+      referralLine({
+        asked: false,
+        searching: false,
+        picking: false,
+        people: 0,
+        toApprove: 0,
+        waiting: 0,
+        replied: 0,
+        referred: 0,
+        declined: 0,
+      }),
     ).toBe('Not asked');
   });
 });

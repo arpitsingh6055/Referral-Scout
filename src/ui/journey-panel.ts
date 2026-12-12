@@ -127,6 +127,20 @@ function actions(j: JobJourney, compact = false): HTMLElement {
   const row = node('div', '', compact ? 'jr-actions compact' : 'jr-actions');
   const primaryClass = compact ? 'btn sm primary' : 'btn primary';
   const secondary = compact ? 'btn sm' : 'btn';
+  if (j.next.kind === 'pick') {
+    row.append(
+      button(
+        j.next.label,
+        async () => {
+          openJob(j.key);
+          flags.spoke = true;
+        },
+        primaryClass,
+      ),
+    );
+    if (!compact && j.stage !== 'applied') row.append(button('Apply now', () => applyNow(j), secondary));
+    return row;
+  }
   if (j.next.kind === 'approve') {
     row.append(button(j.next.label, () => showApprovals(j), primaryClass, 'Showing who is waiting for your approval.'));
     if (!compact) row.append(button('Apply now', () => applyNow(j), secondary));
@@ -219,8 +233,10 @@ export function showJobs(group: GroupId | 'all' = 'all'): void {
   go('referrals');
 }
 /* Search, quick filters and sort for the Jobs tab. Module state, so they survive the panel's redraws. */
-type QuickFilter = 'strong' | 'easy' | 'remote' | 'saved' | 'people';
+type QuickFilter = 'strong' | 'easy' | 'remote' | 'saved' | 'people' | 'pick' | 'finding';
 const QUICK: [QuickFilter, string, (j: JobJourney) => boolean][] = [
+  ['pick', 'Ready to pick', j => j.referral.picking],
+  ['finding', 'Finding referrers', j => j.referral.searching],
   ['strong', 'Strong fit (75%+)', j => (j.fit ?? 0) >= 75],
   ['easy', 'Easy Apply', j => j.easyApply],
   ['remote', 'Remote', j => /\bremote\b/i.test(j.location)],
@@ -821,30 +837,142 @@ export function referralCard(
   return box;
 }
 
-/** Home: every referral search that is running or still has people in motion, newest first. */
+/** Opens the Jobs tab with one quick filter on, and only that one: "See all" from Home lands on the right list. */
+export function showJobsFiltered(filter: QuickFilter): void {
+  jobsView.quick = new Set([filter]);
+  jobsView.q = '';
+  showJobs('all');
+}
+
+/**
+ * Home: one compact card for every referral search, however many jobs there are.
+ *
+ * Home answers "what needs me now", so it lists only searches waiting for the person to pick (at most three, oldest
+ * first) and sums up the rest in one line each. The full live card, with every search and the pick list, lives on
+ * the job's own screen; the Jobs tab filters "Ready to pick" and "Finding referrers" hold the complete lists.
+ * Choices about people you already know are asked under "Your turn", so they are not repeated here.
+ */
 export function referralTracker(s: NetworkState): HTMLElement | null {
   const list = activeReferrals(s);
   if (!list.length) return null;
-  const box = node('section', '', 'jr-section jr-refs');
-  const running = list.filter(p => p.finishedAt === undefined).length;
-  box.append(
-    node('h2', `Finding referrers${running ? ` · ${running} running` : ''}`, 'section-title'),
-    node(
-      'p',
-      'After you apply or ask, Referral Scout looks for people at the company. You then pick who to contact, with the strongest ticked for you.',
-      'jr-section-sub',
-    ),
-  );
-  for (const p of list.slice(0, 4)) {
-    const job = (s.referralJobs ?? []).find(j => j.url === p.url);
-    box.append(referralCard(p, { people: s.contacts.filter(c => c.referralJob === p.url), startedAt: job?.searchStartedAt }));
+  const jobOf = (url: string) => (s.referralJobs ?? []).find(j => j.url === url);
+  const picks = list.filter(p => p.needs === 'pick').sort((a, b) => (a.finishedAt ?? 0) - (b.finishedAt ?? 0));
+  const searching = list.filter(p => p.finishedAt === undefined && p.phase !== 'decide');
+  const contacting = list.filter(p => p.finishedAt !== undefined && !p.needs && (p.counts.invited || p.counts.messaged));
+  if (!picks.length && !searching.length && !contacting.length) return null;
+  const box = node('section', '', 'jr-section jr-refs compact');
+  box.append(node('h2', 'Finding referrers', 'section-title'));
+  const sum = [
+    picks.length ? `${picks.length} ready to pick` : '',
+    searching.length ? `${searching.length} searching` : '',
+    contacting.length ? `${contacting.length} contacting` : '',
+  ].filter(Boolean);
+  box.append(node('p', sum.join(' · '), 'jr-section-sub'));
+
+  const rows = node('ul', '', 'jr-refrows');
+  const shown = picks.slice(0, 3);
+  for (const p of shown) {
+    const li = node('li', '', 'jr-refrow needs');
+    const text = node('div', '', 'jr-refrow-text');
+    text.append(
+      node('b', p.company),
+      node('span', `${p.pickable} ${p.pickable === 1 ? 'person' : 'people'} found for ${p.title}`, 'jr-refrow-sub'),
+    );
+    li.append(
+      text,
+      button(
+        'Pick',
+        async () => {
+          openJob(jobKey(p.url));
+          flags.spoke = true;
+        },
+        'btn sm primary',
+      ),
+    );
+    li.title = `Pick who to contact at ${p.company}`;
+    rows.append(li);
   }
-  if (list.length > 4) {
-    const more = node('button', `See all ${list.length} in Jobs`, 'linkish');
+  // Searches running: one line for all of them, naming the one LinkedIn is on now.
+  if (searching.length) {
+    const now = searching.find(p => !['queued', 'paused'].includes(p.phase)) ?? searching[0]!;
+    const job = jobOf(now.url);
+    const done = Math.max(job?.searchLog?.length ?? 0, job?.cursor ?? 0),
+      total = job?.planLength ?? 0;
+    const li = node('li', '', 'jr-refrow');
+    const text = node('div', '', 'jr-refrow-text');
+    const head = node('b', '');
+    if (now.phase !== 'paused') head.append(node('span', '', 'jr-ref-pulse'));
+    head.append(`Searching ${now.company}`);
+    text.append(
+      head,
+      node(
+        'span',
+        [
+          total ? `${Math.min(done, total)} of ${total} LinkedIn searches` : now.headline,
+          searching.length > 1 ? `${searching.length - 1} more after it` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        'jr-refrow-sub',
+      ),
+    );
+    const view = node('button', 'View', 'linkish');
+    view.type = 'button';
+    view.addEventListener('click', () => {
+      openJob(jobKey(now.url));
+      flags.spoke = true;
+    });
+    li.append(text, view);
+    rows.append(li);
+  }
+  if (contacting.length) {
+    const c = contacting.reduce(
+      (n, p) => ({
+        invited: n.invited + p.counts.invited,
+        accepted: n.accepted + p.counts.accepted,
+        replied: n.replied + p.counts.replied,
+      }),
+      { invited: 0, accepted: 0, replied: 0 },
+    );
+    const li = node('li', '', 'jr-refrow');
+    const text = node('div', '', 'jr-refrow-text');
+    text.append(
+      node('b', `Contacting people at ${contacting.length} ${contacting.length === 1 ? 'company' : 'companies'}`),
+      node(
+        'span',
+        [`${c.invited} invited`, c.accepted ? `${c.accepted} accepted` : '', c.replied ? `${c.replied} replied` : '']
+          .filter(Boolean)
+          .join(' · '),
+        'jr-refrow-sub',
+      ),
+    );
+    const view = node('button', 'People', 'linkish');
+    view.type = 'button';
+    view.addEventListener('click', () => {
+      ui.filter = 'all';
+      ui.filterChosen = true;
+      ui.search = '';
+      flags.spoke = true;
+      go('people');
+    });
+    li.append(text, view);
+    rows.append(li);
+  }
+  box.append(rows);
+  const links = node('div', '', 'row wrap jr-refs-more');
+  if (picks.length > shown.length) {
+    const more = node('button', `All ${picks.length} ready to pick`, 'linkish');
     more.type = 'button';
-    more.addEventListener('click', () => showJobs('all'));
-    box.append(more);
+    more.addEventListener('click', () => showJobsFiltered('pick'));
+    links.append(more);
   }
+  if (searching.length > 1) {
+    const more = node('button', `All ${searching.length} searching`, 'linkish');
+    more.type = 'button';
+    more.addEventListener('click', () => showJobsFiltered('finding'));
+    links.append(more);
+  }
+  if (links.childElementCount) box.append(links);
   return box;
 }
 

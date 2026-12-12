@@ -25,7 +25,7 @@ export type JourneyStage = 'new' | 'saved' | 'asking' | 'talking' | 'referred' |
 
 /** What the person should do next with this job, in their words. `kind` decides which button the screens draw. */
 export interface NextStep {
-  kind: 'apply' | 'approve' | 'wait' | 'reply' | 'track' | 'decide';
+  kind: 'apply' | 'approve' | 'pick' | 'wait' | 'reply' | 'track' | 'decide';
   label: string;
   why: string;
 }
@@ -35,6 +35,8 @@ export interface ReferralSummary {
   asked: boolean;
   /** The search for people is still running. */
   searching: boolean;
+  /** The search is done and waits for the person to pick who to contact. */
+  picking: boolean;
   people: number;
   /** Drafts waiting for the person's approval before anything is sent. */
   toApprove: number;
@@ -112,6 +114,7 @@ function referralOf(people: NetworkContact[], job: ReferralJob | undefined): Ref
   return {
     asked: !!job || people.some(p => p.state !== 'found' && p.state !== 'skipped'),
     searching: !!job && job.finishedAt === undefined && !job.waiting,
+    picking: !!job?.picking,
     people: people.filter(p => p.state !== 'skipped').length,
     toApprove: people.filter(p => p.state === 'review' && !p.approved).length,
     waiting: people.filter(p => ANSWERED.includes(p.state) && !p.outcome).length,
@@ -134,6 +137,13 @@ function stageOf(j: Pick<JobJourney, 'appliedAt' | 'queued' | 'saved' | 'referra
 
 function nextOf(j: Omit<JobJourney, 'next'>): NextStep {
   const r = j.referral;
+  // A finished referral search waits for the person to pick who to contact, whatever stage the job is at.
+  if (r.picking && !r.toApprove)
+    return {
+      kind: 'pick',
+      label: 'Pick who to contact',
+      why: `${r.people} ${r.people === 1 ? 'person' : 'people'} found at ${j.company}. Nothing is sent until you pick.`,
+    };
   switch (j.stage) {
     case 'applied':
       // Applying is not the end of the referral half: drafts may wait for approval and people may still be searched.
