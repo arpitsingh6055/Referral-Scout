@@ -88,6 +88,11 @@ const markApplied = (j: JobJourney, applied: boolean): Promise<void> =>
     { kind: 'journey', action: 'applied', ...jobOf(j), applied },
     applied ? `Marked as applied: ${j.title}.` : 'No longer marked as applied.',
   );
+/** "Not for me": the job leaves the list, is not offered again by later searches, and Undo brings it back. */
+const setAside = (j: JobJourney): Promise<void> =>
+  journeyAct({ kind: 'journey', action: 'dismiss', url: j.url }, `Set aside ${j.title}. You can undo this for 10 minutes.`);
+export const setAsideRest = (n: number): Promise<void> =>
+  journeyAct({ kind: 'journey', action: 'dismissRest' }, `Set aside ${n} ${n === 1 ? 'job' : 'jobs'}. You can undo this for 10 minutes.`);
 const showApprovals = async (j: JobJourney): Promise<void> => {
   ui.filter = 'needs';
   ui.filterChosen = true;
@@ -132,6 +137,8 @@ function actions(j: JobJourney, compact = false): HTMLElement {
   row.append(button('Apply now', () => applyNow(j), primaryClass, 'Opening the application…'));
   if (!j.referral.asked) row.append(button('Ask for a referral', () => askReferral(j), secondary));
   if (!compact && !j.saved && j.stage === 'new') row.append(button('Save for later', () => toggleSave(j), 'btn ghost'));
+  // Only jobs from a search can be set aside; saved jobs are unsaved on their own screen instead.
+  if (j.stage === 'new' && j.fromSearch) row.append(button('Not for me', () => setAside(j), compact ? 'btn sm ghost' : 'btn ghost'));
   return row;
 }
 
@@ -196,6 +203,12 @@ export function journeySummary(list: JobJourney[]): HTMLElement | null {
 
 /* ---------- Jobs tab ---------- */
 let jobsFilter: GroupId | 'all' = 'all';
+/** Opens Jobs on one group, for links like "Review all 30" on Home. */
+export function showJobs(group: GroupId | 'all' = 'all'): void {
+  jobsFilter = group;
+  flags.spoke = true; // moving to a screen is its own answer; no "done" toast
+  go('referrals');
+}
 export function jobsList(
   s: NetworkState,
   extras: { chooser?: HTMLElement | null; referrals?: HTMLElement; saved?: HTMLElement },
@@ -222,12 +235,27 @@ export function jobsList(
         if (!inGroup.length) continue;
         const sec = node('section', '', 'jr-group');
         sec.append(node('h3', `${g.label} · ${inGroup.length}`, 'jr-group-title'), node('p', g.hint, 'jr-section-sub'));
+        if (g.id === 'new') sec.append(...restControl(inGroup));
         for (const j of inGroup) sec.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
         body.append(sec);
       }
     } else if (!shown.length) body.append(node('p', 'Nothing here right now.', 'all-clear'));
-    else for (const j of shown) body.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
+    else {
+      if (jobsFilter === 'new') body.append(...restControl(shown));
+      for (const j of shown) body.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
+    }
   };
+  /** The way out of a long list: everything from the search not acted on yet goes in one press, with Undo. */
+  function restControl(inGroup: JobJourney[]): HTMLElement[] {
+    const n = inGroup.filter(j => j.stage === 'new' && j.fromSearch).length;
+    if (n < 2) return [];
+    const bar = node('div', '', 'jr-rest');
+    bar.append(
+      node('span', 'Done picking? The ones you did not act on can go. Saved jobs stay.', 'jr-section-sub'),
+      button(`Set aside ${n} undecided`, () => setAsideRest(n), 'btn sm ghost'),
+    );
+    return [bar];
+  }
   const filters: [GroupId | 'all', string][] = [['all', 'All'], ...GROUPS.map(g => [g.id, g.label] as [GroupId, string])];
   for (const [id, label] of filters) {
     const n = id === 'all' ? list.length : list.filter(j => groupOf(j) === id).length;

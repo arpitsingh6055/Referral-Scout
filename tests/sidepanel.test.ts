@@ -356,7 +356,9 @@ it('says when new jobs are found, and leads to the Jobs list where each one can 
   // Home says what was found and leads to Jobs, where each job can be applied to, asked about or saved.
   await vi.waitFor(() => expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Home'));
   expect($('.run-title')!.textContent).toBe('1 new job found');
-  byText('button', 'See the new jobs')!.click();
+  // Never a dead end: the list can be reviewed, but a new search is on offer too.
+  expect(byText('button', 'Find more jobs')).toBeTruthy();
+  byText('button', 'Review all 1')!.click();
   expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Jobs');
   const jobs = [...document.querySelectorAll<HTMLElement>('.jr-row')].map(r => r.textContent);
   expect(jobs.join(' ')).toContain('Ops Intern');

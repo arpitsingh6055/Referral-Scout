@@ -4,7 +4,7 @@ import { firstNameOf } from './outreach-voice';
 import { sliceByGraphemeAndUtf16 } from './outreach-validator';
 import { PLATFORM_LIMITS } from './race';
 import { humanizeCompanyName, type ReferralJob } from './referral';
-import type { JobSearch, SearchPlan } from './jobsearch';
+import type { FoundJob, JobSearch, SearchPlan } from './jobsearch';
 import type { RunSummary } from './run-summary';
 import type { StrategyOrder } from './apply-status';
 export const DAY = 86400000;
@@ -326,6 +326,8 @@ export interface NetworkState {
     at: number;
     people: { url: string; state: ContactState; approved?: boolean; auto?: boolean; reason: string }[];
     jobs: { url: string; finishedAt?: number; waiting?: boolean }[];
+    /** Jobs taken off the search's list with "Not for me", put back by Undo. */
+    found?: FoundJob[];
   };
   /** When replies were last looked for in LinkedIn messaging. */
   repliesCheckedAt?: number;
@@ -629,6 +631,8 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('findJobs'), includeSeen: z.boolean().optional() }),
   z.object({ kind: z.literal('network'), action: z.literal('resume') }),
   z.object({ kind: z.literal('network'), action: z.literal('cancelJobSearch') }),
+  // The person looked at the finished search's list: it stops counting as "your turn".
+  z.object({ kind: z.literal('network'), action: z.literal('seenJobSearch') }),
   z.object({
     kind: z.literal('network'),
     action: z.literal('pickJobs'),

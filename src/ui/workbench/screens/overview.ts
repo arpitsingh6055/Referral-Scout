@@ -247,10 +247,10 @@ export function overview(ctx: Ctx): HTMLElement {
         ]),
       ]),
     );
-  } else if (discovery?.status === 'choosing') {
+  } else if (discovery?.unseen) {
     page.append(
       card('Your jobs are ready to review', {
-        sub: `${discovery.found} results are scored and ready. Pick the roles worth applying to.`,
+        sub: `${discovery.undecided ?? discovery.found} results are scored and ready, best matches first. Apply to the ones you like; the rest can wait or be set aside.`,
         link: pill('Action needed', 'amber'),
         body: [button('Review Discovered Jobs →', 'btn btn-primary btn-lg', () => ctx.go('jobs'))],
       }),

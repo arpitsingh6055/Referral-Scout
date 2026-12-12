@@ -1,6 +1,7 @@
 import { pingUsage } from './usage';
 import { suggestSpecializationsFromProfile } from '../shared/seeker';
 import { sameJob } from '../shared/jobsearch';
+import { undecidedFound } from '../shared/journey';
 import { extractJson } from '../parsers/json';
 import { replyPrompt } from '../shared/referral';
 import { validateOutboundMessage } from '../shared/outreach-validator';
@@ -1326,6 +1327,8 @@ export function registerNetworkMessages(): void {
             throw new Error('Read your LinkedIn profile first. Open Profile & Answers, sign in to LinkedIn, then choose “Read profile”.');
           if (current.jobSearch?.status === 'finding')
             throw new Error('Your LinkedIn job search is already running. Check Activity or Jobs for progress.');
+          // Whatever the person has not decided on yet comes along and is shown again beside the new results.
+          const carried = undecidedFound(current);
           await updateNetwork(s => ({
             ...s,
             jobSearch: {
@@ -1334,6 +1337,7 @@ export function registerNetworkMessages(): void {
               found: [],
               startedAt: Date.now(),
               ...(req.includeSeen ? { includeSeen: true } : {}),
+              ...(carried.length ? { carried } : {}),
             },
             status: req.includeSeen ? 'Starting your job search, including jobs you have already been shown…' : 'Starting your job search…',
           }));
@@ -1380,12 +1384,31 @@ export function registerNetworkMessages(): void {
           });
         if (req.action === 'cancelJobSearch') {
           await updateNetwork(s => {
-            delete s.jobSearch;
-            s.status = 'Job search closed. Companies you already chose are kept.';
+            // Cancelling a new search gives back the list it started from; it never throws away undecided jobs.
+            const carried = s.jobSearch?.status === 'finding' ? (s.jobSearch.carried ?? []) : [];
+            if (carried.length) {
+              s.jobSearch = {
+                status: 'choosing',
+                cursor: 0,
+                found: carried,
+                startedAt: Date.now(),
+                finishedAt: Date.now(),
+                seenAt: Date.now(),
+              };
+              s.status = `Job search cancelled. Your ${carried.length} undecided ${carried.length === 1 ? 'job is' : 'jobs are'} still under Jobs.`;
+            } else {
+              delete s.jobSearch;
+              s.status = 'Job search closed. Companies you already chose are kept.';
+            }
             return s;
           });
           await clearProgressTask('job_search');
         }
+        if (req.action === 'seenJobSearch')
+          await updateNetwork(s => {
+            if (s.jobSearch && s.jobSearch.status !== 'finding' && !s.jobSearch.seenAt) s.jobSearch.seenAt = Date.now();
+            return s;
+          });
         if (req.action === 'pickJobs')
           await updateNetwork(s => {
             const search = s.jobSearch;
@@ -1596,6 +1619,22 @@ export function registerNetworkMessages(): void {
               if (!j) continue;
               if (was.finishedAt === undefined) delete j.finishedAt;
               if (was.waiting) j.waiting = true;
+            }
+            if (u.found?.length) {
+              const search = s.jobSearch;
+              if (search && search.status !== 'finding') {
+                const have = new Set(search.found.map(f => f.id));
+                search.found.push(...u.found.filter(f => !have.has(f.id)));
+              } else if (!search)
+                s.jobSearch = {
+                  status: 'choosing',
+                  cursor: 0,
+                  found: u.found,
+                  startedAt: Date.now(),
+                  finishedAt: Date.now(),
+                  seenAt: Date.now(),
+                };
+              else search.carried = [...(search.carried ?? []), ...u.found];
             }
             s.status = `Undone: ${u.label.charAt(0).toLowerCase()}${u.label.slice(1)}.`;
             delete s.undo;

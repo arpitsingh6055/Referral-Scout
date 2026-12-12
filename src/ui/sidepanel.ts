@@ -35,8 +35,19 @@ import { buildPeople } from './people';
 import { buildActivity } from './activity';
 import { applyHome, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
 import { openWorkbench, renderCampaignCard } from './side-panel/campaign-card';
-import { applyGuide, bindNavigation, jobScreen, jobsList, journeySummary, panelJourneys, upNext } from './journey-panel';
-import { SELECTED_JOB_KEY } from '../shared/journey';
+import {
+  applyGuide,
+  bindNavigation,
+  jobScreen,
+  jobsList,
+  journeyRow,
+  journeySummary,
+  panelJourneys,
+  setAsideRest,
+  showJobs,
+  upNext,
+} from './journey-panel';
+import { SELECTED_JOB_KEY, searchInbox } from '../shared/journey';
 import { computePanelHudState, createSidePanelHud, hudLeadsTo, type PanelHudAction } from './side-panel/floating-hud';
 import type { CampaignView } from '../background/campaign';
 import {
@@ -152,7 +163,7 @@ const syncPanelHud = (): void => {
   // A to-do pointing at the very screen the person is looking at only covers it. The shortlist is shown on Home and
   // on Jobs alike.
   const leadsTo = state?.count !== undefined ? hudLeadsTo(state.action) : null;
-  const choosing = flags.last?.jobSearch?.status === 'choosing';
+  const choosing = !!flags.last && !!searchInbox(flags.last)?.unseen;
   // New results are announced on Home and badged on Jobs, so the floating reminder only appears elsewhere.
   const onScreen =
     !!leadsTo &&
@@ -236,12 +247,18 @@ function render(s: NetworkState): void {
       for (const [name, b] of tabButtons) b.setAttribute(name === 'setup' ? 'aria-pressed' : 'aria-selected', String(name === lit));
       syncPanelHud();
       if (top) document.scrollingElement?.scrollTo({ top: 0 });
+      // Looking at the list once is what ends "Your turn" for a finished search.
+      if (tab === 'referrals' && flags.last?.jobSearch && searchInbox(flags.last)?.unseen)
+        void request({ kind: 'network', action: 'seenJobSearch' }).catch(() => undefined);
     };
     bindNavigation(t => setTab(t, true));
     const toApprove = s.contacts.filter(p => p.state === 'review' && !p.approved).length,
       attention = count('attention');
     const waiting = jobs.filter(j => j.waiting && j.finishedAt === undefined),
-      choosing = search?.status === 'choosing' && search.found.length > 0;
+      // The last search's list. It is the person's turn only until they have looked at it once; after that it is a
+      // list to work through at their pace, and nothing else waits for it.
+      inbox = s.paused ? null : searchInbox(s),
+      choosing = !!inbox?.unseen;
     // A badge means "something here needs you", never a plain total.
     for (const [tab, label, glyph, n] of [
       ['home', 'Home', 'home', 0],
@@ -362,12 +379,41 @@ function render(s: NetworkState): void {
     );
     change.className = 'linkish';
     change.textContent = 'Change';
+    // After a search: what it found and what is left, the best few right here, and always a way to move on.
+    const results = !s.paused && !!inbox && inbox.found > 0;
+    const undecided = results ? allJourneys.filter(j => j.stage === 'new' && j.fromSearch) : [];
+    const resultsTitle = !results
+      ? status.title
+      : undecided.length
+        ? inbox!.unseen
+          ? `${undecided.length} new job${undecided.length === 1 ? '' : 's'} found`
+          : `${undecided.length} job${undecided.length === 1 ? '' : 's'} still to look at`
+        : 'Nothing left to decide from your last search';
+    const resultsSub = !results
+      ? status.sub
+      : undecided.length
+        ? `Best matches first. Apply, ask for a referral, or press Not for me on any of them, in any order. Nothing else waits for this list.`
+        : 'Each one is applied to, saved, being asked about, or set aside. Search again for more.';
     run.append(
-      node('p', 'Job search', 'jr-eyebrow'),
-      node('h2', choosing ? `${search!.found.length} new job${search!.found.length === 1 ? '' : 's'} found` : status.title, 'run-title'),
-      node('p', choosing ? 'They are listed under Jobs with Apply, Ask for a referral and Save on each.' : status.sub, 'run-sub'),
+      node('p', results && inbox!.finishedAt ? `Job search · finished ${ago(inbox!.finishedAt)}` : 'Job search', 'jr-eyebrow'),
+      node('h2', resultsTitle, 'run-title'),
+      node('p', resultsSub, 'run-sub'),
       goal,
     );
+    // The best few, right under the search card, each with Apply / Ask for a referral / Not for me on the row.
+    let best: HTMLElement | null = null;
+    if (results && undecided.length) {
+      best = node('section', '', 'jr-section jr-best apply-defer');
+      if (hasActiveApplyCard) best.hidden = true;
+      best.append(node('h2', 'Best matches from your search', 'section-title'));
+      for (const j of [...undecided].sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1)).slice(0, 3)) best.append(journeyRow(j));
+      if (undecided.length > 3) {
+        const all = node('button', `See all ${undecided.length} →`, 'linkish');
+        all.type = 'button';
+        all.addEventListener('click', () => showJobs('new'));
+        best.append(all);
+      }
+    }
     // One main action at a time. General networking outreach lives in Settings.
     // Pause stops searches as well as sending; Resume picks everything up where it stopped.
     // One primary action at a time; secondary actions are folded under "More" so the card stays readable.
@@ -423,8 +469,32 @@ function render(s: NetworkState): void {
           'btn block',
         ),
       );
-    } else if (choosing) {
-      run.append(button('See the new jobs', async () => setTab('referrals', true), 'btn primary block'));
+    } else if (results && undecided.length) {
+      const ready = readyToContact(s);
+      if (ready)
+        run.append(
+          button(
+            `Reach out to ${ready === 1 ? 'this person' : `these ${ready} people`}`,
+            () => act({ kind: 'network', action: 'resume' }, 'Reaching out. People are contacted one at a time, within your daily limit.'),
+            'btn primary block',
+          ),
+        );
+      run.append(
+        button(`Review all ${undecided.length}`, async () => showJobs('new'), ready ? 'btn block' : 'btn primary block'),
+        button(
+          'Find more jobs',
+          async () => {
+            await setup.save();
+            await act(
+              { kind: 'network', action: 'findJobs' },
+              `Job search started. Your ${undecided.length} undecided ${undecided.length === 1 ? 'job stays' : 'jobs stay'} on the list.`,
+            );
+          },
+          'btn block',
+        ),
+      );
+      if (undecided.length > 1)
+        extra.push(button(`Set aside all ${undecided.length} undecided`, () => setAsideRest(undecided.length), 'btn block'));
     } else {
       // People are lined up and nobody is being contacted: that is the next step, so it is the main button.
       const ready = readyToContact(s);
@@ -646,6 +716,7 @@ function render(s: NetworkState): void {
     }
     if (needs) home.append(todos);
     home.append(run);
+    if (best) home.append(best);
 
     /* ----- jobs ----- */
     const referralBox = accordion(
@@ -668,12 +739,17 @@ function render(s: NetworkState): void {
       home.append(tracker);
     }
     if (s.undo && Date.now() - s.undo.at < 10 * 60000) {
-      const bar = node('div', '', 'todo info undo');
-      bar.append(
-        node('span', `${s.undo.label}.`),
-        button('Undo', () => act({ kind: 'network', action: 'undo' }), 'btn sm'),
-      );
-      home.append(bar);
+      const undoBar = (): HTMLElement => {
+        const bar = node('div', '', 'todo info undo');
+        bar.append(
+          node('span', `${s.undo!.label}.`),
+          button('Undo', () => act({ kind: 'network', action: 'undo' }), 'btn sm'),
+        );
+        return bar;
+      };
+      home.append(undoBar());
+      // Setting jobs aside happens on Jobs, so its Undo is there too, right under the heading.
+      panels.referrals.querySelector('.view-head')?.after(undoBar());
     }
     const summaryCard = runSummaryCard(s, {
       onOpenJobs: () => openDashboard('jobs'),
@@ -694,6 +770,9 @@ function render(s: NetworkState): void {
           }
         : {}),
     });
+    // Right after a search the search card above already says what was found and offers the best matches; a second
+    // card with the same results in other words (and other numbers) only made Home longer and harder to read.
+    if (summaryCard && s.lastRun?.phase === 'shortlist' && !s.lastRun.dismissedAt && inbox && inbox.found > 0) summaryCard.hidden = true;
     if (summaryCard) {
       summaryCard.classList.add('apply-defer');
       if (hasActiveApplyCard) summaryCard.hidden = true;

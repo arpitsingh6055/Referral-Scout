@@ -102,7 +102,10 @@ export function deriveRunSummary(s: NetworkState, now = Date.now()): RunSummary 
 
   const found = search?.found ?? [];
   const jobsRead = search ? found.length + (search.dropped?.length ?? 0) : Math.max(prev?.jobsRead ?? 0, jobs.length);
-  const companiesFound = search ? found.length : Math.max(prev?.companiesFound ?? 0, jobs.length);
+  // Companies, not jobs: two openings at one company are one company (the card used to call 36 jobs "36 companies").
+  const companiesFound = search
+    ? new Set(found.map(j => j.company.trim().toLowerCase()).filter(Boolean)).size
+    : Math.max(prev?.companiesFound ?? 0, new Set(jobs.map(j => j.company.trim().toLowerCase())).size);
   const strongMatches = search
     ? found.filter(j => j.prioritized || (j.fit ?? 0) >= 75).length
     : (prev?.strongMatches ?? jobs.filter(j => !!j.fitNote).length);

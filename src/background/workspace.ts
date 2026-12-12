@@ -74,6 +74,7 @@ import { dossierStale } from '../shared/dossier';
 import { type AiTier, TIERS, budgetLine, perContactAllowed, usage } from '../shared/ai-budget';
 import { chatGptMode, saveChatGptMode, type ChatGptMode } from './chatgpt-mode';
 import { updateNetwork } from './network';
+import { searchInbox } from '../shared/journey';
 import { enqueueShortlisted, syncFromNetwork } from './bridge';
 import { all } from '../storage/database';
 import { trustedExtension } from '../validators/security';
@@ -216,6 +217,9 @@ export interface WorkspaceView {
     found: number;
     startedAt?: number;
     ranking?: { done: number; total: number };
+    /** Found jobs not acted on yet, and whether the finished list has been looked at (see `searchInbox`). */
+    undecided?: number;
+    unseen?: boolean;
   };
   contacts: ContactRow[];
   /** When the signed-in LinkedIn profile was last captured, for freshness and trust cues in the UI. */
@@ -361,6 +365,8 @@ export async function workspaceView(): Promise<WorkspaceView> {
             found: network.jobSearch.found.length,
             startedAt: network.jobSearch.startedAt,
             ...(network.jobSearch.ranking ? { ranking: network.jobSearch.ranking } : {}),
+            undecided: searchInbox(network)?.undecided ?? 0,
+            unseen: !!searchInbox(network)?.unseen,
           },
         }
       : {}),

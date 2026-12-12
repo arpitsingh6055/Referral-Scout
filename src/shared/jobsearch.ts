@@ -108,6 +108,16 @@ export interface JobSearch {
   harvested?: number | undefined;
   /** What was kept out, in the person's words. Capped: this travels in extension storage with the rest of the state. */
   heldBack?: { title: string; company: string; why: string; verdict: SeenVerdict; url: string }[] | undefined;
+  /**
+   * Jobs from the previous search the person had not decided on yet, held while a new search runs and put back
+   * beside its results when it finishes. A second search used to start from an empty list, so everything still
+   * undecided vanished, and discovery memory then kept it out of every later search as "already shown".
+   */
+  carried?: FoundJob[] | undefined;
+  /** When this search finished and its list was presented. */
+  finishedAt?: number | undefined;
+  /** When the person first looked at the list after it finished. Until then the finished search counts as theirs to look at. */
+  seenAt?: number | undefined;
 }
 export const HELD_BACK_SHOWN = 40;
 export type CompanySize = 'small' | 'mid' | 'large';

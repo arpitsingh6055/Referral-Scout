@@ -3192,3 +3192,20 @@ body.rs-apply-active .rs-campaign-host {
   color: var(--primary);
   align-self: center;
 }
+
+/* Setting the rest of a search's list aside, at the top of "To decide". */
+.jr-rest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+}
+.jr-best {
+  margin-top: 12px;
+}
+/* "More" on the search card: the generic inline-summary colour is the brand purple, invisible on the purple card. */
+.run details.inline > summary {
+  color: rgba(255, 255, 255, 0.88);
+}

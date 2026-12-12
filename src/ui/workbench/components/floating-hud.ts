@@ -271,7 +271,8 @@ export function computeHudState(input: HudInput): HudState | null {
     pendingConflictsCount: w.aiProfileDraft?.conflicts.length ?? 0,
     missingRequiredIdentity,
     hasCampaign: !!view.campaign,
-    jobSearchStatus: w.jobSearch?.status,
+    // A finished search asks for the person only until its list has been looked at once (see `searchInbox`).
+    jobSearchStatus: w.jobSearch?.status === 'choosing' && !w.jobSearch.unseen ? 'working' : w.jobSearch?.status,
     jobsCount: w.jobs.length,
     shortlistedCount: w.jobs.filter(j => j.judgement === 'shortlisted').length,
     queuedCount: (view.counts.queued ?? 0) + (view.counts.running ?? 0),

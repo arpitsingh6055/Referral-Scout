@@ -158,7 +158,8 @@ export function needsYou(ctx: Ctx): HTMLElement {
       action: button('Create a campaign', 'btn btn-primary', () => ctx.go('setup')),
     });
 
-  const choosingJobs = ctx.workspace?.jobSearch?.status === 'choosing' && (ctx.workspace?.jobs?.length ?? 0) > 0;
+  // Only until the finished list has been looked at once: after that it is a list to work through, not a blocker.
+  const choosingJobs = !!ctx.workspace?.jobSearch?.unseen;
   const applyTask = ctx.persistedTasks?.apply_autofill;
   const activeTabBlocker = !!applyTask && (applyTask.status === 'waiting' || applyTask.status === 'error');
   const openCount = inboxCounts.open + (activeTabBlocker ? 1 : 0);
@@ -191,8 +192,12 @@ export function needsYou(ctx: Ctx): HTMLElement {
       choosingJobs
         ? div('banner banner-note', [
             pill('Outreach search', 'violet'),
-            text('span', '', `${ctx.workspace!.jobSearch!.found} discovered roles are waiting for your shortlist picks.`),
-            button('Choose jobs →', 'btn btn-sm btn-primary', () => ctx.go('jobs')),
+            text(
+              'span',
+              '',
+              `Your search found ${ctx.workspace!.jobSearch!.undecided ?? ctx.workspace!.jobSearch!.found} jobs. Best matches are at the top.`,
+            ),
+            button('See the jobs →', 'btn btn-sm btn-primary', () => ctx.go('jobs')),
           ])
         : null,
       inbox.length

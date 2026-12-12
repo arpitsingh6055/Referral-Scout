@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { jobKey, searchInbox } from '../shared/journey';
 import {
   legacyNoteTemplate,
   profileUrl,
@@ -250,9 +251,9 @@ function notifyRunMilestone(prev: NetworkState | undefined, curr: NetworkState):
       .create('rs-discovery-complete', {
         type: 'basic',
         iconUrl: 'icons/icon128.png',
-        title: count ? `Found ${count} matching ${count === 1 ? 'company' : 'companies'}` : 'Job search finished',
+        title: count ? `Found ${count} matching ${count === 1 ? 'job' : 'jobs'}` : 'Job search finished',
         message: count
-          ? 'Open Referral Scout to review your shortlist and pick where to ask for referrals or apply.'
+          ? 'Open Referral Scout to see the best matches first. Apply, ask for a referral, or set aside any of them, at your own pace.'
           : 'No matching jobs were found this time. Open Referral Scout to adjust your titles or location.',
       })
       .catch(() => undefined);
@@ -296,12 +297,13 @@ function syncMissionFromNetwork(s: NetworkState): Promise<unknown> {
       recommendedSurface: 'linkedin_tab',
     });
   }
-  if (s.jobSearch?.status === 'choosing' && s.jobSearch.found.length) {
+  const inbox = searchInbox(s);
+  if (inbox?.unseen) {
     return publishActiveMission({
       currentStage: 'job_shortlist',
       activeRoute: 'jobs',
       stageLabel: 'Shortlisting Matched Jobs',
-      liveSummary: `${s.jobSearch.found.length} roles ready for review`,
+      liveSummary: `${inbox.undecided} roles ready for review`,
       percent: 72,
       active: true,
       pendingBlockerCount: pending,
@@ -338,7 +340,7 @@ export function turnCount(s: NetworkState): number {
   const approvals = s.contacts.filter(p => p.state === 'review' && !p.approved).length,
     attention = s.contacts.filter(p => p.state === 'attention').length,
     questions = (s.referralJobs ?? []).filter(j => j.waiting && j.finishedAt === undefined).length,
-    choose = s.jobSearch?.status === 'choosing' && s.jobSearch.found.length ? 1 : 0;
+    choose = searchInbox(s)?.unseen ? 1 : 0;
   return approvals + attention + questions + choose + dueReminders(s).length;
 }
 let shownTurn = -1;
@@ -1134,7 +1136,12 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
     await updateNetwork(c => {
       const j = c.jobSearch;
       if (!j || j.status !== 'finding') return c;
-      j.found = kept;
+      // The previous search's undecided jobs go back on the list, after the new ones, never twice.
+      const fresh = new Set(kept.map(x => jobKey(x.url)));
+      j.found = [...kept, ...(j.carried ?? []).filter(x => !fresh.has(jobKey(x.url)) && !kept.some(k => k.id === x.id))];
+      delete j.carried;
+      j.finishedAt = Date.now();
+      delete j.seenAt;
       j.dropped = list.filter(x => drop.has(x.id)).map(x => ({ title: x.title, company: x.company, why: drop.get(x.id)! }));
       j.seen = memory.summary;
       j.heldBack = memory.held.slice(0, HELD_BACK_SHOWN).map(h => ({
@@ -1785,6 +1792,15 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
     delete p.direct;
     p.state = 'shortlisted';
   } // not a connection after all: invite them like anyone else
+  if (relation.state === 'connected' && !p.requestedAt && !p.direct && p.referralJob) {
+    /*
+     * Found for a job, and it turns out you are already connected (search read the degree wrong, or they connected
+     * since). Someone you already know at the company is the best person to ask, so ask them by message instead of
+     * dropping them. A direct message always waits for your approval below, so nothing goes out unseen.
+     */
+    p.direct = true;
+    p.state = 'connected';
+  }
   if (relation.state === 'connected' && !p.requestedAt && !p.direct) {
     p.state = 'skipped';
     p.reason = 'Already connected before this campaign. No artificial acceptance event was created.';
@@ -2155,7 +2171,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
       p.failures = (p.failures ?? 0) + 1;
       // Only errors raised before the Send click are certain. Anything else (a lost reply, a timeout) might have gone out.
       const unsure =
-        !/No invitation was sent|no request was submitted|was NOT sent|no longer authorized|left untouched|is unavailable|before sending|could not be verified\.$/i.test(
+        !/No invitation was sent|no request was submitted|was NOT sent|nothing was sent|no longer authorized|left untouched|is unavailable|before sending|could not be verified\.$/i.test(
           message,
         );
       if (unsure && kind === 'connect') {

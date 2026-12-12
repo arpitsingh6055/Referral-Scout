@@ -713,10 +713,10 @@ it('referrals, jobs, people and HUD surface company rank breakdowns, pin boosts 
   expect(hudState.ctaLabel).toBe('Resolve now →');
   expect(hudState.targetRoute).toBe('needs-you');
 
-  ctx.workspace!.jobSearch = { status: 'choosing', cursor: 2, totalTerms: 2, found: 1 };
+  ctx.workspace!.jobSearch = { status: 'choosing', cursor: 2, totalTerms: 2, found: 1, undecided: 1, unseen: true };
   document.body.replaceChildren(needsYou(ctx));
   expect(document.body.textContent).toContain('Referral Scout never solves security checks');
-  expect(document.body.textContent).toContain('1 discovered roles are waiting for your shortlist picks');
+  expect(document.body.textContent).toContain('Your search found 1 jobs. Best matches are at the top.');
   expect([...document.querySelectorAll('button')].find(b => b.textContent === 'Skip')).toBeTruthy();
 });
 
@@ -1640,7 +1640,15 @@ it('side panel HUD shows a waiting choice as a count, never as a made-up percent
     profile: { url: 'https://www.linkedin.com/in/x/', name: 'X', headline: '', location: '', about: '', rawText: '' },
     targetSet: true,
     contacts: [],
-    jobSearch: { status: 'choosing', cursor: 1, startedAt: 1, found: [{ id: '1' }, { id: 'naukri:2' }] },
+    jobSearch: {
+      status: 'choosing',
+      cursor: 1,
+      startedAt: 1,
+      found: [
+        { id: '1', url: 'https://www.linkedin.com/jobs/view/1/', title: 'A', company: 'A' },
+        { id: 'naukri:2', url: 'https://www.naukri.com/job-listings-2', title: 'B', company: 'B' },
+      ],
+    },
   } as unknown as Parameters<typeof computePanelHudState>[0]['network'];
   const state = computePanelHudState({ network, campaign: null, persistedTasks: {} })!;
   expect(state).toMatchObject({ count: 2, title: '2 new jobs found', action: { kind: 'tab-referrals' } });

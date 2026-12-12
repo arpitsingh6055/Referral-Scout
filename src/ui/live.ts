@@ -1,6 +1,7 @@
 /** Home status: what is running, how far it has got, and the live step-by-step tracker. */
 import { DAY, defaultSettings, withinActiveHours, type NetworkRequest, type NetworkState } from '../shared/network';
 import type { RunSummary } from '../shared/run-summary';
+import { searchInbox } from '../shared/journey';
 import { node, icon, pad, button, link, act, openDashboard } from './core';
 
 /* ---------- derived status ---------- */
@@ -21,12 +22,14 @@ function tidyStatus(raw: string | undefined): string {
 export function runStatus(s: NetworkState): { tone: 'ok' | 'warn' | 'idle'; pill: string; title: string; sub: string } {
   const settings = s.settings ?? defaultSettings,
     openJobs = (s.referralJobs ?? []).filter(j => j.finishedAt === undefined);
-  if (!s.paused && s.jobSearch?.status === 'choosing' && s.jobSearch.found.length)
+  // A finished search is the person's turn only until they have looked at it once (see `searchInbox`).
+  const inbox = searchInbox(s);
+  if (!s.paused && inbox?.unseen)
     return {
       tone: 'warn',
       pill: 'Your turn',
-      title: 'Choose your companies',
-      sub: `${s.jobSearch.found.length} companies found. Tick the ones worth going after. Nobody is contacted before you confirm.`,
+      title: 'Your new jobs are ready',
+      sub: `${inbox.undecided} ${inbox.undecided === 1 ? 'job' : 'jobs'} found, best matches first. Apply, ask for a referral, or set aside whichever you like. Nothing is sent without you.`,
     };
   if (!s.paused && openJobs.length && openJobs.every(j => j.waiting))
     return {
@@ -393,10 +396,8 @@ export function runSummaryCard(
       button('Search again', () => act({ kind: 'network', action: 'findJobs' } as NetworkRequest, 'Job search started.'), 'btn sm'),
     );
   } else if (run.phase === 'shortlist') {
-    const scrollShortlist = async (): Promise<void> => {
-      document.querySelector('.home-turn')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    };
-    actionBar.append(button('Review shortlist', scrollShortlist, 'btn sm primary'));
+    // This used to scroll to a `.home-turn` block that no longer exists, so the button did nothing.
+    actionBar.append(button('Review shortlist', async () => actions.onOpenJobs(), 'btn sm primary'));
     if (mergedShortlist.length && actions.onQueueShortlisted) {
       actionBar.append(button(`Queue ${mergedShortlist.length} shortlisted`, actions.onQueueShortlisted, 'btn sm'));
     } else if (run.topMatches?.[0]) {

@@ -7,6 +7,7 @@
  */
 
 import type { CampaignView } from '../../background/campaign';
+import { searchInbox } from '../../shared/journey';
 import type { NetworkState } from '../../shared/network';
 import { selectPrimaryProgressTask, type ProcessId, type ProgressTask } from '../../shared/progress-store';
 
@@ -120,13 +121,14 @@ export function computePanelHudState(input: {
     };
   }
 
-  if (s.jobSearch?.status === 'choosing' && s.jobSearch.found.length) {
+  const inbox = searchInbox(s);
+  if (inbox?.unseen) {
     return {
       mode: 'completion',
       percent: 0,
-      count: s.jobSearch.found.length,
-      title: `${s.jobSearch.found.length} new ${s.jobSearch.found.length === 1 ? 'job' : 'jobs'} found`,
-      detail: 'Apply, ask for a referral, or save each one',
+      count: inbox.undecided,
+      title: `${inbox.undecided} new ${inbox.undecided === 1 ? 'job' : 'jobs'} found`,
+      detail: 'Best matches first. Act on the ones you like; set the rest aside',
       ctaLabel: 'See jobs →',
       action: { kind: 'tab-referrals' },
     };

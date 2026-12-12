@@ -62,6 +62,8 @@ export interface JobJourney {
   savedAt?: number | undefined;
   note?: string | undefined;
   queued: boolean;
+  /** On the last search's list, so it can be set aside with "Not for me". */
+  fromSearch?: boolean | undefined;
   appliedAt?: number | undefined;
   /** Where the person stands after applying, when they tracked it (interviewing, offer, rejected). */
   outcome?: 'interviewing' | 'offer' | 'rejected' | undefined;
@@ -213,10 +215,12 @@ export function journeys({ network, history = [] }: JourneyInput): JobJourney[] 
     return j;
   };
 
-  const found: FoundJob[] = network.jobSearch?.found ?? [];
+  // While a new search runs, the last one's undecided jobs wait in `carried`: they stay on screen meanwhile.
+  const found: FoundJob[] = [...(network.jobSearch?.found ?? []), ...(network.jobSearch?.carried ?? [])];
   for (const f of found) {
     if (f.closed) continue;
     const j = upsert(f.url, f, f.postedAt ?? network.jobSearch?.startedAt ?? 0);
+    j.fromSearch = true;
     if (typeof f.fit === 'number') j.fit = f.fit;
     if (f.why) j.why = f.why;
     if (f.signals?.easyApply) j.easyApply = true;
@@ -389,4 +393,49 @@ export function justApplied<H extends { url: string; at: number }>(d: { url: str
   );
   const sameSite = !!hostOf(d.url) && hostOf(d.url) === hostOf(last.url);
   return confirmation || sameSite ? last : null;
+}
+
+/*
+ * A finished search is an inbox, not a gate.
+ *
+ * Until December 2026 a finished search stayed "your turn" for as long as a single job it found was left in the list:
+ * Home showed only "See the new jobs", the pill said "Your turn", the toolbar kept a badge, and a new search wiped the
+ * list. Someone who looked at the results and applied to two of them could not move on without deciding on all the
+ * rest. Now the list is something to work through at the person's pace: it is "your turn" only until they have looked
+ * at it once, every job can be set aside with "Not for me", and a new search keeps whatever is still undecided.
+ */
+
+/** Jobs from the search list the person has not acted on: not applied, saved, queued, or asked about. */
+export function undecidedFound(network: JourneyInput['network']): FoundJob[] {
+  const search = network.jobSearch;
+  if (!search) return [];
+  const list = search.status === 'finding' ? (search.carried ?? []) : search.found;
+  const open = new Set(
+    journeys({ network })
+      .filter(j => j.stage === 'new')
+      .map(j => j.key),
+  );
+  return list.filter(f => !f.closed && open.has(jobKey(f.url)));
+}
+
+export interface SearchInbox {
+  /** Jobs the last search found that are still open. */
+  found: number;
+  /** Of those, the ones not acted on yet. */
+  undecided: number;
+  /** True while a finished search has not been looked at: the only time it is the person's turn. */
+  unseen: boolean;
+  finishedAt?: number;
+}
+export function searchInbox(network: JourneyInput['network']): SearchInbox | null {
+  const search = network.jobSearch;
+  if (!search || search.status === 'finding') return null;
+  const found = search.found.filter(f => !f.closed).length;
+  const undecided = undecidedFound(network).length;
+  return {
+    found,
+    undecided,
+    unseen: undecided > 0 && !search.seenAt,
+    ...(search.finishedAt ? { finishedAt: search.finishedAt } : {}),
+  };
 }

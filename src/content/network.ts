@@ -815,7 +815,27 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
         throw new Error('LinkedIn search results could not be read. Open the search tab to review its layout or account notice.');
       });
   }
-  await wait(() => profileHeader(document), signal, 15000);
+  /*
+   * The second half of a message LinkedIn routed to its full-page composer runs on /messaging/compose/, which has no
+   * profile header at all. It used to sit below the header wait, so every send to someone already connected waited 15
+   * seconds for a header that could never appear and failed with "Critical selector/state did not become ready"
+   * (seen 12 Dec 2026, /in/shalin-bhansali/: 1st degree, Message + More, no Connect). It is handled here, first.
+   */
+  if (cmd.action === 'composeSend') {
+    if (claimed.has(cmd.intentId)) throw new Error('This action has already been attempted. Check the contact in LinkedIn.');
+    claimed.add(cmd.intentId);
+    // The background has navigated this tab; the recipient is re-confirmed from the page itself, never assumed from
+    // the URL it was asked to open.
+    const scope = await wait(() => openComposeFor(document, cmd.url, location), signal, 20000).catch((error: unknown) => {
+      if (signal.aborted) throw error;
+      throw new Error('LinkedIn’s message composer did not open for this recipient, so the message was NOT sent.');
+    });
+    return typeIntoConversationAndSend(scope, cmd, signal);
+  }
+  await wait(() => profileHeader(document), signal, 15000).catch((error: unknown) => {
+    if (signal.aborted) throw error;
+    throw new Error('This LinkedIn profile did not finish loading, so nothing was sent. It will be tried again.');
+  });
   topCard(cmd.url);
   if (cmd.action === 'profile') {
     // Profile sections load as you scroll. Scroll to the end until the page stops growing. Nothing is clicked:
@@ -854,15 +874,6 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
   if (cmd.action === 'relationship') return { state: await inspectRelationship(cmd.url, signal) };
   if (claimed.has(cmd.intentId)) throw new Error('This action has already been attempted. Check the contact in LinkedIn.');
   claimed.add(cmd.intentId);
-  if (cmd.action === 'composeSend') {
-    // Second half of a send that LinkedIn routed to the full-page composer. The background has navigated this tab;
-    // the recipient is re-confirmed from the page itself, never assumed from the URL it was asked to open.
-    const scope = await wait(() => openComposeFor(document, cmd.url, location), signal, 20000).catch((error: unknown) => {
-      if (signal.aborted) throw error;
-      throw new Error('LinkedIn’s message composer did not open for this recipient, so the message was NOT sent.');
-    });
-    return typeIntoConversationAndSend(scope, cmd, signal);
-  }
   return cmd.action === 'connect' ? connect(cmd, signal) : cmd.action === 'follow' ? follow(cmd, signal) : message(cmd, signal);
 }
 const installed = globalThis as typeof globalThis & { __referralScoutNetworkV1?: boolean };

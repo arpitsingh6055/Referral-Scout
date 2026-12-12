@@ -255,6 +255,9 @@ function feedPostsCard(ctx: Ctx): HTMLElement | null {
 }
 
 export function jobs(ctx: Ctx): HTMLElement {
+  // Opening the list once is what ends "your turn" for a finished search, on the dashboard as in the side panel.
+  if (ctx.workspace?.jobSearch?.unseen)
+    void chrome.runtime?.sendMessage?.({ kind: 'network', action: 'seenJobSearch' })?.catch?.(() => undefined);
   /*
    * Only the jobs discovered for the goal the person holds now.
    *
