@@ -62,6 +62,8 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   addedAt: number;
   /** How many of the planned searches are done. The scan is finished when this reaches the plan's length. */
   cursor: number;
+  /** How many searches the plan has, recorded at each step so the panel can show "step 3 of 8". */
+  planLength?: number;
   found: number;
   finishedAt?: number;
   /** LinkedIn's number for the company, once read. `idTried` stops a second attempt when it could not be read. */

@@ -1469,7 +1469,7 @@ export function registerNetworkMessages(): void {
         if (req.action === 'referralDecision')
           await updateNetwork(s => {
             const job = s.referralJobs?.find(j => j.url === req.url);
-            if (!job) throw new Error('This job is no longer in Referrals.');
+            if (!job) throw new Error('This referral search was removed.');
             job.decision = req.widen ? 'widen' : 'known';
             delete job.waiting;
             if (!req.widen) {

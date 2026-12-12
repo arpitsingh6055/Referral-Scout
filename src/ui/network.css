@@ -3293,3 +3293,120 @@ body.rs-apply-active .rs-campaign-host {
 .jr-showing:empty {
   display: none;
 }
+
+/* Finding referrers: one live card per referral search, on Home and on the job's own screen. */
+.jr-refs .jr-ref + .jr-ref {
+  margin-top: 8px;
+}
+.jr-ref {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  padding: 12px 14px;
+}
+.jr-ref.needs {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary-soft) inset;
+}
+.jr-ref-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  margin-bottom: 6px;
+}
+.jr-ref-company {
+  font-size: 14.5px;
+}
+.jr-ref-role {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jr-ref-now {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+}
+.jr-ref-pulse {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: jr-ref-pulse 1.4s ease-in-out infinite;
+}
+@keyframes jr-ref-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jr-ref-pulse {
+    animation: none;
+  }
+}
+.jr-ref-detail {
+  margin: 2px 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.jr-ref-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.jr-ref-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--primary);
+  border-radius: inherit;
+  transition: width 300ms ease;
+}
+.jr-ref.done .jr-ref-bar > span {
+  background: var(--ok, #16a34a);
+}
+.jr-ref-steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  font-size: 10.5px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.jr-ref-steps li {
+  padding-top: 4px;
+  border-top: 2px solid var(--border);
+}
+.jr-ref-steps li.s-done {
+  border-top-color: var(--primary);
+}
+.jr-ref-steps li.s-now {
+  border-top: 2px dashed var(--primary);
+  color: var(--text);
+  font-weight: 650;
+}
+.jr-ref-tally {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.jr-ref .jr-actions.compact {
+  padding: 8px 0 0;
+  flex-wrap: wrap;
+  align-items: center;
+}

@@ -46,6 +46,7 @@ import {
   setAsideRest,
   showJobs,
   thisJobCard,
+  referralTracker,
   upNext,
 } from './journey-panel';
 import { SELECTED_JOB_KEY, searchInbox } from '../shared/journey';
@@ -721,6 +722,13 @@ function render(s: NetworkState): void {
       part.classList.add('apply-defer');
       if (hasActiveApplyCard) part.hidden = true;
       home.append(part);
+    }
+    // What happens after applying (or asking): the search for referrers and the outreach that follows, live.
+    const refs = referralTracker(s);
+    if (refs) {
+      refs.classList.add('apply-defer');
+      if (hasActiveApplyCard) refs.hidden = true;
+      home.append(refs);
     }
     if (needs) home.append(todos);
     home.append(run);

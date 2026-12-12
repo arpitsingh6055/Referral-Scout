@@ -1573,6 +1573,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     }
     // A short page means there is no next page of the same search: skip it.
     saved.cursor += plan[saved.cursor + 1]?.page && people.length < 10 ? 2 : 1;
+    saved.planLength = plan.length;
     saved.found += added;
     // After the "people you know" searches: if there are some, the person decides whether that is enough.
     const knownSteps = plan.filter(st => st.network.join() === 'F').length;
@@ -1580,7 +1581,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       saved.known = current.contacts.filter(p => p.referralJob === saved.url && p.direct).length;
       if (saved.known) {
         saved.waiting = true;
-        current.status = `You already know ${saved.known} ${saved.known === 1 ? 'person' : 'people'} at ${saved.company}. Choose in the Referrals tab: ask only them, or also look for stronger referrers.`;
+        current.status = `You already know ${saved.known} ${saved.known === 1 ? 'person' : 'people'} at ${saved.company}. Choose on Home: ask only them, or also look for stronger referrers.`;
         return current;
       }
       saved.decision = 'widen';
@@ -1589,7 +1590,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
       saved.finishedAt = Date.now();
       if (queue) queueBest(current, saved);
       current.status = saved.found
-        ? `${saved.company}: found ${saved.found} ${saved.found === 1 ? 'person' : 'people'} who can help with ${saved.title}. See the Referrals tab.`
+        ? `${saved.company}: found ${saved.found} ${saved.found === 1 ? 'person' : 'people'} who can help with ${saved.title}. The strongest are contacted next.`
         : `${saved.company}: nobody suitable was found for ${saved.title}. LinkedIn may be showing few people from this company.`;
     } else
       current.status = failed
@@ -2531,21 +2532,21 @@ export async function queueReferral(
     if (!old) {
       list.unshift({ ...job, mode, addedAt: Date.now(), cursor: 0, found: 0 });
       s.referralJobs = list; // every job is kept: dropping old ones lost their people and progress
-      message = 'Searching. See the Referrals tab.';
+      message = 'Finding people who can refer you. Follow it on Home.';
     } else if (old.mode === 'connections' && mode === 'referral') {
       // Already listed the connections; now also look wider and reach out.
       old.mode = 'referral';
       old.cursor = 0;
       delete old.finishedAt;
-      message = 'Reaching out. See the Referrals tab.';
+      message = 'Reaching out. Follow it on Home.';
     } else if (old.finishedAt) {
       // Asked again: search again from the start (new people join, and the search itself may have improved).
       old.cursor = 0;
       old.found = s.contacts.filter(p => p.referralJob === job.url).length;
       delete old.finishedAt;
       delete old.idTried;
-      message = 'Searching again. See the Referrals tab.';
-    } else message = 'Already searching. See the Referrals tab.';
+      message = 'Searching again. Follow it on Home.';
+    } else message = 'Already searching. Follow it on Home.';
     if (old && job.companyUrl && !old.companyUrl) old.companyUrl = job.companyUrl;
     if (old && job.suggested) old.suggested = job.suggested;
     if (old && job.applied && !old.applied) old.applied = job.applied;

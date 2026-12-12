@@ -6,7 +6,8 @@
  * this, where do I stand with it, and what do I do next. Applying is always on offer; a referral is a step the person
  * can add before it, never a gate in front of it.
  */
-import { node, icon, button, notify, ui, flags, rerender, ago, link } from './core';
+import { node, icon, button, notify, ui, flags, rerender, ago, link, request } from './core';
+import { activeReferrals, referralProgress, REFERRAL_STEPS, type ReferralProgress } from '../shared/referral-progress';
 import { personCard } from './people';
 import { latestApplyDetect, startApplyForJob } from './apply';
 import {
@@ -173,7 +174,7 @@ export function journeyRow(j: JobJourney, opts: { actions?: boolean; selected?: 
 /* ---------- Home: what to do next ---------- */
 export function upNext(list: JobJourney[]): HTMLElement | null {
   const due = list.filter(
-    j => j.stage !== 'applied' && (['referred', 'talking', 'applying'].includes(j.stage) || j.next.kind === 'approve'),
+    j => j.next.kind === 'approve' || (j.stage !== 'applied' && ['referred', 'talking', 'applying'].includes(j.stage)),
   );
   if (!due.length) return null;
   const box = node('section', '', 'jr-section');
@@ -453,6 +454,13 @@ export function jobScreen(s: NetworkState): HTMLElement {
     box.append(why);
   }
 
+  // The referral search for this job, live, above the people it found.
+  const refJob = (s.referralJobs ?? []).find(r => jobKey(r.url) === j.key && r.mode === 'referral');
+  if (refJob) {
+    const live = node('section', '', 'jr-block');
+    live.append(node('h2', 'Finding referrers', 'jr-block-title'), referralCard(referralProgress(s, refJob), { inJob: true }));
+    box.append(live);
+  }
   // People at the company, for this job: the referral half of the journey, with their own approve/outcome controls.
   const people = node('section', '', 'jr-block');
   people.append(node('h2', `People at ${j.company}`, 'jr-block-title'));
@@ -639,5 +647,139 @@ export function thisJobCard(d: Detect | null, list: JobJourney[]): HTMLElement |
   more.addEventListener('click', () => openJob(j.key));
   row.append(more);
   box.append(row);
+  return box;
+}
+
+/* ---------- finding referrers: the search and outreach that follow an application ---------- */
+/**
+ * One referral search, live: what is happening now, how far it is, who was found and contacted, and the one thing
+ * only the person can do (choose, approve, resume). Drawn from `referralProgress`, which reads the engine's own state.
+ */
+export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}): HTMLElement {
+  const box = node('article', '', `jr-ref ${p.phase}${p.needs ? ' needs' : ''}`);
+  box.dataset.job = jobKey(p.url);
+  if (!opts.inJob) {
+    const head = node('div', '', 'jr-ref-head');
+    head.append(node('b', p.company, 'jr-ref-company'), node('span', p.title, 'jr-ref-role'));
+    if (p.applied)
+      head.append(
+        node('span', `Applied ${new Date(p.applied).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`, 'jr-chip done'),
+      );
+    box.append(head);
+  }
+  const now = node('p', '', 'jr-ref-now');
+  const live = !['done', 'paused', 'decide', 'queued'].includes(p.phase) && !p.needs;
+  if (live) now.append(node('span', '', 'jr-ref-pulse'));
+  now.append(node('b', p.headline));
+  now.setAttribute('aria-live', 'polite');
+  box.append(now, node('p', p.detail, 'jr-ref-detail'));
+  const bar = node('div', '', 'jr-ref-bar');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-label', `Referral search at ${p.company}`);
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', '100');
+  bar.setAttribute('aria-valuenow', String(p.percent));
+  const fill = node('span');
+  fill.style.width = `${p.percent}%`;
+  bar.append(fill);
+  box.append(bar);
+  const steps = node('ol', '', 'jr-ref-steps');
+  REFERRAL_STEPS.forEach((label, i) => steps.append(node('li', label, `s-${p.steps[i]}`)));
+  box.append(steps);
+  const c = p.counts;
+  const tally = [
+    c.found ? `${c.found} found` : '',
+    c.invited ? `${c.invited} invited` : '',
+    c.accepted ? `${c.accepted} accepted` : '',
+    c.messaged ? `${c.messaged} messaged` : '',
+    c.replied ? `${c.replied} replied` : '',
+  ].filter(Boolean);
+  if (tally.length) box.append(node('p', tally.join(' · '), 'jr-ref-tally'));
+  const row = node('div', '', 'jr-actions compact');
+  const net = (req: Record<string, unknown>, done: string) => async (): Promise<void> => {
+    rerender(await request({ kind: 'network', ...req } as never));
+    notify('success', done);
+    flags.spoke = true;
+  };
+  if (p.needs === 'decide')
+    row.append(
+      button(
+        'Ask only them',
+        net({ action: 'referralDecision', url: p.url, widen: false }, 'Asking only the people you know there.'),
+        'btn sm primary',
+      ),
+      button(
+        'Also look wider',
+        net({ action: 'referralDecision', url: p.url, widen: true }, 'Also looking for recruiters and the hiring team.'),
+        'btn sm',
+      ),
+    );
+  if (p.needs === 'approve')
+    row.append(
+      button(
+        `Approve ${c.toApprove}`,
+        async () => {
+          ui.filter = 'needs';
+          ui.filterChosen = true;
+          ui.search = p.company;
+          go('people');
+        },
+        'btn sm primary',
+      ),
+    );
+  if (p.needs === 'resume')
+    row.append(button('Resume', net({ action: 'resume' }, 'Resumed. The search carries on where it stopped.'), 'btn sm primary'));
+  if (p.needs === 'attention')
+    row.append(
+      button(
+        'See who needs you',
+        async () => {
+          ui.filter = 'needs';
+          ui.filterChosen = true;
+          ui.search = p.company;
+          go('people');
+        },
+        'btn sm',
+      ),
+    );
+  if (c.found && !opts.inJob) {
+    const see = node('button', `See the ${c.found === 1 ? 'person' : `${c.found} people`} →`, 'linkish');
+    see.type = 'button';
+    see.addEventListener('click', () => openJob(jobKey(p.url)));
+    row.append(see);
+  }
+  if (p.finishedAt === undefined && p.phase !== 'decide')
+    row.append(
+      button(
+        'Stop',
+        net({ action: 'skipCompany', url: p.url }, `Stopped searching at ${p.company}. People already found are kept.`),
+        'btn sm ghost',
+      ),
+    );
+  if (row.childElementCount) box.append(row);
+  return box;
+}
+
+/** Home: every referral search that is running or still has people in motion, newest first. */
+export function referralTracker(s: NetworkState): HTMLElement | null {
+  const list = activeReferrals(s);
+  if (!list.length) return null;
+  const box = node('section', '', 'jr-section jr-refs');
+  const running = list.filter(p => p.finishedAt === undefined).length;
+  box.append(
+    node('h2', `Finding referrers${running ? ` · ${running} running` : ''}`, 'section-title'),
+    node(
+      'p',
+      'After you apply or ask, Referral Scout looks for people at the company, then invites the strongest few at your safe daily pace.',
+      'jr-section-sub',
+    ),
+  );
+  for (const p of list.slice(0, 4)) box.append(referralCard(p));
+  if (list.length > 4) {
+    const more = node('button', `See all ${list.length} in Jobs`, 'linkish');
+    more.type = 'button';
+    more.addEventListener('click', () => showJobs('all'));
+    box.append(more);
+  }
   return box;
 }

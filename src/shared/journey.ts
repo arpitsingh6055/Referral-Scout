@@ -136,6 +136,22 @@ function nextOf(j: Omit<JobJourney, 'next'>): NextStep {
   const r = j.referral;
   switch (j.stage) {
     case 'applied':
+      // Applying is not the end of the referral half: drafts may wait for approval and people may still be searched.
+      // These used to be hidden behind "Track the outcome" once a job was applied (12 Dec 2026).
+      if (r.toApprove)
+        return {
+          kind: 'approve',
+          label: `Approve ${r.toApprove} message${r.toApprove === 1 ? '' : 's'}`,
+          why: 'You applied. Nothing is sent to the people found there until you approve it.',
+        };
+      if (!j.outcome && r.asked && !r.replied && (r.searching || r.waiting))
+        return {
+          kind: 'wait',
+          label: 'Track the outcome',
+          why: r.searching
+            ? `You applied. Finding people at ${j.company} who can refer you.`
+            : `You applied. Waiting on ${r.waiting} ${r.waiting === 1 ? 'person' : 'people'} at ${j.company}.`,
+        };
       return j.outcome
         ? { kind: 'track', label: 'Update status', why: `You marked this ${j.outcome === 'interviewing' ? 'as interviewing' : j.outcome}.` }
         : {

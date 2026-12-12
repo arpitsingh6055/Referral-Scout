@@ -6,7 +6,7 @@ import { node, button, notify, flags, accordion, field, choice, rerender, reques
 import { errorText } from './render';
 import type { ApplyRequest, Detect, ApplySession } from '../background/apply';
 import { DAILY_SOFT_CAP, looksLikeRedirect, questionKey, type ApplyProfile } from '../shared/apply';
-import { justApplied } from '../shared/journey';
+import { jobKey, justApplied, writeSelectedJob } from '../shared/journey';
 
 export async function applyRequest(data: ApplyRequest): Promise<Detect> {
   // Each tab has its own fill: every request says which tab it is about (the one this card shows).
@@ -242,9 +242,9 @@ function drawHistory(d: Detect): void {
         ),
       );
     else if (job) {
-      const open = node('button', 'See them in Referrals', 'linkish');
+      const open = node('button', job.finishedAt === undefined ? 'Follow it' : 'See them', 'linkish');
       open.type = 'button';
-      open.addEventListener('click', openReferrals);
+      open.addEventListener('click', () => openReferrals(h.url));
       row.append(open);
     }
     body.append(row);
@@ -287,15 +287,27 @@ function appliedBox(d: Detect, sent: Detect['history'][number]): void {
   head.append(node('span', 'Application sent', 'eyebrow'), node('h2', '\u2713 You applied', 'card-title'));
   card.append(head);
   if (sent.title || sent.company) card.append(node('p', `${sent.title}${sent.company ? ` \u00b7 ${sent.company}` : ''}`, 'fine'));
-  card.append(node('p', 'It is saved in your jobs as Applied. Nothing more to do on this page.', 'card-sub'));
+  // The referral search usually starts by itself on sending: say so, and lead to where it can be followed, rather
+  // than offering to start what is already running.
+  const running = (flags.last?.referralJobs ?? []).find(j => j.url === sent.url && j.mode === 'referral');
+  card.append(
+    node(
+      'p',
+      running
+        ? `It is saved in your jobs as Applied. Referral Scout is now finding people at ${sent.company || 'the company'} who can refer you: follow it under Finding referrers on Home.`
+        : 'It is saved in your jobs as Applied. Nothing more to do on this page.',
+      'card-sub',
+    ),
+  );
   const row = node('div', '', 'row wrap');
-  if (sent.company)
+  if (running) row.append(button('Follow the referral search', async () => openReferrals(sent.url), 'btn primary'));
+  else if (sent.company)
     row.append(
       button(
         `Ask someone at ${sent.company} for a referral`,
         async () => {
           draw(await applyRequest({ kind: 'apply', action: 'referral', url: sent.url }));
-          openReferrals();
+          openReferrals(sent.url);
         },
         'btn primary',
         'Looking for people who can refer you…',
@@ -308,7 +320,7 @@ function appliedBox(d: Detect, sent: Detect['history'][number]): void {
         ui.tab = 'referrals';
         if (flags.last) rerender(flags.last);
       },
-      sent.company ? 'btn' : 'btn primary',
+      sent.company || running ? 'btn' : 'btn primary',
     ),
   );
   card.append(row);
@@ -658,8 +670,10 @@ function drawInner(d: Detect): void {
       ),
     );
 }
-const openReferrals = (): void => {
-  ui.tab = 'referrals';
+/** Opens the job's own screen, where its referral search is shown live with the people it finds. */
+const openReferrals = (url?: string): void => {
+  if (url) writeSelectedJob(jobKey(url));
+  ui.tab = url ? 'job' : 'home';
   if (flags.last) rerender(flags.last);
   document.scrollingElement?.scrollTo({ top: 0 });
 };
@@ -692,11 +706,10 @@ function sentBox(s: ApplySession, d: Detect): HTMLElement {
     box.append(
       node(
         'p',
-        `${s.sent!.message} Recruiters and the hiring team come first, then people you already know there. ${
-          flags.last?.settings?.outreachMode === 'automatic'
-            ? 'Invitations go out at your safe daily pace.'
-            : 'Each invitation waits for your approval in Referrals.'
-        }`,
+        // What actually happens (network.ts referralPlan, queueBest): people you know there are searched first, then
+        // alumni of your school, recruiters and the team; the strongest few are then invited at the daily pace, without
+        // a second approval, because applying is the go-ahead. People you already know are messaged instead.
+        `${s.sent!.message} It checks people you know there first, then alumni of your school, recruiters and the team, and then invites the strongest few at your safe daily pace. You can follow it, or stop it, on Home.`,
         'card-sub',
       ),
     );
@@ -713,7 +726,7 @@ function sentBox(s: ApplySession, d: Detect): HTMLElement {
         ),
       );
     const row = node('div', '', 'row');
-    row.append(button('See who it finds', async () => openReferrals(), 'btn primary', 'Opening Referrals…'));
+    row.append(button('Follow it live', async () => openReferrals(s.job?.url), 'btn primary', 'Opening the job…'));
     row.append(button('Close', async () => draw(await applyRequest({ kind: 'apply', action: 'stop' })), 'btn sm ghost', 'Closed.'));
     box.append(row);
     const more = nextJobRow(d);
