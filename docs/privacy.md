@@ -1,4 +1,4 @@
-# Referral Scout Privacy Policy (v0.62.0)
+# Referral Scout Privacy Policy (v0.68.0)
 
 **Effective Date:** 25 November 2026  
 **Product:** Referral Scout (Chrome & Edge Manifest V3 Browser Extension)  
@@ -31,7 +31,8 @@ LinkedIn does not permit automated activity. Referral Scout paces itself well be
 
 Referral Scout cannot indemnify you against this, and it does not try to hide it: the acknowledgment is enforced
 in the product, not merely written here. If LinkedIn shows a security or rate-limit check, all automation halts
-and tells you to clear it yourself rather than attempting to work around it.
+and tells you to clear it yourself rather than attempting to work around it. If a LinkedIn search page shows a
+notice (such as LinkedIn's search limit), that search stops and the page is left open for you to read.
 
 ## 3. Website Sessions & External Transfers You Initiate
 
@@ -39,9 +40,10 @@ Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT 
 
 - **LinkedIn (`linkedin.com`):** Only after you sign in yourself and start profile reading, job discovery, or referral outreach, Referral Scout reads the visible page elements needed for that task. By default, invitation/message drafts wait for your approval.
 - **AI Assistance (`chatgpt.com` or Optional OpenAI API Key):**
-  - By default, AI tasks (CV-to-LinkedIn profile reconciliation, job ranking, form field mapping) send only the relevant task prompt and text context through your own signed-in ChatGPT web tab. Raw binary PDF/DOCX attachments are never sent in prompts.
+  - By default, AI tasks (CV-to-LinkedIn profile reconciliation, job ranking, form field mapping) send only the relevant task prompt and text context through your own signed-in ChatGPT web tab. When you fill an application, the page's fields, the job description and your CV text go to ChatGPT as one attached text file (`application-page.txt`). Your original PDF/DOCX file is never sent.
   - If you optionally configure your own OpenAI API key in Settings (`https://api.openai.com/*`), task prompts are sent directly from your browser to OpenAI under your API billing account.
 - **Gmail (`mail.google.com`):** Connecting Gmail is optional and not required for job search or LinkedIn workflows. When enabled, Referral Scout interacts strictly with your signed-in Gmail tab to draft messages and check reply status without requesting restricted Gmail API scopes.
+- **Other job sites (Naukri, foundit, Indeed India, Instahyre, Wellfound, Cutshort, Glassdoor), optional:** off until you turn a site on. Turning one on asks your browser for access to that site and the optional `cookies` permission, which is used only to check whether that site has set any cookies in your browser (none means you are signed out there); cookie values are never used, stored or sent. Referral Scout then searches that site's job listings in your own signed-in browser. Turning the site off hands the access back.
 - **Employer & ATS Application Portals:** When you click **Fill this application** on an external careers page, your browser prompts you to grant access for that specific site origin (`optional_host_permissions`), fills fields with your saved profile/answers, attaches your CV when requested, and pauses before final submission under the default Review policy.
 
 ---

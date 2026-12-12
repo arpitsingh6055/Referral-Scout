@@ -1,6 +1,6 @@
-# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.62.0)
+# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.68.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`66` Vitest test suites / `1,032` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.62.0-chrome-edge.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`98` Vitest test files / `1,396` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.68.0-chrome-edge.zip`).
 
 ---
 
@@ -14,7 +14,7 @@
 - **Primary Language:** `English`
 - **Website (`homepage_url`):** `https://referral-scout.vercel.app`
 - **Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
-- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.62.0 source in [`docs/privacy.md`](privacy.md))*
+- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.68.0 source in [`docs/privacy.md`](privacy.md))*
 
 ### Single-Purpose Description (Chrome Web Store Policy Statement)
 
@@ -31,7 +31,7 @@
 > - **Today's Priorities Command Centre:** A single ranked action feed highlighting replies needing a response, uncertain submissions to confirm, missing application facts, and outreach drafts awaiting approval.
 > - **Guided CV & LinkedIn Profile Reconciliation:** Parse PDF/DOCX resumes locally, compare against your LinkedIn background, review Before/After diffs, and save structured profile data and Answer Bank facts.
 > - **Smart 3-Tier Answer Bank:** Includes Student / Fresher Smart-Defaults, 1-click chips for work authorization, notice period, and relocation, and Just-in-Time learning as real forms ask new questions.
-> - **Company Ranking & Collision-Safe Referrer Outreach:** Identifies relevant connections, alumni, recruiters, and hiring-team members per employer, guards against contacting the same person twice for overlapping roles, and waits for your approval before sending.
+> - **You Pick Your Referrers:** For each job, searches LinkedIn the way a person would (recruiters, the hiring team, people you know, your school's alumni), shows every search and what it found as it runs, then lets you tick who to contact. Nothing is sent until you press Contact, and nobody is contacted twice for overlapping roles.
 > - **Human-in-the-Loop Application Autofill:** Fills LinkedIn Easy Apply and 27+ major ATS portals (Greenhouse, Lever, Workday, Ashby, Workable, Naukri, Instahyre, Wellfound, Zoho Recruit, Keka, Darwinbox, and more), automatically pausing in **Needs You** for logins, security checks, missing answers, or final submission review.
 >
 > **Private & Safe by Design:**
@@ -56,7 +56,8 @@
 | **`system.memory`** | Reads total and available physical memory to scale how many background pages Referral Scout processes concurrently, so the browser remains responsive on low-RAM devices. Readings are taken on demand, used only to set an in-memory concurrency limit, and are never stored, exported, or transmitted. |
 | **`notifications`** | Alerts the user only when an active workflow reaches a human-in-the-loop pause gate (e.g., login required, security check, or submission confirmation needed in Today / Needs You). |
 | **`host_permissions` (`linkedin.com`, `chatgpt.com`, `mail.google.com`)** | Core supported workflows: reading the signed-in user's profile, job listings, and contacts on LinkedIn (only when initiated by the user); running structured CV/JD reconciliation prompts through the user's own signed-in `chatgpt.com` session; and drafting/checking Gmail replies locally through the signed-in Gmail tab without requesting restricted Gmail REST API OAuth scopes. |
-| **`optional_host_permissions` (`api.openai.com`, `media.licdn.com`, `https://*/*`, `http://*/*`)** | Never granted at install. Requested strictly per-origin at runtime via browser permission prompt: `api.openai.com` only if the user enters their own OpenAI API key; `media.licdn.com` only if they opt to use their LinkedIn photo; and `https://*/*` / `http://*/*` strictly for the single employer/ATS origin where the user clicks **"Fill this application"**. |
+| **`optional_host_permissions` (`api.openai.com`, `media.licdn.com`, `referral-scout.vercel.app`, `https://*/*`, `http://*/*`)** | Never granted at install. Requested strictly per-origin at runtime via browser permission prompt: `api.openai.com` only if the user enters their own OpenAI API key; `media.licdn.com` only if they opt to use their LinkedIn photo; `referral-scout.vercel.app` only if they opt in to one-time anonymous usage counting; and `https://*/*` / `http://*/*` strictly for the single employer/ATS origin where the user clicks **"Fill this application"**, or a job site (Naukri, Indeed India, etc.) the user turns on to search. |
+| **`optional_permissions` (`cookies`)** | Never granted at install. Requested only when the user turns on an optional job site (Naukri, foundit, Indeed India, Instahyre, Wellfound, Cutshort, Glassdoor), to check whether that site has set any cookies in the user's browser (none means signed out). Cookie values are never used, stored, or transmitted, and the permission is handed back when the last such site is turned off. |
 
 ---
 
@@ -65,7 +66,7 @@
 ### Chrome Web Store Privacy Tab & Edge Partner Center Data Disclosures
 - **Does your extension collect or use user data?**
   - **Yes (Local Processing Only):** All candidate profile, CV, job, contact, and conversation data is stored and processed **locally on the user's device** (`chrome.storage.local` + IndexedDB).
-  - **Optional Opt-In Ping (Off by Default):** Only if the user explicitly enables *"Allow one-time usage counting"* in Settings does the extension send a single anonymous install UUID (`uid`) and LinkedIn display name/handle to `https://referral-scout.vercel.app/api/ping`. No CV, email, phone, job, or message data is ever sent.
+  - **Optional Opt-In Ping (Off by Default):** Only if the user explicitly enables *"Allow one-time usage counting"* in Settings does the extension send a single anonymous install UUID (`uid`), and nothing else, to `https://referral-scout.vercel.app/api/ping`. No name, LinkedIn handle, CV, email, phone, job, or message data is ever sent.
 - **Data Categories Checked (Handled Locally on User Initiation):**
   - **Personally identifiable information:** Local Candidate Profile (name, email, phone, address) entered or uploaded by the user solely for autofilling their own job applications.
   - **Website content:** Job descriptions and employer/ATS form fields read strictly when the user triggers discovery or autofill on that page.
@@ -120,9 +121,9 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.62.0-chrome-edge.zip` (`970.7 kB`, `sha256:a50079367f837d3a0142c838576acfdb470b0866c99d4d88ba6745a6b568c6fe`; verify current SHA-256 via `pnpm package`) |
+| Package | Upload | `release/referral-scout-v0.68.0-chrome-edge.zip` (`1,036.1 kB`, `sha256:579fbcc79b07a1a81970efd4485d42dedd8ace8c065ff3d0b2f8d52a47cc24a4`; verify current SHA-256 via `pnpm package`) |
 | Properties | Category | Productivity |
-| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.62.0`) before submission so live disclosures match. |
+| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.68.0`) before submission so live disclosures match. |
 | Properties | Website | `https://referral-scout.vercel.app` |
 | Properties | Support contact | Set a monitored address |
 | Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |
