@@ -64,6 +64,11 @@ export interface ReferralJob extends z.infer<typeof referralJobInput> {
   cursor: number;
   /** How many searches the plan has, recorded at each step so the panel can show "step 3 of 8". */
   planLength?: number;
+  /**
+   * "Find better referrers": search again for the people who decide (recruiters and HR, senior managers and leaders),
+   * and invite a few more of them, after the first search turned up people who cannot move an application.
+   */
+  focus?: 'deciders';
   found: number;
   finishedAt?: number;
   /** LinkedIn's number for the company, once read. `idTried` stops a second attempt when it could not be read. */
@@ -142,12 +147,26 @@ export function schoolsOf(education: string | undefined): string[] {
  * Without it the company name is used as a keyword and each result is checked against the name.
  */
 export function referralPlan(
-  job: Pick<ReferralJob, 'company' | 'title' | 'mode' | 'companyId' | 'size'>,
+  job: Pick<ReferralJob, 'company' | 'title' | 'mode' | 'companyId' | 'size' | 'focus'>,
   titles?: string[],
   schools: string[] = [],
 ): ReferralSearch[] {
   const fn = functionWords([job.title])[0] ?? '',
     at = job.company;
+  if (job.focus === 'deciders') {
+    // Only the people who can move an application: recruiters first, then senior people in the job's own team, then
+    // senior people anywhere at the company. Two pages each, since the first page of a big company is soon used up.
+    const SENIOR_KW = '(head OR director OR "senior manager" OR "general manager" OR VP OR lead)';
+    const net: ('S' | 'O' | 'F')[] = ['F', 'S', 'O'];
+    const scope = job.companyId ? '' : `"${at.replace(/"/g, '')}" `;
+    return [
+      { label: `recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net },
+      { label: `more recruiters and HR at ${at}`, keywords: `${scope}${COMPANY_KINDS[0]}`, network: net, page: 2 },
+      ...(fn ? [{ label: `senior ${fn} people at ${at}`, keywords: `${scope}${SENIOR_KW} ${fn}`, network: net }] : []),
+      { label: `senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: net },
+      { label: `more senior managers at ${at}`, keywords: `${scope}${SENIOR_KW}`, network: net, page: 2 },
+    ];
+  }
   if (job.companyId) {
     const known: ReferralSearch[] = [
       { label: `people you already know at ${at}`, keywords: '', network: ['F'] },

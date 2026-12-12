@@ -53,6 +53,8 @@ export interface ReferralProgress {
   };
   /** Something only the person can do. */
   needs?: 'decide' | 'approve' | 'resume' | 'attention' | undefined;
+  /** True while a "Find better referrers" search can be started: none is running. */
+  canFindBetter: boolean;
   /** Companies searched before this one. */
   ahead: number;
   error?: string | undefined;
@@ -148,6 +150,13 @@ export function referralProgress(
       detail = `ChatGPT picks the roles worth asking at ${at}. Built-in rules are used if it is not available.`;
       break;
     case 'searching':
+      if (job.focus === 'deciders') {
+        headline = search
+          ? `Finding recruiters and senior managers: step ${Math.min(search.done + 1, search.total)} of ${search.total}`
+          : 'Finding recruiters and senior managers';
+        detail = 'Only people who can move your application. Up to 3 of the strongest new ones are invited when it ends.';
+        break;
+      }
       headline = search ? `Searching LinkedIn: step ${Math.min(search.done + 1, search.total)} of ${search.total}` : 'Searching LinkedIn';
       detail = c.found
         ? `${plural(c.found, 'person', 'people')} found so far. The strongest few are contacted when the search ends.`
@@ -207,6 +216,7 @@ export function referralProgress(
     counts: c,
     needs,
     ahead,
+    canFindBetter: !(job.focus === 'deciders' && job.finishedAt === undefined) && !job.waiting,
     error: job.error,
     finishedAt: job.finishedAt,
   };

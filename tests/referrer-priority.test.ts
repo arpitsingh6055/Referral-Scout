@@ -75,3 +75,51 @@ it('sets aside anyone already queued who turns out to have only an offer, and le
   expect(sent!.state).toBe('messaged');
   expect(other!.state).toBe('shortlisted');
 });
+
+it('a "Find better referrers" plan looks only for recruiters and senior people, and invites only them', async () => {
+  const { referralPlan } = await import('../src/shared/referral');
+  const { queueBest } = await import('../src/background/network');
+  const plan = referralPlan({
+    company: "Dr. Reddy's Laboratories",
+    title: 'Product Intern',
+    mode: 'referral',
+    companyId: '1',
+    focus: 'deciders',
+  });
+  expect(plan.map(p => p.label)).toEqual([
+    "recruiters and HR at Dr. Reddy's Laboratories",
+    "more recruiters and HR at Dr. Reddy's Laboratories",
+    "senior product people at Dr. Reddy's Laboratories",
+    "senior managers at Dr. Reddy's Laboratories",
+    "more senior managers at Dr. Reddy's Laboratories",
+  ]);
+  expect(plan.every(p => !p.alum && p.network.includes('S'))).toBe(true);
+  const url = 'j';
+  const s = {
+    ...emptyNetwork(),
+    contacts: [
+      person('asked', { referralJob: url, state: 'pending', requestedAt: 1, score: 2000 }),
+      person('rec', { referralJob: url, score: 6000 }),
+      person('director', { referralJob: url, score: 3020 }),
+      person('peer', { referralJob: url, score: 2020 }),
+    ],
+  };
+  queueBest(s, {
+    url,
+    title: 'Product Intern',
+    company: 'X',
+    location: '',
+    mode: 'referral',
+    addedAt: 1,
+    cursor: 5,
+    found: 3,
+    focus: 'deciders',
+    perCompany: 4,
+  });
+  expect(Object.fromEntries(s.contacts.map(p => [p.name, p.state]))).toEqual({
+    asked: 'pending',
+    rec: 'shortlisted',
+    director: 'shortlisted',
+    peer: 'found',
+  });
+});

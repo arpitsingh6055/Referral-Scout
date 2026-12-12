@@ -637,6 +637,7 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('retry'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('followNow'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('skipCompany'), url: z.string() }),
+  z.object({ kind: z.literal('network'), action: z.literal('findBetterReferrers'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('stopCompany'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('finishScans') }),
   z.object({ kind: z.literal('network'), action: z.literal('finishJobSearch') }),

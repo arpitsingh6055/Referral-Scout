@@ -564,7 +564,7 @@ export function queueBest(current: NetworkState, job: ReferralJob): void {
   let messages = sent(true),
     invites = sent(false);
   const per = job.perCompany ?? 3;
-  for (const p of open) {
+  for (const p of job.focus === 'deciders' ? open.filter(p => (p.score ?? 0) >= 3000) : open) {
     const take = p.direct ? messages++ < KNOWN_AUTO : job.decision !== 'known' && invites++ < per;
     if (take) {
       p.state = p.direct ? 'connected' : 'shortlisted';
@@ -1526,6 +1526,8 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
         avoid,
       );
       if (!verdict) continue;
+      // "Find better referrers" keeps only the people who decide.
+      if (saved.focus === 'deciders' && !['recruiter', 'leader', 'senior', 'founder'].includes(verdict.kind)) continue;
       const direct = person.degree === 1,
         state = 'found' as const; // everyone is listed first; the strongest are queued together once the search is complete
       const existing = current.contacts.find(c => c.url === person.url);
@@ -1577,7 +1579,7 @@ async function referralScan(s: NetworkState, job: ReferralJob, signal: AbortSign
     saved.found += added;
     // After the "people you know" searches: if there are some, the person decides whether that is enough.
     const knownSteps = plan.filter(st => st.network.join() === 'F').length;
-    if (queue && verified && saved.decision === undefined && saved.cursor >= knownSteps && saved.cursor < plan.length) {
+    if (queue && verified && saved.decision === undefined && !saved.focus && saved.cursor >= knownSteps && saved.cursor < plan.length) {
       saved.known = current.contacts.filter(p => p.referralJob === saved.url && p.direct).length;
       if (saved.known) {
         saved.waiting = true;

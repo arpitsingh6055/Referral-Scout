@@ -748,6 +748,17 @@ export function referralCard(p: ReferralProgress, opts: { inJob?: boolean } = {}
     see.addEventListener('click', () => openJob(jobKey(p.url)));
     row.append(see);
   }
+  // Not happy with who was found: search again for recruiters and senior managers only.
+  if (p.canFindBetter && (p.finishedAt !== undefined || opts.inJob)) {
+    const better = button(
+      'Find better referrers',
+      net({ action: 'findBetterReferrers', url: p.url }, `Looking for recruiters and senior managers at ${p.company}.`),
+      p.finishedAt !== undefined && !p.needs ? 'btn sm' : 'btn sm ghost',
+      'Starting…',
+    );
+    better.title = `Searches ${p.company} again for recruiters, HR and senior managers only, and invites up to 3 of the strongest new ones.`;
+    row.append(better);
+  }
   if (p.finishedAt === undefined && p.phase !== 'decide')
     row.append(
       button(

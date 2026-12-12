@@ -1574,6 +1574,31 @@ export function registerNetworkMessages(): void {
             return s;
           });
         // One company: stop searching it and go with who was found.
+        // The first search found people who cannot move an application: look again for recruiters and senior people
+        // only, and invite up to three more of them on top of whoever was already asked.
+        if (req.action === 'findBetterReferrers')
+          await updateNetwork(s => {
+            const j = (s.referralJobs ?? []).find(j => j.url === req.url);
+            if (!j) throw new Error('Ask for a referral for this job first.');
+            if (j.focus === 'deciders' && j.finishedAt === undefined)
+              throw new Error('Already looking for recruiters and senior managers there.');
+            const invited = s.contacts.filter(
+              p => p.referralJob === j.url && !p.direct && (p.requestedAt || ['review', 'requesting', 'pending'].includes(p.state)),
+            ).length;
+            j.mode = 'referral';
+            j.focus = 'deciders';
+            j.cursor = 0;
+            j.decision = 'widen';
+            j.perCompany = invited + 3;
+            delete j.finishedAt;
+            delete j.waiting;
+            delete j.planLength;
+            delete j.error;
+            delete j.failures;
+            referralsOn(s);
+            s.status = `${j.company}: looking for recruiters and senior managers.`;
+            return s;
+          });
         if (req.action === 'skipCompany')
           await updateNetwork(s => {
             const j = (s.referralJobs ?? []).find(j => j.url === req.url);
@@ -1809,6 +1834,7 @@ export function registerNetworkMessages(): void {
             'finishJobSearch',
             'finishScans',
             'skipCompany',
+            'findBetterReferrers',
           ].includes(req.action)
         )
           void updateNetwork(s => {

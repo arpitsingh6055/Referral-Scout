@@ -719,3 +719,22 @@ it('resume works normally once the risk has been acknowledged', async () => {
   expect((reply as { error?: string }).error).toBeUndefined();
   expect((await getNetwork()).paused).toBeUndefined();
 });
+
+it('"Find better referrers" searches again for recruiters and senior managers only, and allows three more invitations', async () => {
+  await seed({
+    active: false,
+    referralJobs: [job(1, { finishedAt: 9, cursor: 6, planLength: 6, decision: 'known', companyId: '42' })],
+    contacts: [
+      person('asked', { referralJob: job(1).url, state: 'pending', requestedAt: 5 }),
+      person('friend', { referralJob: job(1).url, state: 'messaged', direct: true, messagedAt: 5 }),
+    ],
+  });
+  const s = await ok({ action: 'findBetterReferrers', url: job(1).url });
+  expect(s.referralJobs![0]).toMatchObject({ focus: 'deciders', cursor: 0, decision: 'widen', perCompany: 4 });
+  expect(s.referralJobs![0]!.finishedAt).toBeUndefined();
+  expect(s).toMatchObject({ active: true, scope: 'referrals' });
+  await vi.waitFor(() => expect(vi.mocked(networkTick)).toHaveBeenCalled());
+  expect(((await send({ action: 'findBetterReferrers', url: job(1).url })) as Reply).error).toBe(
+    'Already looking for recruiters and senior managers there.',
+  );
+});
