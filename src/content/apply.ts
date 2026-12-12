@@ -179,7 +179,7 @@ export interface ApplyApi {
     validationMessage: string;
   }[];
 }
-const VERSION = 16;
+const VERSION = 17;
 const scope = globalThis as typeof globalThis & { __referralScoutApply?: ApplyApi };
 
 /* ---------- reading the page ---------- */
@@ -205,6 +205,15 @@ const textOfIds = (ids: string | null, el: Element): string => {
       .map(id => (id ? (root.querySelector(`#${esc(id)}`) ?? doc.getElementById(id))?.textContent : ''))
       .join(' '),
   );
+};
+/**
+ * The custom element whose shadow tree holds this control. Its label is outside that tree, often as text slotted into
+ * the element itself, which a walk up from the control never reaches: SmartRecruiters' one-click form (Dec 2026)
+ * builds every question this way, so each was sent unnamed and came back as "What field label is displayed?".
+ */
+const shadowHost = (el: Element): Element | null => {
+  const r = el.getRootNode();
+  return r instanceof ShadowRoot ? r.host : null;
 };
 /** The question a control asks, in the words the person sees. */
 function labelOf(el: Element): string {
@@ -234,6 +243,11 @@ function labelOf(el: Element): string {
       l => !l.contains(el) && !ownedElsewhere(l, el) && !hiddenWithin(l, node!) && clean(l.textContent),
     );
     if (label) return clean(label.textContent).slice(0, 300);
+  }
+  const host = shadowHost(el);
+  if (host) {
+    const named = clean(host.getAttribute('label')) || clean(host.querySelector('[slot*="label" i]')?.textContent) || labelOf(host);
+    if (named) return named.slice(0, 300);
   }
   const own = clean(el.getAttribute('placeholder')) || clean(el.getAttribute('title'));
   if (own) return own;
@@ -367,6 +381,10 @@ const optionLabel = (input: HTMLInputElement): string => {
     if (t) best = t;
   }
   if (best && best.length <= 200) return best;
+  // A choice drawn inside a custom element: its words are the element's own (slotted) text, not the input's value.
+  const host = shadowHost(input);
+  const hosted = host ? clean(host.getAttribute('label')) || clean(host.getAttribute('aria-label')) || clean(host.textContent) : '';
+  if (hosted && hosted.length <= 200) return hosted;
   return clean(input.getAttribute('aria-label')) || clean(input.value);
 };
 const isRequired = (el: Element, label: string): boolean =>

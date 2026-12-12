@@ -798,8 +798,9 @@ export function planFromReply(
       id: f.id,
       frame: f.frame,
       label: f.label,
-      question: item.question.trim() || f.label,
-      ...(item.options?.length ? { options: item.options } : f.options?.length ? { options: f.options } : {}),
+      question: askedAs(f.label, item.question),
+      // The page's own options when it has them: the model's copy can be values ("1", "0") rather than the words shown.
+      ...(f.options?.length ? { options: f.options } : item.options?.length ? { options: item.options } : {}),
     });
   }
   // Entries to add to a list: only buttons the page really offered, a sane number each, never more than six.
@@ -1799,4 +1800,21 @@ export function looksLikeRedirect(raw: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * What the person is asked for one field: the page's own words whenever it has them. The model's question was shown
+ * instead, and when the page gave it nothing to go on it asked about the page itself ("What field label and selectable
+ * options are displayed?", Dec 2026), which the person cannot answer. A question like that is never shown.
+ */
+const ABOUT_THE_PAGE =
+  /\b(?:displayed|field label|selectable options|shown on (?:the )?(?:page|screen)|on the (?:page|screen|form)|the (?:displayed|visible) (?:question|label|options?)|which of the (?:displayed |shown )?options)\b/i;
+const GENERIC_LABEL =
+  /^(?:search|select|choose|select\.{0,3}|choose an? option|please select|--|type here|start typing|enter|answer|\*|)$/i;
+export function askedAs(label: string, question: string): string {
+  const l = label.replace(/\s*\*\s*$/, '').trim(),
+    q = question.trim();
+  if (l && /\p{L}{3}/u.test(l) && !GENERIC_LABEL.test(l)) return l;
+  if (q && !ABOUT_THE_PAGE.test(q)) return q;
+  return 'A required field Referral Scout could not read. Answer it on the page.';
 }
