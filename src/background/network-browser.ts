@@ -1,3 +1,4 @@
+import { aiServiceForUrl } from '../shared/ai-sites';
 import { networkPageCommand, networkReplySchema, type NetworkPageCommand } from '../shared/network';
 import { devLog, devScope } from '../shared/devlog';
 import { publishActiveMission } from '../shared/progress-store';
@@ -364,7 +365,7 @@ export async function closeWorkWindow(): Promise<void> {
   if (windowId === undefined || windowId < 0) return;
   try {
     const tabs = await chrome.tabs.query({ windowId });
-    if (tabs.some(t => /^https:\/\/chatgpt\.com\//.test(t.url ?? ''))) return;
+    if (tabs.some(t => aiServiceForUrl(t.url) !== null)) return; // an AI chat is still answering there
     if (tabs.length === 1 && tabs[0]!.url === 'about:blank') {
       // Already tidy. After half an hour with nothing to do, close the window itself; the next task opens a new one.
       const since = (await read<number>('work-idle-since')) ?? 0;

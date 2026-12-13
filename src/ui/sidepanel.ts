@@ -3,6 +3,8 @@ import { askSiteAccess, jobSitePicker } from './job-site-picker';
 import { watchShownInApp, watchYourActions } from './dev-mode';
 import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
+import { aiSwitchControl, switchAi } from './ai-switch';
+import { AI_SITES } from '../shared/ai-sites';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
 import { errorText, preserveViewportState, shouldSkipRenderWhileEditing } from './render';
 import {
@@ -366,6 +368,19 @@ function render(s: NetworkState): void {
     if (firstName) hello.append(node('p', `Hi ${firstName}`, 'view-greeting'));
     // Home is about the person's jobs; the search goal is a setting of the search, shown inside its card below.
     hello.append(node('h1', 'Your jobs', 'view-title'));
+    // Which AI answers, one tap from Home: people switch when one site is down or out of messages, so it is not
+    // left three screens deep in Settings.
+    const aiRow = node('div', '', 'ai-row');
+    aiRow.append(
+      node('span', 'AI', 'ai-row-label'),
+      aiSwitchControl(s.aiService ?? 'chatgpt', service => {
+        void switchAi(service).then(async res => {
+          if (!res.ok) return notify('error', res.error ?? 'Could not switch.');
+          await act({ kind: 'network', action: 'status' }, res.message ?? `${AI_SITES[service].name} now answers every AI question.`);
+        });
+      }),
+    );
+    hello.append(aiRow);
     void target;
 
     // While new results wait under Jobs the search itself is idle: the card stays calm and points there.
@@ -894,7 +909,7 @@ function render(s: NetworkState): void {
     if (!s.cv)
       tips.push([
         'Add your CV',
-        'ChatGPT can then mention your real background when it writes to people. It stays on this device.',
+        `${AI_SITES[s.aiService ?? 'chatgpt'].name} can then mention your real background when it writes to people. It stays on this device.`,
         'Add CV',
         () => openSetting('chatgpt', 'Your CV'),
       ]);
@@ -905,10 +920,11 @@ function render(s: NetworkState): void {
         'Review',
         () => openSetting('words', 'Your messages'),
       ]);
+    const aiSite = AI_SITES[s.aiService ?? 'chatgpt'];
     if (!s.api)
       tips.push([
-        'Use your OpenAI API key',
-        'Optional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.',
+        `Use your ${aiSite.api.label}`,
+        `Optional. If you have one, answers come straight from the API: faster, and no ${aiSite.name} tab is opened. Without it the ${aiSite.name} website is used.`,
         'Set up',
         () => openSetting('api', 'AI connection'),
       ]);

@@ -52,17 +52,9 @@ import { transition } from '../shared/state-machines/application-task';
 import { networkCommand, networkTab, showHeldTab, releaseTab } from './network-browser';
 import { acquire, release, renew } from './lease';
 import { all, remove } from '../storage/database';
-import {
-  prepareDossier,
-  prepareInvitation,
-  prepareIntroduction,
-  clearAiJobs,
-  recoverDossier,
-  apiConfig,
-  askApi,
-  askChatGpt,
-  saveApiConfig,
-} from './network-ai';
+import { prepareDossier, prepareInvitation, prepareIntroduction } from './network-ai';
+import { aiService, apiConfig, askAi, askApi, clearAiJobs, recoverDossier, saveApiConfig } from './ai';
+import { AI_SITES } from '../shared/ai-sites';
 import { validatedDossier, dossierUsable } from '../shared/dossier';
 import { saveCvFile, CV_FILE_KEY, PROFILE_KEY } from './apply';
 import { clearAllLocalData } from './reset';
@@ -529,7 +521,7 @@ export function registerNetworkMessages(): void {
           ...(lastContactedDaysAgo !== undefined ? { lastContactedDaysAgo } : {}),
           messages,
         });
-        const raw = await askChatGpt(prompt, new AbortController().signal, 'LEGACY', state.profile?.url ?? '', '', {
+        const raw = await askAi(prompt, new AbortController().signal, 'LEGACY', state.profile?.url ?? '', '', {
           startMs: 60_000,
           totalMs: useThinking ? 180_000 : 120_000,
           thinking: useThinking,
@@ -1570,11 +1562,13 @@ export function registerNetworkMessages(): void {
             return s;
           });
         if (req.action === 'saveApi') {
-          await saveApiConfig({ key: req.key, model: req.model });
+          // The key belongs to the AI chosen in Settings: OpenAI for ChatGPT, Google for Gemini, Anthropic for Claude.
+          const site = AI_SITES[await aiService()];
+          await saveApiConfig({ key: req.key, model: req.model }, site.api.provider);
           await updateNetwork(s => ({
             ...s,
             api: { model: req.model, ending: req.key.slice(-4) },
-            status: `API key saved. ChatGPT questions now go to the OpenAI API (${req.model}); no ChatGPT page is opened.`,
+            status: `API key saved. ${site.name} questions now go to the ${site.api.label.replace(/ key$/, '')} (${req.model}); no ${site.name} page is opened.`,
           }));
         }
         if (req.action === 'checkNow')
@@ -1814,10 +1808,11 @@ export function registerNetworkMessages(): void {
             return s;
           });
         if (req.action === 'clearApi') {
-          await saveApiConfig(null);
+          const site = AI_SITES[await aiService()];
+          await saveApiConfig(null, site.api.provider);
           await updateNetwork(s => {
             delete s.api;
-            s.status = 'API key removed from this device. The ChatGPT website is used again.';
+            s.status = `API key removed from this device. The ${site.name} website is used again.`;
             return s;
           });
         }

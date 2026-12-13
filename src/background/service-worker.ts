@@ -1,5 +1,6 @@
 import { openDatabase, compactStores } from '../storage/database';
-import { registerAiMessages, pruneAiJobs } from './network-ai';
+import { registerAiMessages, pruneAiJobs } from './ai';
+import { syncAiSiteScripts } from './ai/site-scripts';
 import { registerNetworkMessages } from './network-messages';
 import { registerApplyMessages, reconcileStaleApplySessions, startApplyOnTab } from './apply';
 import { networkTick, updateNetwork, pruneSkippedContacts } from './network';
@@ -24,6 +25,10 @@ import { registerJobSiteMessages, registerJobSiteWatchers } from './job-sites';
 import { registerJourneyMessages } from './journey-actions';
 registerNetworkMessages();
 registerAiMessages();
+// Gemini's and Claude's page driver follows the sites the person has allowed.
+void syncAiSiteScripts();
+chrome.permissions?.onAdded?.addListener(() => void syncAiSiteScripts());
+chrome.permissions?.onRemoved?.addListener(() => void syncAiSiteScripts());
 registerApplyMessages();
 registerCampaignMessages();
 registerGmailMessages();

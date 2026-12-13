@@ -4398,3 +4398,16 @@ input.switch:disabled {
     animation: none;
   }
 }
+
+/* Which AI answers, above the theme switch in the sidebar on every page. */
+.rail-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rail-ai-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--rail-muted);
+  padding-left: 4px;
+}

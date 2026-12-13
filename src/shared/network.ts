@@ -1,3 +1,4 @@
+import type { AiService } from './ai-sites';
 import { z } from 'zod';
 import { classify, suggestTarget } from './targeting';
 import { firstNameOf } from './outreach-voice';
@@ -338,6 +339,8 @@ export interface NetworkState {
   /** When replies were last looked for in LinkedIn messaging. */
   repliesCheckedAt?: number;
   /** The person has said what they are looking for; until then setup asks instead of assuming. */ targetSet?: boolean;
+  /** Shown to the side panel only: which AI answers (ChatGPT when never chosen). The choice itself lives in the AI layer. */
+  aiService?: AiService;
   /** Shown to the side panel only: whether an API key is saved, its model and its last four characters. Never the key. */ api?: {
     model: string;
     ending: string;

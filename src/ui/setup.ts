@@ -3,6 +3,8 @@ import { jobSitePicker } from './job-site-picker';
 import { buildDevMode } from './dev-mode';
 import { introduction, renderNote, type NetworkState, type OutreachSettings, SAFE, riskNotes, defaultSettings } from '../shared/network';
 import { buildApplySettings } from './apply';
+import { aiSwitchControl, switchAi } from './ai-switch';
+import { AI_SITES } from '../shared/ai-sites';
 import { qualificationPicker } from './qualifications';
 import { node, csv, optional, pad, request, button, act, field, choice, accordion, bubble, flags, notify, openDashboard } from './core';
 
@@ -269,22 +271,30 @@ export function buildSetup(
   return { panel, save, aiMode: aiMode.input };
 }
 
-/* AI account configuration is centralised in the dashboard Settings. */
+/* Which AI answers, and how: chosen here in one tap; the optional API key is managed in the dashboard's Settings. */
 export function buildApi(s: NetworkState): HTMLElement {
   const mode = s.settings?.chatgptMode ?? 'incognito';
+  const service = s.aiService ?? 'chatgpt',
+    site = AI_SITES[service];
   const { box, body } = accordion(
     'api',
     'AI connection',
-    s.api ? `API key · ${s.api.model}` : `ChatGPT website (default) · ${mode === 'incognito' ? 'Incognito' : 'Normal'}`,
+    s.api ? `${site.name} · API key · ${s.api.model}` : `${site.name} website · ${mode === 'incognito' ? 'Temporary chat' : 'Normal chat'}`,
   );
+  const pick = aiSwitchControl(service, next => {
+    void switchAi(next).then(async res => {
+      if (!res.ok) return notify('error', res.error ?? 'Could not switch.');
+      await act({ kind: 'network', action: 'status' }, res.message ?? `${AI_SITES[next].name} now answers every AI question.`);
+    });
+  });
   const modeChoice = choice(
-    'ChatGPT mode for searches & drafts',
+    `${site.name} chat history`,
     mode,
     [
-      ['incognito', 'Incognito / Temporary chat (default)'],
+      ['incognito', 'Temporary chat (default)'],
       ['normal', 'Normal chat history'],
     ],
-    'Incognito runs searches and ranking in ChatGPT Temporary chat so your conversation sidebar stays clean.',
+    `A temporary chat keeps searches and drafts out of your ${site.name} history, where ${site.name} offers one.`,
   );
   modeChoice.input.addEventListener('change', () => {
     const nextMode = modeChoice.input.value === 'normal' ? 'normal' : 'incognito';
@@ -300,18 +310,20 @@ export function buildApi(s: NetworkState): HTMLElement {
             template: s.template,
             settings: { ...(s.settings ?? defaultSettings), chatgptMode: nextMode },
           },
-          `ChatGPT mode set to ${nextMode === 'incognito' ? 'Incognito (Temporary chat)' : 'Normal chat'}.`,
+          `${site.name} will use ${nextMode === 'incognito' ? 'a temporary chat' : 'normal chat history'}.`,
         ),
       )
       ?.catch(() => undefined);
   });
   body.append(
-    modeChoice.wrap,
+    node('span', 'Which AI answers', 'field-label'),
+    pick,
     node(
       'p',
-      'The ChatGPT website is the default and only needs you to sign in at chatgpt.com. An optional OpenAI API key can be managed in dashboard Settings.',
+      `Every AI question (job search, ranking, form answers, messages) goes to ${site.name}. Stay signed in at ${new URL(site.origin).host}. An optional ${site.api.label} can be added in dashboard Settings.`,
       'card-sub',
     ),
+    modeChoice.wrap,
     button('Manage AI connection in dashboard', () => openDashboard('settings'), 'btn sm primary'),
   );
   return box;

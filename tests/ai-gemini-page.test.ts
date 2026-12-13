@@ -1,0 +1,78 @@
+// @vitest-environment-options { "url": "https://gemini.google.com/app" }
+/** The Gemini page driver, on a fake Gemini page built from its live markup (see fake-chat-site.ts). */
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { buildPage, events, installFakeBrowser, page, ping, runTask } from './fake-chat-site';
+
+const ANSWER = '{"schemaVersion":2,"summary":"Product intern"}';
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
+  buildPage('gemini');
+  // The reasoning summary holds JSON-looking text too: it must never be read as the answer.
+  installFakeBrowser('gemini', { thoughts: 'Considering {"draft":true}', parts: ['{"schemaVersion":2,', ANSWER] });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+it('types into Gemini’s editor (not its hidden clipboard box), sends once and reads only the answer', async () => {
+  await runTask();
+  const stages = events.map(e => e.stage);
+  expect(stages).toEqual(
+    expect.arrayContaining(['prompt_inserted', 'insertion_verified', 'send_clicked', 'user_turn_verified', 'response_extracted']),
+  );
+  expect(stages).not.toContain('failed');
+  expect(page.clicks).toBe(1);
+  const extracted = events.find(e => e.stage === 'response_extracted');
+  expect(extracted?.text).toBe(ANSWER);
+  expect(document.querySelector('.ql-clipboard')!.textContent).toBe('');
+  expect(ping()).toMatchObject({ ok: true, site: 'gemini' });
+});
+
+it('waits while Gemini is still writing, even after a pause, and never takes half an answer', async () => {
+  installFakeBrowser('gemini', { parts: ['{"schemaVersion":2,"summary":'] });
+  await runTask({ ms: 12000 });
+  expect(events.map(e => e.stage)).not.toContain('response_extracted');
+});
+
+it('picks "Deeper analysis" for a task that should think, and goes back to Auto for a quick one', async () => {
+  await runTask({ thinking: true });
+  expect(events.map(e => e.stage)).toContain('thinking_verified');
+  const picker = document.querySelector('[data-test-id="bard-mode-menu-button"]')!;
+  expect(picker.getAttribute('aria-label')).toMatch(/Deeper analysis/);
+
+  buildPage('gemini');
+  document.querySelector('[data-test-id="bard-mode-menu-button"]')!.dispatchEvent(new MouseEvent('click'));
+  [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(e => /Deeper/.test(e.textContent!))!.click();
+  await runTask({ thinking: false });
+  expect(document.querySelector('[data-test-id="bard-mode-menu-button"]')!.getAttribute('aria-label')).toMatch(/currently Auto/);
+  expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
+});
+
+it('switches on Gemini’s temporary chat when asked, once', async () => {
+  await runTask({ temporaryChat: true });
+  expect(events.map(e => e.stage)).toContain('temporary_chat_verified');
+  expect(page.temporaryClicks).toBe(1);
+  expect(document.querySelector('[aria-label="Temporary chat"]')!.getAttribute('aria-pressed')).toBe('true');
+});
+
+it('refuses to send into a Gemini chat that already has someone else’s conversation', async () => {
+  document.querySelector('#chat-history')!.innerHTML =
+    '<div class="conversation-container"><user-query><div class="user-query-container">hi</div></user-query><model-response><message-content><div class="markdown">hello</div></message-content></model-response></div>';
+  await runTask();
+  expect(events.find(e => e.stage === 'failed')?.error).toMatch(/This Gemini conversation is not empty/);
+  expect(page.clicks).toBe(0);
+});
+
+it('stops on a Gemini usage-limit notice and says it was Gemini', async () => {
+  const alert = document.createElement('div');
+  alert.setAttribute('role', 'alert');
+  alert.textContent = "You've reached your limit for Deeper analysis. Try again later.";
+  document.body.append(alert);
+  await runTask();
+  expect(events.find(e => e.stage === 'failed')?.error).toMatch(/Gemini reports a usage limit/);
+  expect(page.clicks).toBe(0);
+});

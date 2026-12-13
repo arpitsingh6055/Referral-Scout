@@ -1,8 +1,15 @@
-/** Visible, main-frame ChatGPT DOM bridge. No API calls or page-context injection. */
+/**
+ * Visible, main-frame bridge to the AI chat website this tab shows (ChatGPT, Gemini or Claude). No API calls or
+ * page-context injection: it types, presses Send and reads the answer as a person would, through the site's driver in
+ * ./ai-sites.ts, and verifies each step by what is on screen.
+ */
 import { ATTACH_OPEN, type AttachedFile } from '../shared/attachment';
 import { z } from 'zod';
 import { describeMismatch, find, guard, insert, readEditor, sameText, sleep, visible, wait, send } from './dom';
-import { selectors } from '../shared/selectors.config';
+import { DRIVERS, driverForPage, type ChatDriver } from './ai-sites';
+import type { AiService } from '../shared/ai-sites';
+
+let site: ChatDriver = driverForPage();
 
 const documentId = crypto.randomUUID();
 const start = Date.now();
@@ -23,8 +30,10 @@ const requests = new Map<
 let lastComposer: Element | null = null;
 let composerSince = 0;
 
-const composer = () => find(selectors.chatgpt.composer);
-export function chatGptReady(): boolean {
+const composer = () => find(site.composer);
+const area = (): HTMLElement | null => site.area(composer());
+/** True once the site's message box is on screen and has stopped being replaced while the page starts. */
+export function chatReady(): boolean {
   const input = composer();
   if (input !== lastComposer || document.readyState !== 'complete') {
     lastComposer = input;
@@ -44,18 +53,17 @@ export function chatGptReady(): boolean {
 const marker = (id: string) => `[REFERRAL_SCOUT_JOB:${id}]`;
 const text = (e: HTMLElement): string => e.innerText || e.textContent || '';
 const nodes = (selector: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(selector)].filter(visible);
-// Older ChatGPT builds mark turns with data-message-author-role / data-turn; the November 2026 build has neither and
-// marks the user's bubble with data-user-message-bubble and the answer with data-response-body.
-const userTurns = () => nodes('[data-message-author-role="user"], [data-turn="user"], [data-user-message-bubble]');
-const assistantTurns = () => nodes('[data-message-author-role="assistant"], [data-turn="assistant"], [data-response-body]');
-const outsideConversation = (e: Element) => !!e.closest('form, nav, aside, header, [contenteditable="true"]');
-/** This ChatGPT build exposes almost no stable attributes, so also find our message by its job marker text. */
+export const chatGptReady = chatReady; // the name the ChatGPT tests know
+const userTurns = () => nodes(site.userTurn);
+const assistantTurns = () => nodes(site.assistantTurn);
+const outsideConversation = (e: Element) => !!e.closest(site.outside);
+/** Sites expose few stable attributes, so also find our message by its job marker text. */
 function markerElement(id: string): HTMLElement | null {
   const needle = marker(id),
     walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (!n.nodeValue?.includes('REFERRAL_SCOUT_JOB')) continue;
-    // ChatGPT may split the marker across elements (<span>[REFERRAL_SCOUT_JOB</span>:id<span>]</span>): climb to the
+    // A site may split the marker across elements (<span>[REFERRAL_SCOUT_JOB</span>:id<span>]</span>): climb to the
     // nearest element that holds all of it.
     let el = n.parentElement;
     for (let depth = 0; el && depth < 5 && !(el.textContent ?? '').includes(needle); depth++) el = el.parentElement;
@@ -67,19 +75,19 @@ const turnFor = (id: string): HTMLElement | null => {
   const byAttribute = userTurns().find(e => text(e).includes(marker(id)));
   if (byAttribute) return byAttribute;
   const el = markerElement(id);
-  return el ? (el.closest<HTMLElement>('[data-message-author-role], [data-turn], [data-user-message-bubble], article') ?? el) : null;
+  return el ? (el.closest<HTMLElement>(site.turnWrapper) ?? el) : null;
 };
 const diagnose = (id: string): string =>
   `marker on page: ${text(document.body).includes(marker(id)) ? 'yes' : 'no'}; user turns found by attribute: ${userTurns().length}; assistant turns found by attribute: ${assistantTurns().length}`;
 const RATE_LIMIT_BANNER_RE =
-  /\b(?:you['’]?ve reached (?:your|our|the)(?:\s+[\w-]+){0,4}\s+limit|our systems have detected unusual activity|too many requests|http\s*429|rate limit(?: has been)? reached|usage cap reached|message cap reached)\b|\busage limit\b.*\b(?:try again|later|upgrade|reset)\b/i;
+  /\b(?:you['’]?ve reached (?:your|our|the)(?:\s+[\w-]+){0,4}\s+limit|our systems have detected unusual activity|too many requests|http\s*429|rate limit(?: has been)? reached|usage cap reached|message cap reached|out of (?:free )?messages)\b|\busage limit\b.*\b(?:try again|later|upgrade|reset)\b/i;
 
 function isInsideIgnoredRegion(el: Element): boolean {
-  return !!el.closest('nav, aside, [data-user-message-bubble], [data-message-author-role="user"], [data-turn="user"]');
+  return !!el.closest(`nav, aside, ${site.userTurn}`);
 }
 
 /**
- * Checks visible ChatGPT alert/toast/error banners (and disabled/missing composer callouts) for genuine rate-limit
+ * Checks the site's visible alert/toast/error banners (and disabled/missing composer callouts) for genuine rate-limit
  * notices, ignoring chat sidebars, user prompts, and normal conversation prose.
  */
 function detectRateLimitBanner(): string | null {
@@ -87,7 +95,7 @@ function detectRateLimitBanner(): string | null {
     '[role="alert"], [data-testid*="error"], .text-token-text-error, [class*="toast"], [class*="error"], [class*="banner"], [class*="callout"]';
   for (const el of nodes(errorSelectors)) {
     if (isInsideIgnoredRegion(el)) continue;
-    if (RATE_LIMIT_BANNER_RE.test(text(el))) return 'ChatGPT reports a usage limit. No retry was sent.';
+    if (RATE_LIMIT_BANNER_RE.test(text(el))) return `${site.name} reports a usage limit. No retry was sent.`;
   }
   const activeComposer = composer();
   const composerBlocked =
@@ -95,16 +103,16 @@ function detectRateLimitBanner(): string | null {
   if (composerBlocked) {
     for (const el of nodes('main [role="status"], main p, main span, form p, form span')) {
       if (isInsideIgnoredRegion(el)) continue;
-      if (el.closest('[data-response-body], [data-message-author-role="assistant"], [data-turn="assistant"]')) continue;
-      if (RATE_LIMIT_BANNER_RE.test(text(el))) return 'ChatGPT reports a usage limit. No retry was sent.';
+      if (el.closest(site.assistantTurn)) continue;
+      if (RATE_LIMIT_BANNER_RE.test(text(el))) return `${site.name} reports a usage limit. No retry was sent.`;
     }
   }
   return null;
 }
 
 const errorPage = (): string | null => {
-  if (/\/auth\/|\/login|\/challenge/.test(location.pathname) || find(selectors.chatgpt.challenge) || find(selectors.chatgpt.login))
-    return 'Sign in to ChatGPT or resolve its challenge in the visible tab.';
+  if (site.blockedPath.test(location.pathname) || find(site.challenge) || (site.login.length && find(site.login)))
+    return `Sign in to ${site.name} or resolve its challenge in the visible tab.`;
   return detectRateLimitBanner();
 };
 async function progress(id: string, stage: string, extra: { text?: string; error?: string } = {}): Promise<void> {
@@ -125,7 +133,7 @@ function relevantAssistant(user: HTMLElement): HTMLElement | null {
   // Fallback without attributes: the reply is the next block after our message that carries JSON.
   for (let el: HTMLElement | null = user, depth = 0; el && el !== document.body && depth < 8; el = el.parentElement, depth++) {
     for (let sib = el.nextElementSibling as HTMLElement | null; sib; sib = sib.nextElementSibling as HTMLElement | null) {
-      if (sib.matches('form') || sib.querySelector('form, [contenteditable="true"]')) return null;
+      if (sib.matches('form, fieldset') || sib.querySelector('form, fieldset, [contenteditable="true"]')) return null;
       if (visible(sib) && text(sib).includes('{') && !text(sib).includes(marker(idOf(user)))) return sib;
     }
   }
@@ -133,19 +141,18 @@ function relevantAssistant(user: HTMLElement): HTMLElement | null {
 }
 const idOf = (user: HTMLElement): string => /\[REFERRAL_SCOUT_JOB:([a-f0-9]{64})\]/.exec(text(user))?.[1] ?? '';
 function replyValue(node: HTMLElement): string {
-  // A reply can hold several content blocks (an empty "thinking" block first, then the answer): read all of them, not the first.
-  // The November 2026 build renders the answer in [data-dil-response]; read only that, never the thinking summary.
-  const dil = [...node.querySelectorAll<HTMLElement>('[data-dil-response]')].filter(b => !b.parentElement?.closest('[data-dil-response]'));
-  const blocks = dil.length
-    ? dil
-    : [...node.querySelectorAll<HTMLElement>('.markdown, [data-message-content]')].filter(
-        b => !b.parentElement?.closest('.markdown, [data-message-content]'),
-      );
+  // A reply can hold several content blocks (an empty "thinking" block first, then the answer): read all of them, not
+  // the first. The site's driver lists where the answer is, best first; its reasoning summary is never read.
+  let blocks: HTMLElement[] = [];
+  for (const q of site.replyBlocks) {
+    blocks = [...node.querySelectorAll<HTMLElement>(q)].filter(b => !b.parentElement?.closest(q));
+    if (blocks.some(b => text(b).trim())) break;
+  }
   const joined = blocks
     .map(b => text(b).trim())
     .filter(Boolean)
     .join('\n');
-  return (joined || text(node)).replace(/^ChatGPT said:\s*/i, '').trim();
+  return (joined || text(node)).replace(site.saidPrefix, '').trim();
 }
 /**
  * The reply read by position alone, for when ChatGPT's markup gives no usable hooks: everything on the page between
@@ -155,7 +162,7 @@ function replyValue(node: HTMLElement): string {
 function replyByPosition(user: HTMLElement, prompt: string): string {
   const tail = prompt.replace(/\s+/g, '').slice(-60);
   if (tail.length < 20) return '';
-  const form = composer()?.closest('form') ?? null,
+  const form = area(),
     range = document.createRange();
   range.setStartBefore(user);
   if (form && user.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING) range.setEndBefore(form);
@@ -172,7 +179,8 @@ function replyByPosition(user: HTMLElement, prompt: string): string {
   if (at < 0) return '';
   return all
     .slice(map[at + tail.length - 1]! + 1)
-    .replace(/^\s*ChatGPT said:\s*/i, '')
+    .trim()
+    .replace(site.saidPrefix, '')
     .trim();
 }
 /** True once the text holds one complete JSON object: the answer has fully arrived, whatever the Stop button says. */
@@ -208,13 +216,13 @@ function clearComposer(editor: HTMLElement): void {
 }
 const notSend = /dictate|voice|attach|add files|model|mode|stop|microphone|photo|search|think/i;
 const notStop = /read|aloud|speech|voice|dictat/i;
-/** Generation Stop button inside ChatGPT (never the message bar's "Stop reading aloud" control). */
+/** The site's Stop-generating button (never the message bar's "Stop reading aloud" control). */
 function stopButton(): HTMLElement | null {
-  for (const q of selectors.chatgpt.stop) {
+  for (const q of site.stop) {
     const e = [...document.querySelectorAll<HTMLElement>(q)].find(b => visible(b) && !notStop.test(b.getAttribute('aria-label') ?? ''));
     if (e) return e;
   }
-  const form = composer()?.closest('form') ?? document.querySelector('form[data-chatgpt-composer]');
+  const form = area();
   if (!form) return null;
   return (
     [...form.querySelectorAll<HTMLElement>('button')].filter(visible).find(b => {
@@ -224,17 +232,13 @@ function stopButton(): HTMLElement | null {
   );
 }
 function isReplyStreaming(reply: HTMLElement | null): boolean {
-  if (!reply) return false;
-  if (reply.closest('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"])')) return true;
-  if (reply.querySelector('[data-talvt-turn-state]:not([data-talvt-turn-state="complete"]), [aria-busy="true"], .result-streaming'))
-    return true;
-  return reply.getAttribute('aria-busy') === 'true';
+  return !!reply && site.streaming(reply);
 }
-/** Send button inside the composer form. This ChatGPT build exposes almost no data-testid hooks, so fall back to aria-labels and the submit button. */
+/** Send button of the message box. Sites expose few test hooks, so fall back to aria-labels and the submit button. */
 function sendButton(): HTMLElement | null {
-  const direct = find(selectors.chatgpt.send);
+  const direct = find(site.send);
   if (direct) return direct;
-  const form = composer()?.closest('form') ?? document.querySelector('form[data-chatgpt-composer]');
+  const form = area();
   if (!form) return null;
   const buttons = [...form.querySelectorAll<HTMLElement>('button')].filter(visible);
   return (
@@ -243,74 +247,20 @@ function sendButton(): HTMLElement | null {
     null
   );
 }
-/**
- * Sets ChatGPT's "Think" switch before a prompt is pasted (checked live, November 2026: a composer button labelled
- * "Think" with aria-pressed). Accounts that show an effort or model menu instead get "Medium" picked when it is
- * offered. When neither exists the prompt still goes out in the normal mode, and the stage says so.
- */
+/** Sets the site's thinking setting before a prompt is pasted; the stage says whether it could be confirmed. */
 async function setThinking(id: string, want: boolean, signal: AbortSignal): Promise<void> {
-  const toggle = (): HTMLElement | undefined =>
-    [...document.querySelectorAll<HTMLElement>('main button, form button')]
-      .filter(visible)
-      .find(b => /^think(ing)?$/i.test((b.innerText || b.getAttribute('aria-label') || '').trim()) && b.hasAttribute('aria-pressed'));
-  const t = toggle();
-  if (t) {
-    if ((t.getAttribute('aria-pressed') === 'true') !== want) {
-      t.click();
-      await sleep(600, signal);
-    }
-    const on = toggle()?.getAttribute('aria-pressed') === 'true';
-    if (want) await progress(id, on ? 'thinking_verified' : 'thinking_unverified');
+  if (!site.thinking) {
+    if (want) await progress(id, 'thinking_skipped');
     return;
   }
-  if (!want) return;
-  const menu = find(selectors.chatgpt.thinking);
-  if (menu) {
-    menu.click();
-    await sleep(500, signal);
-    const medium =
-      find(selectors.chatgpt.thinkingMedium) ??
-      [...document.querySelectorAll<HTMLElement>('[role="menuitem"],[role="menuitemradio"],[role="option"]')].find(e =>
-        /\bmedium\b/i.test(e.textContent ?? ''),
-      );
-    if (medium) {
-      medium.click();
-      await sleep(400, signal);
-      await progress(id, 'thinking_verified');
-      return;
-    }
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  }
-  await progress(id, 'thinking_skipped');
+  await site.thinking(want, signal, stage => progress(id, stage));
 }
-function findTemporaryButton(): HTMLElement | null {
-  const direct = find(selectors.chatgpt.temporary);
-  if (direct) return direct;
-  return (
-    [...document.querySelectorAll<HTMLElement>('button')]
-      .filter(visible)
-      .find(b => /temporary\s*chat/i.test(b.getAttribute('aria-label') ?? '') || !!b.querySelector('use[href*="codex-icon-incognito"]')) ??
-    null
-  );
-}
-
-function isTemporaryChatActive(): boolean {
-  try {
-    if (new URLSearchParams(location.search).get('temporary-chat') === 'true') return true;
-  } catch {
-    // Ignore malformed URL.
-  }
-  const btn = findTemporaryButton();
-  if (!btn) return false;
-  if (btn.hasAttribute('data-selected') && btn.getAttribute('data-selected') !== 'false') return true;
-  if (btn.getAttribute('aria-pressed') === 'true') return true;
-  if (/turn off/i.test(btn.getAttribute('aria-label') ?? '')) return true;
-  return false;
-}
+const findTemporaryButton = (): HTMLElement | null => site.temporary?.button() ?? null;
+const isTemporaryChatActive = (): boolean => !!site.temporary?.active();
 
 /**
- * Toggles ChatGPT's "Temporary chat" (incognito) button when present so automated searches and drafts
- * do not clutter the user's normal conversation sidebar.
+ * Switches on the site's own temporary chat (ChatGPT's "Temporary chat", Gemini's "Temporary chat", Claude's
+ * incognito) when present, so automated searches and drafts do not clutter the person's chat history.
  */
 async function setTemporaryChat(id: string, want: boolean, signal: AbortSignal): Promise<void> {
   if (isTemporaryChatActive() === want) {
@@ -324,24 +274,22 @@ async function setTemporaryChat(id: string, want: boolean, signal: AbortSignal):
   }
   btn.click();
   await sleep(500, signal);
-  await wait(() => chatGptReady(), signal, 5000).catch(() => undefined);
+  await wait(() => chatReady(), signal, 5000).catch(() => undefined);
   await progress(id, isTemporaryChatActive() === want ? 'temporary_chat_verified' : 'temporary_chat_skipped');
 }
-
 /**
  * Attaches a file to the message, the way a person pastes or drops one: through the composer's own file input, or a
- * paste of the file when that input is missing. Waits until ChatGPT shows the file and lets the message be sent,
+ * paste of the file when that input is missing. Waits until the site shows the file and lets the message be sent,
  * which is when its upload has finished. Long page captures go this way, so nothing is cut to fit the message box.
  */
 async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): Promise<void> {
   const editor = composer();
-  const form = editor?.closest('form') ?? document.querySelector('form[data-chatgpt-composer]');
-  if (!editor || !form) throw new Error('ChatGPT composer was not found, so the page file could not be attached. Nothing was sent.');
+  const form = area();
+  if (!editor || !form)
+    throw new Error(`${site.name} message box was not found, so the page file could not be attached. Nothing was sent.`);
   const blob = new File([file.text], file.name, { type: 'text/plain' });
   const shown = (): boolean => (form.textContent ?? '').includes(file.name) || !!form.querySelector(`[title="${CSS.escape(file.name)}"]`);
-  // The general "add files" input takes any type (no accept); the others are for images only (checked live, Dec 2026).
-  const inputs = [...form.querySelectorAll<HTMLInputElement>('input[type="file"]')];
-  const input = inputs.find(i => !i.accept) ?? inputs.find(i => /text\/|\.txt|\*\/\*/i.test(i.accept));
+  const input = site.fileInputs(form)[0];
   if (input) {
     const dt = new DataTransfer();
     dt.items.add(blob);
@@ -354,7 +302,7 @@ async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): 
     editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   }
   await wait(() => (shown() ? true : null), signal, 20000).catch(() => {
-    throw new Error('ChatGPT did not accept the page file. Nothing was sent.');
+    throw new Error(`${site.name} did not accept the page file. Nothing was sent.`);
   });
   await progress(id, 'file_attached');
 }
@@ -373,7 +321,7 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
   const full = `${marker(id)}\n${prompt}`;
   try {
     await progress(id, 'current_document_ready');
-    await wait(() => chatGptReady() || turnFor(id), signal, 60000);
+    await wait(() => chatReady() || turnFor(id), signal, 60000);
     if (errorPage()) throw new Error(errorPage()!);
     let user = turnFor(id);
     if (!user) {
@@ -381,25 +329,27 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
         if (!turnFor(parentId))
           throw new Error('The original task conversation is not visible. Repair cannot be submitted in a different chat.');
       } else if (userTurns().length || assistantTurns().length)
-        throw new Error('This ChatGPT conversation is not empty and does not contain this job. Open a fresh chat; nothing was submitted.');
-      await wait(() => chatGptReady(), signal, 30000);
+        throw new Error(
+          `This ${site.name} conversation is not empty and does not contain this job. Open a fresh chat; nothing was submitted.`,
+        );
+      await wait(() => chatReady(), signal, 30000);
       if (!parentId && temporaryChat !== undefined) await setTemporaryChat(id, temporaryChat, signal);
       await progress(id, 'composer_stable');
       if (thinking !== undefined) await setThinking(id, thinking, signal);
       const editor = composer();
-      if (!editor) throw new Error('ChatGPT composer disappeared.');
+      if (!editor) throw new Error(`${site.name} message box disappeared.`);
       const leftover = readEditor(editor).trim();
       if (leftover) {
-        // A prompt this extension typed earlier but never sent (ChatGPT restores unsent text) is safe to remove. Anything else belongs to the person.
+        // A prompt this extension typed earlier but never sent (sites restore unsent text) is safe to remove. Anything else belongs to the person.
         if (!leftover.includes(OURS))
           throw new Error(
-            'ChatGPT has unsent text in its message box that this extension did not write. Send or delete it in ChatGPT, then try again.',
+            `${site.name} has unsent text in its message box that this extension did not write. Send or delete it in ${site.name}, then try again.`,
           );
         clearComposer(editor);
         await sleep(400, signal);
         if (readEditor(composer() ?? editor).trim())
           throw new Error(
-            'An earlier unsent prompt could not be cleared from ChatGPT. Delete the text in ChatGPT’s message box, then try again.',
+            `An earlier unsent prompt could not be cleared from ${site.name}. Delete the text in ${site.name}’s message box, then try again.`,
           );
       }
       if (file) await attachFile(id, file, signal);
@@ -415,11 +365,11 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
       await wait(verify, signal, 8000).catch(() => {
         const active = composer();
         const detail = active ? describeMismatch(readEditor(active), full) : 'composer not found';
-        throw new Error(`The complete prompt did not survive ChatGPT hydration. It was NOT sent. (${detail})`);
+        throw new Error(`The complete prompt did not survive ${site.name} hydration. It was NOT sent. (${detail})`);
       });
       await sleep(600, signal); // the editor must still hold the full text after it settles
       if (!verify())
-        throw new Error('The complete prompt did not survive ChatGPT hydration. It was NOT sent. (text changed after insertion)');
+        throw new Error(`The complete prompt did not survive ${site.name} hydration. It was NOT sent. (text changed after insertion)`);
       await progress(id, 'insertion_verified');
       const send = await wait(
         () => {
@@ -431,14 +381,14 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
         signal,
         15000,
       ).catch(() => {
-        const labels = [...document.querySelectorAll<HTMLElement>('form[data-chatgpt-composer] button')]
+        const labels = [...(area()?.querySelectorAll<HTMLElement>('button') ?? [])]
           .filter(visible)
           .map(b => b.getAttribute('aria-label') || text(b).trim())
           .filter(Boolean)
           .slice(0, 8)
           .join(' | ');
         throw new Error(
-          `ChatGPT Send button was not found or stayed disabled. Visible composer buttons: ${labels || 'none'}. The prompt was NOT sent.`,
+          `${site.name} Send button was not found or stayed disabled. Visible composer buttons: ${labels || 'none'}. The prompt was NOT sent.`,
         );
       });
       if (send instanceof HTMLElement) {
@@ -446,7 +396,7 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
         clicked = true;
         send.click();
         await progress(id, 'send_clicked');
-        // Some ChatGPT layouts ignore a scripted click on the arrow. If the prompt is still sitting there after a few seconds, press Enter instead.
+        // Some layouts ignore a scripted click on the arrow. If the prompt is still sitting there after a few seconds, press Enter instead.
         await wait(() => turnFor(id) || !verify(), signal, 4000).catch(() => undefined);
         if (!turnFor(id) && verify()) {
           const active = composer()!;
@@ -462,7 +412,7 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
       }
       // The click alone is not proof of a submission.
       user = await wait(() => turnFor(id), signal, 60000).catch(() => {
-        throw new Error(`Send result cannot be verified (${diagnose(id)}). Inspect the ChatGPT tab; do not retry blindly.`);
+        throw new Error(`Send result cannot be verified (${diagnose(id)}). Inspect the ${site.name} tab; do not retry blindly.`);
       });
     }
     await progress(id, 'user_turn_verified');
@@ -475,7 +425,7 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
       guard(signal);
       if (errorPage()) throw new Error(errorPage()!);
       const currentUser = turnFor(id);
-      // ChatGPT redraws the conversation when it moves from the new-chat page to the chat's own address (and while a
+      // Sites redraw the conversation when they move from the new-chat page to the chat's own address (and while a
       // thinking answer is replaced by the final one): the sent message is briefly missing. Only a long absence counts.
       if (!currentUser) {
         missingSince ||= Date.now();
@@ -495,7 +445,7 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
         }
       }
       // Finished once a complete JSON object has settled, or after generation has genuinely stopped (no Stop button or
-      // active streaming state). Never truncate an incomplete JSON response while ChatGPT is still streaming or thinking.
+      // active streaming state). Never truncate an incomplete JSON response while the site is still streaming or thinking.
       const still = Date.now() - changed;
       const jsonDone = completeJson(last);
       const looksLikeIncompleteJson = last.includes('{') && !jsonDone;
@@ -514,10 +464,10 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
       }
       await sleep(500, signal);
     }
-    throw new Error('ChatGPT response did not finish in the visible tab. The task remains resumable; no second prompt was sent.');
+    throw new Error(`${site.name} response did not finish in the visible tab. The task remains resumable; no second prompt was sent.`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    // Never leave our own unsent prompt behind: ChatGPT restores it in every new chat and it would block the next task.
+    // Never leave our own unsent prompt behind: sites restore it in every new chat and it would block the next task.
     try {
       const box = composer();
       if (box && readEditor(box).includes(OURS) && !turnFor(id)) clearComposer(box);
@@ -549,11 +499,14 @@ const secureSender = (sender: chrome.runtime.MessageSender) =>
   !sender.tab &&
   (sender.frameId ?? 0) === 0 &&
   (!sender.url || sender.url === chrome.runtime.getURL('service-worker.js'));
-if (window.top === window && chrome.runtime?.onMessage)
+// One listener per page, even when the driver is put into a tab that already has it.
+const aiGuard = globalThis as typeof globalThis & { __referralScoutAiV1?: boolean };
+if (window.top === window && chrome.runtime?.onMessage && !aiGuard.__referralScoutAiV1) {
+  aiGuard.__referralScoutAiV1 = true;
   chrome.runtime.onMessage.addListener((input: unknown, sender, respond) => {
     if (!secureSender(sender)) return false;
     if (input && typeof input === 'object' && 'kind' in input && input.kind === 'network.ai.ping') {
-      respond({ ok: true, ready: chatGptReady(), documentId, url: location.href });
+      respond({ ok: true, ready: chatReady(), documentId, url: location.href, site: site.service });
       return false;
     }
     const parsed = begin.safeParse(input);
@@ -614,6 +567,7 @@ if (window.top === window && chrome.runtime?.onMessage)
     respond({ ok: true, state: 'running', documentId });
     return false;
   });
+}
 
 if (window.top === window) void send({ kind: 'network.ai.hello', documentId, url: location.href }).catch(() => undefined);
 
@@ -627,4 +581,13 @@ export const __test = {
   findTemporaryButton,
   isTemporaryChatActive,
   detectRateLimitBanner,
+  isReplyStreaming,
+  sendButton,
+  stopButton,
+  composer,
+  errorPage,
+  /** Runs the page as if it were this site. */
+  useSite(service: AiService) {
+    site = DRIVERS[service];
+  },
 };

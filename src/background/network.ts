@@ -91,7 +91,8 @@ import {
   PARALLEL_PAGES,
   holdTab,
 } from './network-browser';
-import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai';
+import { prepareIntroduction, prepareInvitation } from './network-ai';
+import { askAi } from './ai';
 import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
 import { validateOutboundMessage } from '../shared/outreach-validator';
 import { PLATFORM_LIMITS } from '../shared/race';
@@ -933,7 +934,7 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
     try {
       plan = planFromReply(
         extractJson(
-          await askChatGpt(
+          await askAi(
             planPrompt(
               roles,
               s.location,
@@ -1179,7 +1180,7 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
           rank = new Map<string, JobRank>();
         try {
           const raw = extractJson(
-            await askChatGpt(
+            await askAi(
               rankPrompt(readJobs, roles, s.location, s.settings?.employmentType, specLabels, descriptions, evidence, true),
               signal,
               'RANK_JOBS',
@@ -1489,7 +1490,7 @@ async function planCompanies(s: NetworkState, jobs: ReferralJob[], signal: Abort
   try {
     found = strategiesFromReply(
       extractJson(
-        await askChatGpt(
+        await askAi(
           companyPlanPrompt(
             jobs.map(j => ({ company: j.company, title: j.title, size: j.sizeText, fit: j.fitNote })),
             roles,

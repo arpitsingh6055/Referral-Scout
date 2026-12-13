@@ -68,7 +68,7 @@ import { extractJson } from '../parsers/json';
 import { read, write } from '../storage/state';
 import { all, remove } from '../storage/database';
 import { trustedExtension } from '../validators/security';
-import { AI_HEALTH_KEY, askChatGpt, thinkingAvailable, type AiHealth, type AskTraceInfo } from './network-ai';
+import { AI_HEALTH_KEY, aiName, askAi, thinkingAvailable, type AiHealth, type AskTraceInfo } from './ai';
 import { openManagedTab } from './network-browser';
 import { getNetwork, queueReferral, updateNetwork } from './network';
 import { referralJobInput } from '../shared/referral';
@@ -1495,7 +1495,7 @@ async function correctAnswers(
   }));
   let traceInfo: AskTraceInfo | undefined;
   const promptText = regeneratePrompt({ fields, job, background: bg.text, name: bg.name });
-  const reply = await askChatGpt(promptText, signal, 'FILL_APPLICATION', bg.url, '', {
+  const reply = await askAi(promptText, signal, 'FILL_APPLICATION', bg.url, '', {
     startMs: 60000,
     totalMs: 2 * 60000,
     // Making an answer fit a word or character limit is editing, not reasoning: standard mode (13 Dec 2026).
@@ -1948,7 +1948,9 @@ async function fillStep(
    */
   if (quick.length || essays.length || openLists.length) {
     let aiDown: 'limit' | 'signed-out' | 'unreachable' | null = null;
-    const onStage = (stage: string) => void update(tabId, s => ({ ...s, aiStage: stage, message: `${aiWords[stage] ?? 'Working'}…` }));
+    const name = await aiName();
+    const onStage = (stage: string) =>
+      void update(tabId, s => ({ ...s, aiStage: stage, message: `${(aiWords[stage] ?? 'Working').replace(/ChatGPT/g, name)}…` }));
     const askOnce = async (
       prompt: string,
       thinking: boolean,
@@ -1956,7 +1958,7 @@ async function fillStep(
       meta: { callKind: ApplyTracePrompt['callKind']; batchIndex?: number; thinkingGranted?: boolean },
     ): Promise<string> => {
       let info: AskTraceInfo | undefined;
-      const out = await askChatGpt(withAttachment(prompt, file), signal, 'FILL_APPLICATION', bg.url, '', {
+      const out = await askAi(withAttachment(prompt, file), signal, 'FILL_APPLICATION', bg.url, '', {
         // The person started this fill: it is never held back by the background allowance.
         priority: 'interactive',
         startMs: 90000,
@@ -2615,7 +2617,7 @@ async function navigate(tabId: number, page: PageSnapshot, signal: AbortSignal):
     : 'Reach and complete the application form for the job on this page.';
   const navPromptText = navPrompt(page, goal) + (hops ? `\n(Page ${hops + 1} of this application.)` : '');
   let navTraceInfo: AskTraceInfo | undefined;
-  const reply = await askChatGpt(navPromptText, signal, 'FILL_APPLICATION', bg.url, '', {
+  const reply = await askAi(navPromptText, signal, 'FILL_APPLICATION', bg.url, '', {
     startMs: 60000,
     totalMs: 2 * 60000,
     thinking: false,
@@ -2762,7 +2764,7 @@ async function submitForPerson(tabId: number, chosen: FillPlan['next'], signal: 
   const tab = await chrome.tabs.get(tabId).catch(() => undefined);
   const page = merge(await scanAll(tabId, false).catch(() => [] as Frame[]), tab?.url ?? '', tab?.title ?? '');
   const bg = await background();
-  const reply = await askChatGpt(navPrompt(page, 'Say whether the application was sent.'), signal, 'FILL_APPLICATION', bg.url, '', {
+  const reply = await askAi(navPrompt(page, 'Say whether the application was sent.'), signal, 'FILL_APPLICATION', bg.url, '', {
     startMs: 60000,
     totalMs: 2 * 60000,
     thinking: false,
@@ -3216,7 +3218,7 @@ async function recoverValidationErrors(
         linkedinUrl: bg.url,
         photo: !!photo,
       }) + `\nVALIDATION ERRORS SHOWN AFTER CLICKING NEXT (fix these fields using APPLICANT DETAILS): ${JSON.stringify(problems)}`;
-    const reply = await askChatGpt(errPrompt, signal, 'FILL_APPLICATION', bg.url, '', {
+    const reply = await askAi(errPrompt, signal, 'FILL_APPLICATION', bg.url, '', {
       startMs: 60000,
       totalMs: 2 * 60000,
       thinking: false,
@@ -3853,7 +3855,7 @@ export function registerApplyMessages(): void {
       }
       if (req.action === 'testAi') {
         // A tiny real task, so the check covers sign-in, the composer, sending and reading the answer.
-        const reply = await askChatGpt(
+        const reply = await askAi(
           'Reply with exactly the word READY and nothing else.',
           AbortSignal.timeout(120000),
           'LEGACY',
@@ -3861,7 +3863,10 @@ export function registerApplyMessages(): void {
           '',
           { priority: 'interactive' },
         );
-        if (!/ready/i.test(reply)) throw new Error('ChatGPT answered, but not as expected. Open chatgpt.com and check it works.');
+        if (!/ready/i.test(reply)) {
+          const name = await aiName();
+          throw new Error(`${name} answered, but not as expected. Open ${name} in this browser and check it works.`);
+        }
       }
       if (req.action === 'referral') {
         // The person asked (or confirmed the company): start the referral search for this application.
@@ -3899,7 +3904,7 @@ export function registerApplyMessages(): void {
         }));
         void run(tabId, async signal => {
           const bg = await background();
-          const reply = await askChatGpt(
+          const reply = await askAi(
             rewritePrompt({ field: f, current, job: s.jobText ?? '', background: bg.text, name: bg.name, style: req.style }) +
               `\n(Request ${Date.now()})`,
             signal,

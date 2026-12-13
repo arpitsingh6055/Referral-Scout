@@ -62,14 +62,17 @@ export function guard(signal: AbortSignal): void {
   if (site === 'linkedin' && find(selectors.linkedin.login)) throw new Error('HALT: Signed out');
   if (site === 'gmail' && find(selectors.gmail.login)) throw new Error('HALT: Signed out of Google');
   /*
-   * On ChatGPT a status region is also where the conversation itself is announced, including the reply being
+   * On ChatGPT (and Gemini and Claude) a status region is also where the conversation itself is announced, including the reply being
    * written and its reasoning. A reply about an application form that mentioned "verify you are human" or a "rate
    * limit" stopped the fill with "Site security or rate-limit warning" (13 Dec 2026). The conversation is the
    * applicant's content, never a warning from the site: ChatGPT's own limits are read by the ChatGPT script's
    * error check, which looks for its exact wording.
    */
   const inConversation = (e: Element): boolean =>
-    site === 'chatgpt' && !!e.closest('[data-message-author-role], [data-message-id], article, [data-testid^="conversation-turn"], main');
+    (site === 'chatgpt' || site === 'gemini' || site === 'claude') &&
+    !!e.closest(
+      '[data-message-author-role], [data-message-id], article, [data-testid^="conversation-turn"], main, user-query, model-response, [data-testid="user-message"], [data-testid="assistant-message"]',
+    );
   const notices = queryAll('[role="alert"], [role="alertdialog"], [role="status"]')
     .filter(visible)
     .filter(e => !inConversation(e))
