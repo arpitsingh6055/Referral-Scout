@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+/**
+ * Forms built from component libraries, where the visible label is not tied to the input by `for`. The markup below
+ * keeps the structure of Zoho Recruit's careers form as it was on 13 Dec 2026 (novixpert.zohorecruit.in): the label
+ * names the field's wrapper by id, the wrapper carries `cx-prop-label`, a city box is a combobox wrapping a text
+ * input, and every dropdown keeps a hidden list with its own search box. Until 0.72.3 eight of its fields reached
+ * ChatGPT named "rec-form_2496…", City, State and Zip were missed, and the CAPTCHA box was treated as a question.
+ */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ApplyApi } from '../src/content/apply';
+import { weakLabel } from '../src/background/apply';
+
+const row = (id: string, label: string, field: string, required = false): string => `
+  <div class="crc-form-row crc-${id}">
+    <label class="crm-from-label" id="crc-label-${id}"><span class="crc-label-text"><span>${label}</span>${
+      required ? '<span class="crc-form-mandatory" aria-hidden="true">*</span>' : ''
+    }</span></label>
+    <div class="crc-form-field">${field}</div>
+  </div>`;
+const text = (id: string, label: string, tag = 'crux-text-component'): string =>
+  `<${tag} id="${id}" cx-prop-label="${label}"><div class="cxElementValue"><lyte-input id="${id.replace('rec-form_', '')}"><div class="lyteField"><input type="text" id="" name="${id}"></div></lyte-input></div></${tag}>`;
+const picklist = (id: string, label: string): string =>
+  `<crux-picklist-component id="${id}" cx-prop-label="${label}"><div class="cxElementValue"><lyte-dropdown><div role="combobox" aria-haspopup="listbox"><lyte-drop-button><span>-None-</span></lyte-drop-button></div>
+     <lyte-drop-body role="listbox" style="display:none"><input type="text" id="inputId"><lyte-drop-item role="option">Mr.</lyte-drop-item><lyte-drop-item role="option">Ms.</lyte-drop-item></lyte-drop-body></lyte-dropdown></div></crux-picklist-component>`;
+const typeahead = (id: string): string =>
+  `<crux-text-component id="${id}"><div class="cxElementValue"><div><div><lyte-autocomplete><lyte-dropdown><div role="combobox" aria-haspopup="listbox" tabindex="-1"><lyte-drop-button><lyte-input><div class="lyteField"><input type="text" id="inputId" autocomplete="off"></div></lyte-input></lyte-drop-button></div>
+     <lyte-drop-body role="listbox" style="display:none"></lyte-drop-body></lyte-dropdown></lyte-autocomplete></div></div></div></crux-text-component>`;
+
+describe('labels that live on a component, not a <label for>', () => {
+  let api: ApplyApi;
+  beforeEach(async () => {
+    // Laid out unless it, or a box around it, is styled out of the layout (as a browser does).
+    Element.prototype.getClientRects = function (this: Element) {
+      for (let n: Element | null = this; n; n = n.parentElement)
+        if ((n as HTMLElement).style?.display === 'none') return [] as unknown as DOMRectList;
+      return [{}] as unknown as DOMRectList;
+    };
+    document.body.innerHTML = `<form><div role="region" aria-label="Basic Info"><h2>Basic Info</h2>
+      ${row('rec-form_3149', 'First Name', picklist('rec-form_3217', 'Salutation') + text('rec-form_3149', 'First Name'))}
+      ${row('rec-form_3151', 'Last Name', text('rec-form_3151', 'Last Name'), true)}
+      ${row('rec-form_3155', 'Email', text('rec-form_3155', 'Email', 'crux-email-component'))}
+      </div><div role="region" aria-label="Address Information"><h2>Address Information</h2>
+      ${row('rec-form_3171', 'City', typeahead('rec-form_3171'))}
+      ${row('rec-form_3173', 'State/Province', typeahead('rec-form_3173'))}
+      </div><div role="region" aria-label="CAPTCHA"><h2>CAPTCHA</h2>
+      ${row('rec-form_444333222111', 'CAPTCHA', '<rec-captcha-component id="rec-form_444333222111" cx-prop-label="CAPTCHA"><lyte-input><div><input type="text" name="" placeholder="Type below image text"></div></lyte-input></rec-captcha-component>', true)}
+      </div></form>`;
+    delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+    vi.resetModules();
+    await import('../src/content/apply');
+    api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
+  });
+
+  it('names every field as the person sees it, keeps the required mark and leaves the CAPTCHA alone', () => {
+    const form = api.scan().form;
+    const labels = form.map(f => f.label);
+    expect(labels).toEqual(['Salutation', 'First Name', 'Last Name', 'Email', 'City', 'State/Province', 'CAPTCHA']);
+    expect(labels.some(l => /rec-form_/.test(l))).toBe(false);
+    expect(form.find(f => f.label === 'Last Name')?.required).toBe(true);
+    expect(form.find(f => f.label === 'City')?.kind).toBe('text');
+    expect(form.find(f => f.label === 'CAPTCHA')?.sensitive).toBe('captcha');
+  });
+});
+
+describe('a field the list alone cannot explain', () => {
+  it('is recognised, so its step goes in thinking mode with the page', () => {
+    expect(weakLabel('rec-form_249691000000003151')).toBe(true);
+    expect(weakLabel('q_7c1f')).toBe(true);
+    expect(weakLabel('')).toBe(true);
+    expect(weakLabel('Last Name')).toBe(false);
+    expect(weakLabel('LinkedIn')).toBe(false);
+    expect(weakLabel('Email')).toBe(false);
+  });
+});

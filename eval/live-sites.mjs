@@ -51,7 +51,7 @@ const DEFAULT_SITES = [
   // Keka (common in India): its only resume box also says it auto-fills the form.
   { ats: 'keka', url: 'https://nutrabay.keka.com/careers/applyjob/149126' },
 ];
-const listFile = path.resolve('eval/live-sites.json');
+const listFile = path.resolve(arg('--sites') ?? 'eval/live-sites.json');
 const SITES = (fs.existsSync(listFile) ? JSON.parse(fs.readFileSync(listFile, 'utf8')) : DEFAULT_SITES).filter(
   s => !ONLY || s.ats === ONLY || s.url.includes(ONLY),
 );

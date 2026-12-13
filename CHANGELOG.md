@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.72.3: Forms built from components are filled again
+
+Found on a Zoho Recruit careers form (13 Dec 2026), and fixed for every form built the same way.
+
+- **Every field is named as you see it.** Component-built forms tie the visible label to the field's wrapper by id (`crc-label-rec-form_123`) or keep the name on the wrapper (`cx-prop-label="Last Name"`). The reader now looks in both places. On the Zoho form, 8 of 15 fields had reached ChatGPT named "rec-form_249691000000003151" instead of "Last Name", "Email" and the like.
+- **Type-ahead boxes are read:** City, State and Zip on that form are text boxes inside a suggestion dropdown, and they were skipped. They are now filled by typing, as a person would.
+- **Required marks are kept:** the "*" beside a label now marks the field as required.
+- **CAPTCHA and consent boxes are left to you:** the Zoho CAPTCHA box was treated as a question, and Keka's privacy-consent box was named "Mobile Phone" and ticked as an ordinary answer. Both are now recognised and left for you.
+- **Two safety nets for any form:**
+  - If a field still has only a code for a name, that page's short answers use thinking mode, where ChatGPT reads the attached page to find the question.
+  - Any empty field ChatGPT's reply left out is asked once more on its own, so no field is silently skipped.
+- **Why it broke in 0.71.1:** short answers moved to standard mode, which answers from the field list and barely reads the attached page. Thinking mode had been working out the unnamed fields from the page, so the reader's gaps were hidden until then.
+
 ## 0.72.2: LinkedIn and Google Jobs by default
 
 - **Google Jobs is on from the start,** alongside LinkedIn; every other site stays off until you tap it. Turning Google Jobs off is kept.

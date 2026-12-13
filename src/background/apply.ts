@@ -1379,6 +1379,9 @@ async function handOff(tabId: number, url: string, jobText: string, signal: Abor
  * number that failed, and anything still over a hard limit after one correction is cut and flagged rather than
  * quietly truncated.
  */
+/** A field name that is a code rather than words, or nothing: the field list alone cannot say what it asks. */
+export const weakLabel = (l: string): boolean =>
+  !l.trim() || (!/\s/.test(l.trim()) && (/\d{4,}/.test(l) || /^[a-z]{1,4}[_-][0-9a-f]{3,}$/i.test(l.trim())));
 /** The job's description as already known: from an earlier page of this application, or from the job search. */
 async function knownJobText(tabId: number): Promise<string> {
   const s = await loadSession(tabId);
@@ -1890,6 +1893,12 @@ async function fillStep(
     if (quick.length || openLists.length) {
       // One request for the whole step: the page file carries everything, so nothing needs splitting to fit.
       const batches = [quick];
+      /*
+       * A field the reader could only name by a code ("rec-form_249691000000003151", Zoho Recruit, 13 Dec 2026) can be
+       * answered only by reading the page around it, which standard mode skims. Such a step goes in thinking mode.
+       */
+      const weak = quick.some(f => weakLabel(f.label));
+      const thinkFirst = weak && (await thinkingAvailable('FILL_APPLICATION'));
       for (let i = 0; i < batches.length; i++) {
         const batch = batches[i]!;
         const prompt =
@@ -1911,11 +1920,11 @@ async function fillStep(
          * mode here (since 11 Dec) made every page of every form wait one to several minutes for answers that are read
          * straight off the CV and the page. Written answers keep thinking mode, in their own request above.
          */
-        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(false, false, quick.length) }));
-        const quickReply = await askOnce(prompt, false, 3, {
+        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(thinkFirst, thinkFirst, quick.length) }));
+        const quickReply = await askOnce(prompt, thinkFirst, thinkFirst ? 8 : 3, {
           callKind: 'quick',
           batchIndex: i,
-          thinkingGranted: false,
+          thinkingGranted: thinkFirst,
         });
         signal.throwIfAborted();
         if (quickReply) {
@@ -1935,6 +1944,39 @@ async function fillStep(
             throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
           }
         }
+      }
+    }
+    /*
+     * Every empty field gets an answer or a question for the person: whatever the quick request left out is asked
+     * once more, on its own, in thinking mode with the page. A form is never left half-done without a word.
+     */
+    if (quickParts.length) {
+      const got = new Set(quickParts.flatMap(p => [...p.fill.map(f => f.id), ...p.files.map(f => f.id), ...p.ask.map(a => a.id)]));
+      const missed = quick.filter(f => !got.has(f.id) && !f.sensitive && f.kind !== 'file' && !f.value?.trim());
+      if (missed.length) {
+        const think = await thinkingAvailable('FILL_APPLICATION');
+        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(think, think, missed.length) }));
+        const again = await askOnce(
+          fillPrompt({
+            page: { ...page, form: missed, actions: [], controls: [] },
+            background: bg.text,
+            roles: bg.roles,
+            profile,
+            name: bg.name,
+            linkedinUrl: bg.url,
+            photo: !!photo,
+          }) + fresh,
+          think,
+          think ? 8 : 3,
+          { callKind: 'quick', batchIndex: 1, thinkingGranted: think },
+        );
+        signal.throwIfAborted();
+        if (again)
+          try {
+            quickParts.push(planFromReply(extractJson(again), page.form, profile, !!photo, [], [], truthEvidence));
+          } catch {
+            // The first answer stands; what is still missing is listed for the person below.
+          }
       }
     }
     const quickPlan = mergePlans(quickParts);

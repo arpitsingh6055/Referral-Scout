@@ -215,8 +215,77 @@ const shadowHost = (el: Element): Element | null => {
   const r = el.getRootNode();
   return r instanceof ShadowRoot ? r.host : null;
 };
+/** How many fields an element holds, stopping once it is more than one. */
+// A dropdown's own list of options (and the search box inside it) is part of that field, not another one.
+const CONTROL_SELECTOR = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [contenteditable="true"]';
+/** Drawn on the page now. Where nothing is laid out (tests without a layout engine), whatever is not styled away. */
+function shownNow(el: Element): boolean {
+  if (hiddenNow(el)) return false;
+  const body = el.ownerDocument.body;
+  return !body?.getClientRects().length || el.getClientRects().length > 0;
+}
+function holdsOtherControls(box: Element, el: Element): boolean {
+  for (const c of box.querySelectorAll(CONTROL_SELECTOR))
+    if (c !== el && !c.contains(el) && !el.contains(c) && !c.closest('[role="listbox"]') && shownNow(c)) return true;
+  return false;
+}
+/** The wrappers a control sits in, nearest first, up to the first one that also holds another field. */
+function ownWrappers(el: Element, max = 14): Element[] {
+  const out: Element[] = [];
+  for (let n = el.parentElement, i = 0; n && i < max && n !== el.ownerDocument.body; n = n.parentElement, i++) {
+    if (holdsOtherControls(n, el)) break;
+    out.push(n);
+  }
+  return out;
+}
+/**
+ * A label tied to the control by its id rather than `for`: Zoho Recruit (Dec 2026) labels the field
+ * `rec-form_123` with `<label id="crc-label-rec-form_123">`, the id sitting on the field's wrapper, not the input.
+ * That label is the one the person sees, required mark included.
+ */
+function idLinkedLabel(el: Element): string {
+  const keys = [el.getAttribute('id'), el.getAttribute('name'), ...ownWrappers(el).map(w => w.getAttribute('id'))].filter(
+    (k): k is string => !!k && k.length >= 3 && !/^(input|inputid|field)$/i.test(k),
+  );
+  const root = rootOf(el);
+  for (const k of [...new Set(keys)]) {
+    const e = esc(k);
+    const found = root.querySelector(
+      `[id="label-${e}"], [id$="-label-${e}"], [id$="_label_${e}"], [id="${e}-label"], [id="${e}_label"], [id="${e}Label"], [id="lbl-${e}"], [id="lbl_${e}"]`,
+    );
+    const t = clean(found?.textContent);
+    if (found && !found.contains(el) && t && /\p{L}/u.test(t) && t.length <= 300) return t;
+  }
+  return '';
+}
+/**
+ * The name a component library keeps on the field's wrapper (`cx-prop-label="Last Name"` on Zoho Recruit's
+ * `<crux-text-component>`, `label` on many web components). Only wrappers that hold this one field count, so a
+ * section's name is never taken for a question.
+ */
+const COMPONENT_LABEL_ATTR = /^(label|data-label|field-label|data-field-label|cx-prop-label|lt-prop-label|aria-label|title)$/i;
+const NOT_A_NAME = /^(value|label|name|text|title|none|true|false|null|undefined)$/i;
+function componentLabel(el: Element): string {
+  for (const w of ownWrappers(el)) {
+    for (const a of w.attributes) {
+      if (!COMPONENT_LABEL_ATTR.test(a.name) || (a.name === 'title' && !w.tagName.includes('-'))) continue;
+      const v = clean(a.value);
+      if (v && v.length >= 2 && v.length <= 200 && /\p{L}{2}/u.test(v) && !NOT_A_NAME.test(v) && !v.includes('{{')) return v;
+    }
+  }
+  return '';
+}
+/** A field's name or id that is a code, not words ("rec-form_249691000000003151", "q_7c1f"): never a question. */
+const machineName = (s: string): boolean =>
+  !!s && !/\s/.test(s) && (/\d{4,}/.test(s) || /^[a-z]{1,4}[_-][0-9a-f]{3,}$/i.test(s) || /^(input|field|q)[_-]?\d+$/i.test(s));
 /** The question a control asks, in the words the person sees. */
 function labelOf(el: Element): string {
+  const found = labelOfRaw(el);
+  if (!machineName(found)) return found;
+  // The only name found is a code: the text before the field, looked for further up, says what it asks.
+  return precedingText(el, 8) || found;
+}
+function labelOfRaw(el: Element): string {
   const doc = el.ownerDocument;
   const root = rootOf(el);
   const rawIds = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
@@ -233,6 +302,10 @@ function labelOf(el: Element): string {
   if (wrap && clean(wrap.textContent)) return clean(wrap.textContent);
   const aria = clean(el.getAttribute('aria-label'));
   if (aria) return aria;
+  const linked = idLinkedLabel(el);
+  if (linked) return linked;
+  const component = componentLabel(el);
+  if (component) return component;
   // Many sites put the question in a nearby element rather than a <label>: look upward for the nearest text.
   let node: Element | null = el;
   for (let depth = 0; node && depth < 4; depth++) {
@@ -1685,6 +1758,18 @@ function create(): ApplyApi {
         const list = listboxFor(box);
         if (list && list !== box) ownedLists.add(list);
         if (!(box instanceof HTMLInputElement)) {
+          /*
+           * A box you type into that suggests as you go (Zoho Recruit's City, State and Zip, Dec 2026) is a wrapper
+           * marked combobox around one text input. The input is the field: type the answer, as a person would. Before,
+           * the input was dropped as part of the wrapper and the wrapper was not read either, so the field was missed.
+           */
+          const typed = [...box.querySelectorAll<HTMLInputElement>('input')].filter(
+            i => !['hidden', 'checkbox', 'radio', 'file', 'button', 'submit'].includes(i.type) && !i.readOnly && !hiddenNow(i),
+          );
+          if (typed.length === 1 && !box.querySelector('select, textarea')) {
+            ownedLists.add(box);
+            continue;
+          }
           for (const inner of box.querySelectorAll('input, textarea, select')) {
             if (inner !== box) ownedLists.add(inner);
           }
