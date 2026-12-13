@@ -141,7 +141,7 @@ it('explains itself and does not search when the daily limit is reached', async 
     url: `https://www.linkedin.com/in/s${i}/`,
     confirmed: true,
   }));
-  await seed({ contacts: [person('next')], actions: sent });
+  await seed({ contacts: [person('next')], actions: sent }, { dailyInvites: 30 }); // a limit the person set
   await networkTick();
   expect(networkTab).not.toHaveBeenCalled();
   expect((await getNetwork()).status).toMatch(/Daily invitation limit reached \(30\)/);
@@ -941,6 +941,48 @@ it('a company whose search page cannot be read does not stop anything: it is clo
   expect(saved.referralJobs![1]!.cursor).toBe(4);
 });
 
+// 13 Dec 2026: every job worth reading is ranked against the others in ONE thinking call, not in rounds of sixteen.
+it('ranks thirty jobs from thirty companies in one ChatGPT call', async () => {
+  const { askChatGpt } = await import('../src/background/network-ai');
+  const found = Array.from({ length: 30 }, (_, i) => ({
+    id: String(500000 + i),
+    url: `https://www.linkedin.com/jobs/view/${500000 + i}/`,
+    title: 'Product Intern',
+    company: `Company ${i}`,
+    location: 'India',
+    insight: '',
+    term: 'pm intern',
+    score: 50,
+    picked: false,
+  }));
+  await seed(
+    {
+      plan: {
+        forRoles: 'Product Management internship',
+        terms: ['pm intern'],
+        titles: { large: [], mid: [], small: [] },
+        source: 'rules',
+        at: 1,
+      },
+      jobSearch: { status: 'finding', cursor: 1, startedAt: 1, found },
+    },
+    { specializations: [], specializationsChosen: true },
+  );
+  vi.mocked(askChatGpt).mockClear();
+  vi.mocked(askChatGpt).mockResolvedValueOnce(
+    JSON.stringify({ rank: found.map((j, i) => ({ id: j.id, fit: 40 + i, basis: 'domain', quals: [], why: 'fits' })) }),
+  );
+  await networkTick();
+  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
+  const prompt = vi.mocked(askChatGpt).mock.calls[0]![0] as string;
+  expect(prompt.match(/=== LISTING \d+ · id \d+ ===/g)).toHaveLength(30);
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.status).toBe('choosing');
+  // The order is ChatGPT's, across all thirty at once.
+  expect(saved.jobSearch!.found[0]!.company).toBe('Company 29');
+  expect(saved.jobSearch!.found[0]!.fit).toBe(69);
+});
+
 it('runs the shortlist past ChatGPT once and takes out the listings it rejects, keeping the reasons to show', async () => {
   const { askChatGpt } = await import('../src/background/network-ai');
   const found = (id: string, title: string, company: string, promoted = false) => ({
@@ -990,7 +1032,12 @@ it('runs the shortlist past ChatGPT once and takes out the listings it rejects, 
   await networkTick();
   const saved = await getNetwork();
   expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(askChatGpt).mock.calls[0]![0]).toContain('"promoted":true');
+  // One thinking call, with the job pages in an attached text file.
+  const [prompt, , kind, , , limits] = vi.mocked(askChatGpt).mock.calls[0]!;
+  expect(prompt).toContain('job-listings.txt');
+  expect(prompt).toContain('Promoted listing: yes');
+  expect(kind).toBe('RANK_JOBS');
+  expect(limits).toMatchObject({ thinking: true });
   expect(saved.jobSearch!.status).toBe('choosing');
   expect(saved.jobSearch!.found.map(j => j.company).sort()).toEqual(['Acme', 'Sellco']);
   expect(saved.jobSearch!.dropped).toEqual([

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.70.0: A shorter Home, no limits of its own, and every job ranked in one pass
+
+- **Every job ranked in one ChatGPT call (`shared/jobsearch.ts` `RANK_ONE_PASS`, `background/network.ts`):** up to 48 jobs are read and ranked together, in thinking mode on every plan, with the job pages and your background in an attached `job-listings.txt`, the way an application page is sent. Batches of 16 used to judge each batch on its own, in up to three rounds.
+- **"Contact the top person at each" (`background/network-messages.ts` `pickTopEach`):** when several jobs wait for your pick, one button contacts the person ranked first at each. The confirmation names every person, and only they are contacted.
+- **Home keeps three things:** Up next, Needs you and the referral summary. The search card moved to Jobs (Home keeps one line about it), the queue and pipeline to People, and the live log to Activity. "Best matches" no longer repeats the jobs already under To decide.
+- **The progress bar no longer covers the page:** it is docked flush above the tabs, the page keeps room for it, and it is hidden on the first-run setup screen.
+- **No sending limits of its own:** invitations and messages have no daily or weekly cap by default; LinkedIn's own notice stops sending. A limit set in Settings still applies, and only then is a meter shown. The old default caps (30 or 15 a day, 80 a week, 20 messages a day) are cleared once.
+- **"LinkedIn stopped responding" is handled for you:** a message whose send could not be confirmed is checked again by itself after two minutes. If the exact message is in the chat it counts as sent; it is never typed twice.
+- **Dashboard:** one status line at the top, not two.
+- **"Apply now" opens the job you picked (`shared/apply.ts` `sameApplication`):** two jobs on one job board (Naukri, Indeed) are told apart by their job ids, and "Apply on company site" is pressed as the way into the application, never read as its Submit.
+- **Referral asks reach old chats:** a connection you last messaged 30 or more days ago gets the referral ask in that chat; a chat active in the last 30 days is still left to you.
+
 ## 0.69.0: version bump for the stores
 
 - Same features as 0.68.0, published under a new version number.

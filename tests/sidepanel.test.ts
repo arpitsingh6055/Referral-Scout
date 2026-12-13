@@ -303,7 +303,9 @@ it('goes back to Home after Save changes in Settings', async () => {
 it('warns in Settings as soon as a limit leaves the safe range, and stays quiet inside it', async () => {
   await open();
   const risk = $<HTMLElement>('.callout.bad')!,
-    daily = [...document.querySelectorAll<HTMLInputElement>('input[type=number]')].find(i => i.value === '30')!;
+    daily = [...document.querySelectorAll<HTMLInputElement>('input[type=number]')].find(i =>
+      i.closest('.field')?.textContent?.includes('Invitations per day'),
+    )!;
   expect(risk.hidden).toBe(true);
   daily.value = '60';
   daily.dispatchEvent(new Event('input', { bubbles: true }));
@@ -471,14 +473,15 @@ it('keeps Home short: what is happening and what is needed are open, the rest is
       },
     ],
   });
-  const folded = [...document.querySelectorAll<HTMLDetailsElement>('details.acc')].filter(d => !d.closest('[hidden]'));
-  expect(folded.map(d => d.querySelector('summary')!.firstElementChild!.textContent)).toEqual([
-    'Your pipeline',
-    'Make your messages stronger',
-    'Latest activity',
-  ]);
-  expect(folded.every(d => !d.open)).toBe(true);
-  expect(byText('details.acc summary', 'Your pipeline')!.textContent).toContain('1 asked · 0 replied');
+  // Home keeps Up next, Needs you and the referral summary; the pipeline moved to People, the log to Activity, and
+  // the tips to Settings once someone has started (13 Dec 2026).
+  expect([...document.querySelectorAll('details.acc summary')].map(x => x.firstElementChild?.textContent)).not.toContain('Latest activity');
+  expect(byText('details.acc summary', 'Make your messages stronger')).toBeFalsy();
+  const pipeline = byText('details.acc summary', 'Your pipeline')!;
+  expect(pipeline.textContent).toContain('1 asked · 0 replied');
+  expect(pipeline.closest('details')!.open).toBe(false);
+  // The search is one line on Home, its card is on Jobs.
+  expect(document.querySelector('.jr-search-line')).toBeTruthy();
 });
 
 it('says so when the search for people is over, with where to go next, and offers Undo after a bulk stop', async () => {

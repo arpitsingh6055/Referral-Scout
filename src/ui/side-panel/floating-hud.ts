@@ -249,8 +249,19 @@ export function createSidePanelHud(host: HTMLElement): SidePanelHudController {
   element.setAttribute('aria-label', 'Live extension progress');
   element.hidden = true;
   host.append(element);
+  // The page keeps room for the bar as it really is (one line, two lines, a chip or nothing), so no text ever ends up
+  // underneath it: a fixed allowance either hid the last lines or left a gap (13 Dec 2026).
+  const reserve = (): void => {
+    const h = element.hidden ? 0 : Math.ceil(element.getBoundingClientRect().height);
+    document.documentElement.style.setProperty('--hud-h', `${h}px`);
+  };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(reserve).observe(element);
 
   const paint = (): void => {
+    paintInner();
+    reserve();
+  };
+  const paintInner = (): void => {
     if (!lastState) {
       element.hidden = true;
       element.replaceChildren();

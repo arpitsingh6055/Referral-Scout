@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { ATTACH_OPEN } from '../src/shared/attachment';
 import {
+  RANK_ONE_PASS,
   reviewFromReply,
   reviewPrompt,
   rankFromReply,
@@ -506,6 +508,41 @@ describe('employment type filtering', () => {
     expect(full).toMatch(/"experience"/);
     // with no qualifications chosen the prompt still works, on background and target roles alone
     expect(rankPrompt([job], ['PM'], '', 'any', [], {}, 'EXPERIENCE: x')).not.toMatch(/QUALIFICATIONS THE SEEKER HOLDS/);
+  });
+  // 13 Dec 2026: every job is ranked in one thinking call, the job pages pasted into an attached text file.
+  it('rankPrompt in one pass puts the background and every job page in an attached file, not the message', () => {
+    const jobs: FoundJob[] = Array.from({ length: RANK_ONE_PASS }, (_, i) => ({
+      id: String(1000 + i),
+      url: `https://www.linkedin.com/jobs/view/${1000 + i}/`,
+      title: `PM Intern ${i}`,
+      company: `Co ${i}`,
+      location: 'India',
+      insight: '',
+      term: '',
+      score: 1,
+      picked: false,
+    }));
+    const descriptions = Object.fromEntries(jobs.map((j, i) => [j.id, `Description number ${i}. MBA preferred.`]));
+    const whole = rankPrompt(jobs, ['PM'], 'India', 'any', [], descriptions, 'EXPERIENCE: Paytm product internship', true);
+    const at = whole.indexOf(ATTACH_OPEN);
+    expect(at).toBeGreaterThan(0);
+    const typed = whole.slice(0, at),
+      file = whole.slice(at);
+    // The message holds the instructions only; the file holds the material.
+    expect(typed).not.toMatch(/Paytm product internship|Description number/);
+    expect(typed).toMatch(/compare them with each other/);
+    expect(typed).toMatch(/SEEKER BACKGROUND: in the attached file/);
+    expect(file).toMatch(/job-listings\.txt/);
+    expect(file).toMatch(/SEEKER BACKGROUND\nEXPERIENCE: Paytm product internship/);
+    expect(file.match(/=== LISTING \d+ · id \d+ ===/g)).toHaveLength(RANK_ONE_PASS);
+    expect(file).toMatch(/Description number 47\. MBA preferred\./);
+    // A reply that scores all of them is accepted in full.
+    const { rank } = rankFromReply(
+      { rank: jobs.map(j => ({ id: j.id, fit: 70, basis: 'domain', quals: [], why: 'fits' })) },
+      jobs.map(j => j.id),
+      [],
+    );
+    expect(rank.size).toBe(RANK_ONE_PASS);
   });
   it('rankFromReply accepts an "experience" basis', () => {
     const { rank } = rankFromReply(

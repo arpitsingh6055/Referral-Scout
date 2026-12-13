@@ -967,6 +967,10 @@ function render(force = false): void {
   }
   restoreForm(root, snap);
   syncFloatingHud();
+  // One status line at the top, not two: the docked progress card and the mission bar said the same thing ("Waiting on
+  // Your Pick (78%)", "Return to Active Step") one above the other (13 Dec 2026). The card has the progress, so it
+  // stays; the bar only shows when the card does not.
+  if (missionBar && hudEl && !hudEl.hidden && hudEl.isConnected) missionBar.remove();
 }
 
 const routeFor = (hash: string): Route | undefined => {

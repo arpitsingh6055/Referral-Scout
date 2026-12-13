@@ -224,20 +224,24 @@ describe('who goes next', () => {
       url: `https://www.linkedin.com/in/s${i}/`,
       confirmed: true,
     }));
-    expect(nextContact(base([person(1)], sent), now)).toBeUndefined();
-    expect(nextContact(base([person(1)], sent.slice(0, 10)), now)?.name).toBe('P1');
+    const capped = (a: typeof sent) => ({ ...base([person(1)], a), settings: { ...defaultSettings, dailyInvites: 30, weeklyInvites: 80 } });
+    expect(nextContact(capped(sent), now)).toBeUndefined();
+    expect(nextContact(capped(sent.slice(0, 10)), now)?.name).toBe('P1');
+    // With no limits set (the default), LinkedIn's own notice is what stops sending.
+    expect(nextContact(base([person(1)], sent), now)?.name).toBe('P1');
   });
-  it('ships safe defaults that protect a public user’s LinkedIn account', () => {
+  it('ships with no sending limits of its own, and approval on', () => {
     expect(defaultSettings).toMatchObject({
-      dailyInvites: 30,
-      weeklyInvites: 80,
+      dailyInvites: null,
+      weeklyInvites: null,
+      dailyMessages: null,
       maxPending: 100,
       aiMode: 'template',
       outreachMode: 'review',
       followupMode: 'review',
       activeHours: null,
     }); // set hours are opt-in
-    expect(defaultSettings.paceMinutes).toBeUndefined(); // no wait between sends; the daily and weekly caps are what bound volume
+    expect(defaultSettings.paceMinutes).toBeUndefined(); // no wait between sends; LinkedIn's own notices bound volume
   });
 });
 

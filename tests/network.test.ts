@@ -136,7 +136,7 @@ it.each(['connected', 'pending'])('does not adopt pre-existing %s relationships'
   expect((await getNetwork()).contacts[0]?.state).toBe('skipped');
   expect(networkCommand).toHaveBeenCalledTimes(1);
 });
-it('sets one uncertain message aside without stopping outreach, and never sends it again', async () => {
+it('looks at the chat again after an uncertain message, instead of handing the person an error', async () => {
   const s = await state(contact({ state: 'pending', requestedAt: 1 }));
   vi.mocked(networkCommand)
     .mockResolvedValueOnce({ state: 'connected' })
@@ -149,9 +149,13 @@ it('sets one uncertain message aside without stopping outreach, and never sends 
   await processContact(s, s.contacts[0]!, new AbortController().signal);
   const stored = await getNetwork();
   expect(stored.active).toBe(true);
-  expect(stored.contacts[0]?.state).toBe('attention');
+  // Not "Needs you": checked again by itself, and the page never types into a chat that already holds the message.
+  expect(stored.contacts[0]).toMatchObject({ state: 'review', approved: true, approvalKind: 'message' });
+  expect(stored.contacts[0]?.reason).toMatch(/Checking the chat again in 2 minutes; it will never be sent twice/);
+  expect(stored.contacts[0]?.retryAfter).toBeGreaterThan(Date.now());
   vi.mocked(networkCommand).mockResolvedValue([]);
   await networkTick();
+  // Nothing more before the wait is over.
   expect(vi.mocked(networkCommand).mock.calls.filter(c => (c[1] as { action: string }).action === 'message')).toHaveLength(1);
 });
 it('a message that failed before Send was pressed is retried instead of set aside as uncertain', async () => {

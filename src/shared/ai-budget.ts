@@ -168,7 +168,8 @@ export function thinkingAllowed(tier: AiTier, kind: string, wanted: boolean): bo
   if (!wanted) return false;
   // Filling an application is what the person asked for right now, and they prefer thinking mode for it; whether
   // their ChatGPT plan has thinking is found out on the page itself, which falls back to the standard model.
-  if (kind === 'BUILD_DOSSIER' || kind === 'FILL_APPLICATION') return true;
+  // Ranking every job found is one call per search, made once: it always gets thinking time (13 Dec 2026).
+  if (kind === 'BUILD_DOSSIER' || kind === 'FILL_APPLICATION' || kind === 'RANK_JOBS') return true;
   return TIERS[tier].thinkingBeyondDossier;
 }
 

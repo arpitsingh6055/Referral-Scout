@@ -4,7 +4,7 @@
  */
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { defaultSettings, emptyNetwork, type NetworkContact, type NetworkState } from '../src/shared/network';
+import { defaultSettings, emptyNetwork, topPickEach, type NetworkContact, type NetworkState } from '../src/shared/network';
 import { getNetwork, networkTick, updateNetwork } from '../src/background/network';
 import { clearDatabase, closeDatabase } from '../src/storage/database';
 
@@ -769,4 +769,35 @@ it('queues exactly the people the person picked, without a second approval, and 
   const none = await ok({ action: 'pickReferrers', url: job(2).url, picks: [] });
   expect(none.contacts[0]!.state).toBe('found');
   expect(none.referralJobs![0]!.picking).toBeUndefined();
+});
+
+// 13 Dec 2026: jobs sat in "Ready to pick" with people found and nobody contacted. One press now contacts the person
+// ranked first at each, exactly the names the confirmation showed.
+it('contacts the top person at each job waiting for a pick, and nobody else', async () => {
+  await seed({
+    active: false,
+    referralJobs: [job(1, { finishedAt: 9, picking: true }), job(2, { finishedAt: 9, picking: true }), job(3, { finishedAt: 9 })],
+    contacts: [
+      person('rec1', { referralJob: job(1).url, state: 'found', score: 6000 }),
+      person('peer1', { referralJob: job(1).url, state: 'found', score: 2000 }),
+      person('rec2', { referralJob: job(2).url, state: 'found', score: 5000 }),
+      person('other3', { referralJob: job(3).url, state: 'found', score: 9000 }),
+    ],
+  });
+  const tops = topPickEach(await getNetwork());
+  expect(tops.map(t => t.person.name)).toEqual(['rec1', 'rec2']); // job 3 is not waiting for a pick
+  const s = await ok({ action: 'pickTopEach', picks: tops.map(t => ({ job: t.job.url, person: t.person.url })) });
+  const by = Object.fromEntries(s.contacts.map(p => [p.name, [p.state, !!p.auto]]));
+  expect(by).toEqual({
+    rec1: ['shortlisted', true],
+    peer1: ['found', false],
+    rec2: ['shortlisted', true],
+    other3: ['found', false],
+  });
+  expect(s.referralJobs!.map(j => !!j.picking)).toEqual([false, false, false]);
+  expect(s).toMatchObject({ active: true, scope: 'referrals' });
+  expect(s.status).toBe('Contacting the top person at 2 companies, one at a time.');
+  // Pressed again after the jobs were picked: nobody more is contacted.
+  const again = await ok({ action: 'pickTopEach', picks: [{ job: job(1).url, person: person('peer1').url }] });
+  expect(again.contacts.find(p => p.name === 'peer1')!.state).toBe('found');
 });

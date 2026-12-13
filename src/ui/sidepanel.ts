@@ -157,7 +157,7 @@ const syncPanelHud = (): void => {
   document.body?.classList?.toggle('rs-apply-active', activeApplySession);
   const livePill = document.querySelector<HTMLButtonElement>('.top .pill');
   if (livePill && flags.last) updateTopPill(livePill, flags.last);
-  if (activeCardVisible) {
+  if (activeCardVisible || document.body?.classList?.contains('rs-first-run')) {
     panelHud.update(null, handlePanelHudAction);
     return;
   }
@@ -198,8 +198,13 @@ function render(s: NetworkState): void {
       flags.dirty = false;
       campaignHost.replaceChildren();
       page.append(applyHome(), welcome(s));
+      // The setup screen is itself the setup steps, and it has no tab bar: the progress bar would only repeat
+      // "Step 1: Connect LinkedIn" over its privacy note.
+      document.body?.classList?.add('rs-first-run');
+      panelHud.update(null, handlePanelHudAction);
       return;
     }
+    document.body?.classList?.remove('rs-first-run');
     // The compact campaign card used to sit above the panel's own header, repeating "Find jobs" a second time. The
     // search card on Home owns those controls now.
     const status = runStatus(s),
@@ -410,8 +415,10 @@ function render(s: NetworkState): void {
       goal,
     );
     // The best few, right under the search card, each with Apply / Ask for a referral / Not for me on the row.
+    // The best few used to be repeated here under "Best matches from your search", the same jobs Up next and Jobs
+    // already list under "To decide" (13 Dec 2026). Home now points to them in one line instead.
     let best: HTMLElement | null = null;
-    if (results && undecided.length) {
+    if (false as boolean) {
       best = node('section', '', 'jr-section jr-best apply-defer');
       if (hasActiveApplyCard) best.hidden = true;
       best.append(node('h2', 'Best matches from your search', 'section-title'));
@@ -545,10 +552,14 @@ function render(s: NetworkState): void {
       more.append(node('summary', 'More'), ...extra);
       run.append(more);
     }
-    const used = usage(s),
-      meters = node('div', '', 'meters');
-    meters.append(meter('Invitations today', used.today, settings.dailyInvites), meter('This week', used.week, settings.weeklyInvites));
-    run.append(meters);
+    const used = usage(s);
+    // A meter only when a limit was set in Settings: with none, "0 / 30" described a limit that no longer exists.
+    if (settings.dailyInvites || settings.weeklyInvites) {
+      const meters = node('div', '', 'meters');
+      if (settings.dailyInvites) meters.append(meter('Invitations today', used.today, settings.dailyInvites));
+      if (settings.weeklyInvites) meters.append(meter('This week', used.week, settings.weeklyInvites));
+      run.append(meters);
+    }
     const foot = node('div', '', 'meta');
     if (used.next) foot.append(node('span', used.next, 'chip'));
     if (s.active && !withinActiveHours(settings))
@@ -732,7 +743,36 @@ function render(s: NetworkState): void {
       home.append(refs);
     }
     if (needs) home.append(todos);
-    home.append(run);
+    /*
+     * Home keeps three things: Up next, Needs you and the referral summary (13 Dec 2026: it had grown to ten sections,
+     * about three and a half screens). The search card lives on Jobs once there are jobs; Home keeps one line about
+     * the search. Before the first job the search card is all there is to do, so it stays here.
+     */
+    const homeIsEmpty = !allJourneys.length;
+    if (homeIsEmpty) home.append(run);
+    else {
+      const line = node('button', '', 'jr-refrow jr-search-line apply-defer');
+      line.type = 'button';
+      if (hasActiveApplyCard) line.hidden = true;
+      const words = node('span', '', 'jr-refrow-text');
+      const searching = search?.status === 'finding';
+      words.append(
+        node('b', searching ? 'Searching for jobs…' : results && undecided.length ? resultsTitle : 'Job search'),
+        node(
+          'span',
+          searching
+            ? 'New matches appear in Jobs as they are found.'
+            : results && undecided.length
+              ? 'Best matches first, in Jobs.'
+              : `Looking for ${settings.roles[0] ?? s.target}${s.location ? ` in ${s.location}` : ''}. Search again from Jobs.`,
+          'jr-refrow-sub',
+        ),
+      );
+      line.append(words, node('span', results && undecided.length ? 'Review' : 'Open', 'linkish'));
+      line.addEventListener('click', () => (results && undecided.length ? showJobs('new') : setTab('referrals', true)));
+      home.append(line);
+      panels.referrals.querySelector('.view-head')?.after(run);
+    }
     if (best) home.append(best);
 
     /* ----- jobs ----- */
@@ -749,12 +789,9 @@ function render(s: NetworkState): void {
       jobsList(s, { ...(jobs.length || choosing || search ? { referrals: referralBox.box } : {}), saved: savedLink }),
     );
     void jobChooser;
+    // What is happening right now belongs with everything else that happened: Activity, not Home.
     const tracker = live(s, stage);
-    if (tracker) {
-      tracker.classList.add('apply-defer');
-      if (hasActiveApplyCard) tracker.hidden = true;
-      home.append(tracker);
-    }
+    if (tracker) panels.activity.querySelector('.view-head')?.after(tracker);
     if (s.undo && Date.now() - s.undo.at < 10 * 60000) {
       const undoBar = (): HTMLElement => {
         const bar = node('div', '', 'todo info undo');
@@ -790,11 +827,9 @@ function render(s: NetworkState): void {
     // Right after a search the search card above already says what was found and offers the best matches; a second
     // card with the same results in other words (and other numbers) only made Home longer and harder to read.
     if (summaryCard && s.lastRun?.phase === 'shortlist' && !s.lastRun.dismissedAt && inbox && inbox.found > 0) summaryCard.hidden = true;
-    if (summaryCard) {
-      summaryCard.classList.add('apply-defer');
-      if (hasActiveApplyCard) summaryCard.hidden = true;
-      home.append(summaryCard);
-    }
+    // The run summary is about the search, so it sits with the search card on Jobs.
+    if (summaryCard)
+      (homeIsEmpty ? home : panels.referrals).querySelector(homeIsEmpty ? ':scope > *:last-child' : '.card.run')?.after(summaryCard);
     // Suggestions that make the results better, shown on Home instead of sending a new user into Settings.
     const openSetting = (key: string, title: string): void => {
       ui.open.add(key);
@@ -827,7 +862,7 @@ function render(s: NetworkState): void {
         'Set up',
         () => openSetting('api', 'AI connection'),
       ]);
-    if (tips.length) {
+    if (tips.length && stage < 0) {
       const tipsBox = accordion('tips', stage < 0 ? 'Before you start (optional)' : 'Make your messages stronger', String(tips.length)),
         card = tipsBox.body;
       card.classList.add('tips');
@@ -884,12 +919,13 @@ function render(s: NetworkState): void {
                 'btn sm primary',
               ),
         );
-        home.append(card);
+        // Who is being contacted is People's subject.
+        panels.people.querySelector('.view-head')?.after(card);
       }
       const pipe = accordion('pipeline', 'Your pipeline', `${counts[0]} asked · ${counts[2]} replied`);
       pipe.body.append(kpis);
       if (!needs) home.append(todos);
-      below.unshift(pipe.box);
+      panels.people.append(pipe.box);
       // Acceptances and replies: always one clear button, with when it was last done.
       if (s.contacts.length) {
         const check = node('section', '', 'card sending'),
@@ -921,7 +957,7 @@ function render(s: NetworkState): void {
         latest.body.append(row);
       }
       latest.body.append(all);
-      below.push(latest.box);
+      void latest; // the Activity tab is the log; Home no longer repeats its last three lines
     } else if (stage < 0) {
       const how = node('section', '', 'card how');
       how.append(node('h2', 'How it works', 'card-title'));

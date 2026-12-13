@@ -331,6 +331,14 @@ function quietChat(scope: ParentNode, quietDays: number): boolean {
   const age = last ? chatDayAge(textOf(last)) : undefined;
   return age !== undefined && age >= quietDays;
 }
+/**
+ * This exact message is already in the chat: an earlier attempt sent it, though LinkedIn stopped responding before
+ * the send could be confirmed. Read from the chat's own bubbles, so it is evidence, not a guess.
+ */
+export function ownMessageIn(scope: ParentNode, body: string | undefined): boolean {
+  if (!body?.trim()) return false;
+  return [...scope.querySelectorAll<HTMLElement>('.msg-s-event-listitem__body')].some(b => sameText(textOf(b), body));
+}
 /** In touch with someone recently enough that nothing should be typed into the chat. */
 function liveChat(scope: ParentNode, quietDays: number): boolean {
   return !!scope.querySelector(HISTORY) && !quietChat(scope, quietDays);
@@ -469,7 +477,7 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
     if (signal.aborted) throw error;
     return null;
   });
-  if (resolved === 'history') return { state: 'conversation' };
+  if (resolved === 'history') return { state: candidates().some(w => ownMessageIn(w, cmd.body)) ? 'messaged' : 'conversation' };
   if (!resolved)
     throw new Error(
       clash
@@ -501,6 +509,8 @@ async function typeIntoConversationAndSend(
   });
   // Give an existing thread time to load: its messages appear a moment after the window does.
   await sleep(3000, signal);
+  // The message from an earlier, unconfirmed attempt is in the chat: it was sent, so it counts, and nothing is typed.
+  if (ownMessageIn(conversation, cmd.body)) return { state: 'messaged' };
   // Already in touch: nothing is typed or sent. The engine files this person as "in conversation", not as a problem.
   if (alreadyInTouch()) return { state: 'conversation' };
   if (readEditor(editor).trim()) throw new Error('This conversation has an unsent draft. It has been left untouched.');

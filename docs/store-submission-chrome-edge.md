@@ -1,6 +1,6 @@
-# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.69.0)
+# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.70.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`99` Vitest test files / `1,399` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.69.0-chrome-edge.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`100` Vitest test files / `1,413` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.70.0-chrome-edge.zip`).
 
 ---
 
@@ -14,7 +14,7 @@
 - **Primary Language:** `English`
 - **Website (`homepage_url`):** `https://referral-scout.vercel.app`
 - **Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
-- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.69.0 source in [`docs/privacy.md`](privacy.md))*
+- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.70.0 source in [`docs/privacy.md`](privacy.md))*
 
 ### Single-Purpose Description (Chrome Web Store Policy Statement)
 
@@ -40,7 +40,7 @@
 > - **No Unattended Spam:** Applications pause before submit by default (`submitPolicy: 'review'`), and outreach drafts wait for explicit user approval.
 >
 > **What You Should Know Before Installing:**
-> - **LinkedIn Terms & Account Risk:** LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn's limits, sends nothing you have not approved, and stops the moment LinkedIn shows a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
+> - **LinkedIn Terms & Account Risk:** LinkedIn does not permit automated activity. Referral Scout sets no sending limits of its own by default (you can set a daily or weekly limit in Settings), sends nothing you have not approved, and stops the moment LinkedIn shows its own limit or a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
 
 ---
 
@@ -121,9 +121,9 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.69.0-chrome-edge.zip` (`1,036.8 kB`, `sha256:09880d9aecaeb17f311c26c65ee1b157bd1f4680550ff5484299b8dc72a36618`; verify current SHA-256 via `pnpm package`) |
+| Package | Upload | `release/referral-scout-v0.70.0-chrome-edge.zip` (`1,039.3 kB`, `sha256:80e57681fbcc0ae87f1dfa7d7a1812a5863ef7190aa50f5c29bca76f8b48a9f4`; verify current SHA-256 via `pnpm package`) |
 | Properties | Category | Productivity |
-| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.69.0`) before submission so live disclosures match. |
+| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.70.0`) before submission so live disclosures match. |
 | Properties | Website | `https://referral-scout.vercel.app` |
 | Properties | Support contact | Set a monitored address |
 | Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |

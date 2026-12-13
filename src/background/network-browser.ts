@@ -144,7 +144,7 @@ export async function networkCommand(
     const raw = await Promise.race([
       chrome.tabs.sendMessage(tabId, cmd),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('LinkedIn took too long to respond. Open the contact to check what happened.')), 60000);
+        timer = setTimeout(() => reject(new Error('LinkedIn stopped responding for a minute.')), 60000);
       }),
     ]);
     const reply = networkReplySchema.parse(raw);

@@ -1,3 +1,4 @@
+import type { ReferralJob } from '../shared/referral';
 import { pingUsage } from './usage';
 import { suggestSpecializationsFromProfile } from '../shared/seeker';
 import { sameJob } from '../shared/jobsearch';
@@ -72,6 +73,27 @@ import { LINKEDIN, markInteraction } from './job-memory';
 const authorization = z.object({ kind: z.literal('network.authorize'), id: z.uuid(), claim: z.boolean() });
 
 /** Progress is sent to open extension pages; the background operation remains authoritative. */
+/** Contacts the picked people at one job, sets everyone else there aside, and closes its pick list. */
+function applyPicks(s: NetworkState, j: ReferralJob, picks: string[]): number {
+  const picked = new Set(picks);
+  let n = 0;
+  for (const p of s.contacts) {
+    if (p.referralJob !== j.url || !pickable(p)) continue;
+    delete p.recommended;
+    if (picked.has(p.url)) {
+      p.state = p.direct ? 'connected' : 'shortlisted';
+      p.auto = true;
+      p.reason = `${p.reason.replace(/\s*Picked by you\.$/, '').replace(/([^.])$/, '$1.')} Picked by you.`;
+      n++;
+    } else {
+      p.state = 'found';
+      delete p.auto;
+    }
+  }
+  delete j.picking;
+  return n;
+}
+
 function reportImportProgress(message: string, percent = 30, etaSeconds = 12): void {
   try {
     void chrome.runtime.sendMessage({ kind: 'ui.progress', scope: 'network-import', message }).catch(() => undefined);
@@ -1616,26 +1638,29 @@ export function registerNetworkMessages(): void {
           await releaseTab(req.tabId);
           return getNetwork();
         }
+        if (req.action === 'pickTopEach')
+          await updateNetwork(s => {
+            let n = 0;
+            const companies: string[] = [];
+            for (const pick of req.picks) {
+              const j = (s.referralJobs ?? []).find(j => j.url === pick.job);
+              // A job that is no longer waiting for a pick (picked elsewhere meanwhile) is left as it is.
+              if (!j?.picking) continue;
+              const got = applyPicks(s, j, [pick.person]);
+              n += got;
+              if (got) companies.push(j.company);
+            }
+            if (n) referralsOn(s);
+            s.status = n
+              ? `Contacting the top person at ${companies.length === 1 ? companies[0] : `${companies.length} companies`}, one at a time.`
+              : 'Nobody was contacted: those jobs were already picked.';
+            return s;
+          });
         if (req.action === 'pickReferrers')
           await updateNetwork(s => {
             const j = (s.referralJobs ?? []).find(j => j.url === req.url);
             if (!j) throw new Error('This referral search was removed.');
-            const picked = new Set(req.picks);
-            let n = 0;
-            for (const p of s.contacts) {
-              if (p.referralJob !== j.url || !pickable(p)) continue;
-              delete p.recommended;
-              if (picked.has(p.url)) {
-                p.state = p.direct ? 'connected' : 'shortlisted';
-                p.auto = true;
-                p.reason = `${p.reason.replace(/\s*Picked by you\.$/, '').replace(/([^.])$/, '$1.')} Picked by you.`;
-                n++;
-              } else {
-                p.state = 'found';
-                delete p.auto;
-              }
-            }
-            delete j.picking;
+            const n = applyPicks(s, j, req.picks);
             if (n) referralsOn(s);
             s.status = n
               ? `${j.company}: contacting ${n} ${n === 1 ? 'person' : 'people'} you picked, one at a time within your daily limits.`

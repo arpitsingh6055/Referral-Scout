@@ -6,7 +6,7 @@
  * this, where do I stand with it, and what do I do next. Applying is always on offer; a referral is a step the person
  * can add before it, never a gate in front of it.
  */
-import { node, icon, button, notify, ui, flags, rerender, ago, link, request } from './core';
+import { node, icon, button, notify, ui, flags, rerender, ago, link, request, confirmPanelAction } from './core';
 import { activeReferrals, referralProgress, REFERRAL_STEPS, type ReferralProgress } from '../shared/referral-progress';
 import { personCard } from './people';
 import { latestApplyDetect, startApplyForJob } from './apply';
@@ -25,7 +25,7 @@ import {
   type GroupId,
   type JobJourney,
 } from '../shared/journey';
-import { pickable, searchesThisMonth, type NetworkContact, type NetworkState } from '../shared/network';
+import { pickable, searchesThisMonth, topPickEach, type NetworkContact, type NetworkState } from '../shared/network';
 import type { ReferralJob } from '../shared/referral';
 import type { Detect } from '../background/apply';
 import type { JourneyRequest, JourneyView } from '../background/journey-actions';
@@ -868,6 +868,42 @@ export function referralTracker(s: NetworkState): HTMLElement | null {
     contacting.length ? `${contacting.length} contacting` : '',
   ].filter(Boolean);
   box.append(node('p', sum.join(' · '), 'jr-section-sub'));
+  // Several jobs waiting for a pick: one press contacts the top person at each. The confirmation names every one of
+  // them, and only those people are contacted (13 Dec 2026: eight jobs sat with people found and nobody contacted).
+  const tops = topPickEach(s);
+  if (tops.length >= 2) {
+    const all = button(
+      `Contact the top person at each (${tops.length})`,
+      async () => {
+        const names = tops.map(t => {
+          const role = t.person.headline?.trim() ?? '';
+          // The company only when the headline does not already say it ("Recruiter at Zepto (Zepto)").
+          const at = role.toLowerCase().includes(t.job.company.toLowerCase().split(/\s+/)[0]!) ? '' : ` · ${t.job.company}`;
+          return `${t.person.name}${role ? `, ${role}` : ''}${at}`;
+        });
+        const ok = await confirmPanelAction({
+          title: `Contact ${tops.length} people?`,
+          description: `One person at each job, the one ranked first there:\n\n${names.join('\n')}\n\nThey are contacted one at a time with your referral message. Everyone else found stays in the list.`,
+          confirmLabel: `Contact ${tops.length}`,
+          tone: 'primary',
+        });
+        if (!ok) {
+          flags.spoke = true; // cancelled: no "done" message
+          return;
+        }
+        rerender(
+          await request({
+            kind: 'network',
+            action: 'pickTopEach',
+            picks: tops.map(t => ({ job: t.job.url, person: t.person.url })),
+          } as never),
+        );
+        notify('success', `Contacting ${tops.length} people, one at each company.`);
+      },
+      'btn block primary jr-top-each',
+    );
+    box.append(all);
+  }
 
   const rows = node('ul', '', 'jr-refrows');
   const shown = picks.slice(0, 3);

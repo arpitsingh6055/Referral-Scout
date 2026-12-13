@@ -66,9 +66,8 @@ import {
   rankFromReply,
   clampDescription,
   MAX_COMPANIES,
-  RANK_BATCH,
+  RANK_ONE_PASS,
   RANK_TARGET,
-  RANK_MAX_BATCHES,
   PRIORITY_FIT,
   type JobRank,
   type FoundJob,
@@ -95,7 +94,7 @@ import { prepareIntroduction, prepareInvitation, askChatGpt } from './network-ai
 import { appendOutreachWhy, anonymizeRecipientKey } from './outreach-ledger';
 import { validateOutboundMessage } from '../shared/outreach-validator';
 import { PLATFORM_LIMITS } from '../shared/race';
-import { rankBatchesFor, perContactAllowed } from '../shared/ai-budget';
+import { perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
 import { publishActiveMission } from '../shared/progress-store';
 import { hashText, registry, searchAll, type Health, type RawJobCard, type SourceRun } from '../connectors/job-sources';
@@ -113,8 +112,22 @@ function settingsOf(s: NetworkState): NonNullable<NetworkState['settings']> {
     ...(!s.noteV2 && s.settings?.noteTemplate === legacyNoteTemplate ? { noteTemplate: defaultSettings.noteTemplate } : {}),
     ...(s.hoursV2 ? {} : { activeHours: null }),
     // The default went from 15 to 30 a day; an install still on the old default follows it once, a chosen value is kept.
-    ...(!s.limitsV2 && s.settings?.dailyInvites === 15 ? { dailyInvites: 30 } : {}),
+    // The old default caps are cleared once (no limits of the extension's own); a number someone chose is kept.
+    ...(!s.limitsV3 && (s.settings?.dailyInvites === 15 || s.settings?.dailyInvites === 30) ? { dailyInvites: null } : {}),
+    ...(!s.limitsV3 && s.settings?.weeklyInvites === 80 ? { weeklyInvites: null } : {}),
+    ...(!s.limitsV3 && s.settings?.dailyMessages === 20 ? { dailyMessages: null } : {}),
   };
+}
+/**
+ * People set aside before 0.70.0 with LinkedIn's raw timeout ("LinkedIn took too long to respond…") get words that say
+ * what to do. Try again is safe for them: it reads the chat or the profile first and never sends twice.
+ */
+function plainTimeouts(contacts: NetworkContact[]): NetworkContact[] {
+  for (const p of contacts)
+    if (p.state === 'attention' && /took too long to respond/i.test(p.reason))
+      p.reason =
+        'LinkedIn stopped responding last time, so it is not clear whether anything went out. Press Try again: the chat or profile is checked first, and nothing is ever sent twice.';
+  return contacts;
 }
 export async function getNetwork(): Promise<NetworkState> {
   const old = await read<NetworkState>(networkKey);
@@ -130,7 +143,7 @@ export async function getNetwork(): Promise<NetworkState> {
       }
     : null;
   if (cv && 'data' in cv) delete (cv as typeof cv & { data?: unknown }).data;
-  return { ...old, cv, settings: settingsOf(old), contacts: releaseStuckMessages(old.contacts ?? []) };
+  return { ...old, cv, settings: settingsOf(old), contacts: plainTimeouts(releaseStuckMessages(old.contacts ?? [])) };
 }
 function announceImportantStatus(previous: string | undefined, next: string | undefined): void {
   if (!next || next === previous) return;
@@ -230,6 +243,7 @@ export async function updateNetwork(fn: (s: NetworkState) => NetworkState): Prom
     next.paceV2 = true;
     next.hoursV2 = true;
     next.limitsV2 = true;
+    next.limitsV3 = true;
     // Every new status line is also kept in a short activity log the side panel can show.
     if (next.status && next.status !== before)
       next.log = [
@@ -959,9 +973,9 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
           if (reason) drop.set(j.id, reason);
         }
       const candidates = list.filter(x => !drop.has(x.id)); // best organic score first
-      // How deep to read is a budget decision, not a constant: a free plan spends one batch, a paid one three.
-      const maxBatches = Math.min(RANK_MAX_BATCHES, rankBatchesFor((await aiBudget()).tier));
-      const total = Math.min(candidates.length, RANK_BATCH * maxBatches);
+      // One pass for every plan: the best RANK_ONE_PASS jobs are read and ranked in a single thinking call.
+      const maxBatches = 1;
+      const total = Math.min(candidates.length, RANK_ONE_PASS);
       // The whole background - every LinkedIn section and the CV - so ChatGPT can weigh a degree against what the person has actually done.
       const evidence = seekerEvidence(profileSource(s));
       const cache: DescCache = (await read<DescCache>(DESC_CACHE)) ?? {};
@@ -979,8 +993,8 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       await progress(0);
       while (!stopped && idx < candidates.length && batch < maxBatches && prioritized < RANK_TARGET) {
         signal.throwIfAborted();
-        const slice = candidates.slice(idx, idx + RANK_BATCH);
-        idx += RANK_BATCH;
+        const slice = candidates.slice(idx, idx + total);
+        idx += total;
         batch += 1;
         const descriptions: Record<string, string> = {};
         const attempted = new Set<string>(); // job ids whose description was read, or tried
@@ -1086,19 +1100,19 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
         if (!readJobs.length) continue;
         await note(
           s,
-          `Asking ChatGPT to rank ${readJobs.length} jobs against your qualifications (batch ${batch}, thinking, up to 3 minutes)…`,
+          `Asking ChatGPT to rank all ${readJobs.length} jobs against your background in one pass (thinking, up to 6 minutes)…`,
         );
         let batchRemove = new Map<string, string>(),
           rank = new Map<string, JobRank>();
         try {
           const raw = extractJson(
             await askChatGpt(
-              rankPrompt(readJobs, roles, s.location, s.settings?.employmentType, specLabels, descriptions, evidence),
+              rankPrompt(readJobs, roles, s.location, s.settings?.employmentType, specLabels, descriptions, evidence, true),
               signal,
-              'LEGACY',
+              'RANK_JOBS',
               s.profile!.url,
               '',
-              planLimits(`Ranking jobs (batch ${batch})`),
+              { ...planLimits(`Ranking ${readJobs.length} jobs`), startMs: 90_000, totalMs: 6 * 60_000 },
             ),
           );
           ({ remove: batchRemove, rank } = rankFromReply(
@@ -2260,10 +2274,23 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
         p.approved = true;
         p.retryAfter = Date.now() + 2 * 60000;
         p.reason = 'LinkedIn was slow to confirm this invitation. Checking again in 2 minutes; it will not be sent twice.';
+      } else if (unsure && p.failures < MAX_ATTEMPTS) {
+        /*
+         * Send may have been pressed. The next attempt reads the chat first: if this exact message is in it, it counts
+         * as sent and nothing is typed; if any recent message is there, nothing is typed either. So looking again is
+         * safe, and the person is not handed a technical error to sort out (13 Dec 2026).
+         */
+        p.attemptedAt = intent.at;
+        p.state = 'review';
+        p.approvalKind = kind;
+        p.approved = true;
+        p.retryAfter = Date.now() + 2 * 60000;
+        p.reason =
+          'LinkedIn stopped responding while the message was being sent. Checking the chat again in 2 minutes; it will never be sent twice.';
       } else if (unsure) {
-        // A message cannot be re-checked safely, so this one is left for the person. Everyone else carries on.
+        // Still unclear after several looks: left for the person. Everyone else carries on.
         p.state = 'attention';
-        p.reason = `${message} Open the conversation to check whether it was sent. It will not be sent again.`;
+        p.reason = `LinkedIn did not let us confirm whether the message to ${p.name.split(/\s+/)[0] || 'them'} went out. Open the conversation: if it is there, nothing more is needed; if not, press Try again.`;
       } else if (p.failures >= MAX_ATTEMPTS) {
         p.state = 'skipped';
         p.reason = `Could not be sent after ${MAX_ATTEMPTS} tries (${message}). Skipped; nothing was sent to this person.`;
@@ -2273,7 +2300,9 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
         p.approvalKind = kind;
         p.approved = true;
         p.retryAfter = Date.now() + 5 * 60000;
-        p.reason = `Did not go through (${message}). Trying again in 5 minutes.`;
+        p.reason = /stopped responding/i.test(message)
+          ? 'LinkedIn stopped responding, so nothing was sent. Trying again in 5 minutes.'
+          : `Did not go through (${message}). Trying again in 5 minutes.`;
       }
       /*
        * One person's failure is that person's, and only theirs: it is retried or set aside above, and everyone else

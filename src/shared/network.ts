@@ -226,7 +226,7 @@ export const outreachSettingsSchema = z.object({
   perContactAi: z.boolean().default(false),
   chatgptMode: z.enum(['incognito', 'normal']).default('incognito'),
   noteTemplate: z.string().trim().min(10).max(1200).default(defaultNoteTemplate),
-  weeklyInvites: z.number().int().positive().nullable().default(80),
+  weeklyInvites: z.number().int().positive().nullable().default(null),
   activeHours: z
     .object({ from: z.number().int().min(0).max(23), to: z.number().int().min(1).max(24) })
     .nullable()
@@ -248,8 +248,10 @@ export const defaultSettings: OutreachSettings = {
   outreachMode: 'review',
   noteMode: 'preferred',
   followupMode: 'review',
-  dailyInvites: 30,
-  dailyMessages: 20,
+  // No limits of the extension's own (13 Dec 2026): LinkedIn's own notice is what stops sending. A number set in
+  // Settings is still kept.
+  dailyInvites: null,
+  dailyMessages: null,
   maxPending: 100,
   companyAllowlist: [],
   companyExclusions: [],
@@ -262,7 +264,7 @@ export const defaultSettings: OutreachSettings = {
   perContactAi: false,
   chatgptMode: 'incognito',
   noteTemplate: defaultNoteTemplate,
-  weeklyInvites: 80,
+  weeklyInvites: null,
   activeHours: null,
 };
 export interface NetworkState {
@@ -315,6 +317,8 @@ export interface NetworkState {
   paceV2?: boolean;
   hoursV2?: boolean;
   limitsV2?: boolean;
+  /** Set once the old default caps (30 or 15 invitations a day, 80 a week, 20 messages a day) were cleared. */
+  limitsV3?: boolean;
   /** The person pressed "Check now": look at acceptances and replies on the next step, whatever else is going on. */
   checkRequested?: boolean;
   /** Explicit opt-in to the one-time usage report. Core profile reading and product use do not depend on it. */
@@ -648,6 +652,12 @@ export const networkRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('network'), action: z.literal('showWorkTab'), tabId: z.number().int().optional() }),
   z.object({ kind: z.literal('network'), action: z.literal('releaseWorkTab'), tabId: z.number().int().optional() }),
   z.object({ kind: z.literal('network'), action: z.literal('pickReferrers'), url: z.string(), picks: z.array(z.string()).max(200) }),
+  // The person saw these exact names in the confirmation and pressed Contact: only they are contacted.
+  z.object({
+    kind: z.literal('network'),
+    action: z.literal('pickTopEach'),
+    picks: z.array(z.object({ job: z.string(), person: z.string() })).max(200),
+  }),
   z.object({ kind: z.literal('network'), action: z.literal('stopCompany'), url: z.string() }),
   z.object({ kind: z.literal('network'), action: z.literal('finishScans') }),
   z.object({ kind: z.literal('network'), action: z.literal('finishJobSearch') }),
@@ -808,10 +818,9 @@ export const SAFE = { daily: 30, weekly: 100, companies: 10 };
 /** Plain-words reasons why these limits are riskier than recommended; empty when they are within the safe range. */
 export function riskNotes(daily: number | null, weekly: number | null): string[] {
   const out: string[] = [];
-  if (daily === null) out.push('no daily limit on invitations');
-  else if (daily > SAFE.daily) out.push(`${daily} invitations a day (recommended: ${SAFE.daily} or fewer)`);
-  if (weekly === null) out.push('no weekly limit');
-  else if (weekly > SAFE.weekly) out.push(`${weekly} invitations a week (LinkedIn itself allows about ${SAFE.weekly})`);
+  // Empty means no limit of the extension's own, which is the default: LinkedIn's own notice stops sending then.
+  if (daily !== null && daily > SAFE.daily) out.push(`${daily} invitations a day (recommended: ${SAFE.daily} or fewer)`);
+  if (weekly !== null && weekly > SAFE.weekly) out.push(`${weekly} invitations a week (LinkedIn itself allows about ${SAFE.weekly})`);
   return out;
 }
 
@@ -977,6 +986,20 @@ export function recommendedPicks(contacts: NetworkContact[], job: ReferralJob): 
   return out;
 }
 
+/**
+ * "Contact the top person at each": for every job waiting for a pick, the one person Referral Scout ranks first there
+ * (the head of `recommendedPicks`, so the same order the pick list shows). Jobs with nobody to recommend are left out.
+ */
+export function topPickEach(s: Pick<NetworkState, 'contacts' | 'referralJobs'>): { job: ReferralJob; person: NetworkContact }[] {
+  const out: { job: ReferralJob; person: NetworkContact }[] = [];
+  for (const job of s.referralJobs ?? []) {
+    if (!job.picking) continue;
+    const url = recommendedPicks(s.contacts, job)[0];
+    const person = url ? s.contacts.find(p => p.url === url && p.referralJob === job.url) : undefined;
+    if (person) out.push({ job, person });
+  }
+  return out;
+}
 /** The calendar month a search counts toward, as LinkedIn counts it ("2026-12"). */
 export const searchMonth = (at = Date.now()): string => new Date(at).toISOString().slice(0, 7);
 /** One more LinkedIn people search this month. */

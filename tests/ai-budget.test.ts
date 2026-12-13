@@ -93,7 +93,9 @@ describe('AI budget', () => {
     expect(thinkingAllowed('free', 'BUILD_DOSSIER', true)).toBe(true);
     // Filling an application is the person's own request, and they prefer thinking mode for it.
     expect(thinkingAllowed('free', 'FILL_APPLICATION', true)).toBe(true);
-    expect(thinkingAllowed('free', 'RANK_JOBS', true)).toBe(false);
+    // Ranking the jobs found is one call per search (13 Dec 2026), so it thinks on every plan too.
+    expect(thinkingAllowed('free', 'RANK_JOBS', true)).toBe(true);
+    expect(thinkingAllowed('free', 'LEGACY', true)).toBe(false);
     expect(thinkingAllowed('go', 'FILL_APPLICATION', true)).toBe(true);
     // A task that did not want thinking never gets it, whatever the plan.
     expect(thinkingAllowed('plus', 'FILL_APPLICATION', false)).toBe(false);

@@ -1,4 +1,4 @@
-# Referral Scout Privacy Policy (v0.69.0)
+# Referral Scout Privacy Policy (v0.70.0)
 
 **Effective Date:** 25 November 2026  
 **Product:** Referral Scout (Chrome & Edge Manifest V3 Browser Extension)  
@@ -27,7 +27,7 @@ You retain full control of your data. In **Workbench → Settings**, you can exp
 
 ## 2. LinkedIn Terms & Account Risk
 
-LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn's limits, sends nothing you have not approved, and stops the moment LinkedIn shows a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
+LinkedIn does not permit automated activity. Referral Scout sets no sending limits of its own by default (you can set a daily or weekly limit in Settings), sends nothing you have not approved, and stops the moment LinkedIn shows its own limit or a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
 
 Referral Scout cannot indemnify you against this, and it does not try to hide it: the acknowledgment is enforced
 in the product, not merely written here. If LinkedIn shows a security or rate-limit check, all automation halts

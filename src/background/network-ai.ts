@@ -51,7 +51,7 @@ export type AiStage =
   | 'uncertain';
 interface AiJob {
   id: string;
-  kind: 'BUILD_DOSSIER' | 'WRITE_INVITATION_NOTE' | 'WRITE_ACCEPTANCE_FOLLOWUP' | 'FILL_APPLICATION' | 'LEGACY';
+  kind: 'BUILD_DOSSIER' | 'WRITE_INVITATION_NOTE' | 'WRITE_ACCEPTANCE_FOLLOWUP' | 'FILL_APPLICATION' | 'RANK_JOBS' | 'LEGACY';
   owner: string;
   tab?: number;
   documentId?: string;

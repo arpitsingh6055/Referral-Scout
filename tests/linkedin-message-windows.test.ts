@@ -146,3 +146,16 @@ it('leaves a chat active in the last 30 days alone, and an old chat too when the
   expect(await send('Hi Aditya, would you refer me?', 0)).toMatchObject({ ok: true, data: { state: 'conversation' } });
   expect(document.body.textContent).not.toContain('would you refer me');
 });
+
+/*
+ * 13 Dec 2026: after LinkedIn stopped responding mid-send, the message is looked at again by itself. If the earlier
+ * attempt did go out, the chat holds the exact message: that counts as sent, and nothing is typed a second time.
+ */
+it('counts a message already in the chat as sent, and never types it twice', async () => {
+  profile();
+  window_({ name: 'Aditya Vishwakarma', history: true, composer: true, day: 'Today', sendButton: true });
+  const body = 'Hi Aditya, I’m exploring product management opportunities.';
+  expect(await send(body, 0)).toMatchObject({ ok: true, data: { state: 'messaged' } });
+  expect(document.querySelectorAll('.msg-s-event-listitem__body')).toHaveLength(1);
+  expect(document.querySelector<HTMLElement>('.msg-form__contenteditable')!.textContent).toBe('');
+}, 30000);
