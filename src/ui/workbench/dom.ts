@@ -524,6 +524,8 @@ export function snapshotForm(root: ParentNode): FormSnapshot {
 export function restoreForm(root: ParentNode, snap: FormSnapshot): void {
   for (const node of controls(root)) {
     const key = node.getAttribute(FIELD_KEY)!;
+    // A file box's chosen file cannot be put back by a script (the browser throws), and a redraw never needs it.
+    if (node instanceof HTMLInputElement && node.type === 'file') continue;
     if (node instanceof HTMLInputElement && (node.type === 'checkbox' || node.type === 'radio')) {
       const was = snap.checked.get(key);
       // Only restore checkboxes the user actually modified while preserving backend-driven default updates.
