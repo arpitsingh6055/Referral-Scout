@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.71.1: Filling an application is faster
+
+- **Short answers in seconds:** choices, yes/no, numbers and short facts go to ChatGPT in standard mode. Since 0.67 they used thinking mode, so every page of every form waited one to several minutes for answers read straight off your CV. Written answers (cover letters, "why us") keep thinking mode.
+- **Less for ChatGPT to read:** each request carries the part of the page that holds the form, not the whole page. Menus, footers and other job listings ran to 30,000-200,000 characters on job sites and went with every request, on every page.
+- **The job description on every page:** later pages of a company's form rarely repeat the job. The description from the first page, or the one read when the job was shortlisted, now goes with every page's request.
+- **Fitting a word limit is quicker:** shortening an answer that is over the form's limit uses standard mode.
+
 ## 0.71.0: Apply stays in the job list, and Home leads with what needs you
 
 - **Apply opens inside the job list:** "Apply now" no longer jumps to Home or starts typing. The form opens in a new tab, and that job's row opens in place on Jobs, with every other job still listed below. You choose: "Fill this application", "Skip it, see the next job" (closes the form tab, keeps the job under To decide and moves to the next one), or "Get a referral before applying" (starts the search and leaves the form open for later). Opening a job no longer needs your CV; only filling does.

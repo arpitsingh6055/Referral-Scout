@@ -56,3 +56,28 @@ it('stops watching, without an uncaught error, once the extension is reloaded un
   expect(sendMessage).toHaveBeenCalledTimes(tried); // the watcher stopped itself after the first failure
   delete (globalThis as unknown as { chrome?: unknown }).chrome;
 }, 10000);
+
+it('sends ChatGPT the part of the page around the form, not the menus, footer and other listings', async () => {
+  (globalThis as unknown as { chrome: unknown }).chrome = { runtime: { id: 'ext', sendMessage: vi.fn() } };
+  const rects = Element.prototype.getClientRects;
+  Element.prototype.getClientRects = function () {
+    return [{}] as unknown as DOMRectList; // jsdom does no layout; treat every element as on screen
+  };
+  const filler = (word: string) => Array.from({ length: 400 }, (_, i) => `<a href="/${word}/${i}">${word} link ${i}</a>`).join('');
+  document.body.innerHTML = `<nav>${filler('menu')}</nav>
+    <main><section><h2>Your application</h2><p>${'Answer the questions below. '.repeat(80)}</p>
+      <form><label for="n">Full name</label><input id="n"><label for="e">Email</label><input id="e" type="email"></form></section></main>
+    <footer>${filler('footer')}</footer>`;
+  delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+  vi.resetModules();
+  await import('../src/content/apply');
+  const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
+  api.scan();
+  const html = api.pageHtml!();
+  expect(html).toContain('Your application');
+  expect(html).toContain('Full name');
+  expect(html).not.toContain('menu link');
+  expect(html).not.toContain('footer link');
+  Element.prototype.getClientRects = rects;
+  delete (globalThis as unknown as { chrome?: unknown }).chrome;
+});

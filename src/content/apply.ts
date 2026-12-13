@@ -2229,8 +2229,19 @@ function create(): ApplyApi {
       undoSteps[undoSteps.length - 1]!.push(...record);
       return [...items.map(i => results.get(i.id)!), ...files.map(f => results.get(f.id)!)].filter(Boolean);
     },
+    /*
+     * The part of the page that holds the form, not the whole page (13 Dec 2026). The whole body (menus, footers,
+     * other job listings) ran to 30,000-200,000 characters on job sites and went to ChatGPT with every request, for
+     * every page of the form, and ChatGPT read all of it before answering. The fields themselves, with their labels
+     * and options, are listed separately in the same file; this is only their surroundings.
+     */
     pageHtml() {
-      return document.body ? cleanedHtml(document.body, 1_500_000) : '';
+      if (!document.body) return '';
+      const live = [...entries.values()].flatMap(e => e.els).filter(el => el.isConnected);
+      let scope: Element = live.length ? commonAncestor(live) : document.body;
+      // One or two fields share a small box: widen it until the step's headings and instructions are inside too.
+      while (scope !== document.body && scope.parentElement && clean(scope.textContent).length < 1500) scope = scope.parentElement;
+      return cleanedHtml(scope, scope === document.body ? 60_000 : 120_000);
     },
     async harvestOptions(max = 20) {
       const out: { id: string; options: string[]; truncated: boolean }[] = [];

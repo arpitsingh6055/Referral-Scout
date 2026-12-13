@@ -1379,6 +1379,16 @@ async function handOff(tabId: number, url: string, jobText: string, signal: Abor
  * number that failed, and anything still over a hard limit after one correction is cut and flagged rather than
  * quietly truncated.
  */
+/** The job's description as already known: from an earlier page of this application, or from the job search. */
+async function knownJobText(tabId: number): Promise<string> {
+  const s = await loadSession(tabId);
+  if (s?.jobText?.trim()) return s.jobText;
+  const url = s?.job?.url ?? s?.url ?? '';
+  const id = /\/jobs\/view\/(\d+)/.exec(url)?.[1] ?? /[?&]currentJobId=(\d+)/.exec(url)?.[1];
+  if (!id) return '';
+  const cache = (await read<Record<string, { text: string; closed?: boolean }>>('job-descriptions').catch(() => undefined)) ?? {};
+  return cache[id]?.text ?? '';
+}
 async function correctAnswers(
   tabId: number,
   plan: FillPlan,
@@ -1414,8 +1424,9 @@ async function correctAnswers(
   const promptText = regeneratePrompt({ fields, job, background: bg.text, name: bg.name });
   const reply = await askChatGpt(promptText, signal, 'FILL_APPLICATION', bg.url, '', {
     startMs: 60000,
-    totalMs: 4 * 60000,
-    thinking: true,
+    totalMs: 2 * 60000,
+    // Making an answer fit a word or character limit is editing, not reasoning: standard mode (13 Dec 2026).
+    thinking: false,
     onTrace: info => {
       traceInfo = info;
     },
@@ -1684,6 +1695,12 @@ async function fillStep(
       page = merge(frames, url, tab.title ?? '');
     }
   }
+  // Later pages of a company's form rarely repeat the job: use the description read on an earlier page, or the one
+  // read while the job was shortlisted, so every page's request has it (13 Dec 2026).
+  if (!page.job.trim()) {
+    const known = await knownJobText(tabId);
+    if (known) page = { ...page, job: known };
+  }
   const [bg, profile, photo, cv] = await Promise.all([background(), applyProfile(), photoFile(), cvFile()]);
   // "Mark this job as a top choice": ticked on every application while LinkedIn offers it, unless the person chose
   // to decide themselves. Ticking reveals a required message, which is written below with the rest of the step.
@@ -1889,12 +1906,16 @@ async function fillStep(
             linkedinUrl: bg.url,
             photo: !!photo,
           }) + fresh;
-        const thinkQuick = await thinkingAvailable('FILL_APPLICATION');
-        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(thinkQuick, thinkQuick, quick.length) }));
-        const quickReply = await askOnce(prompt, thinkQuick, thinkQuick ? 8 : 3, {
+        /*
+         * Choices, yes/no, numbers and short facts are answered in standard mode, in seconds (13 Dec 2026). Thinking
+         * mode here (since 11 Dec) made every page of every form wait one to several minutes for answers that are read
+         * straight off the CV and the page. Written answers keep thinking mode, in their own request above.
+         */
+        await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(false, false, quick.length) }));
+        const quickReply = await askOnce(prompt, false, 3, {
           callKind: 'quick',
           batchIndex: i,
-          thinkingGranted: thinkQuick,
+          thinkingGranted: false,
         });
         signal.throwIfAborted();
         if (quickReply) {
