@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.69.0: version bump for the stores
+
+- Same features as 0.68.0, published under a new version number.
+
 ## 0.68.0: You pick who to contact, the referral search is visible, and messages read like a person
 
 - **You pick who to contact (`ui/journey-panel.ts`, `background/network-messages.ts` `pickReferrers`):** every finished referral search ends in a pick list grouped by recruiters and HR, the hiring team and others, with the strongest ticked. Nothing is sent until you press Contact.
