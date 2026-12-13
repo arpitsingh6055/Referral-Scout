@@ -2408,14 +2408,7 @@ body.rs-apply-active .rs-campaign-host {
 .jr-top-each {
   margin: 4px 0 8px;
 }
-.jr-search-line {
-  width: 100%;
-  margin-top: 12px;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
+
 .modal-foot {
   display: flex;
   justify-content: flex-end;
