@@ -60,6 +60,30 @@ describe('labels that live on a component, not a <label for>', () => {
     expect(form.find(f => f.label === 'City')?.kind).toBe('text');
     expect(form.find(f => f.label === 'CAPTCHA')?.sensitive).toBe('captcha');
   });
+
+  it('treats a dropdown showing "-None-" as unanswered and never offers "-None-" as a choice', () => {
+    const salutation = api.scan().form.find(f => f.label === 'Salutation');
+    expect(salutation?.value ?? '').toBe('');
+    expect(salutation?.options ?? []).not.toContain('-None-');
+  });
+});
+
+describe('a bare "+ Add" under a section heading', () => {
+  it('is offered as adding an entry to that section', async () => {
+    document.body.innerHTML = `<form>
+      <div class="crc-form-row"><input type="text" aria-label="Email"><input type="text" aria-label="Phone"></div>
+      <section><h3>Educational Details</h3>
+        <button type="button" aria-label="Add an entry to the Educational Details tabular section. 0 of 10 entries added currently.">+ Add</button></section>
+      <section><h3>Experience Details</h3><button type="button">+ Add</button></section>
+      <section><h3>Notes</h3><button type="button">+ Add</button></section>
+    </form>`;
+    delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+    vi.resetModules();
+    await import('../src/content/apply');
+    const fresh = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
+    const actions = (fresh.scan() as unknown as { actions: { label: string }[] }).actions;
+    expect(actions.map(a => a.label)).toEqual(['Add education', 'Add Experience']);
+  });
 });
 
 describe('a field the list alone cannot explain', () => {
@@ -71,4 +95,30 @@ describe('a field the list alone cannot explain', () => {
     expect(weakLabel('LinkedIn')).toBe(false);
     expect(weakLabel('Email')).toBe(false);
   });
+});
+
+describe('a box that collects skills one at a time', () => {
+  it('turns each typed skill into a tag with Enter, without adding a suggestion on top', async () => {
+    document.body.innerHTML = `<form><input type="text" aria-label="Email">
+      <label id="lbl-skills">Skill Set</label>
+      <ul class="skl-selected-skill" aria-labelledby="lbl-skills"><li><input type="text" class="skillset-input" placeholder="Search and add skills"></li></ul></form>`;
+    const box = document.querySelector<HTMLInputElement>('.skillset-input')!;
+    // As the site does: Enter adds what was typed as a tag before the box, and empties the box.
+    box.addEventListener('keydown', e => {
+      if ((e as KeyboardEvent).key !== 'Enter' || !box.value.trim()) return;
+      const li = document.createElement('li');
+      li.textContent = box.value.trim();
+      box.parentElement!.before(li);
+      box.value = '';
+    });
+    delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+    vi.resetModules();
+    await import('../src/content/apply');
+    const fresh = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
+    const field = fresh.scan().form.find(f => /skill/i.test(f.label))!;
+    const [r] = await fresh.fill([{ id: field.id, kind: field.kind, value: 'Product Management, SQL' }], []);
+    const tags = [...document.querySelectorAll('ul li')].map(li => li.textContent?.trim()).filter(Boolean);
+    expect(r?.ok).toBe(true);
+    expect(tags).toEqual(['Product Management', 'SQL']);
+  }, 20000);
 });

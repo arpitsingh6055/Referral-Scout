@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.72.4: Dropdowns, skills and education sections are filled
+
+Tested end to end on the NOVIXPERT Zoho Recruit form (13 Dec 2026); every fix applies to any form built the same way.
+
+- **Dropdowns showing "-None-" or "Select…" are filled.** That text was read as an answer already given, so the list was never opened and ChatGPT never saw its choices. Placeholders are now treated as empty and never offered as a choice.
+- **Skill boxes get real tags.** A box like "Search and add skills" takes one skill at a time, each confirmed with Enter, and a suggestion is chosen only when Enter added nothing.
+- **"+ Add" sections are offered.** A bare "+ Add" is now named by its section ("Add education", "Add Experience"), so ChatGPT can open an education or work entry and fill it from your CV.
 ## 0.72.3: Forms built from components are filled again
 
 Found on a Zoho Recruit careers form (13 Dec 2026), and fixed for every form built the same way.

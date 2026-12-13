@@ -215,6 +215,20 @@ const shadowHost = (el: Element): Element | null => {
   const r = el.getRootNode();
   return r instanceof ShadowRoot ? r.host : null;
 };
+/** A press on the page's empty margin, which closes pop-overs that ignore Escape. */
+function clickAway(doc: Document): void {
+  const view = doc.defaultView ?? window;
+  const at = (typeof doc.elementFromPoint === 'function' && doc.elementFromPoint(4, Math.max(4, view.innerHeight - 4))) || doc.body;
+  if (at.closest('a, button, input, select, textarea, label, [role="button"], [onclick]')) return;
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+    at.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 4, clientY: view.innerHeight - 4 }));
+}
+/** A box that collects a list of items, one at a time: skills, tags, keywords, languages, tools. */
+const TAG_BOX =
+  /\b(add|enter|type|search)\b[^.]{0,20}\b(skills?|tags?|keywords?|languages?|tools?|technologies)\b|^\s*(skill ?set|skills|tags|keywords)\s*$/i;
+/** What an empty dropdown shows in place of a choice. */
+const PLACEHOLDER_VALUE =
+  /^(-+\s*(none|select|choose)?\s*-+|select|select (an? )?(option|one|value|item)\.*|choose( one| an option)?\.*|please (select|choose).*|--+.*--+|-+|\.\.\.)$/i;
 /** How many fields an element holds, stopping once it is more than one. */
 // A dropdown's own list of options (and the search box inside it) is part of that field, not another one.
 const CONTROL_SELECTOR = 'input:not([type="hidden"]), select, textarea, [role="combobox"], [contenteditable="true"]';
@@ -605,7 +619,8 @@ function optionsOf(list: Element, cap = 60): { options: string[]; truncated: boo
   const options = all
     .map(choiceText)
     .map(text => text.trim())
-    .filter(Boolean);
+    // "-None-" and "Select…" are the empty state, not a choice anyone could mean.
+    .filter(text => text && !PLACEHOLDER_VALUE.test(text));
   return { options: options.slice(0, cap), truncated: options.length > cap };
 }
 /** Whether a list loads its real choices only once the person types. */
@@ -716,12 +731,35 @@ function topChoiceBox(root: ParentNode): ToggleControl | undefined {
  */
 const ADD_ENTRY =
   /^(\+\s*)?(add|add another|add (a|an|one) more|add new|new)\s+(a\s+|an\s+|another\s+|new\s+)?(role|experience|work experience|position|job|employment|employer|education|qualification|school|college|degree|course|project|certification|certificate|licen[cs]e|language|skill|award|achievement|honou?r|publication|link|website|social (profile|link)|reference|referee|volunteer(ing)?( experience)?|internship|entry|item|row)s?$|^(\+\s*)?add (more|another)$/i;
+/**
+ * What an "add an entry" button adds, in words ChatGPT and ADD_ENTRY understand. A bare "+ Add" is named by its
+ * section: Zoho Recruit's are "Add" with aria-label "Add an entry to the Educational Details tabular section. 0 of
+ * 10 entries added currently." (13 Dec 2026), so Education and Experience were never offered and stayed empty.
+ */
+function addLabelOf(b: HTMLElement): string {
+  const aria = clean(b.getAttribute('aria-label'));
+  const text = clean(b.textContent);
+  for (const l of [aria, text]) if (l && ADD_ENTRY.test(l)) return l;
+  let section =
+    /^add (?:an? )?(?:new )?(?:entry|row|item|record) (?:to|in) (?:the )?(.+?)(?: tabular| repeat(?:ing|able))? (?:section|table|list)\b/i.exec(
+      aria,
+    )?.[1] ?? '';
+  if (!section && /^(\+\s*)?add$/i.test(text || aria)) section = precedingText(b, 4) || sectionOf(b);
+  section = section
+    .replace(/\s*\*\s*$/, '')
+    .replace(/\b(details?|information|info|history)\b/gi, '')
+    .replace(/\beducational\b|\bacademic\b/gi, 'education')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!section || section.length > 40) return '';
+  const named = `Add ${section}`;
+  return ADD_ENTRY.test(named) ? named : '';
+}
 function addButtons(root: Element): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('button, [role="button"], a[href="#"], a:not([href])')].filter(b => {
     if (!visible(b) || (b as HTMLButtonElement).disabled || b.getAttribute('aria-disabled') === 'true') return false;
     if ((b as HTMLButtonElement).type === 'submit' || b.closest('header, nav, footer')) return false;
-    const label = clean(b.getAttribute('aria-label')) || clean(b.textContent);
-    return ADD_ENTRY.test(label);
+    return !!addLabelOf(b);
   });
 }
 /** Labels that move an application on: kept first when a page has many buttons. */
@@ -1546,10 +1584,19 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
       const addBtn = [...(input.parentElement?.children ?? [])].find(
         (b): b is HTMLButtonElement => b instanceof HTMLButtonElement && /^add$/i.test(clean(b.textContent)),
       );
+      /*
+       * Also a box that names what it collects ("Search and add skills", Zoho Recruit, 13 Dec 2026) and sits in a list
+       * of the items already added: typed text there is a search, and only Enter turns it into an item.
+       */
+      // The list around the box, never the box itself (Zoho's box is class "skillset-input").
+      const tagList =
+        input.parentElement?.closest('ul, ol, [class*="tag" i], [class*="chip" i], [class*="token" i], [class*="skill" i]') ?? null;
+      const listText = () => clean(tagList?.textContent).toLowerCase();
+      const collects = TAG_BOX.test(`${input.placeholder} ${labelOf(input)}`);
       if (
         input instanceof HTMLInputElement &&
         (input.type === 'text' || input.type === '') &&
-        (addBtn || /press enter|then enter|hit enter/i.test(input.placeholder))
+        (addBtn || /press enter|then enter|hit enter/i.test(input.placeholder) || (collects && !!tagList))
       ) {
         tagBoxes.add(input);
         const items = text
@@ -1558,12 +1605,32 @@ async function fillOne(entry: Entry, value: string | string[]): Promise<{ ok: bo
           .filter(Boolean)
           .slice(0, 15);
         for (const item of items) {
+          const shownBefore = visibleChoices(input.ownerDocument);
           await typeInto(input, item);
+          // Enter often adds the first suggestion, and suggestions arrive a moment after typing (Zoho Recruit).
+          const offered = collects && !addBtn ? await stableChoices(() => choicesFor(input, shownBefore), 1500) : [];
+          const had = listText();
           pressKey(input, 'Enter');
+          await sleep(400);
           if (addBtn && input.value.trim()) realClick(addBtn);
+          // Enter added nothing: choose the suggestion that is this item, as a person would. Never a second item when
+          // Enter already added one (that added "sqlplus" after "SQL").
+          const added = listText() !== had && listText().includes(item.toLowerCase());
+          if (!added && offered.length) {
+            const hit = bestChoice(item, offered);
+            if (hit) {
+              chooseOption(hit);
+              await sleep(300);
+            }
+          }
           await sleep(150);
         }
-        const box = clean(input.closest('div')?.parentElement?.textContent).toLowerCase();
+        // A suggestion list left open would cover the fields below: Escape, then a press on empty page, as a person would.
+        pressKey(input, 'Escape');
+        blurEl(input);
+        clickAway(input.ownerDocument);
+        await sleep(200);
+        const box = clean((tagList ?? input.closest('div')?.parentElement)?.textContent).toLowerCase();
         const kept = items.filter(i => box.includes(i.toLowerCase())).length;
         return kept === items.length
           ? { ok: true }
@@ -1975,6 +2042,12 @@ function create(): ApplyApi {
           label = labelOf(el);
           value = clean(el.textContent);
         }
+        /*
+         * A dropdown that shows its placeholder ("-None-" on Zoho Recruit, "Select…", "Choose one") holds no answer.
+         * Read as a value, it hid the field from the step that opens empty dropdowns to read their options, so the
+         * answer could never be chosen (13 Dec 2026).
+         */
+        if ((kind === 'combobox' || widget === 'aria-listbox') && PLACEHOLDER_VALUE.test(value)) value = '';
         if (kind === 'file' && (!label || /^(upload( a)?( file)?|browse|choose( a)? file|attach( file)?|select file)$/i.test(label))) {
           const labelledHost = el.closest('[aria-labelledby]');
           const hostLabel = labelledHost ? textOfIds(labelledHost.getAttribute('aria-labelledby'), labelledHost) : '';
@@ -2127,7 +2200,7 @@ function create(): ApplyApi {
         const near = clean(b.parentElement?.textContent).match(/(?:^|\D)(\d+)\s+of\s+\d+\b/);
         return {
           id: idFor(b),
-          label: (clean(b.getAttribute('aria-label')) || clean(b.textContent)).slice(0, 80),
+          label: addLabelOf(b).slice(0, 80),
           section: sectionOf(b),
           ...(near ? { count: Number(near[1]) } : {}),
         };
@@ -2343,12 +2416,13 @@ function create(): ApplyApi {
         const control = controlBox(el);
         realClick(control);
         const opts = await stableChoices(() => choicesFor(el, before), 900);
-        const texts = [...new Set(opts.map(optionText))];
+        // "-None-" and "Select…" are the empty state, not a choice anyone could mean.
+        const texts = [...new Set(opts.map(optionText))].filter(t => !PLACEHOLDER_VALUE.test(t));
         await closeList(el, () => choicesFor(el, before).length > 0);
         blurEl(el instanceof HTMLInputElement ? el : (el.querySelector('input') ?? el));
         await sleep(120);
         // Options of a box that searches as you type are whatever it suggests first, not the list: not kept.
-        if (texts.length >= 2 && !(el instanceof HTMLInputElement && searchesServer(el))) {
+        if (texts.length >= 1 && !(el instanceof HTMLInputElement && searchesServer(el))) {
           harvested.set(el, texts.slice(0, 250));
           entry.options = texts.slice(0, 250);
           out.push({ id, options: texts.slice(0, 250), truncated: texts.length > 250 });
@@ -2781,7 +2855,7 @@ function create(): ApplyApi {
       const b = document.querySelector<HTMLElement>(`[data-rs-id="${esc(id)}"]`);
       // Checked again at the moment of pressing: still an "add an entry" button, still enabled, never a submit.
       if (!b || !visible(b) || (b as HTMLButtonElement).disabled || (b as HTMLButtonElement).type === 'submit') return false;
-      if (!ADD_ENTRY.test(clean(b.getAttribute('aria-label')) || clean(b.textContent))) return false;
+      if (!addLabelOf(b)) return false;
       b.scrollIntoView({ block: 'center' });
       b.click();
       return true;

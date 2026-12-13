@@ -96,6 +96,13 @@ function textFor(label, kind) {
   if (kind === 'email' || /e-?mail/.test(l)) return P.email;
   if (kind === 'tel' || /phone|mobile|contact number/.test(l)) return P.phone;
   if (/linkedin/.test(l)) return P.linkedin;
+  // Answers as ChatGPT gives them for a candidate with no such profile or a plain list, not a placeholder "Yes".
+  if (/facebook|twitter|\bx\b \(formerly|instagram/.test(l)) return null;
+  if (/skill/.test(l)) return 'Product Management, SQL';
+  if (/street|address line/.test(l)) return '12 MG Road';
+  if (/state|province/.test(l)) return 'Karnataka';
+  if (/major|department|field of study|specialization/.test(l)) return 'Computer Science';
+  if (/\bdegree\b/.test(l)) return 'B.Tech';
   if (/github/.test(l)) return P.github;
   if (kind === 'url' || /website|portfolio|url|link/.test(l)) return P.site;
   if (/country/.test(l)) return P.country;
@@ -155,6 +162,8 @@ const VERIFY = `(wanted) => {
     if (!el && w.kind === 'file') { const ok = lc(document.body.innerText).includes('test_candidate_resume'); out[w.id] = { ok, shown: ok ? 'file name shown' : '' }; continue; }
     if (!el) { out[w.id] = { ok: false, why: 'gone' }; continue; }
     const want = Array.isArray(w.value) ? w.value[0] : w.value;
+    // A field another answer switched off ("To" date once "Currently pursuing" is ticked) is right to stay empty.
+    if (el.closest('[aria-disabled="true"], [disabled], [class*="disabled" i]')) { out[w.id] = { ok: true, shown: '(switched off by another answer)' }; continue; }
     let ok = false, shown = '';
     if (w.kind === 'file') {
       const near = (() => { let b = el; for (let i = 0; i < 5 && b.parentElement; i++) b = b.parentElement; return lc(b.textContent); })();
@@ -178,6 +187,12 @@ const VERIFY = `(wanted) => {
     } else if ('value' in el && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
       shown = el.value;
       ok = matches(shown, want);
+      // A tag box empties itself once each typed item becomes a tag in the list around it: every item must be there.
+      if (!ok && !el.value && /,/.test(want)) {
+        const list = el.parentElement?.closest('ul, ol, [class*="tag" i], [class*="chip" i], [class*="token" i], [class*="skill" i]');
+        const items = want.split(/\\s*,\\s*/).filter(Boolean);
+        if (list && items.every(i => lc(list.innerText).includes(lc(i)))) { ok = true; shown = clean(list.innerText).slice(0, 80); }
+      }
       if (!ok && w.kind === 'combobox') {
         // A custom dropdown shows its choice beside a now-empty search box.
         let box = el; for (let i = 0; i < 5 && box.parentElement; i++) { box = box.parentElement; if (matches(box.innerText, want)) { ok = true; shown = clean(box.innerText).slice(0, 80); break; } if (box.matches('form, fieldset, [role="group"]')) break; }
@@ -336,6 +351,14 @@ async function auditOne(cdp, site) {
         scan = await w.call('__referralScoutApply.scan()');
       }
     }
+    // As ChatGPT does for a candidate with a degree: one education entry opened when the form offers to add one.
+    const addEdu = (scan.actions ?? []).find(x => /education|school|college|degree|qualification/i.test(x.label));
+    if (addEdu && !scan.form.some(f => /college|university|school|degree|qualification/i.test(f.label))) {
+      const pressed = await w.call(`__referralScoutApply.press(${JSON.stringify(addEdu.id)})`).catch(() => false);
+      if (process.env.RS_DEBUG) console.log('add', addEdu.label, pressed);
+      await sleep(1500);
+      scan = await w.call('__referralScoutApply.scan()');
+    }
     // The same as the extension's own read: dropdowns with no options shown are opened once and read.
     const hasHarvest = await w.call('typeof __referralScoutApply.harvestOptions === "function"');
     if (
@@ -344,7 +367,8 @@ async function auditOne(cdp, site) {
         f => (f.kind === 'combobox' || f.widget === 'aria-listbox' || f.widget === 'aria-combobox') && !f.options?.length && !f.value,
       )
     ) {
-      const got = await w.call('__referralScoutApply.harvestOptions()', 90000).catch(() => []);
+      const got = await w.call('__referralScoutApply.harvestOptions()', 90000).catch(e => (console.log('harvest failed', e.message), []));
+      if (process.env.RS_DEBUG) console.log('harvest', JSON.stringify(got).slice(0, 600));
       if (got.length) scan = await w.call('__referralScoutApply.scan()');
     }
     if (state === 'login' || (await w.call('__referralScoutApply.signIn()').catch(() => false)))
