@@ -43,7 +43,7 @@ import { referralMessage, referralAsk, referralNote, humanizeJobTitle, humanizeC
 import { companyMatches, companyOf } from '../shared/targeting';
 import { analyzeThreadState, fallbackReply, jobIdOf, type MatchedCompanyJob } from '../shared/reply-copilot';
 import { fitNote, pickable } from '../shared/network';
-import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral } from './network';
+import { getNetwork, updateNetwork, pauseNetwork, networkTick, queueBest, queueReferral, cutJobSearchStep } from './network';
 import { ensureDefaultCampaignFromNetwork, importContacts, syncFromNetwork } from './bridge';
 import type { FeedUserContext } from '../parsers/hiring-post';
 import { enqueueJobs } from './campaign';
@@ -965,8 +965,20 @@ export function registerNetworkMessages(): void {
       const exclusive = req.action === 'import';
       const owner = crypto.randomUUID();
       if (exclusive) reportImportProgress('Checking that LinkedIn is available for a profile refresh…', 12, 18);
-      if (exclusive && !(await acquire(owner)))
-        throw new Error('Outreach is in the middle of a LinkedIn step. Your profile will be readable in a few seconds; try again.');
+      /*
+       * The job search or outreach may be using LinkedIn: the refresh waits its turn (up to three minutes) instead of
+       * being refused. It was refused twice in a row on 13 Dec 2026 while a search ran.
+       */
+      if (exclusive) {
+        const until = Date.now() + 180_000;
+        let got = await acquire(owner);
+        while (!got && Date.now() < until) {
+          reportImportProgress('Waiting for the job search to finish its LinkedIn step…', 14, 18);
+          await new Promise(r => setTimeout(r, 2500));
+          got = await acquire(owner);
+        }
+        if (!got) throw new Error('LinkedIn stayed busy for three minutes. Stop the job search, or try again in a moment.');
+      }
       const timer = setInterval(() => {
         if (exclusive) void renew(owner);
       }, 20000);
@@ -1431,6 +1443,7 @@ export function registerNetworkMessages(): void {
             }
             return s;
           });
+          cutJobSearchStep();
           await clearProgressTask('job_search');
         }
         if (req.action === 'seenJobSearch')

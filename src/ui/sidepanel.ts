@@ -481,14 +481,24 @@ function render(s: NetworkState): void {
           'field-help',
         ),
       );
-      if (search.found.length)
-        run.append(
-          button(
-            ranking ? 'Choose now with what is ranked so far' : `Stop here and choose from ${search.found.length} jobs found`,
-            () => act({ kind: 'network', action: 'finishJobSearch' }),
-            'btn block',
-          ),
+      // Once pressed, the button says so and cannot be pressed again (it was pressed four times on 13 Dec 2026,
+      // because nothing on screen changed while the search wound down).
+      const stopping = ranking ? !!search.rankStop : search.cursor >= Number.MAX_SAFE_INTEGER;
+      if (search.found.length) {
+        const stop = button(
+          stopping
+            ? ranking
+              ? 'Showing the list…'
+              : 'Stopping, then ranking what was found…'
+            : ranking
+              ? 'Choose now with what is ranked so far'
+              : `Stop here and choose from ${search.found.length} jobs found`,
+          () => act({ kind: 'network', action: 'finishJobSearch' }),
+          'btn block',
         );
+        if (stopping) stop.setAttribute('disabled', '');
+        run.append(stop);
+      }
       extra.push(
         button(
           'Cancel this search',
@@ -786,6 +796,29 @@ function render(s: NetworkState): void {
       home.append(refs);
     }
     home.append(run);
+    /*
+     * While a fill types into a page the search card steps aside, but a search that is still running keeps one line
+     * with its own Stop (13 Dec 2026: the search vanished from Home during a fill, and seemed to have stopped).
+     */
+    if (hasActiveApplyCard && search?.status === 'finding') {
+      const mini = node('section', '', 'card run-mini');
+      mini.setAttribute('role', 'status');
+      const searching = search.ranking
+        ? `Job search: ranking ${search.ranking.done} of ${search.ranking.total}`
+        : `Job search running · ${search.found.length} found so far`;
+      mini.append(node('p', searching, 'run-mini-text'));
+      const stopping = search.ranking ? !!search.rankStop : search.cursor >= Number.MAX_SAFE_INTEGER;
+      if (search.found.length) {
+        const stop = button(
+          stopping ? 'Stopping…' : 'Stop and choose',
+          () => act({ kind: 'network', action: 'finishJobSearch' }),
+          'btn small',
+        );
+        if (stopping) stop.setAttribute('disabled', '');
+        mini.append(stop);
+      }
+      home.append(mini);
+    }
 
     /* ----- jobs ----- */
     const referralBox = accordion(

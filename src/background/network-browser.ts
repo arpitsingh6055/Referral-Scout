@@ -156,7 +156,7 @@ export async function networkCommand(
       }),
     });
   try {
-    const data = await networkCommandRun(tabId, cmd);
+    const data = await networkCommandRun(tabId, cmd, signal);
     logged(data);
     return data;
   } catch (error) {
@@ -164,11 +164,23 @@ export async function networkCommand(
     throw error;
   }
 }
-async function networkCommandRun(tabId: number, cmd: NetworkPageCommand): Promise<unknown> {
+async function networkCommandRun(tabId: number, cmd: NetworkPageCommand, signal: AbortSignal): Promise<unknown> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
     const raw = await Promise.race([
       chrome.tabs.sendMessage(tabId, cmd),
+      // Stopped: the page is told to drop what it is doing, and nothing waits for its answer.
+      new Promise<never>((_, reject) => {
+        onAbort = () => {
+          void Promise.resolve()
+            .then(() => chrome.tabs.sendMessage(tabId, { kind: 'network.cancel' }))
+            .catch(() => undefined);
+          reject(signal.reason instanceof Error ? signal.reason : new Error('Stopped.'));
+        };
+        if (signal.aborted) onAbort();
+        else signal.addEventListener('abort', onAbort, { once: true });
+      }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('LinkedIn stopped responding for a minute.')), 60000);
       }),
@@ -178,6 +190,7 @@ async function networkCommandRun(tabId: number, cmd: NetworkPageCommand): Promis
     return reply.data;
   } finally {
     if (timer) clearTimeout(timer);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
   }
 }
 export async function readyNetworkTab(tabId: number, signal: AbortSignal): Promise<void> {

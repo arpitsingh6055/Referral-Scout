@@ -885,10 +885,31 @@ const hashesFrom = (cache: DescCache): Record<string, string> => {
   return out;
 };
 
+/** The job search step under way, so "Stop here and choose" can cut it off instead of waiting for it to end. */
+let searchStep: AbortController | null = null;
+/**
+ * Cuts off the job search step that is running: the title being searched on every site, the descriptions being
+ * read, or the ranking call. The search's own state (set by the caller) then says what comes next: the list is
+ * ranked from what was found, or shown straight away when ranking was what was stopped. Until 13 Dec 2026 the
+ * button only marked the search to stop after the current title, which on three sites took over a minute, and the
+ * person pressed it four times thinking it had not worked.
+ */
+export function cutJobSearchStep(): void {
+  searchStep?.abort(new Error('Stopped by you.'));
+}
 async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void> {
+  const step = new AbortController();
+  const onTick = (): void => step.abort(signal.reason);
+  signal.addEventListener('abort', onTick, { once: true });
+  searchStep = step;
   try {
-    await findJobsStepInner(s, signal);
+    await findJobsStepInner(s, step.signal);
+  } catch (error) {
+    // Cut off by the person: not a failure. The next step builds the list from what was found.
+    if (!(step.signal.aborted && !signal.aborted)) throw error;
   } finally {
+    signal.removeEventListener('abort', onTick);
+    if (searchStep === step) searchStep = null;
     // Calls made after the search (planning referrals, writing notes) are not part of it.
     devSearch = undefined;
     devScope.current = undefined;
@@ -1138,6 +1159,11 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
         const readJobs = slice.filter(job => attempted.has(job.id) && !closedIds.has(job.id));
         await saveDescriptions(cache).catch(() => undefined);
         if (!readJobs.length) continue;
+        // Stopped while reading: the list is shown now, ranked on what is known, without waiting minutes for ChatGPT.
+        if (await stopRequested()) {
+          why = 'Stopped by you before ranking.';
+          break;
+        }
         void devLog({
           kind: 'descriptions',
           title: `${readJobs.length} read for ranking`,

@@ -202,7 +202,11 @@ function stepsLine(s: ApplySession): HTMLElement {
     // A live clock and what to expect, so a long wait does not look like a hang.
     const clock = node('span', '', 'fine apply-clock');
     clock.dataset.since = String(s.stageSince);
-    clock.dataset.expect = /writing/i.test(s.message) ? 'written answers usually take 1–2 min' : 'usually under 30 s';
+    clock.dataset.expect = /thinking/i.test(s.message)
+      ? 'thinking mode usually takes 1–3 min'
+      : /writing/i.test(s.message)
+        ? 'written answers usually take 1–2 min'
+        : 'usually under a minute';
     box.append(clock);
   }
   return box;
@@ -379,6 +383,8 @@ function drawInner(d: Detect): void {
   card.append(head);
   const health = aiHealthNote(d);
   if (health) card.append(health);
+  // The LinkedIn profile read belongs to someone else: forms use the CV, and the person is told once, here.
+  if (d.mismatch && d.kind !== 'other') card.append(node('p', d.mismatch, 'fine warn'));
   if (!d.cv) {
     card.append(
       node(
@@ -459,7 +465,11 @@ function drawInner(d: Detect): void {
     card.append(stepsLine(s));
     if (s.stepCount > 1 || s.filled.length)
       card.append(
-        node('p', `Step ${s.stepCount}${s.step ? ` · ${s.step}` : ''} · ${s.filled.length + s.files.length} filled so far`, 'fine'),
+        node(
+          'p',
+          `Step ${s.stepCount}${(s.round ?? 0) > 1 ? ` · round ${s.round}` : ''}${s.step ? ` · ${s.step}` : ''} · ${s.filled.length + s.files.length} filled so far`,
+          'fine',
+        ),
       );
     if (s.stage === 'thinking' && /writing/i.test(s.message))
       card.append(
@@ -564,10 +574,23 @@ function drawInner(d: Detect): void {
       box.append(item(f.label, f.value, f.why, f.confidence === 'low' ? 'check' : 'done', tools(f.id), true, s.counters[f.id] ?? ''));
     card.append(box);
   }
-  if (check.length) {
+  // Many fields failing for one reason (the page reloaded under the fill) is one problem, said once with its fix,
+  // not a card per field (11 identical cards on 13 Dec 2026).
+  const failed = check.filter(f => !f.ok);
+  const sameReason = failed.length >= 3 && new Set(failed.map(f => f.note ?? '')).size === 1 ? (failed[0]!.note ?? '') : '';
+  if (sameReason) {
+    const box = node('div', '', 'apply-list');
+    box.append(
+      node('p', `${failed.length} fields were not filled: ${sameReason.replace(/\.$/, '')}.`, 'fine warn'),
+      button('Retry fill', () => startFill(d, false), 'btn sm primary'),
+    );
+    card.append(box);
+  }
+  const shown = sameReason ? check.filter(f => f.ok) : check;
+  if (shown.length) {
     const box = node('div', '', 'apply-list');
     box.append(node('h3', 'Check these on the page', 'group-title'));
-    for (const f of check)
+    for (const f of shown)
       box.append(
         item(
           f.label,

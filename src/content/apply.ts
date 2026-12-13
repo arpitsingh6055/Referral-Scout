@@ -295,6 +295,30 @@ function componentLabel(el: Element): string {
 const machineName = (s: string): boolean =>
   !!s && !/\s/.test(s) && (/\d{4,}/.test(s) || /^[a-z]{1,4}[_-][0-9a-f]{3,}$/i.test(s) || /^(input|field|q)[_-]?\d+$/i.test(s));
 /** The question a control asks, in the words the person sees. */
+/**
+ * A name for a dropdown whose only visible name is its own choice. Zoho Recruit's month and year pickers show "Month"
+ * until one is chosen and "Jul" afterwards, so on the next read the field was called "Jul" and could no longer be
+ * matched to anything (13 Dec 2026). The row's own label ("Duration") and the picker's id ("…_from_month") say what it
+ * is: "Duration from month".
+ */
+function contextName(el: Element): string {
+  let hint = '';
+  let row = '';
+  let node: Element | null = el;
+  for (let i = 0; i < 8 && node; i++, node = node.parentElement) {
+    const id = `${node.id} ${node.getAttribute('aria-controls') ?? ''}`;
+    if (!hint) {
+      const m = /(from|to|start|end)[_-]?(month|year)|(month|year)[_-]?(from|to|start|end)/i.exec(id);
+      if (m) hint = `${(m[1] ?? m[4])!.toLowerCase()} ${(m[2] ?? m[3])!.toLowerCase()}`;
+    }
+    const own = [...node.children].find(c => c.tagName === 'LABEL' || c.tagName === 'LEGEND');
+    // The row's own label ("Duration"), not the small "From" / "To" over each half of a range.
+    const words = own ? clean(own.textContent) : '';
+    if (!row && own && own !== el && words && !/^(from|to|start|end|till|until|-|–)$/i.test(words)) row = words;
+    if (hint && row) break;
+  }
+  return [row, hint].filter(Boolean).join(' ').trim();
+}
 function labelOf(el: Element): string {
   const found = labelOfRaw(el);
   if (!machineName(found)) return found;
@@ -961,6 +985,55 @@ export function liveHtml(doc: Document, max = 3_000_000): string {
   const out = `<!-- ${doc.location?.href ?? ''} at ${new Date().toISOString()} -->\n${copy.outerHTML}`;
   return out.length > max ? `${out.slice(0, max)}\n<!-- cut at ${max} characters of ${out.length} -->` : out;
 }
+/**
+ * The page as a reader sees it, in reading order: headings, instructions and labels as plain lines, and each field the
+ * extension knows as a marker [[id]] in the place it sits. This is what a person would paste to ask for help with a
+ * form, and it is a fraction of the markup's size: one Zoho page's markup was 146,000 characters in the request, its
+ * text under 10,000 (13 Dec 2026). Hidden parts, scripts and the inside of a field (a dropdown's option list) are left
+ * out; the field list sent with it carries each field's options.
+ */
+export function pageOutline(root: Element, max = 30_000): string {
+  const BLOCK =
+    /^(address|article|aside|blockquote|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|label|legend|li|main|nav|ol|p|pre|section|table|tbody|thead|tfoot|tr|ul)$/i;
+  const SKIP = /^(script|style|noscript|svg|img|iframe|video|canvas|link|meta|template|option|datalist)$/i;
+  const lines: string[] = [];
+  let line = '';
+  let total = 0;
+  const flush = () => {
+    const t = line.replace(/\s+/g, ' ').trim();
+    if (t && lines.at(-1) !== t) {
+      lines.push(t);
+      total += t.length + 1;
+    }
+    line = '';
+  };
+  const walk = (node: Node): void => {
+    if (total > max) return;
+    if (node.nodeType === 3) {
+      line += ` ${node.textContent ?? ''}`;
+      return;
+    }
+    if (!(node instanceof Element) || SKIP.test(node.tagName)) return;
+    if (node instanceof HTMLElement && !visible(node) && !node.hasAttribute('data-rs-id')) return;
+    const id = node.getAttribute('data-rs-id');
+    if (id) {
+      line += ` [[${id}]] `;
+      // A dropdown or a box's own text is its value and options, already in the field list.
+      return;
+    }
+    const block = BLOCK.test(node.tagName);
+    if (block) flush();
+    if (/^h[1-6]$/i.test(node.tagName) || node.getAttribute('role') === 'heading') line += '## ';
+    for (const child of [...node.childNodes]) walk(child);
+    const shadow = (node as HTMLElement).shadowRoot;
+    if (shadow) for (const child of [...shadow.childNodes]) walk(child);
+    if (block) flush();
+  };
+  walk(root);
+  flush();
+  const out = lines.join('\n');
+  return out.length > max ? `${out.slice(0, max)}\n(page text cut at ${max} characters)` : out;
+}
 function cleanedHtml(root: Element, max = 16000): string {
   // Computed style exists only on the live tree, so the hidden parts are marked before the copy is taken and the
   // marks are removed straight afterwards.
@@ -1370,7 +1443,20 @@ async function chooseFromList(
     await sleep(250);
     return text;
   };
+  // A picker the page has switched off (an end date while "Currently pursuing" is ticked) is not an answer missed.
+  const off = (el: Element | null): boolean =>
+    !!el &&
+    (el.getAttribute('aria-disabled') === 'true' ||
+      (el as HTMLInputElement).disabled === true ||
+      /(^|[\s_-])(disabled|lyteDisabled|is-disabled)([\s_-]|$)/i.test(el.getAttribute('class') ?? ''));
+  if (off(control) || off(trigger) || off(trigger.parentElement))
+    return { ok: true, note: 'Not needed: the page has turned this field off.' };
   let everOpen = await open();
+  // A list that did not open the first time (the page was still drawing it) is given a second press.
+  if (!everOpen && !isOpen()) {
+    await sleep(600);
+    everOpen = await open();
+  }
   let chosen: string | null = null;
   if (isOpen()) chosen = await pick(500);
   if (!chosen && typed) {
@@ -2097,6 +2183,34 @@ function create(): ApplyApi {
          * answer could never be chosen (13 Dec 2026).
          */
         if ((kind === 'combobox' || widget === 'aria-listbox') && PLACEHOLDER_VALUE.test(value)) value = '';
+        // A picker named only by what it shows (its choice, or "Month"/"Year" before one) is named by its row instead.
+        if (kind === 'combobox' || kind === 'select') {
+          const l = label.trim().toLowerCase();
+          const showsItself =
+            !!l &&
+            (l === value.trim().toLowerCase() ||
+              /^(month|year|mm|yyyy|day)$/.test(l) ||
+              (options ?? []).some(o => o.toLowerCase() === l || (l.length >= 3 && o.toLowerCase().startsWith(l))));
+          if (showsItself) {
+            const named = contextName(el);
+            if (named)
+              label = /\b(month|year)\b/i.test(named)
+                ? named
+                : `${named} ${/^(month|mm)$/.test(l) ? 'month' : /^(year|yyyy)$/.test(l) ? 'year' : ''}`.trim();
+          }
+        }
+        /*
+         * A skills box keeps what was added as tags beside it and empties itself. Read as empty, it was answered
+         * again on every later round, each time with other skills (Node.js and Docker for a PM role, 13 Dec 2026).
+         * Its answer is the tags it holds.
+         */
+        if (!value && el instanceof HTMLInputElement && TAG_BOX.test(`${el.placeholder} ${label}`)) {
+          const tagList = el.parentElement?.closest('ul, ol, [class*="tag" i], [class*="chip" i], [class*="token" i], [class*="skill" i]');
+          const chips = clean(tagList?.textContent)
+            .replace(/\s*[×✕]\s*/g, ', ')
+            .replace(/(,\s*)+$/, '');
+          if (chips.length > 1) value = chips;
+        }
         if (kind === 'file' && (!label || /^(upload( a)?( file)?|browse|choose( a)? file|attach( file)?|select file)$/i.test(label))) {
           const labelledHost = el.closest('[aria-labelledby]');
           const hostLabel = labelledHost ? textOfIds(labelledHost.getAttribute('aria-labelledby'), labelledHost) : '';
@@ -2451,7 +2565,7 @@ function create(): ApplyApi {
       let scope: Element = live.length ? commonAncestor(live) : document.body;
       // One or two fields share a small box: widen it until the step's headings and instructions are inside too.
       while (scope !== document.body && scope.parentElement && clean(scope.textContent).length < 1500) scope = scope.parentElement;
-      return cleanedHtml(scope, scope === document.body ? 60_000 : 120_000);
+      return pageOutline(scope, scope === document.body ? 30_000 : 40_000);
     },
     async harvestOptions(max = 20) {
       const out: { id: string; options: string[]; truncated: boolean }[] = [];

@@ -1915,3 +1915,56 @@ it('developer mode logs the job search: what was screened, read, ranked, dropped
   await dev.clearDevLog();
   dev.resetDevModeCache();
 });
+
+it('"Stop here and choose" cuts off the title being searched at once, instead of waiting for it to finish', async () => {
+  const { cutJobSearchStep } = await import('../src/background/network');
+  await seed(
+    {
+      active: false,
+      plan: {
+        forRoles: 'Product Management internship',
+        terms: ['pm intern', 'apm intern'],
+        titles: { large: [], mid: [], small: [] },
+        source: 'rules',
+        at: 1,
+      },
+      jobSearch: {
+        status: 'finding',
+        cursor: 1,
+        startedAt: 1,
+        found: [
+          {
+            id: '1',
+            url: 'https://www.linkedin.com/jobs/view/1/',
+            title: 'PM Intern',
+            company: 'Acme',
+            location: 'India',
+            insight: '',
+            term: 'pm intern',
+            score: 50,
+            picked: false,
+          },
+        ],
+      },
+    },
+    { specializations: [], specializationsChosen: true },
+  );
+  // LinkedIn is slow to answer: the command only ends when it is cancelled.
+  vi.mocked(networkCommand).mockImplementation(
+    (_tab, _cmd, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
+  );
+  const tick = networkTick();
+  await new Promise(r => setTimeout(r, 50));
+  await updateNetwork(s => {
+    s.jobSearch!.cursor = Number.MAX_SAFE_INTEGER;
+    return s;
+  });
+  const started = Date.now();
+  cutJobSearchStep();
+  await tick;
+  expect(Date.now() - started).toBeLessThan(1000);
+  // No error is recorded: being stopped is not a failure, and the next step ranks what was found.
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.status).toBe('finding');
+  expect(saved.jobSearch!.cursor).toBe(Number.MAX_SAFE_INTEGER);
+});

@@ -21,7 +21,9 @@ import {
   questionKey,
   rememberedFor,
   rememberable,
-  entryPlan,
+  entryPlanFull,
+  withRowCounts,
+  dropEndOfCurrent,
   type FillItem,
   type ListItem,
   rewritePrompt,
@@ -249,6 +251,8 @@ export interface ApplySession {
   updatedAt: number;
   step: string;
   stepCount: number;
+  /** Which read of this step it is: a step re-read after its lists grow is the same step, a later round. */
+  round?: number;
   summary: string;
   filled: {
     id: string;
@@ -633,6 +637,7 @@ async function update(tabId: number, fn: (s: ApplySession) => ApplySession | voi
     const s = await loadSession(tabId);
     if (!s) return undefined;
     const before = s.stage;
+    const beforeMessage = s.message;
     const next = fn(s) ?? s;
     next.updatedAt = Date.now();
     if (next.stage !== 'error') {
@@ -650,7 +655,10 @@ async function update(tabId: number, fn: (s: ApplySession) => ApplySession | voi
       };
       next.lastPercent = next.waitSignIn ? 35 : (pctMap[next.stage] ?? next.lastPercent ?? 25);
     }
-    if (next.stage !== before || !next.stageSince) next.stageSince = next.updatedAt; // for the panel's elapsed time
+    // For the panel's elapsed time: from this stage, or from this request when another ChatGPT request starts (one
+    // clock ran on from the first request, "usually under 30 s" at 4:28, 13 Dec 2026).
+    if (next.stage !== before || !next.stageSince || (next.stage === 'thinking' && next.message !== beforeMessage))
+      next.stageSince = next.updatedAt;
     await write(sessionKey(tabId), next);
     void syncApplyProgress(tabId, next);
     return next;
@@ -742,6 +750,29 @@ const aiWords: Record<string, string> = {
  * dossier is that same evidence already read and structured once, so where one exists it is sent instead: the same
  * facts at roughly a fifth of the size, and a prompt small enough to answer quickly.
  */
+const cvLinkedin = (raw: string | undefined): string => (raw && /linkedin\.com\/in\//i.test(raw) ? raw.trim() : '');
+/**
+ * When the LinkedIn profile read is not the person in the CV (another account signed in, or a profile read by
+ * mistake), a line that says so. Names are compared by their words, so "Arpit Singh" and "ARPIT SINGH" agree.
+ */
+export async function profileMismatch(): Promise<string | null> {
+  const [s, me] = await Promise.all([getNetwork(), getProfile().catch(() => null)]);
+  const cvName = me?.identity.fullName?.trim() ?? '';
+  const liName = s.profile?.name?.trim() ?? '';
+  if (!cvName || !liName) return null;
+  const words = (n: string) =>
+    new Set(
+      n
+        .toLowerCase()
+        .split(/[^a-z\u00c0-\uffff]+/)
+        .filter(w => w.length > 1),
+    );
+  const a = words(cvName),
+    b = words(liName);
+  const first = [...a][0];
+  if (first && b.has(first)) return null;
+  return `Your CV is ${cvName}'s, but the LinkedIn profile read is ${liName}'s. Forms use the CV's name, email and phone. If that LinkedIn account isn't yours, read your own profile again in the dashboard.`;
+}
 const background = async (): Promise<{ text: string; location: string; name: string; url: string; roles: string[] }> => {
   const [s, me] = await Promise.all([getNetwork(), getProfile().catch(() => null)]);
   if (!s.profile && !s.cv?.text?.trim() && !me?.identity.fullName)
@@ -775,8 +806,10 @@ const background = async (): Promise<{ text: string; location: string; name: str
   return {
     text: `${evidence}${cv ? `\nCV (full text): ${cv}` : ''}`,
     location: s.profile?.location || fallbackLocation,
-    name: s.profile?.name || me?.identity.fullName || '',
-    url: s.profile?.url || me?.identity.profileUrl || '',
+    // The CV wins for who the applicant is. On 13 Dec 2026 the LinkedIn profile read was another person's, and the
+    // first name typed into a form was theirs.
+    name: me?.identity.fullName?.trim() || s.profile?.name || '',
+    url: cvLinkedin(me?.identity.profileUrl) || s.profile?.url || me?.identity.profileUrl || '',
     roles: s.settings?.roles ?? [],
   };
 };
@@ -792,6 +825,8 @@ export interface Detect {
   cv: { name: string; size: number } | null;
   photo: { name: string; size: number; type: string; data: string } | null;
   linkedinPhoto: boolean;
+  /** The LinkedIn profile read is not the person in the CV. */
+  mismatch?: string | null;
   photoPermission: boolean;
   session: SessionView | null;
   /** The LinkedIn job open in this tab, read from the page, so the panel can show where it stands. */
@@ -967,6 +1002,7 @@ async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
       ? { name: photo.name, size: photo.size, type: photo.type, data: withPhoto && photo.size < 400000 ? photo.data : '' }
       : null,
     linkedinPhoto: !!s.profile?.photo,
+    mismatch: await profileMismatch().catch(() => null),
     photoPermission: await chrome.permissions.contains({ origins: [PHOTO_ORIGIN] }).catch(() => false),
     session: session ? sessionView(session) : null,
     pageJob: (await linkedinJobOf(tab?.id, url).catch(() => null)) ?? null,
@@ -1536,6 +1572,15 @@ function mustAskEeo(f: FormField, profile: ApplyProfile): boolean {
   const declines = (f.options ?? []).some(o => /prefer not|not to (say|answer|disclose)|decline|don.t wish|rather not/i.test(o));
   return profile.eeo === 'leave' || !declines;
 }
+/** The page's address without its query, so one form's lists are recognised however its address is decorated. */
+const pathOf = (raw: string): string => {
+  try {
+    const u = new URL(raw);
+    return `${u.host}${u.pathname}`;
+  } catch {
+    return raw;
+  }
+};
 async function fillStep(
   tabId: number,
   signal: AbortSignal,
@@ -1553,7 +1598,7 @@ async function fillStep(
       needOrigins: [originOf(url)],
       message: 'Allow Referral Scout on this site first.',
     })));
-  await update(tabId, s => ({ ...s, stage: 'reading', message: 'Reading the application form…', url }));
+  await update(tabId, s => ({ ...s, stage: 'reading', message: 'Reading the application form…', url, round: (s.round ?? 0) + 1 }));
   const linkedin = kind === 'linkedin-job';
   // LinkedIn may put a "Job search safety reminder" in front of the form: pass it, the person need not see it.
   if (linkedin) await passInterstitials(tabId);
@@ -1609,6 +1654,8 @@ async function fillStep(
     devPage(tabId, 'page-before', at);
   }
   const lists = !linkedin && !!page.actions?.length;
+  // How many entries a list already shows, where the page does not say: rows of fields that repeat under it (Zoho).
+  if (lists) page = { ...page, actions: withRowCounts(page.actions!, page.form) };
   if (!page.form.length && !lists && (page.hasNext || page.hasSubmit)) {
     // A step with nothing to fill: move on, or stop at the final review for the person to submit.
     await update(tabId, s => ({
@@ -1808,11 +1855,15 @@ async function fillStep(
   });
   // List entries just added: their details came with ChatGPT's first answer, so they are typed in without asking again.
   const listed = (await loadSession(tabId))?.listItems ?? [];
+  let entryAsk: FillPlan['ask'] = [];
   if (listed.length) {
     const taken = new Set(local.fill.map(f => f.id));
-    local.fill.push(...entryPlan(page.form, listed).filter(f => !taken.has(f.id)));
+    const entries = entryPlanFull(page.form, listed);
+    local.fill.push(...entries.fill.filter(f => !taken.has(f.id)));
+    // A degree's dates the CV does not give are the person's to say, never ChatGPT's guess.
+    entryAsk = entries.ask.filter(a => !taken.has(a.id));
   }
-  const covered = new Set([...local.fill.map(f => f.id), ...local.files.map(f => f.id)]);
+  const covered = new Set([...local.fill.map(f => f.id), ...local.files.map(f => f.id), ...entryAsk.map(a => a.id)]);
   const rest = todo.filter(f => !covered.has(f.id));
   const eeoAsk = page.form
     .filter(f => mustAskEeo(f, profile) && !covered.has(f.id))
@@ -1825,7 +1876,7 @@ async function fillStep(
      * A required diversity question with no way to decline (Keka's Gender: Male, Female, Other) cannot be left
      * blank, or the form never goes. It is asked once, in the side panel, and the answer is reused on later forms.
      */
-    ask: eeoAsk,
+    ask: [...eeoAsk, ...entryAsk],
     leftForYou: page.form
       .filter(f => f.sensitive && personOnly(f, profile) && !covered.has(f.id) && !mustAskEeo(f, profile))
       .map(f => ({ id: f.id, label: f.label, reason: reasonFor[f.sensitive!] ?? 'Left for you to answer.' })),
@@ -1835,8 +1886,14 @@ async function fillStep(
   // applicant's background needs (an empty "Experience" list with only "Add a role" has no fields at all).
   const before = await loadSession(tabId);
   const stepKey = (a: { label: string; section: string }) => `${before?.stepCount ?? 1}|${a.section}|${a.label}`;
+  /*
+   * A list is extended once per page, known by its button's own id as well as its words. The words alone were not
+   * enough: after Zoho Recruit's "Add education" was pressed it became "Add More" under a "… Collapse" heading, the
+   * list looked new, ChatGPT was asked again and four empty rows were added on top of the four filled (13 Dec 2026).
+   */
+  const idKey = (a: { id: string }) => `${pathOf(url)}|id:${a.id}`;
   const doneAdds = new Set(before?.added ?? []);
-  const openLists: PageAction[] = lists ? page.actions!.filter(a => !doneAdds.has(stepKey(a))) : [];
+  const openLists: PageAction[] = lists ? page.actions!.filter(a => !doneAdds.has(stepKey(a)) && !doneAdds.has(idKey(a))) : [];
   /*
    * Which fields need what. The routing is per field, not per page: a page of contact details no longer waits on an
    * eight-minute thinking budget because one box happened to say "describe", and a page of essays no longer shares
@@ -2031,9 +2088,22 @@ async function fillStep(
      */
     if (quickParts.length) {
       const got = new Set(quickParts.flatMap(p => [...p.fill.map(f => f.id), ...p.files.map(f => f.id), ...p.ask.map(a => a.id)]));
-      const missed = quick.filter(f => !got.has(f.id) && !f.sensitive && f.kind !== 'file' && !f.value?.trim());
+      /*
+       * Only a required field the answer left out is asked again, once, in standard mode. Asking every left-out
+       * field again in thinking mode cost 92, 238 and 256 seconds a page on one Zoho form (13 Dec 2026), each time
+       * for fields the first answer had rightly skipped: Facebook, X, a CAPTCHA and a skills box already filled.
+       */
+      const missed = quick.filter(
+        f =>
+          !got.has(f.id) &&
+          f.required &&
+          !f.sensitive &&
+          f.kind !== 'file' &&
+          !f.value?.trim() &&
+          !/captcha|facebook|twitter|\bx\b|instagram|github|portfolio|website|blog/i.test(f.label),
+      );
       if (missed.length) {
-        const think = await thinkingAvailable('FILL_APPLICATION');
+        const think = false;
         await update(tabId, s => ({ ...s, stage: 'thinking', message: modeLine(think, think, missed.length) }));
         const again = await askOnce(
           fillPrompt({
@@ -2046,7 +2116,7 @@ async function fillStep(
             photo: !!photo,
           }) + fresh,
           think,
-          think ? 8 : 3,
+          3,
           { callKind: 'quick', batchIndex: 1, thinkingGranted: think },
         );
         signal.throwIfAborted();
@@ -2228,6 +2298,7 @@ async function fillStep(
     ...devTags(tabId),
     body: plan,
   });
+  plan = { ...plan, fill: dropEndOfCurrent(plan.fill, page.form) };
   const results = plan.fill.length || plan.files.length ? await applyPlan(tabId, plan, page.form, cv, photo) : [];
   // The CV is required for every application. With no ordinary upload field on this step (a site that adds it when
   // "Attach" is pressed, or a drag-and-drop area), it is attached that way.
@@ -2298,7 +2369,7 @@ async function fillStep(
     for (const a of plan.add) {
       const offered = page.actions?.find(x => x.id === a.id);
       if (!offered) continue;
-      keys.push(stepKey(offered));
+      keys.push(stepKey(offered), idKey(offered));
       let listPressed = 0;
       for (let n = 0; n < a.times; n++) {
         const ok = await inFrame(
@@ -2334,8 +2405,13 @@ async function fillStep(
     }));
     if (pressed) return { advance: false, again: true };
   } else if (openLists.length) {
-    // ChatGPT saw these lists and judged them complete: they are not asked about again on this step.
-    await update(tabId, x => ({ ...x, added: [...(x.added ?? []), ...openLists.map(stepKey)] }));
+    // ChatGPT saw these lists and judged them complete: they are not asked about again on this step. The entries it
+    // listed are kept, so rows that are on the page but still empty are typed in from them on the next read.
+    await update(tabId, x => ({
+      ...x,
+      added: [...(x.added ?? []), ...openLists.flatMap(a => [stepKey(a), idKey(a)])],
+      ...(plan.items ? { listItems: plan.items } : {}),
+    }));
   }
   // Closed entries ChatGPT wants opened (an imported education card marked "Fields to fix"): open the first one not
   // opened yet, then read the step again so its fields are filled. One at a time, as opening one may close another.
@@ -2739,24 +2815,86 @@ async function applyPlan(
 ): Promise<FillResult[]> {
   const frames = new Set(form.map(f => f.frame));
   const out: FillResult[] = [];
+  const run = (frame: number, items: unknown, files: unknown) =>
+    inFrame(
+      tabId,
+      frame,
+      (i: unknown, f: unknown) =>
+        (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.fill(i as never, f as never) ?? Promise.resolve(null),
+      [items, files],
+    );
   for (const frame of frames) {
-    const items = plan.fill.filter(f => f.frame === frame).map(f => ({ id: f.id, kind: f.kind, value: f.value }));
-    const files = plan.files
+    let items = plan.fill.filter(f => f.frame === frame).map(f => ({ id: f.id, kind: f.kind, value: f.value }));
+    let files = plan.files
       .filter(f => f.frame === frame)
       .map(f => {
         const src = f.file === 'cv' ? cv : photo!;
         return { id: f.id, name: src.name, type: src.type, data: src.data };
       });
     if (!items.length && !files.length) continue;
-    const results = await inFrame(
-      tabId,
-      frame,
-      (i: unknown, f: unknown) =>
-        (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.fill(i as never, f as never) ?? Promise.resolve([]),
-      [items, files],
-    ).catch(() => undefined);
+    let results: FillResult[] | null | undefined;
+    let why = '';
+    try {
+      results = (await run(frame, items, files)) as FillResult[] | null | undefined;
+      if (!results) why = 'The extension was not running in the page.';
+    } catch (error) {
+      why = error instanceof Error ? error.message : String(error);
+    }
+    /*
+     * The page could not be filled: it was still loading, it reloaded, or the extension's script was gone from it.
+     * Every field used to be marked "The page changed while filling" and left, with the reason thrown away (all 11
+     * fields of a Zoho form, 13 Dec 2026). Now the reason is kept, the page is read again, and the same answers go
+     * into the same questions, found again by their labels in order, once.
+     */
+    if (!results) {
+      void devLog({ kind: 'note', title: `fill failed in frame ${frame}: ${why.slice(0, 120)}`, ...devTags(tabId), body: { why, frame } });
+      await new Promise(r => setTimeout(r, 1500));
+      const again = await scanAll(tabId).catch(() => [] as Frame[]);
+      const fresh = again.find(f => f.frameId === frame)?.result.form ?? [];
+      if (fresh.length) {
+        const key = (f: { label: string; section?: string | undefined }) => `${f.section ?? ''}|${f.label.trim().toLowerCase()}`;
+        const nth = (list: FormField[], id: string): [string, number] | undefined => {
+          const f = list.find(x => x.id === id);
+          if (!f) return undefined;
+          return [key(f), list.filter(x => key(x) === key(f)).indexOf(f)];
+        };
+        const remap = (id: string): string | undefined => {
+          if (fresh.some(f => f.id === id)) return id;
+          const at = nth(form, id);
+          return at ? fresh.filter(f => key(f) === at[0])[at[1]]?.id : undefined;
+        };
+        const ids = new Map<string, string>();
+        for (const i of [...items, ...files]) {
+          const to = remap(i.id);
+          if (to) ids.set(to, i.id);
+        }
+        items = items.flatMap(i => {
+          const to = [...ids].find(([, from]) => from === i.id)?.[0];
+          return to ? [{ ...i, id: to }] : [];
+        });
+        files = files.flatMap(i => {
+          const to = [...ids].find(([, from]) => from === i.id)?.[0];
+          return to ? [{ ...i, id: to }] : [];
+        });
+        try {
+          const second = (await run(frame, items, files)) as FillResult[] | null | undefined;
+          // Reported under the ids the plan knows, so the review list matches the questions asked.
+          if (second) results = second.map(r => ({ ...r, id: ids.get(r.id) ?? r.id }));
+        } catch (error) {
+          why = error instanceof Error ? error.message : String(error);
+        }
+      }
+    }
+    const reason = /frame|tab|no tab|context invalidated|cannot access|receiving end/i.test(why)
+      ? 'The page reloaded or closed while filling. Press Retry fill.'
+      : why
+        ? `Could not fill: ${why.slice(0, 140)}`
+        : 'The page changed while filling.';
+    const done = new Set((results ?? []).map(r => r.id));
     out.push(
-      ...((results as FillResult[] | undefined) ?? items.map(i => ({ id: i.id, ok: false, note: 'The page changed while filling.' }))),
+      ...(results ?? []),
+      ...plan.fill.filter(f => f.frame === frame && !done.has(f.id)).map(f => ({ id: f.id, ok: false, note: reason })),
+      ...plan.files.filter(f => f.frame === frame && !done.has(f.id)).map(f => ({ id: f.id, ok: false, note: reason })),
     );
   }
   return out;
@@ -3169,7 +3307,7 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
         const { listItems, nextControl, ...rest } = x;
         void listItems;
         void nextControl;
-        return { ...rest, ask: [], leftForYou: [], stepCount: x.stepCount + 1 };
+        return { ...rest, ask: [], leftForYou: [], stepCount: x.stepCount + 1, round: 0 };
       });
       return true;
     }
@@ -3214,7 +3352,7 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
         const { listItems, nextControl, ...rest } = x;
         void listItems;
         void nextControl;
-        return { ...rest, ask: [], leftForYou: [], stepCount: x.stepCount + 1 };
+        return { ...rest, ask: [], leftForYou: [], stepCount: x.stepCount + 1, round: 0 };
       });
       return true;
     }
@@ -3329,6 +3467,7 @@ async function markMoved(tabId: number, how: 'step' | 'grew'): Promise<void> {
       ask: [],
       leftForYou: [],
       stepCount: x.stepCount + 1,
+      round: 0,
       stage: 'reading',
       message: `You moved on to step ${x.stepCount + 1}. Filling it…`,
     };

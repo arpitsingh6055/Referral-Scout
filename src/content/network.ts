@@ -15,6 +15,7 @@ import {
   paneShowsJob,
   jobDescription,
   searchLimitReached,
+  jobCardClickTarget,
 } from '../parsers/network';
 import { pageItem } from './page-item';
 import { visible, wait, sleep, guard, insert, readEditor, sameText, canon, queryAll, send } from './dom';
@@ -737,17 +738,7 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
     const out: { id: string; text: string; closed?: boolean }[] = [];
     const cardFor = (id: string): HTMLElement | null =>
       document.querySelector<HTMLElement>(`[componentkey="job-card-component-ref-${id}"]`);
-    /** The thing that actually responds to a click: the card's own link, or the nearest button-ish ancestor. */
-    const clickTarget = (marker: HTMLElement): HTMLElement => {
-      const link = marker.querySelector<HTMLElement>('a[href*="/jobs/view/"]');
-      if (link) return link;
-      let node: HTMLElement = marker;
-      for (let i = 0; i < 6 && node.parentElement; i++) {
-        if (node.getAttribute('role') === 'button' || node.tagName === 'A') return node;
-        node = node.parentElement;
-      }
-      return marker;
-    };
+    const clickTarget = jobCardClickTarget;
     for (const id of cmd.ids) {
       if (signal.aborted || Date.now() > cmd.deadline - 2000) break;
       const marker = cardFor(id);

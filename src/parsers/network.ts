@@ -325,6 +325,24 @@ export function jobRows(doc: ParentNode): JobRow[] {
  * Checked against live LinkedIn (December 2026) across several jobs: every one carried JobMatchRef_<id>,
  * JobDetailsPeopleWhoCanHelpSlot_<id> and JobDetails_AboutTheCompany_<id> about 1.2s after the card was clicked.
  */
+/**
+ * What to click on a job card in LinkedIn's results list so the right-hand pane shows that job.
+ *
+ * Cards once held a `/jobs/view/<id>` link. Since about December 2026 they hold none: the card is a plain block whose
+ * clickable part is an inner `role="button"` element (checked live, 13 Dec 2026). Clicking the block itself does
+ * nothing, which silently broke reading descriptions from the list, so every job was opened on its own instead.
+ */
+export function jobCardClickTarget(marker: HTMLElement): HTMLElement {
+  const inner = marker.querySelector<HTMLElement>('a[href*="/jobs/view/"]') ?? marker.querySelector<HTMLElement>('[role="button"], button');
+  if (inner) return inner;
+  let node: HTMLElement = marker;
+  for (let i = 0; i < 6 && node.parentElement; i++) {
+    if (node.getAttribute('role') === 'button' || node.tagName === 'A') return node;
+    node = node.parentElement;
+  }
+  return marker;
+}
+
 export function paneShowsJob(doc: ParentNode, id: string): boolean {
   return !!doc.querySelector(
     `[componentkey="JobDetails_AboutTheCompany_${id}"],[componentkey="JobMatchRef_${id}"],[componentkey="JobDetailsPeopleWhoCanHelpSlot_${id}"]`,
