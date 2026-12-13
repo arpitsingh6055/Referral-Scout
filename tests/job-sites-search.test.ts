@@ -175,6 +175,26 @@ describe('Google’s job listings', () => {
     });
     delete (HTMLElement.prototype as { innerText?: string }).innerText;
   });
+
+  it('reads titles without leftover HTML codes or the company repeated', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'innerText', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return lineText(this).replace(/\n+/g, '\n');
+      },
+    });
+    at('https://www.google.com/search?q=product+internship&udm=8');
+    document.body.innerHTML = `
+      <div data-share-url="https://www.google.com/search?ibp=htl;jobs&htidocid=a1"><div jsname="y1Aese"><div>AI Product Management Intern &amp;#8211; Bengaluru</div><div>Sprinto</div><div>Anywhere • via Up2staff</div></div></div>
+      <div data-share-url="https://www.google.com/search?ibp=htl;jobs&htidocid=a2"><div jsname="y1Aese"><div>Z</div><div>Product Management Intern at Zoho</div><div>Zoho</div><div>Chennai, Tamil Nadu • via Wellfound</div></div></div>`;
+    vi.useFakeTimers();
+    const run = readGoogleJobs(2);
+    await vi.runAllTimersAsync();
+    const r = await run;
+    vi.useRealTimers();
+    expect(r.cards.map(c => c.title)).toEqual(['AI Product Management Intern – Bengaluru', 'Product Management Intern']);
+    delete (HTMLElement.prototype as { innerText?: string }).innerText;
+  });
 });
 
 describe('Unstop', () => {

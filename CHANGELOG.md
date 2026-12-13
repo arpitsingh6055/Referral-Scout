@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.72.1: Clean job titles from Google Jobs
+
+- **No leftover codes:** titles such as "AI Product Management Intern &#8211; Bengaluru" now read "AI Product Management Intern – Bengaluru".
+- **No repeated company:** "Product Management Intern at Zoho" from Zoho is listed as "Product Management Intern", so it matches the same job from other sites.
+
 ## 0.72.0: Better search on the job sites other than LinkedIn, with Google Jobs and Internshala
 
 Every site was checked live, logged out, on 13 Dec 2026. LinkedIn search is unchanged.

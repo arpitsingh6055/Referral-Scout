@@ -435,7 +435,17 @@ export async function readGoogleJobs(max = 20): Promise<PageReadout> {
     if (!docid) continue;
     // A one-letter monogram stands in for a missing logo; it is not part of the listing.
     const ls = lines(item).filter(l => !/^[A-Z0-9]$/.test(l));
-    const [title = '', company = '', where = ''] = ls;
+    const [rawTitle = '', company = '', where = ''] = ls;
+    // Boards send titles with their HTML codes left in ("Intern &#8211; Bengaluru") and the company repeated
+    // ("Product Management Intern at Zoho"); both seen in Google's listings, 13 Dec 2026.
+    const decoded = rawTitle
+      .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(Number(n)))
+      .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCharCode(parseInt(n, 16)))
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'");
+    const at = company ? decoded.toLowerCase().lastIndexOf(` at ${company.toLowerCase()}`) : -1;
+    const title = clean(at > 0 && at + 4 + company.length === decoded.length ? decoded.slice(0, at) : decoded);
     const [place = '', via = ''] = where.split(/\s+•\s+via\s+/);
     const chips = ls.slice(3);
     const card: PageCard = {
