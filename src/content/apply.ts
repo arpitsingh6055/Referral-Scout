@@ -2186,10 +2186,18 @@ function create(): ApplyApi {
         // A picker named only by what it shows (its choice, or "Month"/"Year" before one) is named by its row instead.
         if (kind === 'combobox' || kind === 'select') {
           const l = label.trim().toLowerCase();
+          // What the neighbouring picker shows, with the site's own filler ("Jun Loading" over a year picker on Zoho).
+          const core = l
+            .replace(/\b(loading|-?none-?|select)\b\.*/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
           const showsItself =
             !!l &&
             (l === value.trim().toLowerCase() ||
               /^(month|year|mm|yyyy|day)$/.test(l) ||
+              // The neighbouring picker's choice ("Jun" over a year picker) or any bare month or year.
+              /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?$/.test(core) ||
+              /^(19|20)\d{2}$/.test(core) ||
               (options ?? []).some(o => o.toLowerCase() === l || (l.length >= 3 && o.toLowerCase().startsWith(l))));
           if (showsItself) {
             const named = contextName(el);

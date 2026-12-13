@@ -3452,6 +3452,13 @@ async function movedOn(tabId: number, s: ApplySession): Promise<'step' | 'grew' 
   const page = merge(frames, tab.url ?? '', tab.title ?? '');
   if (!page.form.length && !page.hasSubmit && !page.hasNext) return null;
   if (signature(page) === signature({ form: s.form, step: s.step })) return null;
+  /*
+   * The same fields, renamed by what they now show, is not a new step. A picker read as "Month" before a choice and
+   * "Jun" after it made the page look changed, and a second fill started on its own after the first had finished,
+   * with a new ChatGPT request (13 Dec 2026).
+   */
+  const ids = new Set(s.form.map(f => f.id));
+  if (page.step === s.step && page.form.length === s.form.length && page.form.every(f => ids.has(f.id))) return null;
   const before = new Set(s.form.map(f => `${f.section ?? ''}|${f.label}`));
   const kept = page.form.filter(f => before.has(`${f.section ?? ''}|${f.label}`)).length;
   return kept * 2 < page.form.length || kept * 2 < s.form.length ? 'step' : 'grew';

@@ -57,6 +57,9 @@ async function activeTabId(): Promise<number | undefined> {
 export async function refreshCard(force = false): Promise<void> {
   clearTimeout(timer);
   if (!force && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+    // Hidden for a moment (another window in front): checked again later, never dropped. Returning here without a
+    // timer left the card showing "Asking ChatGPT" long after the fill had ended (13 Dec 2026).
+    timer = setTimeout(() => void refreshCard(), 4000);
     return;
   }
   try {
@@ -84,6 +87,10 @@ export async function refreshCard(force = false): Promise<void> {
   }
 }
 chrome.tabs?.onActivated.addListener(() => void refreshCard(true));
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void refreshCard(true);
+  });
 chrome.tabs?.onUpdated.addListener((_id, info) => {
   if (info.url || info.status === 'complete') void refreshCard();
 });
