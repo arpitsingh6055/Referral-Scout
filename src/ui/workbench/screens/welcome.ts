@@ -35,6 +35,8 @@ function step(
   return node;
 }
 
+/** A card to bring into view after the next re-renders, set when the consent card is saved. */
+let scrollAfterRender: { id: string; until: number } | undefined;
 /** Whether the consent card shows its full form even after the choices were saved. Survives re-renders. */
 let editingConsent = false;
 
@@ -171,6 +173,11 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
   profileCard.dataset.hudTarget = 'linkedin';
   profileCard.id = 'setup-linkedin';
+  if (scrollAfterRender && Date.now() < scrollAfterRender.until) {
+    const id = scrollAfterRender.id;
+    // After the shell has put the old scroll position back.
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
+  } else scrollAfterRender = undefined;
 
   const cvFile = el('input', { type: 'file', accept: cvAccept, class: 'setup-file', 'aria-label': 'Choose CV file' });
   cvFile.id = 'welcome-cv-file';
@@ -476,11 +483,12 @@ export function welcome(ctx: Ctx): HTMLElement {
       // A focused checkbox makes the shell hold off re-rendering (it protects in-progress typing); this card is done.
       (document.activeElement as HTMLElement | null)?.blur?.();
       ctx.inform(settled ? 'Your privacy choices are saved.' : 'Thanks. Your choices are saved; next, connect LinkedIn or add your CV.');
+      // Step 2 comes next. Saving re-renders the page more than once (each choice saved updates the state), and every
+      // re-render puts the page back where it was scrolled; with the consent form folded away, that old position
+      // lands on step 3. So the move to step 2 is held and made after each of those re-renders, for a moment.
+      if (!settled) scrollAfterRender = { id: 'setup-linkedin', until: Date.now() + 2500 };
       await ctx.refresh();
-      if (!settled)
-        document
-          .getElementById(ctx.view.campaign ? 'setup-linkedin' : 'setup-linkedin')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (!settled) document.getElementById('setup-linkedin')?.scrollIntoView({ block: 'start' });
     },
     { 'data-busy-label': 'Saving…' },
   );
