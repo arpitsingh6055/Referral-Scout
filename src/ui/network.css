@@ -1124,12 +1124,9 @@ details.inline > summary {
   margin-top: 12px;
   align-items: center;
 }
-/* Delete is rare and destructive: a quiet text action at the row's end, not a boxed button on a line of its own. */
+/* Every action on a person is the same kind of button; Delete is the same shape in red, at the row's end. */
 .person-actions .btn.danger {
   margin-left: auto;
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 6px;
 }
 .reason {
   font-size: 12.5px;
@@ -3751,4 +3748,79 @@ details.jr-people > summary {
 }
 .check-replies .check-replies-when {
   font-size: 12px;
+}
+
+/* ---------- 13 Dec 2026: Apply opens inside the job list ---------- */
+.jr-row.applying {
+  border-color: var(--primary);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  margin-bottom: 0;
+}
+.jr-apply-inline {
+  border: 1px solid var(--primary);
+  border-top: 0;
+  border-radius: 0 0 var(--r-md, 12px) var(--r-md, 12px);
+  background: var(--primary-soft);
+  padding: 12px;
+  margin-bottom: 12px;
+  display: grid;
+  gap: 10px;
+}
+.jr-apply-inline .apply-card {
+  margin: 0;
+}
+.jr-apply-inline-lead {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.jr-apply-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.autosave {
+  margin: 0 0 8px;
+  text-align: right;
+}
+
+/* ---------- 13 Dec 2026: readable helper text, larger tap areas ---------- */
+.fine,
+.field-help,
+.card-sub,
+.jr-why,
+.jr-section-sub,
+.jr-ref-detail,
+.jr-ref-tally,
+.reason,
+.muted,
+.run-sub {
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* Small buttons and text links keep their look, but the area that answers a tap is at least 40px tall. */
+.btn.sm,
+.linkish {
+  position: relative;
+}
+.btn.sm::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+.linkish::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 40px;
+  transform: translateY(-50%);
+}
+
+/* The line to the new jobs sits inside the coloured search card: its text keeps the page's colours. */
+.run .jr-jobs-link,
+.run .jr-jobs-link b {
+  color: var(--text);
 }

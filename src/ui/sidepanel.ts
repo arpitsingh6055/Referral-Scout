@@ -34,7 +34,7 @@ import { welcome, buildSetup } from './setup';
 import { buildSaved, buildReferrals, jobChooser, syncChosenFromExternal } from './jobs';
 import { buildPeople } from './people';
 import { buildActivity } from './activity';
-import { applyHome, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
+import { applyHome, applyHistory, refreshCard, latestApplyDetect, startApplyForJob } from './apply';
 import { openWorkbench, renderCampaignCard } from './side-panel/campaign-card';
 import {
   applyGuide,
@@ -47,7 +47,9 @@ import {
   showJobs,
   thisJobCard,
   referralTracker,
-  upNext,
+  applyNow,
+  applyInJobs,
+  openJob,
 } from './journey-panel';
 import { SELECTED_JOB_KEY, searchInbox } from '../shared/journey';
 import { computePanelHudState, createSidePanelHud, hudLeadsTo, type PanelHudAction } from './side-panel/floating-hud';
@@ -502,8 +504,10 @@ function render(s: NetworkState): void {
             'btn primary block',
           ),
         );
+      // The one way to the new jobs: a line naming the best few that opens them on Jobs. A "Review all" button next to
+      // it did the same thing (13 Dec 2026).
+      if (best) run.append(best);
       run.append(
-        button(`Review all ${undecided.length}`, async () => showJobs('new'), ready ? 'btn block' : 'btn primary block'),
         button(
           'Find more jobs',
           async () => {
@@ -598,6 +602,27 @@ function render(s: NetworkState): void {
       row.append(node('span', text), buttons);
       todos.append(row);
     };
+    // Jobs waiting on the person, most urgent first: a referral agreed, a reply, an application queued. These used
+    // to be a separate "Up next" list above, which repeated the approvals listed here (13 Dec 2026).
+    const order = ['referred', 'talking', 'applying'] as const;
+    for (const j of allJourneys
+      .filter(x => (order as readonly string[]).includes(x.stage))
+      .sort((a, b) => order.indexOf(a.stage as (typeof order)[number]) - order.indexOf(b.stage as (typeof order)[number]))
+      .slice(0, 4)) {
+      const open = button(
+        'Open job',
+        async () => {
+          openJob(j.key);
+          flags.spoke = true; // moving to the job is its own answer; no "done" toast
+        },
+        'btn sm',
+      );
+      todo(
+        j.stage === 'referred' ? 'warn' : 'info',
+        `${j.title} at ${j.company}: ${j.next.why}`,
+        ...(j.stage === 'talking' ? [open] : [button('Apply now', () => applyNow(j), 'btn sm primary'), open]),
+      );
+    }
     for (const job of waiting.slice(0, 4)) {
       const knownNames = s.contacts
         .filter(p => p.referralJob === job.url && p.direct)
@@ -700,7 +725,8 @@ function render(s: NetworkState): void {
         ),
       );
     const needs = todos.childElementCount;
-    todos.prepend(node('h2', needs ? `Needs you (${needs})` : 'Needs you', 'section-title'));
+    // No number here: the "Needs you" tile above counts jobs, and two different counts under one name only confused.
+    todos.prepend(node('h2', 'Needs you', 'section-title'));
     if (!needs)
       todos.append(
         node(
@@ -735,13 +761,15 @@ function render(s: NetworkState): void {
     const guide = applyGuide(latestApplyDetect(), allJourneys);
     if (guide) guideHost.append(guide);
     const here = thisJobCard(latestApplyDetect(), allJourneys);
-    home.append(guideHost, ...(here ? [here] : []), applyHome(), hello);
-    for (const part of [journeySummary(allJourneys), upNext(allJourneys)]) {
-      if (!part) continue;
-      part.classList.add('apply-defer');
-      if (hasActiveApplyCard) part.hidden = true;
-      home.append(part);
+    home.append(guideHost, ...(here ? [here] : []), ...(applyInJobs() ? [] : [applyHome()]), hello);
+    const tiles = journeySummary(allJourneys);
+    if (tiles) {
+      tiles.classList.add('apply-defer');
+      if (hasActiveApplyCard) tiles.hidden = true;
+      home.append(tiles);
     }
+    // What waits on the person comes first, before anything that is only progress.
+    if (needs) home.append(todos);
     // What happens after applying (or asking): the search for referrers and the outreach that follows, live.
     const refs = referralTracker(s);
     if (refs) {
@@ -749,9 +777,7 @@ function render(s: NetworkState): void {
       if (hasActiveApplyCard) refs.hidden = true;
       home.append(refs);
     }
-    if (needs) home.append(todos);
     home.append(run);
-    if (best) home.append(best);
 
     /* ----- jobs ----- */
     const referralBox = accordion(
@@ -966,6 +992,9 @@ function render(s: NetworkState): void {
       home.append(how);
     }
 
+    // Applications sent from the panel, folded with the other look-back sections instead of above the greeting.
+    const sentList = applyHistory();
+    if (sentList) below.push(sentList);
     home.append(...below);
     page.append(top, panels.setup, panels.home, panels.referrals, panels.job, panels.people, panels.saved, panels.activity, tabs);
     refreshPeople();
@@ -996,7 +1025,7 @@ async function refresh(force = false): Promise<void> {
       : x.jobSearch?.status === 'choosing' && x.jobSearch.found.length
         ? `${x.jobSearch.found.length} new job${x.jobSearch.found.length === 1 ? '' : 's'} found. Open Jobs to apply, ask for a referral or save each one.`
         : (x.referralJobs ?? []).some(j => j.waiting && j.finishedAt === undefined)
-          ? 'Your turn: one question about a company before the search carries on.'
+          ? 'Needs you: one question about a company before the search carries on.'
           : '';
   const turn = blocking(current);
   // Said once, without moving the person: being pulled off the screen they are reading was one of the most

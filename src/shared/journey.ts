@@ -311,8 +311,8 @@ export function urgency(j: JobJourney): number {
 export const GROUPS = [
   {
     id: 'act',
-    label: 'Ready for you',
-    hint: 'Referral agreed, in conversation, or queued to apply.',
+    label: 'Needs you',
+    hint: 'A referral agreed, a reply, a message to approve, or an application queued.',
     stages: ['referred', 'talking', 'applying'],
   },
   { id: 'new', label: 'To decide', hint: 'Apply, ask for a referral, or save for later.', stages: ['new', 'saved'] },
@@ -320,7 +320,11 @@ export const GROUPS = [
   { id: 'applied', label: 'Applied', hint: 'Sent. Track interviews and offers here.', stages: ['applied'] },
 ] as const satisfies readonly { id: string; label: string; hint: string; stages: readonly JourneyStage[] }[];
 export type GroupId = (typeof GROUPS)[number]['id'];
-export const groupOf = (j: JobJourney): GroupId => GROUPS.find(g => (g.stages as readonly JourneyStage[]).includes(j.stage))!.id;
+/** A job waiting for the person's approval needs them too, whatever its stage, so it counts under "Needs you". */
+export const groupOf = (j: JobJourney): GroupId =>
+  j.next.kind === 'approve' && j.stage !== 'applied'
+    ? 'act'
+    : GROUPS.find(g => (g.stages as readonly JourneyStage[]).includes(j.stage))!.id;
 
 /** Which milestones are done, current or still to come, for the three-step track. */
 export function milestoneStates(j: JobJourney): ('done' | 'now' | 'todo' | 'skipped')[] {

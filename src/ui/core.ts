@@ -364,7 +364,7 @@ export const stateLabels: Record<ContactState, string> = {
   messaged: 'Introduced',
   attention: 'Needs you',
   skipped: 'Skipped',
-  review: 'Needs approval',
+  review: 'Needs you',
 };
 export const categoryLabels: Record<string, string> = {
   recruiter: 'Recruiter',

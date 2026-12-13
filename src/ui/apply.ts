@@ -37,7 +37,7 @@ card.setAttribute('aria-label', 'Application assistant');
 /** Applications sent from the panel, with where each referral search stands. Kept next to the card on Home. */
 const historyBox = node('div');
 const homeBox = node('div');
-homeBox.append(card, historyBox);
+homeBox.append(card);
 let last: Detect | null = null;
 export const latestApplyDetect = (): Detect | null => last;
 let signature = '';
@@ -104,6 +104,17 @@ export async function startApplyForJob(job: { url: string; title?: string; compa
   draw(d);
   flags.spoke = true;
   void refreshCard(true);
+}
+/** Opens a job's application in a tab without filling it: the person chooses first, in the job's row on Jobs. */
+export async function openApplicationFor(job: { url: string; title?: string; company?: string; location?: string }): Promise<Detect> {
+  const d = await applyRequest({ kind: 'apply', action: 'startForJob', ...job, fill: false });
+  draw(d);
+  void refreshCard(true);
+  return d;
+}
+/** Stops a fill that is running in that tab, if any; quiet when nothing runs there. */
+export async function stopApplication(tabId: number): Promise<void> {
+  await applyRequest({ kind: 'apply', action: 'stop', ...{ tabId } }).catch(() => undefined);
 }
 const SETUP_SNOOZE = 'rs-apply-setup-snoozed-at';
 const SETUP_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -210,7 +221,8 @@ function drawHistory(d: Detect): void {
   historyBox.replaceChildren();
   if (!d.history.length) return;
   const jobs = flags.last?.referralJobs ?? [];
-  const { box, body } = accordion('apply-history', 'Your applications', String(d.history.length));
+  const { box, body } = accordion('apply-history', 'Applications you sent', String(d.history.length));
+  body.append(node('p', 'Sent with Referral Scout, newest first, with where each referral search stands.', 'card-sub'));
   for (const h of d.history.slice(0, 10)) {
     const job = jobs.find(j => j.url === h.url);
     const people = flags.last?.contacts.filter(p => p.referralJob === h.url).length ?? 0;
@@ -941,6 +953,11 @@ function askBox(s: ApplySession): HTMLElement {
     ),
   );
   return box;
+}
+/** Applications already sent, folded, for the bottom of Home; null until one is sent. */
+export function applyHistory(): HTMLElement | null {
+  if (last) drawHistory(last);
+  return historyBox.childElementCount ? historyBox : null;
 }
 /** The card is one element kept across redraws, so a half-typed answer survives the panel refreshing around it. */
 export function applyHome(): HTMLElement {

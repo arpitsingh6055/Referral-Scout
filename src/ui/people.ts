@@ -25,16 +25,25 @@ export function buildPeople(s: NetworkState, list: HTMLElement, redraw: () => vo
   list.replaceChildren();
   // Four views cover real use; the card itself shows the exact state. The finer views (reached from the numbers on
   // Home) appear as a chip only while selected.
-  const IN_PROGRESS = ['shortlisted', 'requesting', 'pending', 'connected', 'messaging'];
   const queue = sendQueue(s),
     queued = new Set(queue.map(p => p.url));
   const filters: [string, string, (p: NetworkContact) => boolean, boolean][] = [
     ['all', 'All', p => p.state !== 'skipped' && p.state !== 'found', true],
-    ['queue', 'Queue', p => queued.has(p.url), true],
+    // Plain words for where each person is (13 Dec 2026): "Queue", "In progress" and "Messaged" were our words.
+    [
+      'queue',
+      'Not contacted yet',
+      p =>
+        !p.outcome &&
+        (queued.has(p.url) ||
+          ['shortlisted', 'requesting', 'connected', 'messaging'].includes(p.state) ||
+          (p.state === 'review' && !!p.approved)),
+      true,
+    ],
     // An approved message waiting for its retry is the extension's to send, not yours: it is "In progress".
     ['needs', 'Needs you', p => (p.state === 'review' && !p.approved) || p.state === 'attention', true],
-    ['progress', 'In progress', p => (IN_PROGRESS.includes(p.state) || (p.state === 'review' && !!p.approved)) && !p.outcome, true],
-    ['done', 'Messaged', p => p.state === 'messaged' || !!p.outcome, true],
+    ['progress', 'Waiting on them', p => (p.state === 'pending' || p.state === 'messaged') && !p.outcome, true],
+    ['done', 'Talking', p => !!p.outcome, true],
     ['skipped', 'Skipped', p => p.state === 'skipped', true],
     ['review', 'To approve', p => p.state === 'review', false],
     ['attention', 'Needs attention', p => p.state === 'attention', false],
@@ -264,11 +273,7 @@ export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {
   }
   if (!['messaged', 'skipped', 'requesting', 'messaging'].includes(p.state))
     actions.append(
-      button(
-        'Skip',
-        () => act({ kind: 'network', action: 'skip', url: p.url }, `${p.name} skipped. Nothing more will be sent.`),
-        'btn sm ghost',
-      ),
+      button('Skip', () => act({ kind: 'network', action: 'skip', url: p.url }, `${p.name} skipped. Nothing more will be sent.`), 'btn sm'),
     );
   actions.append(
     button(
@@ -284,7 +289,7 @@ export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {
         )
           await act({ kind: 'network', action: 'removeContact', url: p.url }, `Record for ${p.name} deleted.`);
       },
-      'btn sm ghost danger',
+      'btn sm danger',
     ),
   );
   card.append(actions);

@@ -112,7 +112,7 @@ it('People has a Queue view listing who is waiting to be contacted, in the order
     ],
   });
   byText('.tab', 'People')!.click();
-  byText('.filter', 'Queue')!.click();
+  byText('.filter', 'Not contacted yet')!.click();
   const list = $('.queue-note')!.parentElement!;
   expect([...list.querySelectorAll('.person-name')].map(e => e.textContent)).toEqual(['ok', 'high', 'low']);
   expect([...list.querySelectorAll('.queue-pos')].map(e => e.textContent)).toEqual(['1', '2', '3']);
@@ -291,13 +291,18 @@ it('routes CV management to Candidate profile instead of exposing a second uploa
   expect(document.querySelector('input[type=file]')).toBeNull();
 });
 
-it('goes back to Home after Save changes in Settings', async () => {
+it('saves a change in Settings by itself, roles and place included, with no Save button to find', async () => {
   await open();
   $<HTMLElement>('[aria-label="Settings"]')!.click();
-  byText('button', 'Save changes')!.click();
-  await vi.waitFor(() => expect(byText('.toast', 'Changes saved.')).toBeTruthy());
-  expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Home');
-  expect(sent.map(r => r.action)).toContain('save');
+  expect(byText('button', 'Save changes')).toBeFalsy();
+  const roles = [...document.querySelectorAll<HTMLInputElement>('input')].find(i => i.closest('.field')?.textContent?.includes('Roles'))!;
+  roles.value = 'APM Intern, Product Analyst Intern';
+  roles.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() => expect(sent.map(r => r.action)).toContain('save'));
+  const save = sent.find(r => r.action === 'save') as unknown as { target: string; settings: { roles: string[] } };
+  expect(save.target).toBe('APM Intern');
+  expect(save.settings.roles).toEqual(['APM Intern', 'Product Analyst Intern']);
+  await vi.waitFor(() => expect($('.autosave')!.textContent).toBe('Saved.'));
 });
 
 it('warns in Settings as soon as a limit leaves the safe range, and stays quiet inside it', async () => {
@@ -383,7 +388,9 @@ it('says when new jobs are found, and leads to the Jobs list where each one can 
   expect($('.run-title')!.textContent).toBe('1 new job found');
   // Never a dead end: the list can be reviewed, but a new search is on offer too.
   expect(byText('button', 'Find more jobs')).toBeTruthy();
-  byText('button', 'Review all 1')!.click();
+  // One way to the new jobs: the line naming them (a "Review all" button beside it did the same thing).
+  expect(byText('button', 'Review all 1')).toBeFalsy();
+  $<HTMLElement>('.jr-jobs-link')!.click();
   expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Jobs');
   const jobs = [...document.querySelectorAll<HTMLElement>('.jr-row')].map(r => r.textContent);
   expect(jobs.join(' ')).toContain('Ops Intern');
@@ -440,7 +447,7 @@ it('gives reaching out its own switch on Home and always offers the LinkedIn che
   });
   // Reaching out is off with people lined up: the status card says so and its main button starts it (no second card).
   expect($('.run-title')!.textContent).toBe('Ready to reach out');
-  expect($('.pill')!.textContent).toBe('Your turn');
+  expect($('.pill')!.textContent).toBe('Needs you');
   expect(document.querySelectorAll('button').length).toBeGreaterThan(0);
   expect([...document.querySelectorAll('button')].filter(b => b.textContent === 'Reach out to these 2 people')).toHaveLength(1);
   expect(byText('.sending', 'Who accepted? Who replied?')).toBeTruthy();
@@ -474,7 +481,8 @@ it('keeps "Needs you" current: an answered or closed company drops off, and atte
   });
   const rows = [...document.querySelectorAll('.todo')].map(e => e.textContent);
   expect(rows.filter(t => t!.includes('You already know'))).toHaveLength(1); // the closed company no longer asks
-  expect($('.todos .section-title')!.textContent).toBe('Needs you (2)');
+  expect($('.todos .section-title')!.textContent).toBe('Needs you');
+  expect(document.querySelectorAll('.todos .todo')).toHaveLength(2);
   byText('.todo button', 'Skip them')!.click();
   await vi.waitFor(() => expect(sent.map(r => r.action)).toContain('skipAttention'));
 });
@@ -573,7 +581,7 @@ it('shows a way forward under Needs you, a preview of what will be sent, and nev
   expect(names.every(a => a.href.includes('/in/') && a.target === '_blank')).toBe(true);
   expect(byText('button', 'Try again')).toBeTruthy();
   expect(byText('details.inline', 'Preview what will be sent')!.textContent).toContain('Ops Intern');
-  expect(byText('button', 'Save changes')).toBeTruthy();
+  expect($('.autosave')).toBeTruthy();
   expect($<HTMLTextAreaElement>('textarea')!.disabled).toBe(false);
 });
 
@@ -753,4 +761,32 @@ it('offers the acknowledgement, not Resume, when outreach is paused for a risk n
   expect(byText('button.primary', 'Resume')).toBeFalsy();
   const accept = byText('button.primary', 'Read and accept LinkedIn terms →');
   expect(accept).toBeTruthy();
+});
+
+it('puts what needs you first on Home: a referral agreed leads it, with Apply now, and there is no separate Up next', async () => {
+  const jobUrl = 'https://www.linkedin.com/jobs/view/1/';
+  await open({
+    referralJobs: [
+      {
+        url: jobUrl,
+        title: 'Ops Intern',
+        company: 'Stripe',
+        location: '',
+        mode: 'referral',
+        addedAt: 1,
+        cursor: 1,
+        found: 1,
+        finishedAt: 2,
+      },
+    ],
+    contacts: [person('priya', 'messaged', { referralJob: jobUrl, messagedAt: 5, outcome: 'referred' }), person('x', 'attention')],
+  });
+  expect(document.body.textContent).not.toContain('Up next');
+  const first = $<HTMLElement>('.todos .todo')!;
+  expect(first.textContent).toContain('Ops Intern at Stripe');
+  expect(byText('.todos .todo button', 'Apply now')).toBeTruthy();
+  // "Needs you" comes before the progress cards on Home.
+  const home = $<HTMLElement>('.todos')!;
+  const run = $<HTMLElement>('.run-title')?.closest('section');
+  if (run) expect(home.compareDocumentPosition(run) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

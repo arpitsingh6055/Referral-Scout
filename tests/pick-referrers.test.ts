@@ -102,8 +102,9 @@ it('shows who the running search has found so far, and after the pick where each
   ];
   const done: ReferralJob = { ...base, finishedAt: 5 };
   const card = referralCard(referralProgress({ ...s, referralJobs: [done], contacts: after }, done), { inJob: true, people: after });
-  expect(card.querySelector('.jr-pp-title')!.textContent).toBe('Contacting (2)');
-  expect([...card.querySelectorAll('.jr-pp-state')].map(x => x.textContent)).toEqual(['Invitation sent', 'Queued']);
+  // After the pick each person is listed once, under "All people" on the job's screen, not again in this card.
+  expect(card.textContent).not.toContain('Contacting');
+  expect(card.querySelector('.jr-ref-tally')!.textContent).toContain('3 found');
 });
 
 it('lists each search of the run on the job: what it found, which could not be read, which runs now', async () => {

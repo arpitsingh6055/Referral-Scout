@@ -9,7 +9,7 @@
 import { node, icon, button, notify, ui, flags, rerender, ago, link, request, confirmPanelAction } from './core';
 import { activeReferrals, referralProgress, REFERRAL_STEPS, type ReferralProgress } from '../shared/referral-progress';
 import { personCard } from './people';
-import { latestApplyDetect, startApplyForJob } from './apply';
+import { applyHome, latestApplyDetect, openApplicationFor, stopApplication } from './apply';
 import {
   GROUPS,
   MILESTONES,
@@ -68,13 +68,78 @@ export function closeJob(): void {
 }
 
 /* ---------- actions ---------- */
+/*
+ * "Apply now" keeps the person in the job list (13 Dec 2026). It used to fill at once and jump to Home, while the
+ * person was still looking through jobs. Now it only opens the form, and the job's row opens in place on Jobs with
+ * three choices: fill it, skip it and see the next job, or get a referral first. The other jobs stay below.
+ */
+let applying: { key: string; tabId?: number; opened: boolean } | undefined;
+let lastShownKeys: string[] = [];
+let landOn: string | undefined; // the row to scroll to after the next draw of the list
+/** True while a job's application is open inside the Jobs list, so Home does not draw the same card. */
+export const applyInJobs = (): boolean => !!applying;
 export async function applyNow(j: JobJourney): Promise<void> {
   writeSelectedJob(j.key);
-  await startApplyForJob(jobOf(j));
-  notify('info', `Opening ${j.company} and filling your application. Nothing is submitted without you.`);
+  const before = new Set((await chrome.tabs?.query({}).catch(() => []))?.map(t => t.id) ?? []);
+  const d = await openApplicationFor(jobOf(j));
+  applying = { key: j.key, ...(d.tabId !== null ? { tabId: d.tabId } : {}), opened: d.tabId !== null && !before.has(d.tabId) };
   flags.spoke = true;
-  go('home');
-  document.scrollingElement?.scrollTo({ top: 0 });
+  // The row must be in the list on screen: a search or filter that hides it is cleared.
+  if (!matchesJobsView(j) || (jobsFilter !== 'all' && groupOf(j) !== jobsFilter)) {
+    jobsView.q = '';
+    jobsView.quick.clear();
+    jobsFilter = 'all';
+  }
+  landOn = j.key;
+  // Rebuilt, not only shown: the row has to open in place, and Jobs may already be the screen on show.
+  ui.tab = 'referrals';
+  if (flags.last) rerender(flags.last);
+  else go('referrals');
+}
+/** Leaves this job for now: its form tab closes (if Apply opened it) and the next job in the list is shown. */
+async function skipToNext(j: JobJourney): Promise<void> {
+  const was = applying;
+  applying = undefined;
+  if (was?.tabId !== undefined) {
+    await stopApplication(was.tabId);
+    if (was.opened) await chrome.tabs?.remove(was.tabId).catch(() => undefined);
+  }
+  const at = lastShownKeys.indexOf(j.key);
+  const next = lastShownKeys.slice(at + 1).find(k => k !== j.key) ?? lastShownKeys.find(k => k !== j.key);
+  if (next) {
+    writeSelectedJob(next);
+    landOn = next;
+  }
+  flags.spoke = true;
+  notify('info', `${j.title} stays under To decide. ${next ? 'Here is the next job.' : 'That was the last job in this list.'}`);
+  if (flags.last) rerender(flags.last);
+}
+/** The open row's controls: the application card itself, then the two ways not to fill it now. */
+function applyInline(j: JobJourney): HTMLElement {
+  const box = node('div', '', 'jr-apply-inline');
+  box.setAttribute('role', 'region');
+  box.setAttribute('aria-label', `Applying to ${j.title} at ${j.company}`);
+  box.append(
+    node('p', `The application for ${j.company} is open in a new tab. Nothing is filled until you choose.`, 'jr-apply-inline-lead'),
+    applyHome(),
+  );
+  const row = node('div', '', 'jr-apply-choices');
+  row.append(button('Skip it, see the next job', () => skipToNext(j), 'btn sm', 'Skipping…'));
+  if (!j.referral.asked)
+    row.append(
+      button(
+        'Get a referral before applying',
+        async () => {
+          applying = undefined;
+          await askReferral(j);
+          notify('info', `Looking for people at ${j.company}. The form stays open in its tab for when someone agrees.`);
+        },
+        'btn sm',
+        'Starting the referral search…',
+      ),
+    );
+  box.append(row);
+  return box;
 }
 const askReferral = (j: JobJourney): Promise<void> =>
   journeyAct(
@@ -364,13 +429,28 @@ export function jobsList(
         const sec = node('section', '', 'jr-group');
         sec.append(node('h3', `${g.label} · ${inGroup.length}`, 'jr-group-title'), node('p', g.hint, 'jr-section-sub'));
         if (g.id === 'new') sec.append(...rest(inGroup));
-        for (const j of inGroup) sec.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
+        for (const j of inGroup) sec.append(...rowWithApply(j));
         body.append(sec);
       }
     } else {
       if (jobsFilter === 'new') body.append(...rest(shown));
-      for (const j of shown) body.append(journeyRow(j, { selected: j.key === readSelectedJob() }));
+      for (const j of shown) body.append(...rowWithApply(j));
     }
+    lastShownKeys = [...body.querySelectorAll<HTMLElement>('.jr-row')].map(r => r.dataset.job ?? '').filter(Boolean);
+    if (landOn) {
+      const key = landOn;
+      landOn = undefined;
+      requestAnimationFrame(() =>
+        body.querySelector<HTMLElement>(`.jr-row[data-job="${CSS.escape(key)}"]`)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
+      );
+    }
+  };
+  /** A job's row, and under it its open application while that job is being applied to. */
+  const rowWithApply = (j: JobJourney): HTMLElement[] => {
+    const open = applying?.key === j.key;
+    const row = journeyRow(j, { selected: open || j.key === readSelectedJob(), actions: !open });
+    if (open) row.classList.add('applying');
+    return open ? [row, applyInline(j)] : [row];
   };
   /** The way out of a long list: everything from the search not acted on yet goes in one press, with Undo. */
   function restControl(inGroup: JobJourney[]): HTMLElement[] {
@@ -421,6 +501,8 @@ function track(j: JobJourney): HTMLElement {
   const ol = node('ol', '', 'jr-track');
   ol.setAttribute('aria-label', 'Where you are with this job');
   MILESTONES.forEach((label, i) => {
+    // Saving is not a step towards the job, so it is not shown as one ("Save · Not needed" was on every job).
+    if (label === 'Save') return;
     const li = node('li', '', states[i]!);
     const dot = node('i');
     if (states[i] === 'done') dot.append(icon('check'));
@@ -476,7 +558,18 @@ export function jobScreen(s: NetworkState): HTMLElement {
   if (refJob) {
     const live = node('section', '', 'jr-block');
     live.append(
-      node('h2', 'Finding referrers', 'jr-block-title'),
+      node(
+        'h2',
+        // The card below names who agreed; the heading only says what this part of the page is.
+        j.referral.champion
+          ? 'Your referral'
+          : refJob.picking
+            ? 'Pick who to ask'
+            : refJob.finishedAt === undefined
+              ? 'Finding referrers'
+              : 'Referrers at ' + j.company,
+        'jr-block-title',
+      ),
       referralCard(referralProgress(s, refJob), {
         inJob: true,
         people: s.contacts.filter(p => p.referralJob === refJob.url),
@@ -528,7 +621,7 @@ function applyHelp(j: JobJourney): HTMLElement {
   d.open = j.stage === 'referred' || j.stage === 'applying';
   d.append(node('summary', 'How applying works'));
   const steps: [string, string][] = [
-    ['Apply now', 'Opens the job and its application form in a new tab.'],
+    ['You press Apply', 'The application form opens in a new tab; nothing is filled until you choose.'],
     ['Referral Scout fills the form', 'From your CV and saved answers. Multi-page forms are followed page by page.'],
     ['You answer what only you know', 'Anything it is unsure of is asked here, in this panel, never guessed.'],
     ['Check the highlighted fields', 'Written answers are shown in full so you can edit, rewrite or shorten them.'],
@@ -722,9 +815,12 @@ export function referralCard(
   fill.style.width = `${p.percent}%`;
   bar.append(fill);
   box.append(bar);
-  const steps = node('ol', '', 'jr-ref-steps');
-  REFERRAL_STEPS.forEach((label, i) => steps.append(node('li', label, `s-${p.steps[i]}`)));
-  box.append(steps);
+  // On the job's screen the bar and the tally say where it stands; a second row of steps said it again.
+  if (!opts.inJob) {
+    const steps = node('ol', '', 'jr-ref-steps');
+    REFERRAL_STEPS.forEach((label, i) => steps.append(node('li', label, `s-${p.steps[i]}`)));
+    box.append(steps);
+  }
   const c = p.counts;
   const tally = [
     c.found ? `${c.found} found` : '',
@@ -741,11 +837,7 @@ export function referralCard(
   if (p.finishedAt === undefined && people.length) box.append(foundSoFar(people, opts.startedAt, opts.inJob ? 8 : 3));
   // The search is done: the person picks who to contact (on the job's own screen; Home leads there).
   if (p.needs === 'pick' && opts.inJob) box.append(pickList(p, people, opts.dailyInvites, opts.startedAt));
-  // After picking: each person being contacted and where they are.
-  if (opts.inJob && p.needs !== 'pick') {
-    const moving = contactStatus(people);
-    if (moving) box.append(moving);
-  }
+  // After picking, each person is listed once, with their state, under "All people" on the same screen.
   const row = node('div', '', 'jr-actions compact');
   const net = (req: Record<string, unknown>, done: string) => async (): Promise<void> => {
     rerender(await request({ kind: 'network', ...req } as never));
@@ -1171,35 +1263,6 @@ function pickList(
   form.append(foot);
   sync();
   return form;
-}
-
-/** The people picked or already contacted for this job, each with where they are now. */
-function contactStatus(people: NetworkContact[]): HTMLElement | null {
-  const status = (x: NetworkContact): [string, string] | null => {
-    if (x.outcome === 'referred') return ['Will refer you', 'ok'];
-    if (x.outcome === 'declined') return ['Said no', 'muted'];
-    if (x.outcome === 'replied' || (x.thread ?? []).some(m => !m.mine)) return ['Replied', 'ok'];
-    if (x.state === 'review') return [x.approved ? 'Approved, sending' : 'Waiting for your approval', 'warn'];
-    if (x.state === 'attention') return ['Needs you', 'warn'];
-    if (x.state === 'messaged') return ['Message sent', 'ok'];
-    if (x.state === 'pending') return ['Invitation sent', 'info'];
-    if (x.state === 'connected' && x.requestedAt) return ['Accepted, message next', 'info'];
-    if (x.state === 'requesting' || x.state === 'messaging') return ['Sending now', 'info'];
-    if ((x.state === 'shortlisted' || x.state === 'connected') && x.auto) return ['Queued', 'muted'];
-    return null;
-  };
-  const rows = people.map(x => ({ x, st: status(x) })).filter(r => r.st);
-  if (!rows.length) return null;
-  const box = node('div', '', 'jr-pp');
-  box.append(node('p', `Contacting (${rows.length})`, 'jr-pp-title'));
-  const ul = node('ul', '', 'jr-pp-list');
-  for (const { x, st } of rows.sort((a, b) => byScore(a.x, b.x))) {
-    const li = node('li', '', 'jr-pp-status');
-    li.append(personLine(x, false), node('span', st![0], `jr-pp-state ${st![1]}`));
-    ul.append(li);
-  }
-  box.append(ul);
-  return box;
 }
 
 /** The searches of one run, in order: what each found, which one runs now, and which are still to come. */

@@ -82,12 +82,15 @@ export function outcomeRow(p: NetworkContact, kit: Kit): HTMLElement | null {
   if (!wasAsked(p)) return null;
   const { node, button, act } = kit,
     row = node('div', '', 'outcome');
-  row.append(node('span', 'What happened?', 'field-help'));
+  // Once marked, only the answer shows (pressing it again clears it): three choices for something already settled
+  // read as a question still open (13 Dec 2026).
+  row.append(node('span', p.outcome ? 'Marked:' : 'What happened?', 'field-help'));
   for (const [value, label] of [
     ['replied', 'They replied'],
     ['referred', 'Will refer me'],
     ['declined', 'Can’t help'],
   ] as const) {
+    if (p.outcome && p.outcome !== value) continue;
     const on = p.outcome === value,
       b = button(
         label,

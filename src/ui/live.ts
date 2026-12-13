@@ -27,14 +27,14 @@ export function runStatus(s: NetworkState): { tone: 'ok' | 'warn' | 'idle'; pill
   if (!s.paused && inbox?.unseen)
     return {
       tone: 'warn',
-      pill: 'Your turn',
+      pill: 'Needs you',
       title: 'Your new jobs are ready',
       sub: `${inbox.undecided} ${inbox.undecided === 1 ? 'job' : 'jobs'} found, best matches first. Apply, ask for a referral, or set aside whichever you like. Nothing is sent without you.`,
     };
   if (!s.paused && openJobs.length && openJobs.every(j => j.waiting))
     return {
       tone: 'warn',
-      pill: 'Your turn',
+      pill: 'Needs you',
       title: 'One question before we continue',
       sub: 'Answer under “Needs you” below, then the search carries on.',
     };
@@ -70,7 +70,7 @@ export function runStatus(s: NetworkState): { tone: 'ok' | 'warn' | 'idle'; pill
   if (waiting)
     return {
       tone: 'warn',
-      pill: 'Your turn',
+      pill: 'Needs you',
       title: 'Ready to reach out',
       sub: `${waiting} ${waiting === 1 ? 'person is' : 'people are'} lined up to be asked for a referral. Nobody is contacted until you press Reach out.`,
     };
@@ -196,7 +196,7 @@ export function live(s: NetworkState, stage: number): HTMLElement | null {
       const found = s.contacts.filter(p => p.referralJob === job.url).length;
       if (job.finishedAt) steps.push(['done', job.company, `${found} ${found === 1 ? 'person' : 'people'} found`]);
       else if (job.waiting)
-        steps.push(['you', job.company, 'Your turn — tap to choose: ask who you know, or also find stronger referrers']);
+        steps.push(['you', job.company, 'Needs you — tap to choose: ask who you know, or also find stronger referrers']);
       else if (job === current && (job.strategy || job.strategyTried || job.mode !== 'referral'))
         steps.push(['now', job.company, s.status || 'Searching']);
       else steps.push(['later', job.company]);

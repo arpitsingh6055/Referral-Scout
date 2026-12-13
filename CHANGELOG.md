@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.71.0: Apply stays in the job list, and Home leads with what needs you
+
+- **Apply opens inside the job list:** "Apply now" no longer jumps to Home or starts typing. The form opens in a new tab, and that job's row opens in place on Jobs, with every other job still listed below. You choose: "Fill this application", "Skip it, see the next job" (closes the form tab, keeps the job under To decide and moves to the next one), or "Get a referral before applying" (starts the search and leaves the form open for later). Opening a job no longer needs your CV; only filling does.
+- **Home leads with "Needs you":** the separate "Up next" list is gone. A referral agreed, a reply, an application queued, approvals and people who need you are one list, at the top, before the referral and search cards.
+- **Each thing once:** approvals show once on Home. New jobs are reached by one line on the search card (the "Review all" button beside it did the same), and the bar at the bottom of the other tabs no longer repeats them.
+- **Numbers that match:** a job waiting for your approval counts under "Needs you" on the tiles and on Jobs, so the tile and the list agree.
+- **"Applications you sent":** the unnamed "Your applications" box above the greeting is now a folded section at the bottom of Home, with a line saying what it holds.
+- **One name, plain words:** "Your turn" and "Needs approval" are now "Needs you" everywhere. People's filters read "Not contacted yet", "Waiting on them" and "Talking". Settings opens with "What you're looking for".
+- **The job's page says things once:** no "Save · Not needed" step, no second row of referral steps, each person listed once (under "All people"), the heading says "Your referral" once someone agrees, and a person's answer shows only what was marked once it is set.
+- **Buttons and reading:** Open profile, Skip and Delete are the same kind of button. Helper text is 13px, and small buttons and links answer a tap across 40px.
+- **Settings save by themselves:** no "Save changes" button. Each change is saved when you leave the field. Roles and place are edited in the panel and kept in step with the dashboard.
+
 ## 0.70.2: New matches open on Jobs, and the reply check is in plain sight
 
 - **"Best matches from your search" replaced on Home:** one line, "10 new matches to look at in Jobs · Best first: Zycus, Fykli, Ketto and 7 more", opens the list on Jobs.

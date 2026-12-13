@@ -2,7 +2,7 @@
 import { introduction, renderNote, type NetworkState, type OutreachSettings, SAFE, riskNotes, defaultSettings } from '../shared/network';
 import { buildApplySettings } from './apply';
 import { qualificationPicker } from './qualifications';
-import { node, csv, optional, pad, request, button, act, field, choice, accordion, bubble, flags, ui, openDashboard } from './core';
+import { node, csv, optional, pad, request, button, act, field, choice, accordion, bubble, flags, notify, openDashboard } from './core';
 
 /* ---------- screens ---------- */
 export function welcome(s?: NetworkState): HTMLElement {
@@ -104,18 +104,15 @@ export function buildSetup(
   for (const f of [noteTemplate, template]) f.input.addEventListener('input', refresh);
   refresh();
 
+  // Changed here, in the panel (13 Dec 2026): saving also updates the dashboard's search, so both stay the same.
+  const roles = field({
+    label: 'Roles',
+    value: (settings.roles.length ? settings.roles : [s.target]).filter(Boolean).join(', '),
+    help: 'Separate several with commas, for example "Product Management Intern, APM Intern".',
+  });
+  const place = field({ label: 'Where', value: s.location ?? '', help: 'A country or city, for example "India" or "Bengaluru".' });
   const who = node('section', '', 'card');
-  who.append(
-    node('h2', 'Campaign targeting', 'card-title'),
-    node(
-      'p',
-      'Target roles and location are managed in the dashboard Campaign screen so job search and referrals stay aligned.',
-      'card-sub',
-    ),
-    node('div', `${settings.roles.join(', ') || s.target || 'No target role saved'} · ${s.location || 'No location saved'}`, 'cell-strong'),
-    button('Edit campaign in dashboard', () => openDashboard('setup'), 'btn sm primary'),
-    quals.wrap,
-  );
+  who.append(node('h2', 'What you’re looking for', 'card-title'), roles.wrap, place.wrap, quals.wrap);
   const wordsAcc = accordion('words', 'Your messages', 'invitation and follow-up'),
     words = wordsAcc.body;
   words.append(
@@ -195,9 +192,10 @@ export function buildSetup(
   const chatGpt = buildChatGpt(s),
     api = buildApi(s);
   async function save(): Promise<void> {
+    const chosenRoles = csv(roles.input.value);
     const next: OutreachSettings = {
       ...settings,
-      roles: [...settings.roles],
+      roles: chosenRoles.length ? chosenRoles : [...settings.roles],
       aiMode: aiMode.input.value as OutreachSettings['aiMode'],
       noteTemplate: noteTemplate.input.value.trim() || settings.noteTemplate,
       weeklyInvites: optional(weekly.input.value),
@@ -216,8 +214,8 @@ export function buildSetup(
     await request({
       kind: 'network',
       action: 'save',
-      target: settings.roles[0] || s.target,
-      location: s.location,
+      target: next.roles[0] || s.target,
+      location: place.input.value.trim() || s.location,
       template: template.input.value,
       settings: next,
     });
@@ -244,18 +242,28 @@ export function buildSetup(
     ),
   );
   panel.append(who, wordsAcc.box, advanced.box, chatGpt, buildApplySettings(), api, general.box);
-  panel.append(
-    button(
-      'Save changes',
-      async () => {
-        await save();
-        ui.tab = 'home'; // saved: back to Home, where the result of the change shows
-        await act({ kind: 'network', action: 'status' }, 'Changes saved.');
-        document.scrollingElement?.scrollTo({ top: 0 });
-      },
-      'btn primary block savebar',
-    ),
-  );
+  // Every change saves by itself when the field is left (13 Dec 2026). A "Save changes" button in the middle of
+  // folded sections left it unclear what had been kept. Application details and the CV have their own saving.
+  const saved = node('p', 'Changes save by themselves.', 'fine autosave');
+  saved.setAttribute('aria-live', 'polite');
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  for (const section of [who, wordsAcc.box, advanced.box])
+    section.addEventListener('change', () => {
+      clearTimeout(pending);
+      saved.textContent = 'Saving…';
+      pending = setTimeout(() => {
+        save()
+          .then(() => {
+            saved.textContent = 'Saved.';
+            flags.spoke = true;
+          })
+          .catch((e: unknown) => {
+            saved.textContent = 'Not saved.';
+            notify('error', e instanceof Error ? e.message : String(e));
+          });
+      }, 400);
+    });
+  panel.prepend(saved);
   return { panel, save, aiMode: aiMode.input };
 }
 

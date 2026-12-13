@@ -7,7 +7,6 @@
  */
 
 import type { CampaignView } from '../../background/campaign';
-import { searchInbox } from '../../shared/journey';
 import type { NetworkState } from '../../shared/network';
 import { selectPrimaryProgressTask, type ProcessId, type ProgressTask } from '../../shared/progress-store';
 
@@ -121,19 +120,8 @@ export function computePanelHudState(input: {
     };
   }
 
-  const inbox = searchInbox(s);
-  if (inbox?.unseen) {
-    return {
-      mode: 'completion',
-      percent: 0,
-      count: inbox.undecided,
-      title: `${inbox.undecided} new ${inbox.undecided === 1 ? 'job' : 'jobs'} found`,
-      detail: 'Best matches first. Act on the ones you like; set the rest aside',
-      ctaLabel: 'See jobs →',
-      action: { kind: 'tab-referrals' },
-    };
-  }
-
+  // New jobs are announced once, on Home's search card, and counted on the Jobs tab; this bar repeated it on every
+  // other tab (13 Dec 2026).
   /* 4. Pending Review / Approval Gates */
   const waitingQuestions = (s.referralJobs ?? []).filter(j => j.waiting && j.finishedAt === undefined).length;
   if (waitingQuestions > 0) {

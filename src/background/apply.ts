@@ -3310,6 +3310,8 @@ export const applyRequest = z.discriminatedUnion('action', [
     title: z.string().trim().min(1).max(200).optional(),
     company: z.string().trim().min(1).max(200).optional(),
     location: z.string().max(200).optional(),
+    // false: only open the job's tab; the person chooses whether to fill it (13 Dec 2026).
+    fill: z.boolean().optional(),
   }),
 ]);
 export type ApplyRequest = z.infer<typeof applyRequest>;
@@ -3415,7 +3417,8 @@ export function registerApplyMessages(): void {
         return detect(tabId);
       }
       if (req.action === 'startForJob') {
-        if (!(await cvFile()))
+        // Only filling needs the CV: opening the job to look at it first does not.
+        if (req.fill !== false && !(await cvFile()))
           throw new Error('Upload your CV in Profile & Answers in the dashboard first; applications need the file itself.');
         const tabs = await chrome.tabs.query({}).catch(() => []);
         const existing = tabs.find(t => t.id !== undefined && t.url && sameApplication(t.url, req.url));
@@ -3440,6 +3443,7 @@ export function registerApplyMessages(): void {
           }
         }
         if (targetTabId === undefined) throw new Error('Could not open the job tab.');
+        if (req.fill === false) return detect(targetTabId);
         await start(targetTabId, 1);
         if (req.title || req.company) {
           await update(targetTabId, x => ({
