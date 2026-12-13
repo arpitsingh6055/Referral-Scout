@@ -2019,7 +2019,7 @@ async function fillStep(
         try {
           essayPlan = planFromReply(extractJson(reply), page.form, profile, !!photo, [], [], truthEvidence);
         } catch {
-          throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
+          throw new Error(`${await aiName()}’s answer could not be read. Press Fill again.`);
         }
         if (stepTrace) stepTrace.planBeforeCorrection = structuredClone(essayPlan);
         essayPlan = await correctAnswers(tabId, essayPlan, page.form, page.job, { ...bg, text: truthEvidence }, signal);
@@ -2079,7 +2079,7 @@ async function fillStep(
               ),
             );
           } catch {
-            throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
+            throw new Error(`${await aiName()}’s answer could not be read. Press Fill again.`);
           }
         }
       }
@@ -2639,7 +2639,7 @@ async function navigate(tabId: number, page: PageSnapshot, signal: AbortSignal):
   try {
     plan = planFromReply(extractJson(reply), [], await applyProfile(), false, [], page.controls ?? []);
   } catch {
-    throw new Error('ChatGPT’s answer could not be read. Press Fill again.');
+    throw new Error(`${await aiName()}’s answer could not be read. Press Fill again.`);
   }
   const navStep = currentTraceStep(tabId);
   if (navStep) navStep.plan = structuredClone(plan);

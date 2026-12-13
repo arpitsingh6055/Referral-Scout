@@ -1962,7 +1962,10 @@ export function applyError(raw: string): string {
     return 'ChatGPT says you have reached its usage limit. Try again later, or add an OpenAI API key in Settings.';
   if (/composer|send button|hydration|content script|handshake|prompt part/i.test(m))
     return 'The ChatGPT page did not respond as expected. Refresh your ChatGPT tab and press Fill again. Nothing was typed into the form.';
-  if (/could not be read\. press fill again/i.test(m)) return 'ChatGPT answered in an unexpected format. Press Fill again.';
+  if (/could not be read\. press fill again/i.test(m)) {
+    const who = /\b(ChatGPT|Gemini|Claude)’s answer could not be read/.exec(m)?.[1] ?? 'ChatGPT';
+    return `${who} answered in an unexpected format. Press Fill again.`;
+  }
   if (/Cannot access|cannot be scripted|chrome:\/\/|edge:\/\//i.test(m))
     return 'The browser does not allow extensions on this page. Open the job’s application form in a normal tab.';
   if (/Frame with ID|No tab with id|tab was closed|The tab was closed|could not be found/i.test(m))
