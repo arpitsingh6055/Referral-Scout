@@ -136,6 +136,43 @@ function liveBridgeStage(message: string, phase: 'cv' | 'ai'): number {
   return 1;
 }
 
+/*
+ * A bar that fills while the CV is read or ChatGPT reviews it. Neither says how far along it is, so the bar moves on a
+ * curve toward 100% that slows as it goes (most of the way by the usual time, never full until it is done), and the
+ * time each phase started is kept across redraws so the bar never jumps back.
+ */
+const bridgeStarted: Partial<Record<'cv' | 'ai', number>> = {};
+const BRIDGE_TYPICAL_MS = { cv: 4_000, ai: 35_000 };
+export function bufferPercent(elapsedMs: number, typicalMs: number): number {
+  return Math.min(97, Math.round(100 * (1 - Math.exp((-1.6 * Math.max(0, elapsedMs)) / typicalMs))));
+}
+let bufferTimer: ReturnType<typeof setInterval> | undefined;
+function tickBuffers(): void {
+  const bars = [...document.querySelectorAll<HTMLElement>('.buffer-fill[data-since]')];
+  if (!bars.length) {
+    clearInterval(bufferTimer);
+    bufferTimer = undefined;
+    return;
+  }
+  for (const bar of bars) {
+    const pct = bufferPercent(Date.now() - Number(bar.dataset.since), Number(bar.dataset.typical));
+    bar.style.width = `${pct}%`;
+    const label = bar.parentElement?.nextElementSibling;
+    if (label?.classList.contains('buffer-pct')) label.textContent = `${pct}%`;
+  }
+}
+function bufferBar(phase: 'cv' | 'ai'): HTMLElement {
+  const since = (bridgeStarted[phase] ??= Date.now());
+  const pct = bufferPercent(Date.now() - since, BRIDGE_TYPICAL_MS[phase]);
+  const fill = el('div', { class: 'buffer-fill', 'data-since': String(since), 'data-typical': String(BRIDGE_TYPICAL_MS[phase]) });
+  fill.style.width = `${pct}%`;
+  bufferTimer ??= setInterval(tickBuffers, 400);
+  return div('buffer', [
+    el('div', { class: 'buffer-track', role: 'progressbar', 'aria-label': phase === 'cv' ? 'Reading your CV' : 'AI review' }, [fill]),
+    text('span', 'buffer-pct', `${pct}%`),
+  ]);
+}
+
 function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
   const activeStage = liveBridgeStage(message, phase);
   const stages = [
@@ -152,6 +189,7 @@ function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
         text('p', 'guided-bridge-sub', message || 'Nothing is changed in your profile until you confirm.'),
       ]),
     ]),
+    bufferBar(phase),
     div(
       'bridge-steps',
       stages.map(s => {
@@ -780,6 +818,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
   const wrapper = el('section', { class: 'guided-review-host', 'data-hud-target': 'cv-review' });
 
   /* Seamless Live Status Bridge during CV parsing OR ChatGPT analysis */
+  if (!options.cvLiveMessage) delete bridgeStarted.cv;
   if (options.cvLiveMessage) {
     wrapper.append(
       card('Step 1 of 3: Preparing Your CV', {
@@ -793,6 +832,8 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
   const persistedAi = getCachedProgressTasks().cv_ai_review;
   const aiRunningCrossTab = persistedAi?.status === 'running' && !w.aiProfileDraft && !options.aiError;
   if (ctx.busyAction === 'workspace:processProfileWithChatGPT' || aiRunningCrossTab) {
+    // A review already under way in another tab started when it did, not when this tab drew it.
+    if (persistedAi?.status === 'running' && typeof persistedAi.startedAt === 'number') bridgeStarted.ai ??= persistedAi.startedAt;
     wrapper.append(
       card('AI Review in Progress', {
         sub: 'ChatGPT is comparing your CV with LinkedIn and organizing changes safely.',
@@ -807,6 +848,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
     );
     return wrapper;
   }
+  delete bridgeStarted.ai;
 
   if (!w.cv.hasText) {
     wrapper.append(

@@ -161,8 +161,12 @@ it('Home cannot be skipped past an unread LinkedIn profile: it is the one step s
   expect(document.body.textContent).not.toContain('No jobs yet');
   [...document.querySelectorAll('button')].find(b => b.textContent?.includes('read my profile'))!.click();
   await vi.waitFor(() => expect(ctx.runNetwork).toHaveBeenCalledWith({ kind: 'network', action: 'import' }));
+  // Not a dead "Find more jobs": the header button goes to the step where the profile is read.
   const find = journeyHomeHeader(ctx).actions[0] as HTMLButtonElement;
-  expect(find.disabled).toBe(true);
+  expect(find.textContent).toContain('Read your LinkedIn profile');
+  expect(find.disabled).toBe(false);
+  find.click();
+  await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith('welcome'));
 });
 
 it('setup counts reading LinkedIn as required and will not create a campaign before it', async () => {

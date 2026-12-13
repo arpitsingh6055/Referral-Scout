@@ -178,3 +178,14 @@ describe('the rows on a real Zoho page', () => {
     ).toEqual(['July', '2026', 'June', '2019', 'June', '2023']);
   });
 });
+
+describe('the review progress bar', () => {
+  it('fills most of the way by the usual time and never reaches 100% on its own', async () => {
+    const { bufferPercent } = await import('../src/ui/workbench/components/guided-review');
+    expect(bufferPercent(0, 35_000)).toBe(0);
+    expect(bufferPercent(35_000, 35_000)).toBeGreaterThan(75);
+    expect(bufferPercent(10 * 60_000, 35_000)).toBe(97);
+    const seq = [5, 10, 20, 40, 80].map(s => bufferPercent(s * 1000, 35_000));
+    expect([...seq].sort((a, b) => a - b)).toEqual(seq);
+  });
+});

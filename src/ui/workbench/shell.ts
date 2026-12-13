@@ -1104,6 +1104,7 @@ export async function mount(): Promise<void> {
   addEventListener('referral-scout-cv-progress', event => {
     const detail = (event as CustomEvent<{ active?: boolean; percent?: number; label?: string }>).detail;
     if (!detail) return;
+    const was = cvProgress;
     cvProgress = {
       active: !!detail.active,
       percent: detail.percent ?? 0,
@@ -1111,6 +1112,17 @@ export async function mount(): Promise<void> {
       startedAt: detail.active ? (cvProgress.active ? cvProgress.startedAt : Date.now()) : 0,
     };
     if (state) lastSyncFloatingHud?.();
+    /*
+     * The page shows the reading at once, in place of the Upload button: it used to keep showing "Upload CV" for the
+     * few seconds the file was read, then jump to Review (13 Dec 2026). When reading ends, the page is redrawn by the
+     * refresh that follows, so the upload box does not flash back in between.
+     */
+    if (state && cvProgress.active && (!was.active || was.label !== cvProgress.label)) render(true);
+    // Reading ended and nothing else redrew the page (the refresh after it failed): the reading view is taken down.
+    else if (state && was.active && !cvProgress.active)
+      setTimeout(() => {
+        if (!cvProgress.active) render(true);
+      }, 1500);
   });
 
   addEventListener('referral-scout-review-change', () => {
