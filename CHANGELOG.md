@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.70.2: New matches open on Jobs, and the reply check is in plain sight
+
+- **"Best matches from your search" replaced on Home:** one line, "10 new matches to look at in Jobs · Best first: Zycus, Fykli, Ketto and 7 more", opens the list on Jobs.
+- **"Who accepted? Who replied?" on Home, open:** it was folded inside "Your pipeline". It now stands on its own with what is waiting ("3 invitations waiting to be accepted · 2 messages waiting for a reply"), when it was last checked, and Check LinkedIn now.
+
 ## 0.70.1: Home is back as it was
 
 - **Home layout restored to 0.69:** the job search card with its best matches, the queue, the pipeline and the latest activity are on Home again, where decisions are made. Everything else from 0.70.0 stays, including "Contact the top person at each", the docked progress bar, no default limits and one-pass ranking.

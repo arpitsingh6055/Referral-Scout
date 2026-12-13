@@ -41,7 +41,6 @@ import {
   bindNavigation,
   jobScreen,
   jobsList,
-  journeyRow,
   journeySummary,
   panelJourneys,
   setAsideRest,
@@ -419,14 +418,24 @@ function render(s: NetworkState): void {
     if (results && undecided.length) {
       best = node('section', '', 'jr-section jr-best apply-defer');
       if (hasActiveApplyCard) best.hidden = true;
-      best.append(node('h2', 'Best matches from your search', 'section-title'));
-      for (const j of [...undecided].sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1)).slice(0, 3)) best.append(journeyRow(j));
-      if (undecided.length > 3) {
-        const all = node('button', `See all ${undecided.length} →`, 'linkish');
-        all.type = 'button';
-        all.addEventListener('click', () => showJobs('new'));
-        best.append(all);
-      }
+      // One line that opens the list on Jobs, not the list itself (13 Dec 2026): the rows were the same jobs Jobs
+      // shows under "To decide".
+      const top = [...undecided].sort((a, b) => (b.fit ?? -1) - (a.fit ?? -1));
+      const names = [...new Set(top.map(j => j.company))].slice(0, 3);
+      const go = node('button', '', 'jr-jobs-link');
+      go.type = 'button';
+      const words = node('span', '', 'jr-jobs-link-text');
+      words.append(
+        node('b', `${undecided.length} new ${undecided.length === 1 ? 'match' : 'matches'} to look at in Jobs`),
+        node(
+          'span',
+          `Best first: ${names.join(', ')}${undecided.length > names.length ? ` and ${undecided.length - names.length} more` : ''}`,
+          'jr-jobs-link-sub',
+        ),
+      );
+      go.append(words, node('span', 'Open Jobs →', 'jr-jobs-link-cta'));
+      go.addEventListener('click', () => showJobs('new'));
+      best.append(go);
     }
     // One main action at a time. General networking outreach lives in Settings.
     // Pause stops searches as well as sending; Resume picks everything up where it stopped.
@@ -899,23 +908,34 @@ function render(s: NetworkState): void {
       pipe.body.append(kpis);
       if (!needs) home.append(todos);
       below.unshift(pipe.box);
-      // Acceptances and replies: always one clear button, with when it was last done.
+      /*
+       * Acceptances and replies: on Home, open, with what is waiting for an answer and one clear button. It used to sit
+       * inside the folded pipeline, where nobody saw it (13 Dec 2026).
+       */
+      const waitingInvites = s.contacts.filter(p => p.state === 'pending').length,
+        waitingReplies = s.contacts.filter(p => p.state === 'messaged' && !p.outcome).length;
       if (s.contacts.length) {
-        const check = node('section', '', 'card sending'),
+        const check = node('section', '', 'card sending check-replies apply-defer'),
           words = node('div');
+        if (hasActiveApplyCard) check.hidden = true;
+        const waiting = [
+          waitingInvites ? `${waitingInvites} ${waitingInvites === 1 ? 'invitation' : 'invitations'} waiting to be accepted` : '',
+          waitingReplies ? `${waitingReplies} ${waitingReplies === 1 ? 'message' : 'messages'} waiting for a reply` : '',
+        ].filter(Boolean);
         words.append(
           node('b', 'Who accepted? Who replied?', 'sending-title'),
+          ...(waiting.length ? [node('span', waiting.join(' · '))] : []),
           node(
             'span',
-            `Checked by itself about every 2 hours, but only when no search is running and nobody is waiting to be contacted${s.repliesCheckedAt ? `. Last checked ${ago(s.repliesCheckedAt)}` : ''}.`,
+            `${s.repliesCheckedAt ? `Last checked ${ago(s.repliesCheckedAt)}. ` : 'Not checked yet. '}Checked by itself about every 2 hours when nothing else is running.`,
+            'check-replies-when',
           ),
         );
         check.append(
           words,
           button('Check LinkedIn now', () => act({ kind: 'network', action: 'checkNow' }), 'btn sm primary'),
         );
-        check.classList.remove('card');
-        pipe.body.append(check);
+        home.append(check);
       }
     }
     const log = [...(s.log ?? [])].reverse().slice(0, 3);

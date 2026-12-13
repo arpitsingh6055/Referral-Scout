@@ -1,6 +1,6 @@
-# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.70.1)
+# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.70.2)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`100` Vitest test files / `1,413` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.70.1-chrome-edge.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`100` Vitest test files / `1,414` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.70.2-chrome-edge.zip`).
 
 ---
 
@@ -14,7 +14,7 @@
 - **Primary Language:** `English`
 - **Website (`homepage_url`):** `https://referral-scout.vercel.app`
 - **Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
-- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.70.1 source in [`docs/privacy.md`](privacy.md))*
+- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.70.2 source in [`docs/privacy.md`](privacy.md))*
 
 ### Single-Purpose Description (Chrome Web Store Policy Statement)
 
@@ -121,9 +121,9 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.70.1-chrome-edge.zip` (`1,039.2 kB`, `sha256:d0217e3a5ac662c61893a37097073df37a2d4d7c1ce1dbcd9151eb837d6b1765`; verify current SHA-256 via `pnpm package`) |
+| Package | Upload | `release/referral-scout-v0.70.2-chrome-edge.zip` (`1,039.5 kB`, `sha256:0ba602ef841076add8898db0bb0b9994f9400e5b942eb960fa94f3e016b6f224`; verify current SHA-256 via `pnpm package`) |
 | Properties | Category | Productivity |
-| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.70.1`) before submission so live disclosures match. |
+| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.70.2`) before submission so live disclosures match. |
 | Properties | Website | `https://referral-scout.vercel.app` |
 | Properties | Support contact | Set a monitored address |
 | Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |

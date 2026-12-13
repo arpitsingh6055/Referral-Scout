@@ -314,6 +314,29 @@ it('warns in Settings as soon as a limit leaves the safe range, and stays quiet 
   expect(byText('.field-help', 'LinkedIn does not allow automated activity')).toBeTruthy();
 });
 
+// 13 Dec 2026: Home links to the new matches on Jobs in one line instead of repeating three of them as full rows.
+it('points to the new matches on Jobs in one line, best companies named, instead of listing them on Home', async () => {
+  const found = Array.from({ length: 5 }, (_, i) => ({
+    id: String(200000 + i),
+    url: `https://www.linkedin.com/jobs/view/${200000 + i}/`,
+    title: 'Ops Intern',
+    company: `Co ${i}`,
+    location: 'India',
+    insight: '',
+    term: 'x',
+    score: 50,
+    fit: 50 + i,
+    picked: false,
+  }));
+  await open({ jobSearch: { status: 'choosing', cursor: 1, found, startedAt: 1, finishedAt: Date.now() } });
+  const link = $<HTMLButtonElement>('.jr-jobs-link')!;
+  expect(byText('h2', 'Best matches from your search')).toBeFalsy();
+  expect(link.textContent).toMatch(/5 new matches to look at in Jobs/);
+  expect(link.textContent).toMatch(/Best first: Co 4, Co 3, Co 2 and 2 more/);
+  link.click();
+  expect($<HTMLElement>('.tab[aria-selected=true]')!.textContent).toContain('Jobs');
+});
+
 it('warns in the company list when the choice adds up to more than a careful day of invitations', async () => {
   const found = Array.from({ length: 12 }, (_, i) => ({
     id: String(100000 + i),
@@ -421,6 +444,8 @@ it('gives reaching out its own switch on Home and always offers the LinkedIn che
   expect(document.querySelectorAll('button').length).toBeGreaterThan(0);
   expect([...document.querySelectorAll('button')].filter(b => b.textContent === 'Reach out to these 2 people')).toHaveLength(1);
   expect(byText('.sending', 'Who accepted? Who replied?')).toBeTruthy();
+  // On Home, in plain sight: not folded inside the pipeline.
+  expect(byText('.sending', 'Who accepted? Who replied?')!.closest('details')).toBeNull();
   byText('button', 'Reach out to these 2 people')!.click();
   await vi.waitFor(() => expect(sent.map(r => r.action)).toContain('resume'));
   await open({ active: true, scope: 'referrals', contacts });
