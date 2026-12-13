@@ -1,4 +1,5 @@
 import { searchOutcome } from '../shared/referral-progress';
+import { devLog, devScope } from '../shared/devlog';
 import { z } from 'zod';
 import { jobKey, searchInbox } from '../shared/journey';
 import {
@@ -665,7 +666,10 @@ const AI_STAGES: Record<string, string> = {
  * Thinking answers take longer to come back, so the ceiling moves with it rather than timing out the very call
  * it was asked for.
  */
+/** Developer mode: the job search a ChatGPT call belongs to, and its step (the title's number; ranking comes last). */
+let devSearch: { run: string; step?: number } | undefined;
 const planLimits = (what: string, thinking = true) => ({
+  ...(devSearch ? { dev: { ...devSearch, title: what } } : {}),
   startMs: 40_000,
   totalMs: thinking ? 180_000 : 120_000,
   thinking,
@@ -882,8 +886,21 @@ const hashesFrom = (cache: DescCache): Record<string, string> => {
 };
 
 async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void> {
+  try {
+    await findJobsStepInner(s, signal);
+  } finally {
+    // Calls made after the search (planning referrals, writing notes) are not part of it.
+    devSearch = undefined;
+    devScope.current = undefined;
+  }
+}
+async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<void> {
   const roles = s.settings?.roles?.length ? s.settings.roles : [s.target],
     search = s.jobSearch!;
+  // Developer mode: every entry of this search goes in one folder, named by when it started (kept across restarts).
+  const devRun = `search-${new Date(search.startedAt).toISOString().slice(0, 16).replace(/[:T]/g, '-')}`;
+  devSearch = { run: devRun, step: s.plan ? search.cursor : 0 };
+  devScope.current = devSearch;
   // A plan from ChatGPT made before notes carried a line of background is made again once, to get that line.
   if (!s.plan || s.plan.forRoles !== roles.join('|') || (s.plan.source === 'chatgpt' && s.plan.background === undefined)) {
     await note(
@@ -914,6 +931,12 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       why = error instanceof Error ? error.message : String(error);
       if (signal.aborted) throw error;
     }
+    void devLog({
+      kind: 'search-plan',
+      title: `${plan.source} · ${plan.terms.length} titles`,
+      run: devRun,
+      body: { roles, location: s.location, employmentType: s.settings?.employmentType, plan, chatGptUnavailable: why || undefined },
+    });
     await updateNetwork(c => ({
       ...c,
       plan,
@@ -951,6 +974,23 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       else delete job.seen;
     }
     const list = shortlist(memory.fresh, [], s.referralJobs ?? []);
+    devSearch = { run: devRun, step: s.plan.terms.length };
+    devScope.current = devSearch;
+    void devLog({
+      kind: 'screened',
+      title: `${search.found.length} found · ${memory.held.length} held back as seen · ${list.length} to rank`,
+      run: devRun,
+      step: s.plan.terms.length,
+      body: {
+        found: search.found.length,
+        summary: memory.summary,
+        heldBackAsAlreadySeen: memory.held.map(h => ({ title: h.job.title, company: h.job.company, url: h.job.url, ...h.classification })),
+        notShortlisted: memory.fresh
+          .filter(f => !list.some(l => l.id === f.id))
+          .map(f => ({ title: f.title, company: f.company, url: f.url, why: 'company already in your referral list, or a duplicate' })),
+        toRank: list.map(f => ({ id: f.id, title: f.title, company: f.company, url: f.url, score: f.score, source: f.source })),
+      },
+    });
     // A repost that was held back still has its history brought forward, so it is never counted as a first sighting.
     await markReposts(memory.held).catch(() => undefined);
     // The seeker's own choice wins; until they make one, use what their full profile and CV say they hold.
@@ -1098,6 +1138,13 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
         const readJobs = slice.filter(job => attempted.has(job.id) && !closedIds.has(job.id));
         await saveDescriptions(cache).catch(() => undefined);
         if (!readJobs.length) continue;
+        void devLog({
+          kind: 'descriptions',
+          title: `${readJobs.length} read for ranking`,
+          run: devRun,
+          step: s.plan.terms.length,
+          body: readJobs.map(j => ({ id: j.id, title: j.title, company: j.company, url: j.url, description: descriptions[j.id] ?? '' })),
+        });
         await note(
           s,
           `Asking ChatGPT to rank all ${readJobs.length} jobs against your background in one pass (thinking, up to 6 minutes)…`,
@@ -1124,6 +1171,17 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
           why = error instanceof Error ? error.message : String(error);
           if (signal.aborted) throw error;
         }
+        void devLog({
+          kind: 'ranked',
+          title: `${rank.size} scored · ${batchRemove.size} removed${why ? ' · ChatGPT failed' : ''}`,
+          run: devRun,
+          step: s.plan.terms.length,
+          body: {
+            ...(why ? { chatGptError: why } : {}),
+            removed: [...batchRemove].map(([id, reason]) => ({ id, title: readJobs.find(j => j.id === id)?.title, reason })),
+            scores: [...rank].map(([id, r]) => ({ id, title: readJobs.find(j => j.id === id)?.title, ...r })),
+          },
+        });
         for (const job of readJobs) {
           if (batchRemove.has(job.id)) {
             drop.set(job.id, batchRemove.get(job.id)!);
@@ -1164,6 +1222,31 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
     kept.sort((a, b) => Number(!!b.prioritized) - Number(!!a.prioritized) || (b.fit ?? -1) - (a.fit ?? -1) || b.score - a.score);
     kept.forEach((j, i) => {
       j.picked = i < PRETICKED && (!!j.prioritized || j.score > 0);
+    });
+    void devLog({
+      kind: 'search-result',
+      title: `${kept.length} shown · ${drop.size} dropped`,
+      run: devRun,
+      step: s.plan.terms.length,
+      body: {
+        shown: kept.map((j, i) => ({
+          rank: i + 1,
+          title: j.title,
+          company: j.company,
+          url: j.url,
+          source: j.source,
+          fit: j.fit,
+          fitSource: j.fitSource,
+          prioritized: j.prioritized,
+          picked: j.picked,
+          titleScore: j.score,
+          why: j.why,
+          matched: j.matched,
+        })),
+        dropped: list.filter(x => drop.has(x.id)).map(x => ({ title: x.title, company: x.company, url: x.url, why: drop.get(x.id) })),
+        closed: [...closedIds],
+        ...(why ? { chatGptProblem: why } : {}),
+      },
     });
     await updateNetwork(c => {
       const j = c.jobSearch;
@@ -1280,9 +1363,32 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       entry: wanted === 'internship' || roles.some(r => /\b(fresher|entry|graduate|junior|trainee|new grad|associate)\b/i.test(r)),
       days: 30,
     };
+    void devLog({
+      kind: 'search-query',
+      title: `“${term}” · ${['LinkedIn', ...others.map(a => a.name)].join(', ')}`,
+      run: devRun,
+      step: search.cursor,
+      body: {
+        term,
+        termNumber: search.cursor + 1,
+        of: s.plan.terms.length,
+        location: s.location,
+        maxPages: pages,
+        sitePrefs,
+        sites: ['linkedin', ...others.map(a => a.id)],
+      },
+    });
     runs = await searchAll(adapters, { terms: [term], location: s.location, maxPages: pages, sitePrefs }, signal, {
       tabConcurrency: Math.max(1, ceiling),
     });
+    for (const run of runs)
+      void devLog({
+        kind: 'listings',
+        title: `“${term}” · ${run.source} · ${run.cards.length} listings · ${run.outcome}`,
+        run: devRun,
+        step: search.cursor,
+        body: { source: run.source, outcome: run.outcome, error: run.error, health: run.health, tookMs: run.tookMs, listings: run.cards },
+      });
   } catch (error) {
     if (signal.aborted) throw error;
     runs = [];

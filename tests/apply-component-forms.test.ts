@@ -122,3 +122,23 @@ describe('a box that collects skills one at a time', () => {
     expect(tags).toEqual(['Product Management', 'SQL']);
   }, 20000);
 });
+
+describe('the page as the developer log keeps it', () => {
+  it('shows what each field holds now, not what the markup started with', async () => {
+    document.body.innerHTML = `<form><input id="n" value=""><input type="checkbox" id="c"><select id="s"><option>A</option><option>B</option></select><textarea id="t"></textarea><input type="password" id="p"><script>x()</script></form>`;
+    const { liveHtml } = await import('../src/content/apply');
+    (document.getElementById('n') as HTMLInputElement).value = 'Asha';
+    (document.getElementById('c') as HTMLInputElement).checked = true;
+    (document.getElementById('s') as HTMLSelectElement).value = 'B';
+    (document.getElementById('t') as HTMLTextAreaElement).value = 'Why me';
+    (document.getElementById('p') as HTMLInputElement).value = 'secret';
+    const html = liveHtml(document);
+    expect(html).toContain('id="n" value="Asha"');
+    expect(html).toMatch(/id="c"[^>]*checked/);
+    expect(html).toMatch(/<option selected="">B<\/option>/);
+    expect(html).toContain('>Why me</textarea>');
+    // A password typed on the page is never written into the log, and scripts are left out.
+    expect(html).not.toContain('secret');
+    expect(html).not.toContain('<script');
+  });
+});

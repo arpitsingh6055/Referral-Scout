@@ -1,4 +1,5 @@
 import { inlineAttachment } from '../shared/attachment';
+import { devLog, splitSent } from '../shared/devlog';
 import { read as readState, write as writeState } from '../storage/state';
 /** Durable ChatGPT tasks, executed through an ordinary visible ChatGPT tab. */
 import { z } from 'zod';
@@ -439,6 +440,8 @@ export interface AskLimits {
   thinking?: boolean;
   priority?: AiPriority;
   onTrace?: (info: AskTraceInfo) => void;
+  /** Developer mode: the application run and step this call belongs to, and what it is for. */
+  dev?: { run?: string; step?: number; title?: string };
 }
 
 export async function askChatGpt(
@@ -468,8 +471,28 @@ export async function askChatGpt(
     : cappedThinking
       ? 'chatgpt-thinking'
       : 'chatgpt-instant';
+  // Developer mode: exactly what goes to ChatGPT, the typed words and the attached file apart, before it is sent.
+  const what = limits?.dev?.title ?? kind;
+  const devTags = { run: limits?.dev?.run, step: limits?.dev?.step };
+  const sent = splitSent(prompt);
+  void devLog({
+    kind: 'sent',
+    title: `${what} · ${mode}`,
+    ext: 'txt',
+    ...devTags,
+    body: () =>
+      `JOB KIND: ${kind}\nOWNER: ${owner || '-'}\nTRANSPORT: ${transport} (${model})\nMODE: ${mode}${limits?.thinking && !cappedThinking ? ' (thinking was asked for but this plan does not allow it)' : ''}\nCHARACTERS: ${prompt.length}${sent.file ? ` (message ${sent.words.length}, attached file "${sent.file.name}" ${sent.file.text.length})` : ''}\n\n----- MESSAGE -----\n${sent.words}`,
+  });
+  if (sent.file) void devLog({ kind: 'sent-file', title: `${what} · ${sent.file.name}`, ext: 'txt', ...devTags, body: sent.file.text });
   try {
     const text = await askChatGptOnce(prompt, signal, kind, owner, parentId, capped);
+    void devLog({
+      kind: 'reply',
+      title: `${what} · ${Math.round((Date.now() - startedAt) / 100) / 10}s`,
+      ext: 'txt',
+      ...devTags,
+      body: text,
+    });
     limits?.onTrace?.({
       transport,
       model,
@@ -486,6 +509,13 @@ export async function askChatGpt(
     return text;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
+    void devLog({
+      kind: 'reply',
+      title: `${what} · failed`,
+      ext: 'txt',
+      ...devTags,
+      body: `NO REPLY after ${Date.now() - startedAt} ms: ${message}`,
+    });
     limits?.onTrace?.({
       transport,
       model,

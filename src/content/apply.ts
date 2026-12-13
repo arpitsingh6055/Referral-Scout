@@ -161,6 +161,8 @@ export interface ApplyApi {
    * its data-rs-id), for ChatGPT to read as a file. Call after scan, so the ids are on the page.
    */
   pageHtml?(): string;
+  /** Developer mode: the whole page as it is now, with what each field holds written into the markup. */
+  devSnapshot?(): string;
   /** Tells the extension when the person moves the form on themselves (the site's own Next, a new page of fields). */
   watchSteps?(): void;
   /** Audit-only: reads back the live DOM state of scanned fields after filling without mutating anything. */
@@ -911,6 +913,53 @@ function markHidden(root: Element): Element[] {
   const hidden = [...root.querySelectorAll('*')].filter(el => !visible(el));
   for (const el of hidden) el.setAttribute('data-rs-hidden', '1');
   return hidden;
+}
+/**
+ * The page as it stands, for the developer log. A copy of the markup alone shows what the page was built with, not
+ * what was typed into it: a field's current value, tick and choice live outside the markup. Those are written in, so
+ * the log shows the page after each change exactly as the person would see it. Fields the extension knows carry their
+ * id (`data-rs-id`), which matches the field list sent to ChatGPT. Hidden parts are kept and marked, not removed, since
+ * a field the reader missed is often one it thought was hidden. Open shadow roots are written out in place.
+ */
+export function liveHtml(doc: Document, max = 3_000_000): string {
+  const root = doc.documentElement;
+  if (!root) return '';
+  const marked = markHidden(root);
+  const live = [...root.querySelectorAll('input, textarea, select, [contenteditable="true"]')];
+  const copy = root.cloneNode(true) as Element;
+  for (const el of marked) el.removeAttribute('data-rs-hidden');
+  const copies = [...copy.querySelectorAll('input, textarea, select, [contenteditable="true"]')];
+  live.forEach((el, i) => {
+    const c = copies[i];
+    if (!c || c.tagName !== el.tagName) return;
+    if (el instanceof HTMLInputElement) {
+      if (el.type === 'checkbox' || el.type === 'radio') el.checked ? c.setAttribute('checked', '') : c.removeAttribute('checked');
+      else if (el.type === 'file') c.setAttribute('data-rs-files', [...(el.files ?? [])].map(f => f.name).join(', '));
+      else if (el.type !== 'password') c.setAttribute('value', el.value);
+    } else if (el instanceof HTMLTextAreaElement) c.textContent = el.value;
+    else if (el instanceof HTMLSelectElement)
+      [...el.options].forEach((o, j) => {
+        const co = (c as HTMLSelectElement).options?.[j] ?? c.querySelectorAll('option')[j];
+        if (co) o.selected ? co.setAttribute('selected', '') : co.removeAttribute('selected');
+      });
+  });
+  copy.querySelectorAll('script, style, noscript, link[rel="stylesheet"], svg').forEach(e => e.remove());
+  // Shadow roots are not copied by cloneNode; their markup goes in as a declarative template.
+  const hosts = [...root.querySelectorAll('*')].filter(h => h.shadowRoot);
+  if (hosts.length) {
+    const copyAll = [...copy.querySelectorAll('*')];
+    const liveAll = [...root.querySelectorAll('*')];
+    for (const h of hosts) {
+      const c = copyAll[liveAll.indexOf(h)];
+      if (!c) continue;
+      const t = doc.createElement('template');
+      t.setAttribute('shadowrootmode', 'open');
+      t.innerHTML = h.shadowRoot!.innerHTML;
+      c.prepend(t);
+    }
+  }
+  const out = `<!-- ${doc.location?.href ?? ''} at ${new Date().toISOString()} -->\n${copy.outerHTML}`;
+  return out.length > max ? `${out.slice(0, max)}\n<!-- cut at ${max} characters of ${out.length} -->` : out;
 }
 function cleanedHtml(root: Element, max = 16000): string {
   // Computed style exists only on the live tree, so the hidden parts are marked before the copy is taken and the
@@ -2393,6 +2442,9 @@ function create(): ApplyApi {
      * every page of the form, and ChatGPT read all of it before answering. The fields themselves, with their labels
      * and options, are listed separately in the same file; this is only their surroundings.
      */
+    devSnapshot() {
+      return liveHtml(document);
+    },
     pageHtml() {
       if (!document.body) return '';
       const live = [...entries.values()].flatMap(e => e.els).filter(el => el.isConnected);
