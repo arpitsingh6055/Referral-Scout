@@ -10,7 +10,8 @@
  * prompt. Nothing is requested at install, and turning a site off gives the access back.
  */
 
-export type JobSiteId = 'naukri' | 'foundit' | 'indeed' | 'instahyre' | 'wellfound' | 'cutshort' | 'glassdoor';
+export type JobSiteId =
+  'google' | 'internshala' | 'unstop' | 'naukri' | 'foundit' | 'indeed' | 'instahyre' | 'wellfound' | 'cutshort' | 'glassdoor';
 
 export interface JobSite {
   id: JobSiteId;
@@ -32,11 +33,63 @@ export interface JobSite {
   accountUrl?: string;
   /** True when its search results are only shown to signed-in members. */
   searchNeedsSignIn: boolean;
+  /**
+   * The site's search is open to everyone and nothing about it depends on an account (Google's job listings,
+   * Internshala, Unstop). It is searched as soon as it is turned on; no sign-in is looked for.
+   */
+  noAccount?: boolean;
+  /** What the site carries: some boards list almost no internships, so they are skipped for an internship search. */
+  carries?: 'internships' | 'jobs' | 'both';
   /** Honest status of the reader, shown in the UI. */
   maturity: 'stable' | 'beta';
 }
 
 export const JOB_SITES: readonly JobSite[] = [
+  {
+    id: 'google',
+    name: 'Google Jobs',
+    blurb: 'Google’s job listings: one search covers Naukri, Shine, Indeed, LinkedIn and companies’ own career pages.',
+    accent: '#1a73e8',
+    monogram: 'G',
+    origins: ['https://www.google.com/*'],
+    loginUrl: 'https://accounts.google.com/',
+    homeUrl: 'https://www.google.com/',
+    hosts: /^www\.google\.com$/i,
+    searchNeedsSignIn: false,
+    noAccount: true,
+    carries: 'both',
+    maturity: 'stable',
+  },
+  {
+    id: 'internshala',
+    name: 'Internshala',
+    blurb: 'India’s biggest internship site, with fresher jobs too. Stipend, duration and skills on every listing.',
+    accent: '#008bdc',
+    monogram: 'IS',
+    origins: ['https://internshala.com/*'],
+    loginUrl: 'https://internshala.com/login/user',
+    homeUrl: 'https://internshala.com/',
+    hosts: /(^|\.)internshala\.com$/i,
+    searchNeedsSignIn: false,
+    noAccount: true,
+    carries: 'both',
+    maturity: 'stable',
+  },
+  {
+    id: 'unstop',
+    name: 'Unstop',
+    blurb: 'Internships and graduate jobs from campus-hiring companies, each with an application deadline.',
+    accent: '#1c4980',
+    monogram: 'U',
+    origins: ['https://unstop.com/*'],
+    loginUrl: 'https://unstop.com/auth/login',
+    homeUrl: 'https://unstop.com/',
+    hosts: /(^|\.)unstop\.com$/i,
+    searchNeedsSignIn: false,
+    noAccount: true,
+    carries: 'both',
+    maturity: 'beta',
+  },
   {
     id: 'naukri',
     name: 'Naukri',
@@ -89,6 +142,7 @@ export const JOB_SITES: readonly JobSite[] = [
     hosts: /(^|\.)instahyre\.com$/i,
     accountUrl: 'https://www.instahyre.com/candidate/opportunities/',
     searchNeedsSignIn: false,
+    carries: 'jobs',
     maturity: 'stable',
   },
   {
@@ -115,6 +169,7 @@ export const JOB_SITES: readonly JobSite[] = [
     homeUrl: 'https://cutshort.io/',
     hosts: /(^|\.)cutshort\.io$/i,
     searchNeedsSignIn: false,
+    carries: 'jobs',
     maturity: 'stable',
   },
   {
@@ -155,7 +210,7 @@ export interface JobSiteState {
   enabled: boolean;
   session: SessionState;
   /** How the session state was worked out, said plainly in the UI. */
-  evidence?: 'open-tab' | 'sign-in-page' | 'account-page' | 'no-cookies' | 'search-page' | 'person';
+  evidence?: 'open-tab' | 'sign-in-page' | 'account-page' | 'no-cookies' | 'search-page' | 'person' | 'not-needed';
   checkedAt?: number;
   /** The last time this site was searched, and what came of it. */
   lastSearch?: { at: number; found: number; outcome: 'ok' | 'error' | 'skipped'; message?: string };
@@ -213,22 +268,72 @@ const INSTAHYRE_CITY: Record<string, string> = {
 };
 
 /**
- * The search results page for one term, at one depth. `page` counts from 0. Every URL is the site's ordinary,
- * public search page, the same one the person would reach by typing into the site's own search box.
+ * What the seeker is after, so each site's own filters do the first pass instead of handing back a page of senior
+ * roles. Built once per search from the person's settings.
  */
-export function searchUrl(id: JobSiteId, term: string, location: string, page = 0): string {
+export interface SitePrefs {
+  /** The seeker wants internships. */
+  intern: boolean;
+  /** The seeker is at the start of their career (an intern, a fresher or a new graduate). */
+  entry: boolean;
+  /** Only listings posted within this many days. */
+  days: number;
+}
+export const DEFAULT_PREFS: SitePrefs = { intern: false, entry: false, days: 30 };
+
+const INTERN_WORDS = /\b(intern(ship)?s?|trainee|apprentice(ship)?|summer)\b/gi;
+/** The role without "intern" and its kin: what a site's own internship filter or path already says. */
+export const roleOf = (term: string): string => term.replace(INTERN_WORDS, ' ').replace(/\s+/g, ' ').trim() || term.trim();
+
+/** Naukri and foundit take only these freshness values; anything else is rounded up to the next one. */
+const ageStep = (days: number, steps: number[]): number => steps.find(s => s >= days) ?? steps[steps.length - 1]!;
+
+/**
+ * The search results page for one term, at one depth. `page` counts from 0. Every URL is the site's ordinary,
+ * public search page, the same one the person would reach by typing into the site's own search box, with the
+ * site's own filters for experience and freshness set the way its own filter panel sets them (checked on each
+ * site, Dec 2026).
+ */
+export function searchUrl(id: JobSiteId, term: string, location: string, page = 0, prefs: SitePrefs = DEFAULT_PREFS): string {
   const q = encodeURIComponent(term.trim());
   const { city, remote } = cityOf(location);
   const c = encodeURIComponent(city);
   switch (id) {
+    case 'google': {
+      // Google reads its job filters from the words of the query: "internship", "in Gurgaon", "in the last month"
+      // are what its own Job type, location and Date posted chips add (seen in the chips' links, Dec 2026).
+      const words = [
+        term.trim(),
+        prefs.intern && !/\bintern/i.test(term) ? 'internship' : '',
+        city ? `in ${city}` : remote ? 'remote' : '',
+        prefs.days <= 3 ? 'in the last 3 days' : prefs.days <= 7 ? 'in the last week' : prefs.days <= 31 ? 'in the last month' : '',
+      ].filter(Boolean);
+      return `https://www.google.com/search?q=${encodeURIComponent(words.join(' '))}&udm=8&hl=en&gl=in`;
+    }
+    case 'internshala': {
+      // Internshala's search is a path: /internships/<role>-internship-in-<city>/ and /jobs/<role>-jobs-in-<city>/.
+      // Its keyword search returned almost nothing for the same roles, so the path is used.
+      const role = slug(roleOf(term));
+      const where = city ? `-in-${slug(city)}` : '';
+      const kind = prefs.intern ? `internships/${role}-internship${where}` : `jobs/${role}-jobs${where}`;
+      return `https://internshala.com/${kind}/${page ? `page-${page + 1}/` : ''}`;
+    }
+    case 'unstop':
+      return `https://unstop.com/${prefs.intern ? 'internships' : 'jobs'}?searchTerm=${encodeURIComponent(roleOf(term))}`;
     case 'naukri': {
       const base = city ? `${slug(term)}-jobs-in-${slug(city)}` : `${slug(term)}-jobs`;
-      return `https://www.naukri.com/${base}${page ? `-${page + 1}` : ''}?k=${q}${city ? `&l=${c}` : ''}${remote && !city ? '&wfhType=2' : ''}`;
+      const filters = `${prefs.entry ? '&experience=0' : ''}&jobAge=${ageStep(prefs.days, [1, 3, 7, 15, 30])}`;
+      return `https://www.naukri.com/${base}${page ? `-${page + 1}` : ''}?k=${q}${city ? `&l=${c}` : ''}${remote && !city ? '&wfhType=2' : ''}${filters}`;
     }
-    case 'foundit':
-      return `https://www.foundit.in/srp/results?query=${q}${city ? `&locations=${c}` : ''}${page ? `&start=${page * 15}` : ''}`;
+    case 'foundit': {
+      // foundit finds nothing for "product manager intern"; the role plus its experience filter finds the entry roles.
+      const words = prefs.entry ? encodeURIComponent(roleOf(term)) : q;
+      const filters = `${prefs.entry ? '&experienceRanges=0~1' : ''}&jobFreshness=${ageStep(prefs.days, [1, 3, 7, 15, 30])}`;
+      return `https://www.foundit.in/srp/results?query=${words}${city ? `&locations=${c}` : ''}${filters}${page ? `&start=${page * 15}` : ''}`;
+    }
     case 'indeed':
-      return `https://in.indeed.com/jobs?q=${q}&l=${city ? c : remote ? 'Remote' : 'India'}${page ? `&start=${page * 10}` : ''}`;
+      // Indeed's job-type filter left one result for an internship search; the words of the term do that job better.
+      return `https://in.indeed.com/jobs?q=${q}&l=${city ? c : remote ? 'Remote' : 'India'}${prefs.days <= 14 ? `&fromage=${ageStep(prefs.days, [1, 3, 7, 14])}` : ''}${page ? `&start=${page * 10}` : ''}`;
     case 'instahyre': {
       const where = city ? (INSTAHYRE_CITY[city.toLowerCase()] ?? slug(city)) : '';
       return `https://www.instahyre.com/${slug(term)}-jobs${where ? `-in-${where}` : ''}/${page ? `?page=${page + 1}` : ''}`;
@@ -240,15 +345,87 @@ export function searchUrl(id: JobSiteId, term: string, location: string, page = 
     }
     case 'cutshort': {
       const where = city ? (CUTSHORT_CITY[city.toLowerCase()] ?? slug(city)) : '';
-      return `https://cutshort.io/jobs/${slug(term)}-jobs${where ? `-in-${where}` : ''}${page ? `?page=${page + 1}` : ''}`;
+      return `https://cutshort.io/jobs/${slug(roleOf(term))}-jobs${where ? `-in-${where}` : ''}${page ? `?page=${page + 1}` : ''}`;
     }
     case 'glassdoor':
       return `https://www.glassdoor.co.in/Job/jobs.htm?sc.keyword=${q}${city ? `&locKeyword=${c}` : ''}${page ? `&p=${page + 1}` : ''}`;
   }
 }
 
+/* ---------- screening what a site returns ---------- */
+
+const NCR = /\b(delhi|new delhi|gurgaon|gurugram|noida|greater noida|ghaziabad|faridabad|ncr)\b/i;
+/**
+ * Whether a listing's place fits where the person looks. Only for boards whose search has no place filter (Unstop):
+ * the others are already searched in the person's city. An empty place, remote work or no city set all fit.
+ */
+export function inArea(listing: string | undefined, wanted: string): boolean {
+  const { city } = cityOf(wanted);
+  if (!city || !listing?.trim() || /remote|work from home|wfh|anywhere/i.test(listing)) return true;
+  if (NCR.test(city) && NCR.test(listing)) return true;
+  const alias = (t: string): string =>
+    t
+      .toLowerCase()
+      .replace(/bengaluru/g, 'bangalore')
+      .replace(/gurugram/g, 'gurgaon');
+  return alias(listing).includes(alias(city));
+}
+
+/** The listing as the screen needs it: what the card said. */
+export interface ScreenInput {
+  title: string;
+  experience?: string | undefined;
+  postedAt?: number | undefined;
+  deadline?: string | undefined;
+  via?: string | undefined;
+  description?: string | undefined;
+}
+
+/**
+ * Boards whose listings Google shows but which are not openings a person can apply to: pages generated from a
+ * company name and a role ("UltraTech Cement, Product Management Intern, ₹23K a month", with a template text that
+ * names no real team), or that resell other boards' listings behind a sign-up. Seen in Google's results, Dec 2026.
+ * Shine is left out at the person's request (13 Dec 2026): they do not trust its listings.
+ */
+const NOT_REAL_BOARDS =
+  /^(shine(\.com)?|myinternships\.in|bebee|jobleads|kit job|jooble|talent\.com|whatjobs|jobrapido|adzuna|learn4good)$/i;
+
+/** The fewest years a listing asks for, from "5 - 8 Years", "3 years of exp", "18 - 22 yrs", "5+ YOE". */
+export function minYears(text: string | undefined): number | undefined {
+  if (!text) return undefined;
+  if (/\bfresher\b|no (prior )?experience/i.test(text)) return 0;
+  const m = /(\d{1,2})\s*(?:\+|-|–|to)?\s*(?:\d{1,2})?\s*\+?\s*(?:yrs?|years?|yoe)\b/i.exec(text);
+  return m ? Number(m[1]) : undefined;
+}
+
+const SENIOR = /\b(senior|sr\.?|principal|staff|lead|head|director|vp|vice president|chief|avp|general manager)\b/i;
+
+/**
+ * Why a listing from another site is not worth showing, or null to keep it. Deterministic and run before anything
+ * is ranked, so no page load or ChatGPT call is spent on a listing that was never a fit: the sites' own filters let
+ * these through (foundit labels a Principal Product Manager "Fresher"; Cutshort lists 18-22 year roles in an
+ * internship search; Wellfound shows listings from three months ago).
+ */
+export function screenListing(job: ScreenInput, prefs: SitePrefs, now = Date.now()): string | null {
+  if (job.via && NOT_REAL_BOARDS.test(job.via.trim())) return `Listed via ${job.via}, which republishes listings rather than hiring`;
+  if (job.deadline) {
+    const until = Date.parse(job.deadline);
+    if (Number.isFinite(until) && until < now) return 'Applications have closed';
+  }
+  if (job.postedAt && now - job.postedAt > prefs.days * 86_400_000 * 1.5)
+    return `Posted ${Math.round((now - job.postedAt) / 86_400_000)} days ago`;
+  const years = minYears(job.experience);
+  if (prefs.intern && years !== undefined && years >= 2) return `Asks for ${years}+ years of experience`;
+  if (prefs.entry && !prefs.intern && years !== undefined && years >= 3) return `Asks for ${years}+ years of experience`;
+  if (prefs.entry && SENIOR.test(job.title)) return 'A senior role';
+  return null;
+}
+
 /** Pages read per term on each site. Kept low: a person browsing does not read ten pages of every search. */
 export const PAGES_PER_SITE: Record<JobSiteId, number> = {
+  google: 1,
+  internshala: 2,
+  unstop: 1,
   naukri: 2,
   foundit: 1,
   indeed: 2,

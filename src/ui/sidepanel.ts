@@ -1,4 +1,5 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
+import { jobSitePicker } from './job-site-picker';
 import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
@@ -508,6 +509,7 @@ function render(s: NetworkState): void {
       // it did the same thing (13 Dec 2026).
       if (best) run.append(best);
       run.append(
+        jobSitePicker(),
         button(
           'Find more jobs',
           async () => {
@@ -534,6 +536,7 @@ function render(s: NetworkState): void {
           ),
         );
       run.append(
+        jobSitePicker(),
         button(
           jobs.length ? 'Find more jobs' : 'Find jobs and referrals',
           async () => {

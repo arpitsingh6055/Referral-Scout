@@ -3824,3 +3824,74 @@ details.jr-people > summary {
 .run .jr-jobs-link b {
   color: var(--text);
 }
+
+/* "Search on": job sites switched in one tap (13 Dec 2026). */
+.site-picker {
+  margin: 4px 0 12px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.site-picker .linkish {
+  color: var(--accent, #5b3df5);
+  font-weight: 600;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.site-picker-label {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0 0 6px;
+}
+.site-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.site-chip {
+  appearance: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 32px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+.site-chip.on {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.site-chip.on.warn {
+  background: var(--surface);
+  color: var(--text);
+  border-color: #c98a00;
+}
+.site-chip.fixed {
+  cursor: default;
+  opacity: 0.85;
+}
+.site-chip.more {
+  border-style: dashed;
+}
+.site-picker-note {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+.site-picker-note.warn {
+  color: var(--text);
+}
+.site-picker-note.error {
+  color: #b3261e;
+}

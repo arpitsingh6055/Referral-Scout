@@ -3,3 +3,5 @@ node_modules
 .pnpm-store
 pnpm-lock.yaml
 coverage
+# Pages captured from live job sites, kept byte for byte
+tests/fixtures/job-sites/*.html

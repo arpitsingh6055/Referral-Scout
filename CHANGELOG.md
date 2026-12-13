@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.72.0: Better search on the job sites other than LinkedIn, with Google Jobs and Internshala
+
+Every site was checked live, logged out, on 13 Dec 2026. LinkedIn search is unchanged.
+
+- **Google Jobs, Internshala and Unstop added.** None needs an account. Google's job listings gather Naukri, Indeed, LinkedIn and companies' own career pages in one search. Each listing is opened, its full description read (with "Show full description" expanded) and the company's own apply link kept.
+- **Choose sites in the side panel:** "Search on" sits right above "Find more jobs" and in Settings. One tap turns a site on or off, a site that needs signing in says so with a link, and the panel suggests 2 or 3 sites.
+- **Each site's own filters are used:** Google gets "internship", the city and "in the last month" in its words, as its own chips do. Naukri gets experience 0 and a freshness limit, foundit 0-1 years and freshness, Indeed a date limit. Internshala is searched by its role pages (its keyword search finds almost nothing). foundit and Cutshort search the role without "intern", which returned zero results.
+- **Listings that cannot fit are left out before ranking,** with a count on the site's status: roles asking for 2+ years when you want an internship (3+ for entry level), senior titles, listings older than about 45 days, ones past their deadline, Unstop listings in other cities, anything from Shine, and sites that only republish other boards' listings (MyInternships.in, BeBee, JobLeads, Kit Job and similar).
+- **Descriptions are the job's text:** Indeed's description was read with its CSS ("@layer htmlContent…") in front. Internshala and Unstop descriptions are read, and descriptions found while searching are kept, so ranking does not open those pages again.
+- **Fields read correctly:** Naukri internships no longer show "6 months duration" as experience and "Starts in 1-3 months" as the posting date. Cutshort shows the hiring company, not the recruiting agency, plus the place, years and posting date it was missing. Posting dates like "30+ days ago", "a month ago" and "Few hours ago" are understood.
+- **Rate limits named:** Internshala's rate-limit page and Google's "unusual traffic" page now stop that site's search with a message, instead of reading as zero results.
+- **Sites that list only experienced roles** (Instahyre, Cutshort) are skipped for an internship search.
+
 ## 0.71.2: No false "Site security or rate-limit warning" while filling
 
 - **The fill no longer stops on ChatGPT's own reply:** while waiting for an answer, the extension looked for security and rate-limit notices anywhere on the ChatGPT page, including the conversation. A reply or its reasoning that mentioned a form's "verify you are human" box or a "rate limit" stopped the fill with "HALT: Site security or rate-limit warning". The conversation is now left out of that check; ChatGPT's real limit messages are still caught.

@@ -1273,7 +1273,14 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
   const ceiling = await workerCeiling(0).catch(() => 1);
   let runs: SourceRun[] = [];
   try {
-    runs = await searchAll(adapters, { terms: [term], location: s.location, maxPages: pages }, signal, {
+    // What the other job sites are asked for: their own filters do the first pass (LinkedIn's search is unchanged).
+    const wanted = employmentIntent(s.settings?.employmentType, roles);
+    const sitePrefs = {
+      intern: wanted === 'internship',
+      entry: wanted === 'internship' || roles.some(r => /\b(fresher|entry|graduate|junior|trainee|new grad|associate)\b/i.test(r)),
+      days: 30,
+    };
+    runs = await searchAll(adapters, { terms: [term], location: s.location, maxPages: pages, sitePrefs }, signal, {
       tabConcurrency: Math.max(1, ceiling),
     });
   } catch (error) {
@@ -1293,6 +1300,7 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
   const cards = linkedin?.cards ?? [];
   const failure = linkedin && linkedin.outcome !== 'ok' ? linkedin : undefined;
   const otherRuns = runs.filter(r => r.source !== 'linkedin');
+  const siteDescriptions: DescCache = {};
   const nameOf = new Map(others.map(a => [a.id as string, a.name]));
   await updateNetwork(c => {
     const j = c.jobSearch;
@@ -1313,7 +1321,11 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
       read += run.cards.length;
       let siteAdded = 0;
       for (const card of run.cards) {
-        const outcome = mergeFoundJob(j.found, cardToFound(card, term, roles, terms, { id: run.source, name }));
+        const found = cardToFound(card, term, roles, terms, { id: run.source, name });
+        // Google and Unstop hand over the whole description with the listing: kept, so ranking needs no page load.
+        if (card.extra?.description && card.extra.description.length > 150)
+          siteDescriptions[found.id] = { text: clampDescription(card.extra.description), at: Date.now() };
+        const outcome = mergeFoundJob(j.found, found);
         if (outcome === 'added') siteAdded++;
         else if (outcome === 'merged') merged++;
       }
@@ -1331,6 +1343,8 @@ async function findJobsStep(s: NetworkState, signal: AbortSignal): Promise<void>
         `${added === read ? '' : `, ${added} new`}${mergedNote}.`;
     return c;
   });
+  if (Object.keys(siteDescriptions).length)
+    await saveDescriptions({ ...((await read<DescCache>(DESC_CACHE)) ?? {}), ...siteDescriptions }).catch(() => undefined);
 }
 const listNames = (names: string[]): string =>
   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

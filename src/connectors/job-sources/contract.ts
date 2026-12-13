@@ -22,6 +22,11 @@ export interface SearchQuery {
   workMode?: WorkMode;
   seniority?: Seniority;
   postedWithinDays?: number;
+  /**
+   * For the other job sites: whether the seeker wants internships and is at the start of their career, and how
+   * recent a listing must be. Each site's own filters are set from it, and what they let through is screened.
+   */
+  sitePrefs?: { intern: boolean; entry: boolean; days: number };
   /** How many results this source should return at most, so one board cannot swamp the pool. */
   limit?: number;
   /**

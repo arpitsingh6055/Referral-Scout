@@ -13,20 +13,32 @@
  */
 
 import {
+  DEFAULT_PREFS,
   JOB_SITES,
   JOB_SITES_KEY,
   PAGES_PER_SITE,
   isJobSiteId,
   jobSite,
+  roleOf,
+  inArea,
+  screenListing,
   searchUrl,
+  type SitePrefs,
   type JobSite,
   type JobSiteId,
   type JobSiteState,
   type JobSitesState,
   type SessionState,
 } from '../shared/job-sites';
-import { readJobDescription, readJobSitePage, type PageCard, type PageReadout } from '../connectors/job-sources/page-extractors';
-import { toJob } from '../connectors/job-sources';
+import {
+  readGoogleJobs,
+  readJobDescription,
+  readJobSitePage,
+  readUnstop,
+  type PageCard,
+  type PageReadout,
+} from '../connectors/job-sources/page-extractors';
+import { parsePosted, toJob } from '../connectors/job-sources';
 import type { Availability } from '../shared/domain/job';
 import type { Health, RawJobCard, SearchQuery, SourceAdapter, SourceId } from '../connectors/job-sources/contract';
 import { acquireWorkerSlot, closeWorkTab, openWorkTab } from './network-browser';
@@ -219,6 +231,8 @@ export function checkSession(id: JobSiteId, { thorough = false } = {}): Promise<
   const run = (async () => {
     const site = jobSite(id)!;
     if (!(await hasAccess(site))) return updateJobSite(id, s => ({ ...s, session: 'unknown', checkedAt: Date.now() }));
+    // Nothing to sign in to: its search is open to everyone, so it is ready as soon as it is on.
+    if (site.noAccount) return updateJobSite(id, s => ({ ...s, session: 'signed-in', evidence: 'not-needed', checkedAt: Date.now() }));
     const before = (await readJobSites())[id];
     const confirmed = before?.session === 'signed-in' && before.evidence === 'person';
     await updateJobSite(id, s => ({ ...s, session: 'checking' }));
@@ -347,7 +361,8 @@ export function registerJobSiteWatchers(): void {
       return;
     }
     const site = JOB_SITES.find(s => s.hosts.test(host));
-    if (!site) return;
+    // A site with no account has no sign-in to notice; the person's own Google searches are none of our business.
+    if (!site || site.noAccount) return;
     void (async () => {
       const state = (await readJobSites())[site.id];
       // Only sites the person turned on are ever looked at; anything else is none of our business.
@@ -370,17 +385,92 @@ export function registerJobSiteWatchers(): void {
 
 /* ---------- searching ---------- */
 
-const toRaw = (site: JobSite, c: PageCard): RawJobCard => ({
-  ...(c.id ? { sourceJobId: `${site.id}:${c.id}` } : {}),
-  title: c.title,
-  company: c.company,
-  ...(c.location ? { location: c.location } : {}),
-  url: c.url,
-  ...(c.posted ? { postedText: c.posted } : {}),
-  ...(c.salary ? { compensationText: c.salary } : {}),
-  ...(c.snippet || c.experience ? { snippet: [c.experience, c.snippet].filter(Boolean).join(' · ') } : {}),
-  extra: { site: site.id, ...(c.experience ? { experience: c.experience } : {}) },
-});
+/**
+ * When a listing was posted, from what the card said. Boards write it every way: "30+ days ago", "a month ago",
+ * "Few hours ago", "Posted 30 Nov 2026", an ISO timestamp (Unstop).
+ */
+export function postedAtOf(text: string | undefined, now = Date.now()): number | undefined {
+  if (!text?.trim()) return undefined;
+  const t = text
+    .replace(/^posted\s*(on\s*)?:?\s*/i, '')
+    .replace(/(\d+)\s*\+/, '$1')
+    .replace(/\b(a|an|one)\s+(minute|hour|day|week|month)\b/i, '1 $2')
+    .replace(/\bfew (hours|minutes)\b/i, '2 $1')
+    .replace(/\byesterday\b/i, '1 day ago');
+  const at = parsePosted(t, now);
+  return at !== undefined && at <= now + 86_400_000 ? at : undefined;
+}
+
+const toRaw = (site: JobSite, c: PageCard, now = Date.now()): RawJobCard => {
+  const postedAt = postedAtOf(c.posted, now);
+  return {
+    ...(c.id ? { sourceJobId: `${site.id}:${c.id}` } : {}),
+    title: c.title,
+    company: c.company,
+    ...(c.location ? { location: c.location } : {}),
+    url: c.url,
+    ...(c.posted ? { postedText: c.posted } : {}),
+    ...(postedAt ? { postedAt } : {}),
+    ...(c.salary ? { compensationText: c.salary } : {}),
+    ...(c.type ? { employmentTypeText: c.type } : {}),
+    ...(c.snippet || c.experience ? { snippet: [c.experience, c.snippet].filter(Boolean).join(' · ') } : {}),
+    extra: {
+      site: site.id,
+      ...(c.experience ? { experience: c.experience } : {}),
+      ...(c.description ? { description: c.description } : {}),
+      ...(c.applyUrl ? { applyUrl: c.applyUrl } : {}),
+      ...(c.via ? { via: c.via } : {}),
+      ...(c.deadline ? { deadline: c.deadline } : {}),
+    },
+  };
+};
+
+/** Reads one results page of `site` in `tabId`, the way that site needs: Google's panels, Unstop's search. */
+async function readResults(
+  site: JobSite,
+  tabId: number,
+  term: string,
+  page: number,
+  prefs: SitePrefs,
+  signal: AbortSignal,
+): Promise<PageReadout> {
+  const empty: PageReadout = { cards: [], signedIn: false, signedOut: false, blocked: false, pending: false };
+  if (site.id === 'google' || site.id === 'unstop') {
+    await waitComplete(tabId, signal);
+    await new Promise(r => setTimeout(r, 1200)); // the list draws just after load
+    signal.throwIfAborted();
+    const [res] =
+      site.id === 'google'
+        ? await chrome.scripting
+            .executeScript({ target: { tabId }, func: readGoogleJobs, args: [16] })
+            .catch(() => [] as chrome.scripting.InjectionResult<PageReadout>[])
+        : await chrome.scripting
+            .executeScript({ target: { tabId }, func: readUnstop, args: [roleOf(term), prefs.intern ? 'internships' : 'jobs', page + 1] })
+            .catch(() => [] as chrome.scripting.InjectionResult<PageReadout>[]);
+    return (res?.result as PageReadout | undefined) ?? empty;
+  }
+  return readWhenReady(tabId, site.id, signal);
+}
+
+/** "3 senior roles, 2 posted over 30 days ago" from the reasons listings were left out. */
+const tallyReasons = (reasons: string[]): string => {
+  const groups = new Map<string, number>();
+  for (const r of reasons) {
+    const key = /years of experience/.test(r)
+      ? 'asking for more experience'
+      : /^Posted/.test(r)
+        ? 'too old'
+        : /senior/.test(r)
+          ? 'senior roles'
+          : /closed/.test(r)
+            ? 'closed'
+            : /^Based in/.test(r)
+              ? 'in other cities'
+              : 'from Shine or sites that only republish listings';
+    groups.set(key, (groups.get(key) ?? 0) + 1);
+  }
+  return [...groups].map(([k, n]) => `${n} ${k}`).join(', ');
+};
 
 /**
  * One adapter per enabled, signed-in site. It runs as a `tab` adapter, so the orchestrator queues it behind the
@@ -396,23 +486,40 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
     async search(query: SearchQuery, signal: AbortSignal) {
       const cards: RawJobCard[] = [];
       const seen = new Set<string>();
+      const prefs: SitePrefs = query.sitePrefs ?? DEFAULT_PREFS;
+      // A board that lists almost no internships only adds senior roles to an internship search.
+      if (prefs.intern && site.carries === 'jobs') {
+        await updateJobSite(site.id, s => ({
+          ...s,
+          lastSearch: {
+            at: Date.now(),
+            found: 0,
+            outcome: 'skipped',
+            message: `${site.name} lists very few internships, so it was not searched.`,
+          },
+        }));
+        return [];
+      }
       const release = await acquireWorkerSlot(signal);
       let tabId: number | undefined;
       let message = '';
+      const left: string[] = [];
+      let read_ = 0;
       try {
         for (const term of query.terms.slice(0, 3)) {
           for (let page = 0; page < Math.min(PAGES_PER_SITE[site.id], query.maxPages ?? 9); page++) {
             signal.throwIfAborted();
-            const url = searchUrl(site.id, term, query.location, page);
+            const url = site.id === 'unstop' ? 'https://unstop.com/' : searchUrl(site.id, term, query.location, page, prefs);
             if (tabId === undefined) tabId = await openWorkTab(url, 'linkedin', false);
-            else await chrome.tabs.update(tabId, { url });
-            const read = await readWhenReady(tabId, site.id, signal);
+            else if (site.id !== 'unstop' || page === 0) await chrome.tabs.update(tabId, { url });
+            const read = await readResults(site, tabId, term, page, prefs, signal);
             if (read.blocked) {
-              message = `${site.name} showed a security check instead of results. Open ${site.name} in a tab once, then search again.`;
+              // Never answered on the person's behalf: a security check is theirs to pass, in their own tab.
+              message = `${site.name} asked to confirm a person is searching. Open ${site.name} in a tab, search once yourself, then search again.`;
               if (!cards.length) throw new Error(message);
               break;
             }
-            if (read.signedOut && !read.signedIn) {
+            if (read.signedOut && !read.signedIn && !site.noAccount) {
               // The session ended since it was last checked. Record that, so the next search skips this site.
               await updateJobSite(site.id, s => ({ ...s, session: 'signed-out', evidence: 'search-page', checkedAt: Date.now() }));
               if (site.searchNeedsSignIn) throw new Error(`You are no longer signed in to ${site.name}.`);
@@ -422,8 +529,30 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
               const key = c.id || c.url;
               if (seen.has(key)) continue;
               seen.add(key);
-              cards.push(toRaw(site, c));
+              read_++;
+              const raw = toRaw(site, c);
+              const why = screenListing(
+                {
+                  title: c.title,
+                  experience: c.experience,
+                  postedAt: raw.postedAt,
+                  deadline: c.deadline,
+                  via: c.via,
+                  description: c.description,
+                },
+                prefs,
+              );
               added++;
+              const away = site.id === 'unstop' && !inArea(c.location, query.location) ? `Based in ${c.location}` : null;
+              if (why || away) {
+                left.push(why ?? away!);
+                continue;
+              }
+              if (why) {
+                left.push(why);
+                continue;
+              }
+              cards.push(raw);
             }
             if (!added) break; // nothing deeper on this term
             if (query.limit && cards.length >= query.limit) break;
@@ -431,6 +560,7 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
             await new Promise(r => setTimeout(r, 1200 + Math.random() * 1200));
           }
         }
+        if (left.length) message = `${read_} read, ${left.length} left out (${tallyReasons(left)}).${message ? ` ${message}` : ''}`;
         await updateJobSite(site.id, s => ({
           ...s,
           lastSearch: { at: Date.now(), found: cards.length, outcome: 'ok', ...(message ? { message } : {}) },
@@ -458,7 +588,7 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
       return { state: 'unknown' as Availability, observedAt: Date.now() };
     },
     resolveApplyRoute(card) {
-      return { type: 'employer-site', url: card.url, effort: 'medium' };
+      return { type: 'employer-site', url: card.extra?.applyUrl || card.url, effort: 'medium' };
     },
     async healthCheck(): Promise<Health> {
       const state = (await readJobSites())[site.id];
@@ -479,7 +609,7 @@ export async function signedInSiteAdapters(): Promise<SourceAdapter[]> {
   const out: SourceAdapter[] = [];
   for (const site of JOB_SITES) {
     const s = state[site.id];
-    if (!s?.enabled || s.session !== 'signed-in') continue;
+    if (!s?.enabled || (s.session !== 'signed-in' && !site.noAccount)) continue;
     if (!(await hasAccess(site))) continue;
     out.push(jobSiteAdapter(site));
   }
@@ -499,6 +629,9 @@ export const isJobSiteUrl = (url: string): JobSiteId | undefined => {
 /** Reads one job description from a job site's page already loaded in `tabId`, for the ranking pass. */
 export async function readJobSiteDescription(tabId: number, signal: AbortSignal): Promise<{ text?: string; closed?: boolean }> {
   await waitComplete(tabId, signal, 25_000);
+  // A Google listing has no page of its own: its description was read from its panel during the search.
+  const at = await chrome.tabs.get(tabId).catch(() => undefined);
+  if (at?.url && /^https:\/\/www\.google\.com\//.test(at.url)) return {};
   await new Promise(r => setTimeout(r, 800)); // script-rendered descriptions draw just after load
   const [res] = await chrome.scripting
     .executeScript({ target: { tabId }, func: readJobDescription })

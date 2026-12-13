@@ -71,6 +71,19 @@ export async function jobSitesSummary(): Promise<{ on: number; ready: number }> 
 
 function statusOf(site: JobSite, s: JobSiteState | undefined): { label: string; tone: string; detail: string } {
   if (!s?.enabled) return { label: 'Off', tone: 'grey', detail: site.blurb };
+  if (site.noAccount) {
+    const last = s.lastSearch;
+    return {
+      label: 'Ready',
+      tone: last?.outcome === 'error' ? 'amber' : 'green',
+      detail:
+        last?.outcome === 'error'
+          ? `Last search failed: ${last.message ?? 'unknown error'}`
+          : last
+            ? `No account needed. Last search found ${last.found} ${last.found === 1 ? 'job' : 'jobs'}.${last.message ? ` ${last.message}` : ''}`
+            : 'No account needed. It will be searched alongside LinkedIn.',
+    };
+  }
   switch (s.session) {
     case 'checking':
       return { label: 'Checking…', tone: 'blue', detail: 'Looking for an existing sign-in in this browser.' };

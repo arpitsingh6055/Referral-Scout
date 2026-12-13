@@ -70,7 +70,7 @@ describe('merging results from several boards', () => {
 describe('job site catalogue', () => {
   it('builds each site’s ordinary search URL', () => {
     expect(searchUrl('naukri', 'Product Manager', 'Bengaluru, India')).toBe(
-      'https://www.naukri.com/product-manager-jobs-in-bangalore?k=Product%20Manager&l=Bangalore',
+      'https://www.naukri.com/product-manager-jobs-in-bangalore?k=Product%20Manager&l=Bangalore&jobAge=30',
     );
     expect(searchUrl('naukri', 'Product Manager', 'Bengaluru', 1)).toContain('product-manager-jobs-in-bangalore-2?');
     expect(searchUrl('indeed', 'Data Analyst', 'Pune', 1)).toBe('https://in.indeed.com/jobs?q=Data%20Analyst&l=Pune&start=10');

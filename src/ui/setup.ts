@@ -1,4 +1,5 @@
 /** Side-panel launcher and legacy outreach controls; profile, CV and provider connections are managed in the dashboard. */
+import { jobSitePicker } from './job-site-picker';
 import { introduction, renderNote, type NetworkState, type OutreachSettings, SAFE, riskNotes, defaultSettings } from '../shared/network';
 import { buildApplySettings } from './apply';
 import { qualificationPicker } from './qualifications';
@@ -112,7 +113,7 @@ export function buildSetup(
   });
   const place = field({ label: 'Where', value: s.location ?? '', help: 'A country or city, for example "India" or "Bengaluru".' });
   const who = node('section', '', 'card');
-  who.append(node('h2', 'What you’re looking for', 'card-title'), roles.wrap, place.wrap, quals.wrap);
+  who.append(node('h2', 'What you’re looking for', 'card-title'), roles.wrap, place.wrap, jobSitePicker(), quals.wrap);
   const wordsAcc = accordion('words', 'Your messages', 'invitation and follow-up'),
     words = wordsAcc.body;
   words.append(
