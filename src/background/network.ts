@@ -24,6 +24,7 @@ import {
   inConversation,
   releaseStuckMessages,
   recommendedPicks,
+  QUIET_CHAT_DAYS,
   countSearch,
   pickable,
   dueReminders,
@@ -2117,6 +2118,9 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
   });
   remember(p);
   try {
+    // The referral ask to someone you already know may go into an old chat (a past "congrats"); a chat active in the
+    // last 30 days is a live conversation and is left to you.
+    const quietDays = kind === 'message' && p.referralJob && p.direct && !p.requestedAt ? QUIET_CHAT_DAYS : 0;
     const outcome = z
       .object({
         state: z.enum(['pending', 'connected', 'messaged', 'conversation', 'compose']),
@@ -2126,7 +2130,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
       .parse(
         await networkCommand(
           tab,
-          { action: kind, url: p.url, intentId: intent.id, body: intent.body, noteMode: settings.noteMode },
+          { action: kind, url: p.url, intentId: intent.id, body: intent.body, noteMode: settings.noteMode, quietDays },
           signal,
         ),
       );
@@ -2145,7 +2149,7 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
                 throw new Error('LinkedIn offered an unexpected message destination, so nothing was sent.');
               await chrome.tabs.update(tab, { url: to.href });
               await readyNetworkTab(tab, signal);
-              return networkCommand(tab, { action: 'composeSend', url: p.url, intentId: intent.id, body: intent.body }, signal);
+              return networkCommand(tab, { action: 'composeSend', url: p.url, intentId: intent.id, body: intent.body, quietDays }, signal);
             })(),
           )
         : outcome;
@@ -2153,7 +2157,9 @@ export async function processContact(s: NetworkState, p: NetworkContact, signal:
     if (kind === 'message' && result.state === 'conversation') {
       // Already in touch with this person: nothing was typed or sent, and nothing automatic will be.
       inConversation(p);
-      p.reason = 'You already have a conversation with them, so nothing was sent. Continue it yourself in LinkedIn.';
+      p.reason = quietDays
+        ? `You messaged each other in the last ${quietDays} days, so nothing was added to that conversation. Ask them yourself in LinkedIn.`
+        : 'You already have a conversation with them, so nothing was sent. Continue it yourself in LinkedIn.';
       await updateNetwork(current => {
         current.actions = current.actions.filter(a => !(a.at === intent.at && a.url === p.url && a.kind === kind)); // not a send: it does not count against the daily limit
         return current;

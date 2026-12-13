@@ -1,4 +1,4 @@
-import { networkPageCommand, profileUrl, type NetworkPageCommand } from '../shared/network';
+import { chatDayAge, networkPageCommand, profileUrl, type NetworkPageCommand } from '../shared/network';
 import {
   ownProfileEditLink,
   readNetworkProfile,
@@ -320,6 +320,22 @@ const conversations = (url: string, name = '') =>
   );
 const HISTORY = '.msg-s-event-listitem__body, .msg-s-event-listitem__attachment';
 /**
+ * A chat that has gone quiet: its latest day heading is at least `quietDays` old. Such a chat (a "congrats" from last
+ * year) may get the referral ask; a recent one is a live conversation and is left to the person. A heading that cannot
+ * be read counts as recent, so the uncertain case never interrupts a conversation.
+ */
+function quietChat(scope: ParentNode, quietDays: number): boolean {
+  if (quietDays <= 0) return false;
+  const headings = [...scope.querySelectorAll<HTMLElement>('.msg-s-message-list__time-heading, time.msg-s-message-list__time-heading')];
+  const last = headings.at(-1);
+  const age = last ? chatDayAge(textOf(last)) : undefined;
+  return age !== undefined && age >= quietDays;
+}
+/** In touch with someone recently enough that nothing should be typed into the chat. */
+function liveChat(scope: ParentNode, quietDays: number): boolean {
+  return !!scope.querySelector(HISTORY) && !quietChat(scope, quietDays);
+}
+/**
  * The open FULL-PAGE messaging thread. On some profiles LinkedIn’s “Message” is an anchor link (interop=msgOverlay)
  * that navigates to /messaging/thread/… instead of opening an overlay bubble. This returns that thread’s container, but
  * ONLY when its header confirms this exact recipient (name match + LinkedIn’s encoded member id present), so a message
@@ -433,8 +449,11 @@ async function message(cmd: NetworkPageCommand, signal: AbortSignal): Promise<un
     clash = true;
     return null;
   };
-  /** Already in touch. True for any of this person's windows: identifying one exactly only matters for typing. */
-  const inTouch = (): boolean => candidates().some(w => !!w.querySelector(HISTORY));
+  /**
+   * Already in touch, recently. True for any of this person's windows: identifying one exactly only matters for
+   * typing. A chat that went quiet long ago does not count, when the command allows writing into one.
+   */
+  const inTouch = (): boolean => candidates().some(w => liveChat(w, cmd.quietDays));
   /*
    * On LinkedIn's SDUI profile, "Message" is an anchor to /messaging/compose/ rather than a button that opens an
    * overlay, and a synthetic click on it does nothing at all (verified against the live page, Dec 2026). Clicking
@@ -470,7 +489,7 @@ async function typeIntoConversationAndSend(
   cmd: NetworkPageCommand,
   signal: AbortSignal,
   name = '',
-  alreadyInTouch: () => boolean = () => !!conversation.querySelector(HISTORY),
+  alreadyInTouch: () => boolean = () => liveChat(conversation, cmd.quietDays),
 ): Promise<unknown> {
   const editor = await wait(
     () =>

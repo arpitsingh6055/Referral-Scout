@@ -1756,3 +1756,56 @@ it('runs a search again even when it was run for the job before: a repeat can fi
   const job = (await getNetwork()).referralJobs![0]!;
   expect(job.searchLog![0]).toMatchObject({ step: 0, seen: 10 });
 });
+
+/*
+ * 13 Dec 2026, checked end to end: someone you already know, picked for a job, gets one message with the referral
+ * ask. No invitation, no second approval (picking was the approval), and the message may go into an old chat.
+ */
+it('a picked connection gets one referral message, never an invitation, without a second approval', async () => {
+  const url = 'https://www.linkedin.com/jobs/view/4242/';
+  await seed({
+    referralJobs: [
+      { url, title: 'Product Intern', company: 'Acme', location: '', mode: 'referral', addedAt: 1, cursor: 9, found: 1, finishedAt: 2 },
+    ],
+    contacts: [
+      person('alex', { state: 'connected', direct: true, auto: true, referralJob: url, companyName: 'Acme', category: 'recruiter' }),
+    ],
+  });
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce({ state: 'connected' })
+    .mockResolvedValueOnce(card('alex', 'Recruiter at Acme', 1))
+    .mockResolvedValueOnce({ state: 'messaged' });
+  await networkTick();
+  const actions = vi.mocked(networkCommand).mock.calls.map(c => (c[1] as { action: string }).action);
+  expect(actions).not.toContain('connect');
+  const sent = vi.mocked(networkCommand).mock.calls.find(c => (c[1] as { action: string }).action === 'message')![1] as {
+    body: string;
+    quietDays: number;
+  };
+  expect(sent.quietDays).toBe(30);
+  expect(sent.body).toMatch(/Product Intern|refer/i);
+  const alex = (await getNetwork()).contacts[0]!;
+  expect(alex).toMatchObject({ state: 'messaged' });
+  expect(alex.requestedAt).toBe(0);
+});
+
+it('a picked connection you messaged in the last 30 days is left for you, and says why', async () => {
+  const url = 'https://www.linkedin.com/jobs/view/4243/';
+  await seed({
+    referralJobs: [
+      { url, title: 'Product Intern', company: 'Acme', location: '', mode: 'referral', addedAt: 1, cursor: 9, found: 1, finishedAt: 2 },
+    ],
+    contacts: [
+      person('alex', { state: 'connected', direct: true, auto: true, referralJob: url, companyName: 'Acme', category: 'recruiter' }),
+    ],
+  });
+  vi.mocked(networkCommand)
+    .mockResolvedValueOnce({ state: 'connected' })
+    .mockResolvedValueOnce(card('alex', 'Recruiter at Acme', 1))
+    .mockResolvedValueOnce({ state: 'conversation' });
+  await networkTick();
+  const alex = (await getNetwork()).contacts[0]!;
+  expect(alex.reason).toBe(
+    'You messaged each other in the last 30 days, so nothing was added to that conversation. Ask them yourself in LinkedIn.',
+  );
+});

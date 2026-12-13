@@ -16,7 +16,14 @@ function profile(): HTMLElement {
   document.body.innerHTML = `<main><section><div componentkey="com.linkedin.sdui.profile.card.refXYZTopcard" class="i87k8o"><h2>Aditya Vishwakarma</h2><p>· 1st</p><p>Manager Talent Acquisition at MetaGo Health</p><p>Mumbai, India</p><p>·</p><p><a href="/in/aditya/overlay/contact-info/">Contact info</a></p><div id="actions"><a id="msg" href="/messaging/thread/x/">Message</a><button>More</button></div></div></section></main>`;
   return document.getElementById('actions')!;
 }
-function window_(options: { name: string; history?: boolean; composer?: boolean; collapsed?: boolean }): void {
+function window_(options: {
+  name: string;
+  history?: boolean;
+  composer?: boolean;
+  collapsed?: boolean;
+  day?: string;
+  sendButton?: boolean;
+}): void {
   const d = document.createElement('div');
   if (options.collapsed) d.className = 'msg-overlay-conversation-bubble';
   else {
@@ -26,11 +33,22 @@ function window_(options: { name: string; history?: boolean; composer?: boolean;
   d.innerHTML =
     `<header><h2 class="msg-overlay-bubble-header__title">${options.name}</h2></header>` +
     `<a href="/in/${options.name === 'Aditya Vishwakarma' ? 'aditya' : 'someone-else'}/">${options.name}</a>` +
+    (options.day ? `<time class="msg-s-message-list__time-heading">${options.day}</time>` : '') +
     (options.history ? '<div class="msg-s-event-listitem__body">Hi Aditya, I’m exploring product management opportunities.</div>' : '') +
-    (options.composer ? '<div class="msg-form__contenteditable" role="textbox" contenteditable="true"></div>' : '');
+    (options.composer ? '<div class="msg-form__contenteditable" role="textbox" contenteditable="true"></div>' : '') +
+    (options.sendButton ? '<button type="submit">Send</button>' : '');
   document.body.append(d);
+  // Pressing Send posts the typed text as a new bubble, as LinkedIn does.
+  d.querySelector('button[type="submit"]')?.addEventListener('click', () => {
+    const editor = d.querySelector<HTMLElement>('.msg-form__contenteditable')!;
+    const bubble = document.createElement('div');
+    bubble.className = 'msg-s-event-listitem__body';
+    bubble.textContent = editor.textContent ?? '';
+    editor.textContent = '';
+    d.insertBefore(bubble, editor);
+  });
 }
-async function send(body = 'Following up on the Product Management Intern role.') {
+async function send(body = 'Following up on the Product Management Intern role.', quietDays = 0) {
   const cmd = {
     kind: 'network.page',
     requestId: crypto.randomUUID(),
@@ -40,6 +58,7 @@ async function send(body = 'Following up on the Product Management Intern role.'
     intentId: crypto.randomUUID(),
     body,
     noteMode: 'none',
+    quietDays,
   };
   return new Promise<{ ok: boolean; data?: { state: string }; error?: string }>(resolve =>
     listener(cmd, { id: 'abc', url: 'chrome-extension://abc/service-worker.js', origin: 'chrome-extension://abc' }, resolve as never),
@@ -104,3 +123,26 @@ it('refuses in plain words when two windows disagree about whose they are, inste
   expect(reply.ok).toBe(false);
   expect(reply.error ?? '').toMatch(/more than one linkedin message window/i);
 }, 30000);
+
+/*
+ * 13 Dec 2026: a referral ask to someone you already know was never sent if you had ever messaged them, even a
+ * "congrats" a year ago. A chat quiet for 30 days or more now gets the ask; a recent one is still left to you.
+ */
+it('adds the referral ask to a chat that has been quiet for 30 days or more', async () => {
+  profile();
+  window_({ name: 'Aditya Vishwakarma', history: true, composer: true, day: 'Mar 3, 2025', sendButton: true });
+  const reply = await send('Hi Aditya, would you refer me for the Product Intern role at MetaGo?', 30);
+  expect(reply).toMatchObject({ ok: true, data: { state: 'messaged' } });
+  expect(document.body.textContent).toContain('would you refer me for the Product Intern role');
+});
+
+it('leaves a chat active in the last 30 days alone, and an old chat too when the command does not allow it', async () => {
+  profile();
+  window_({ name: 'Aditya Vishwakarma', history: true, composer: true, day: 'Today', sendButton: true });
+  expect(await send('Hi Aditya, would you refer me?', 30)).toMatchObject({ ok: true, data: { state: 'conversation' } });
+  document.body.innerHTML = '';
+  profile();
+  window_({ name: 'Aditya Vishwakarma', history: true, composer: true, day: 'Mar 3, 2025', sendButton: true });
+  expect(await send('Hi Aditya, would you refer me?', 0)).toMatchObject({ ok: true, data: { state: 'conversation' } });
+  expect(document.body.textContent).not.toContain('would you refer me');
+});

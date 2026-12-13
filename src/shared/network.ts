@@ -734,8 +734,42 @@ export const networkPageCommand = z.object({
   intentId: z.string().default(''),
   body: z.string().default(''),
   noteMode: z.enum(['require', 'preferred', 'none']).default('preferred'),
+  /**
+   * For a message: an existing chat whose last message is at least this many days old is written into, instead of
+   * being left alone. 0 leaves every existing chat alone. Used for the referral ask to someone you already know.
+   */
+  quietDays: z.number().int().min(0).max(3650).default(0),
 });
 export type NetworkPageCommand = z.infer<typeof networkPageCommand>;
+/** A chat quiet this long is an old chat (a past "congrats"), not a live conversation, and may get the referral ask. */
+export const QUIET_CHAT_DAYS = 30;
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+/**
+ * How many days ago a LinkedIn chat's day heading was: "Today", "Yesterday", a weekday (this week), "Nov 3" (this
+ * year, or last year when that date is still ahead) or "Nov 3, 2024". Undefined when the heading cannot be read, so
+ * the caller can stay on the safe side.
+ */
+export function chatDayAge(heading: string, now = Date.now()): number | undefined {
+  const t = heading.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!t) return undefined;
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const days = (d: Date): number => Math.round((today.getTime() - d.getTime()) / 86400000);
+  if (/^today\b/.test(t)) return 0;
+  if (/^yesterday\b/.test(t)) return 1;
+  const weekday = WEEKDAYS.findIndex(w => t.startsWith(w));
+  if (weekday >= 0) return (today.getDay() - weekday + 7) % 7 || 7;
+  // "Nov 3", "Nov 3, 2024", "3 Nov", "3 Nov 2024"
+  const m = /^([a-z]{3})[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?\b/.exec(t) ?? /^(\d{1,2}) ([a-z]{3})[a-z]*\.?(?:,? (\d{4}))?\b/.exec(t);
+  if (!m) return undefined;
+  const [mon, day] = /^\d/.test(m[1]!) ? [m[2]!, Number(m[1])] : [m[1]!, Number(m[2])];
+  const month = MONTHS.indexOf(mon);
+  if (month < 0 || day < 1 || day > 31) return undefined;
+  let date = new Date(m[3] ? Number(m[3]) : today.getFullYear(), month, day);
+  if (!m[3] && date.getTime() > today.getTime()) date = new Date(today.getFullYear() - 1, month, day);
+  return days(date);
+}
 export const networkReplySchema = z.object({
   requestId: z.uuid(),
   ok: z.boolean(),
