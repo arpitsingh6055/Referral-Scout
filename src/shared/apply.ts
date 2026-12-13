@@ -1652,10 +1652,52 @@ export function sameApplication(a: string, b: string): boolean {
     jb = jobId(b);
   if (ja !== null || jb !== null) return ja === jb && !!ja;
   try {
-    return new URL(a).host === new URL(b).host;
+    const ua = new URL(a),
+      ub = new URL(b);
+    if (ua.host !== ub.host) return false;
+    /*
+     * The same site is not the same job. On Naukri, Indeed and the other boards every job lives on one host, so
+     * matching on the host alone sent "Apply now" for one job into the tab of another (13 Dec 2026: Klimb's job was
+     * "filled" in the Reliance Games tab). When both addresses carry a job id, the ids decide. An address with no id
+     * (a later step of the same application, "/apply/step2") still counts as the same application.
+     */
+    const ia = jobIds(ua),
+      ib = jobIds(ub);
+    if (ia.size && ib.size) return [...ia].some(id => ib.has(id));
+    return true;
   } catch {
     return false;
   }
+}
+/**
+ * Another job on the same site: both addresses carry job ids and none is shared. Unlike `sameApplication`, an address
+ * without an id never counts, so this is safe to act on even while an application moves between its own pages.
+ */
+export function otherJobSameSite(a: string, b: string): boolean {
+  try {
+    const ua = new URL(a),
+      ub = new URL(b);
+    if (ua.host !== ub.host || /(^|\.)linkedin\.com$/.test(ua.hostname)) return false;
+    const ia = jobIds(ua),
+      ib = jobIds(ub);
+    return ia.size > 0 && ib.size > 0 && ![...ia].some(id => ib.has(id));
+  } catch {
+    return false;
+  }
+}
+/**
+ * The id-like parts of a job address: runs of five or more digits ("…-261026501340", "R12345", "gh_jid=4012345") and
+ * long letter-and-digit codes such as Indeed's `jk=3f2a9c0d1e2b4a5c` or a UUID, from the path and the query values.
+ */
+export function jobIds(u: URL): Set<string> {
+  const ids = new Set<string>();
+  const parts = [decodeURIComponent(u.pathname), ...[...u.searchParams.values()]];
+  for (const part of parts) {
+    for (const m of part.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi)) ids.add(m[0].toLowerCase());
+    for (const m of part.matchAll(/\b(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{12,}\b/gi)) ids.add(m[0].toLowerCase());
+    for (const m of part.matchAll(/\d{5,}/g)) ids.add(m[0]);
+  }
+  return ids;
 }
 
 /**

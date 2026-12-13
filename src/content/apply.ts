@@ -2105,7 +2105,9 @@ function create(): ApplyApi {
         form,
         step: stepOf(doc, root),
         hasNext: found.some(b => b.role === 'next') || !!weakNextButton(root.isConnected ? root : doc.body),
-        hasSubmit: found.some(b => b.role === 'submit'),
+        // "Apply on company site" on a job page with nothing to fill is the way INTO the application, not its final
+        // Submit: read as Submit, a job description was reported as a finished form (13 Dec 2026, Naukri).
+        hasSubmit: found.some(b => b.role === 'submit' && !(form.length === 0 && !actions.length && /^apply\b/i.test(b.label.trim()))),
         captcha,
         frames,
         empty: !form.length && !actions.length,
@@ -2482,7 +2484,7 @@ function create(): ApplyApi {
       ].filter(visible);
       if (fields.length >= 3 || fields.some(f => (f as HTMLInputElement).type === 'file')) return 'form';
       const OPEN =
-        /^(apply|apply now|apply here|apply online|apply for (this|the) (job|position|role|opening)|apply to (this|the) (job|position|role)|apply for job|apply manually|start (my |your )?application|begin (my |your )?application|register( now)?|i'?m interested|submit (your |my )?(cv|resume))$/i;
+        /^(apply|apply now|apply here|apply online|apply for (this|the) (job|position|role|opening)|apply to (this|the) (job|position|role)|apply for job|apply manually|apply on (the )?(company|employer)('s)? (site|website|career site|careers page)|start (my |your )?application|begin (my |your )?application|register( now)?|i'?m interested|submit (your |my )?(cv|resume))$/i;
       const name = (b: HTMLElement) =>
         (clean(b.getAttribute('aria-label')) || clean(b.textContent) || clean((b as HTMLInputElement).value)).replace(/[›→>]+$/, '').trim();
       // One list, in `shared/selectors.config.ts`. It was duplicated here and the exported copy was never imported,

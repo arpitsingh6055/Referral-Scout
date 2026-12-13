@@ -11,6 +11,7 @@ import {
   sensitivity,
   needsWork,
   sameApplication,
+  otherJobSameSite,
   fitTo,
   localPlan,
   wantsThinking,
@@ -293,6 +294,47 @@ describe('reading the application on job boards that open it in a window', () =>
   });
 });
 
+// 13 Dec 2026: on a Naukri job page "Apply on company site" was read as the form's final Submit, so the job
+// description was reported as "All steps are filled. This is the last step" with nothing filled.
+describe('a job board page that is not yet the application', () => {
+  it('treats "Apply on company site" as the way in, not as a finished form', async () => {
+    Element.prototype.getClientRects = function () {
+      return [{}] as unknown as DOMRectList;
+    };
+    Element.prototype.scrollIntoView = function () {};
+    document.body.innerHTML = `
+      <header><input placeholder="Search jobs here"><button>Search</button></header>
+      <main>
+        <section><h1>Product Management Intern</h1><a href="/reliance-games">Reliance Games</a>
+          <p>Posted: 3+ weeks ago · Openings: 1 · Applicants: 50+</p>
+          <button>Save</button><button id="apply">Apply on company site</button>
+        </section>
+        <section><h2>Job description</h2><p>The candidate will work with the Reliance Games Product Management team.</p></section>
+      </main>`;
+    delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+    vi.resetModules();
+    await import('../src/content/apply');
+    const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
+    const snap = api.scan();
+    expect(snap.form).toEqual([]);
+    expect(snap.hasSubmit).toBe(false);
+    let pressed = false;
+    document.getElementById('apply')!.addEventListener('click', () => (pressed = true));
+    expect(api.openApplication(false)).toBe('opened');
+    expect(pressed).toBe(false);
+    expect(api.openApplication(true)).toBe('opened');
+    expect(pressed).toBe(true);
+  });
+  it('still reads "Apply" under a filled form as its Submit', async () => {
+    document.body.innerHTML = `<main><form><label for="n">Full name</label><input id="n" required><button type="submit">Apply</button></form></main>`;
+    delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+    vi.resetModules();
+    await import('../src/content/apply');
+    const api = (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply;
+    expect(api.scan().hasSubmit).toBe(true);
+  });
+});
+
 describe('LinkedIn Easy Apply', () => {
   const load = async () => {
     Element.prototype.getClientRects = function () {
@@ -533,6 +575,36 @@ describe('which job a fill belongs to', () => {
       sameApplication('https://acme.wd5.myworkdayjobs.com/a/job/1/apply', 'https://acme.wd5.myworkdayjobs.com/a/job/1/apply/step2'),
     ).toBe(true);
     expect(sameApplication('https://boards.greenhouse.io/acme/jobs/1', 'https://jobs.lever.co/acme/2')).toBe(false);
+  });
+  // 13 Dec 2026: "Apply now" for Klimb reused the open Reliance Games tab, because both jobs are on naukri.com.
+  it('keeps two jobs on the same job board apart, by their ids', () => {
+    const reliance = 'https://www.naukri.com/job-listings-product-management-intern-reliance-games-pune-1-to-2-years-261026501340';
+    const klimb = 'https://www.naukri.com/job-listings-technical-product-management-intern-klimb-mumbai-0-to-1-years-121225008811';
+    expect(sameApplication(reliance, klimb)).toBe(false);
+    expect(sameApplication(reliance, `${reliance}?src=jobsearchDesk&sid=1`)).toBe(true);
+    expect(sameApplication('https://in.indeed.com/viewjob?jk=3f2a9c0d1e2b4a5c', 'https://in.indeed.com/viewjob?jk=9b8a7c6d5e4f3a21')).toBe(
+      false,
+    );
+    expect(
+      sameApplication('https://in.indeed.com/viewjob?jk=3f2a9c0d1e2b4a5c', 'https://in.indeed.com/viewjob?jk=3f2a9c0d1e2b4a5c&from=x'),
+    ).toBe(true);
+    expect(
+      sameApplication(
+        'https://jobs.lever.co/acme/0a1b2c3d-4e5f-6789-abcd-ef0123456789',
+        'https://jobs.lever.co/acme/0a1b2c3d-4e5f-6789-abcd-ef0123456789/apply',
+      ),
+    ).toBe(true);
+    expect(sameApplication('https://boards.greenhouse.io/acme/jobs/4012345', 'https://boards.greenhouse.io/acme/jobs/4099999')).toBe(false);
+    // A later step with no id in its address is still the same application.
+    expect(sameApplication('https://careers.acme.com/jobs/4012345', 'https://careers.acme.com/apply/step-2')).toBe(true);
+  });
+  it('knows when the tab moved on to another job on the same board, and only then', () => {
+    const reliance = 'https://www.naukri.com/job-listings-product-management-intern-reliance-games-pune-1-to-2-years-261026501340';
+    const klimb = 'https://www.naukri.com/job-listings-technical-product-management-intern-klimb-mumbai-0-to-1-years-121225008811';
+    expect(otherJobSameSite(reliance, klimb)).toBe(true);
+    expect(otherJobSameSite(reliance, `${reliance}?src=x`)).toBe(false);
+    expect(otherJobSameSite(reliance, 'https://www.naukri.com/myapply/saveApply')).toBe(false); // no id: part of the application
+    expect(otherJobSameSite(reliance, 'https://careers.klimb.io/jobs/121225008811')).toBe(false); // another site
   });
 });
 

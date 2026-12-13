@@ -28,6 +28,7 @@ import {
   matchOption,
   applyError,
   sameApplication,
+  otherJobSameSite,
   outboundUrl,
   needsWork,
   localPlan,
@@ -908,7 +909,10 @@ async function detect(tabId?: number, withPhoto = false): Promise<Detect> {
   // A company site's application may move between addresses (the job page, a separate form site, a sign-in page) while
   // it is filled or waits for a sign-in: kept then. On LinkedIn a different job always ends the old fill.
   const keep = session && !/linkedin\.com/.test(url) && (isRunning(session.tabId) || session.waitSignIn || session.from !== undefined);
-  if (session && url && !keep && !sameApplication(session.url, url)) {
+  // Another job on the same board (Naukri job A, then job B in the same tab) ends the old fill even when it was started
+  // from the panel: that application is not on this page any more (13 Dec 2026).
+  const otherJob = session && url && !isRunning(session.tabId) && otherJobSameSite(session.url, url);
+  if (session && url && (otherJob || (!keep && !sameApplication(session.url, url)))) {
     runs.get(session.tabId)?.abort();
     await dropSession(session.tabId);
     session = undefined;
