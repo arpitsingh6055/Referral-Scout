@@ -61,8 +61,18 @@ export function guard(signal: AbortSignal): void {
     throw new Error('HALT: CAPTCHA or checkpoint detected');
   if (site === 'linkedin' && find(selectors.linkedin.login)) throw new Error('HALT: Signed out');
   if (site === 'gmail' && find(selectors.gmail.login)) throw new Error('HALT: Signed out of Google');
+  /*
+   * On ChatGPT a status region is also where the conversation itself is announced, including the reply being
+   * written and its reasoning. A reply about an application form that mentioned "verify you are human" or a "rate
+   * limit" stopped the fill with "Site security or rate-limit warning" (13 Dec 2026). The conversation is the
+   * applicant's content, never a warning from the site: ChatGPT's own limits are read by the ChatGPT script's
+   * error check, which looks for its exact wording.
+   */
+  const inConversation = (e: Element): boolean =>
+    site === 'chatgpt' && !!e.closest('[data-message-author-role], [data-message-id], article, [data-testid^="conversation-turn"], main');
   const notices = queryAll('[role="alert"], [role="alertdialog"], [role="status"]')
     .filter(visible)
+    .filter(e => !inConversation(e))
     .map(e => (e as HTMLElement).innerText)
     .join(' ');
   if (/unusual activity|suspicious activity|sending limit|too many requests|rate limit|verify you are human/i.test(notices))

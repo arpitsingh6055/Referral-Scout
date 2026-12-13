@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.71.2: No false "Site security or rate-limit warning" while filling
+
+- **The fill no longer stops on ChatGPT's own reply:** while waiting for an answer, the extension looked for security and rate-limit notices anywhere on the ChatGPT page, including the conversation. A reply or its reasoning that mentioned a form's "verify you are human" box or a "rate limit" stopped the fill with "HALT: Site security or rate-limit warning". The conversation is now left out of that check; ChatGPT's real limit messages are still caught.
+
 ## 0.71.1: Filling an application is faster
 
 - **Short answers in seconds:** choices, yes/no, numbers and short facts go to ChatGPT in standard mode. Since 0.67 they used thinking mode, so every page of every form waited one to several minutes for answers read straight off your CV. Written answers (cover letters, "why us") keep thinking mode.
