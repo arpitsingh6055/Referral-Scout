@@ -1,4 +1,5 @@
 import { networkPageCommand, networkReplySchema, type NetworkPageCommand } from '../shared/network';
+import { devLog, devScope } from '../shared/devlog';
 import { publishActiveMission } from '../shared/progress-store';
 import { read, write } from '../storage/state';
 import { FALLBACK_WORKER_TABS, staggerMultiplier, workerCeiling } from './memory-governor';
@@ -139,6 +140,31 @@ export async function networkCommand(
 ): Promise<unknown> {
   signal.throwIfAborted();
   const cmd = networkPageCommand.parse({ ...input, kind: 'network.page', requestId: crypto.randomUUID(), deadline: Date.now() + 60000 });
+  const started = Date.now();
+  // Developer mode: each command run on a LinkedIn page, with the page it ran on and what came back.
+  const logged = (result: unknown, error?: unknown): void =>
+    void devLog({
+      kind: 'linkedin',
+      title: `${cmd.action}${error ? ' · failed' : ''}`,
+      ...devScope.current,
+      ext: 'json',
+      body: async () => ({
+        command: { ...cmd, requestId: undefined },
+        page: (await chrome.tabs.get(tabId).catch(() => undefined))?.url,
+        tookMs: Date.now() - started,
+        ...(error ? { error: error instanceof Error ? error.message : String(error) } : { result }),
+      }),
+    });
+  try {
+    const data = await networkCommandRun(tabId, cmd);
+    logged(data);
+    return data;
+  } catch (error) {
+    logged(undefined, error);
+    throw error;
+  }
+}
+async function networkCommandRun(tabId: number, cmd: NetworkPageCommand): Promise<unknown> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const raw = await Promise.race([
@@ -551,6 +577,13 @@ export async function focusManagedTab(tabId?: number, fallbackUrl?: string): Pro
 
 export async function networkTab(url: string, signal: AbortSignal): Promise<number> {
   signal.throwIfAborted();
+  void devLog({
+    kind: 'linkedin',
+    title: `open ${url.replace(/^https:\/\/www\.linkedin\.com/, '')}`,
+    ...devScope.current,
+    ext: 'json',
+    body: { opened: url },
+  });
   let id = await read<number>('network-tab');
   // A tab kept for the person to look at is never navigated away: the next page opens in another tab.
   if (id !== undefined && id >= 0 && (await isHeld(id))) id = undefined;

@@ -103,4 +103,28 @@ describe('developer log', () => {
     await m.clearDevLog();
     expect((await m.devLogStats()).entries).toBe(0);
   });
+
+  it('keeps every entry when the worker, the side panel and the dashboard write at the same time', async () => {
+    // Each part of the extension loads its own copy of the logger, with its own count. Two copies here.
+    const worker = await import('../src/shared/devlog');
+    vi.resetModules();
+    const panel = await import('../src/shared/devlog');
+    await worker.setDevMode(true);
+    for (let i = 0; i < 5; i++) {
+      await worker.devLog({ kind: 'read', title: `worker ${i}`, run: 'run-a', body: { i } });
+      await panel.devLog({ kind: 'click', title: `panel ${i}`, body: { i } });
+    }
+    const all = await worker.readDevLog();
+    expect(all).toHaveLength(10);
+    expect(all.map(e => e.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(all.filter(e => e.title.startsWith('worker')).map(e => e.title)).toEqual([
+      'worker 0',
+      'worker 1',
+      'worker 2',
+      'worker 3',
+      'worker 4',
+    ]);
+    await panel.clearDevLog();
+    panel.resetDevModeCache();
+  });
 });

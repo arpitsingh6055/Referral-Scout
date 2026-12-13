@@ -41,6 +41,9 @@ export type DevKind =
   | 'ranked' // ChatGPT's ranking as interpreted: scores, reasons, removals
   | 'search-result' // the final list shown, in order, and everything dropped with its reason
   | 'shown' // what the side panel or dashboard actually showed, with the data it was drawn from
+  | 'click' // the person's own click, choice or typed setting in the side panel or dashboard
+  | 'request' // what that asked the extension to do, and what came back
+  | 'linkedin' // the extension's own action on a LinkedIn page: the page opened or the command run, and its result
   | 'note';
 
 export interface DevEntry {
@@ -126,16 +129,15 @@ const done = (tx: IDBTransaction): Promise<void> =>
     tx.onabort = () => reject(tx.error);
   });
 
+/*
+ * Several parts of the extension write to this log at once: the background worker, the side panel and the
+ * dashboard, each with its own memory. A counter in each would hand out the same number twice, and the second
+ * entry would replace the first (that happened: a whole application fill vanished under the dashboard's entries).
+ * So the key is the time, then which part wrote it, then that part's own count, and the numbers 1, 2, 3 seen in the
+ * zip are given when the log is read, in that order.
+ */
+const WRITER = Math.random().toString(36).slice(2, 8);
 let seq = 0;
-let seeded: Promise<void> | undefined;
-/** Carries the order on from what is already stored, so a restarted worker never reuses a number. */
-function seedSeq(): Promise<void> {
-  seeded ??= (async () => {
-    const all = await readDevLog().catch(() => [] as DevEntry[]);
-    seq = Math.max(seq, ...all.map(e => e.seq), 0);
-  })();
-  return seeded;
-}
 /** Writes are queued so entries land in the order they were made, even when the caller does not wait. */
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -156,16 +158,16 @@ export function devLog(entry: {
   const job = queue.then(async () => {
     try {
       if (!(await devMode())) return;
-      await seedSeq();
       const raw = typeof entry.body === 'function' ? await (entry.body as () => unknown)() : entry.body;
       let body = asText(raw);
       const truncated = body.length > MAX_ENTRY_CHARS;
       if (truncated) body = `${body.slice(0, MAX_ENTRY_CHARS)}\n… cut at ${MAX_ENTRY_CHARS} characters of ${body.length}`;
       const n = ++seq;
+      const at = Date.now();
       const record: DevEntry = {
-        id: `${String(n).padStart(7, '0')}`,
+        id: `${String(at).padStart(15, '0')}-${WRITER}-${String(n).padStart(7, '0')}`,
         seq: n,
-        at: Date.now(),
+        at,
         kind: entry.kind,
         title: entry.title.slice(0, 200),
         ...(entry.run ? { run: entry.run } : {}),
@@ -199,7 +201,7 @@ async function prune(): Promise<void> {
   });
   let extra = count - MAX_ENTRIES;
   if (extra > 0) {
-    // Keys are zero-padded sequence numbers, so the cursor walks oldest first.
+    // Keys start with the time, so the cursor walks oldest first.
     await new Promise<void>(resolve => {
       const cur = store.openKeyCursor();
       cur.onsuccess = () => {
@@ -222,7 +224,8 @@ export async function readDevLog(): Promise<DevEntry[]> {
     q.onsuccess = () => resolve(q.result as DevEntry[]);
     q.onerror = () => reject(q.error);
   });
-  return all.sort((a, b) => a.seq - b.seq);
+  // Keys sort by time first, so this is the order things happened in, across every part that wrote.
+  return all.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((e, i) => ({ ...e, seq: i + 1 }));
 }
 export async function devLogStats(): Promise<{ entries: number; chars: number; runs: number }> {
   const all = await readDevLog().catch(() => [] as DevEntry[]);
@@ -235,7 +238,6 @@ export async function clearDevLog(): Promise<void> {
   tx.objectStore(STORE).clear();
   await done(tx);
   seq = 0;
-  seeded = undefined;
 }
 
 /* ---------- the zip ---------- */
@@ -273,6 +275,9 @@ const KIND_WORDS: Record<DevKind, string> = {
   ranked: 'Job search: ranking as interpreted',
   'search-result': 'Job search: final list and every drop',
   shown: 'Shown in the app',
+  click: 'Your click or choice',
+  request: 'Asked of the extension, and its answer',
+  linkedin: 'LinkedIn action by the extension',
   note: 'Note',
 };
 
@@ -284,7 +289,11 @@ export function fileNameOf(e: DevEntry): string {
     ? `${e.run.startsWith('search-') ? 'job-searches' : 'runs'}/${slug(e.run, 40)}/`
     : e.kind === 'shown'
       ? 'shown-in-app/'
-      : 'other-chatgpt-calls/';
+      : e.kind === 'click' || e.kind === 'request'
+        ? 'your-actions/'
+        : e.kind === 'linkedin'
+          ? 'linkedin-actions/'
+          : 'other-chatgpt-calls/';
   return `${folder}${n}-${step}${e.kind}-${slug(e.title, 40)}.${e.ext}`;
 }
 
@@ -353,7 +362,12 @@ export function buildDevLogZip(entries: DevEntry[], meta: { version: string; exp
     }),
     ...[
       ['Shown in the app', (r: (typeof rows)[number]) => !r.run && r.kind === 'shown'] as const,
-      ['Other ChatGPT calls', (r: (typeof rows)[number]) => !r.run && r.kind !== 'shown'] as const,
+      [
+        'Your clicks and what they asked for',
+        (r: (typeof rows)[number]) => !r.run && (r.kind === 'click' || r.kind === 'request'),
+      ] as const,
+      ['LinkedIn actions by the extension', (r: (typeof rows)[number]) => !r.run && r.kind === 'linkedin'] as const,
+      ['Other ChatGPT calls', (r: (typeof rows)[number]) => !r.run && !['shown', 'click', 'request', 'linkedin'].includes(r.kind)] as const,
     ].flatMap(([heading, pick]) =>
       rows.some(pick)
         ? [

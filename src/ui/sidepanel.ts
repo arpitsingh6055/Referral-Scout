@@ -1,6 +1,6 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
 import { askSiteAccess, jobSitePicker } from './job-site-picker';
-import { watchShownInApp } from './dev-mode';
+import { watchShownInApp, watchYourActions } from './dev-mode';
 import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
@@ -1174,6 +1174,8 @@ chrome.runtime?.onMessage?.addListener((message: unknown, sender, sendResponse) 
   return false;
 });
 
+// Developer mode: your clicks and what they asked for.
+watchYourActions('side panel', () => ui.tab);
 // Developer mode: what this panel shows, beside the data it was drawn from, for comparing with the worker's log.
 watchShownInApp('side panel', () => {
   const s = flags.last;
