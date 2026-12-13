@@ -221,6 +221,16 @@ export type JobSitesState = Partial<Record<JobSiteId, JobSiteState>>;
 /** chrome.storage.local key. Small, and readable by every extension page so screens update on change. */
 export const JOB_SITES_KEY = 'rs:job-sites';
 
+/**
+ * Google Jobs is on until the person turns it off (13 Dec 2026: "default can be kept as LinkedIn & Google only").
+ * It needs no account; Chrome still has to allow the site once, which the side panel asks for in one tap.
+ */
+export function withDefaults(state: JobSitesState | undefined): JobSitesState {
+  const s = { ...(state ?? {}) };
+  if (!s.google) s.google = { enabled: true, session: 'signed-in', evidence: 'not-needed' };
+  return s;
+}
+
 /** Sites the person turned on whose session is known to be signed in: the ones a search will use. */
 export const searchableSites = (state: JobSitesState): JobSiteId[] =>
   JOB_SITES.filter(s => state[s.id]?.enabled && state[s.id]?.session === 'signed-in').map(s => s.id);

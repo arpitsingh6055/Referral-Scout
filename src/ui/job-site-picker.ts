@@ -8,7 +8,7 @@
  * the request is made first thing in the click handler. A site that needs an account and is not signed in gets a
  * "Sign in" link that opens the site's own sign-in page in a normal tab; Referral Scout never sees a password.
  */
-import { JOB_SITES, JOB_SITES_KEY, type JobSite, type JobSitesState } from '../shared/job-sites';
+import { JOB_SITES, JOB_SITES_KEY, type JobSite, type JobSitesState, withDefaults } from '../shared/job-sites';
 import { node } from './core';
 
 /** Shown first and suggested: they cover the most for a student or graduate in India. */
@@ -22,7 +22,29 @@ async function readState(): Promise<JobSitesState> {
   const got = (await ext()
     ?.storage?.local?.get(JOB_SITES_KEY)
     .catch(() => ({}))) as Record<string, unknown> | undefined;
-  return (got?.[JOB_SITES_KEY] as JobSitesState | undefined) ?? {};
+  return withDefaults(got?.[JOB_SITES_KEY] as JobSitesState | undefined);
+}
+
+/** Last state any picker read, and which sites Chrome has allowed: for asking inside a click, which cannot wait. */
+let known: JobSitesState = withDefaults({});
+const allowed = new Set<string>();
+async function refreshAccess(): Promise<void> {
+  for (const site of JOB_SITES) {
+    const ok = await Promise.resolve(ext()?.permissions?.contains?.({ origins: site.origins })).catch(() => false);
+    if (ok) allowed.add(site.id);
+    else allowed.delete(site.id);
+  }
+}
+/**
+ * Called first thing in the "Find jobs" click: asks Chrome for every site that is on but not yet allowed (Google Jobs
+ * by default). Chrome only shows its prompt from a click, so this runs before anything is awaited.
+ */
+export function askSiteAccess(): Promise<unknown> {
+  const missing = JOB_SITES.filter(s => known[s.id]?.enabled && s.noAccount && !allowed.has(s.id));
+  if (!missing.length || !ext()?.permissions?.request) return Promise.resolve(true);
+  return Promise.resolve(ext()!.permissions.request({ origins: missing.flatMap(s => s.origins) }))
+    .then(() => refreshAccess())
+    .catch(() => undefined);
 }
 
 async function ask(request: Record<string, unknown>): Promise<void> {
@@ -39,10 +61,11 @@ const ordered = (): JobSite[] => [
 ];
 
 /** What a chip says under its name: nothing when the site is ready, otherwise the one thing to do. */
-function stateOf(site: JobSite, state: JobSitesState): 'off' | 'ready' | 'sign-in' | 'checking' {
+function stateOf(site: JobSite, state: JobSitesState): 'off' | 'ready' | 'sign-in' | 'allow' | 'checking' {
   const s = state[site.id];
   if (!s?.enabled) return 'off';
-  if (site.noAccount || s.session === 'signed-in') return 'ready';
+  if (site.noAccount) return allowed.has(site.id) ? 'ready' : 'allow';
+  if (s.session === 'signed-in') return 'ready';
   if (s.session === 'checking') return 'checking';
   return 'sign-in';
 }
@@ -64,7 +87,7 @@ export function jobSitePicker(): HTMLElement {
     const shown = more ? ordered() : ordered().filter(s => FIRST.includes(s.id) || state[s.id]?.enabled);
     for (const site of shown) {
       const st = stateOf(site, state);
-      const chip = node('button', site.name, `site-chip${st === 'off' ? '' : ' on'}${st === 'sign-in' ? ' warn' : ''}`);
+      const chip = node('button', site.name, `site-chip${st === 'off' ? '' : ' on'}${st === 'sign-in' || st === 'allow' ? ' warn' : ''}`);
       chip.type = 'button';
       chip.setAttribute('aria-pressed', String(st !== 'off'));
       chip.title = st === 'sign-in' ? `Sign in to ${site.name} in this browser to include it.` : site.blurb;
@@ -81,6 +104,21 @@ export function jobSitePicker(): HTMLElement {
       chips.append(all);
     }
     const lines: HTMLElement[] = [];
+    for (const site of on.filter(s => stateOf(s, state) === 'allow')) {
+      const line = node('p', `Chrome needs your OK once to search ${site.name}. `, 'site-picker-note warn');
+      const link = node('button', `Allow ${site.name}`, 'linkish');
+      link.type = 'button';
+      link.addEventListener('click', () => {
+        void Promise.resolve(ext()?.permissions?.request?.({ origins: site.origins }))
+          .then(async () => {
+            await refreshAccess();
+            paint();
+          })
+          .catch(fail);
+      });
+      line.append(link);
+      lines.push(line);
+    }
     for (const site of on.filter(s => stateOf(s, state) === 'sign-in')) {
       const line = node('p', `${site.name} needs you to sign in on the site itself. `, 'site-picker-note warn');
       const link = node('button', `Sign in to ${site.name}`, 'linkish');
@@ -114,6 +152,7 @@ export function jobSitePicker(): HTMLElement {
       void Promise.resolve(request)
         .then(async granted => {
           if (!granted) throw new Error(`${site.name} was not turned on: Chrome’s access request was declined.`);
+          allowed.add(site.id);
           await ask({ action: 'enable', id: site.id });
         })
         .catch(fail);
@@ -135,14 +174,15 @@ export function jobSitePicker(): HTMLElement {
       return;
     }
     if (area !== 'local' || !(JOB_SITES_KEY in changes)) return;
-    state = (changes[JOB_SITES_KEY]?.newValue ?? {}) as JobSitesState;
-    paint();
+    state = known = withDefaults(changes[JOB_SITES_KEY]?.newValue as JobSitesState | undefined);
+    void refreshAccess().then(paint);
   };
   ext()?.storage?.onChanged?.addListener(listener);
   paint();
-  void readState().then(next => {
+  void readState().then(async next => {
     root.dataset.mounted = '1';
-    state = next;
+    state = known = next;
+    await refreshAccess();
     paint();
   });
   return root;

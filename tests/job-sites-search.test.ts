@@ -260,3 +260,12 @@ describe('place, for boards with no place filter', () => {
     expect(inArea('Hyderabad', 'India')).toBe(true);
   });
 });
+
+describe('default sites', () => {
+  it('has Google Jobs on until the person turns it off, and keeps their choice after', async () => {
+    const { withDefaults } = await import('../src/shared/job-sites');
+    expect(withDefaults(undefined).google).toMatchObject({ enabled: true });
+    expect(withDefaults({}).naukri).toBeUndefined();
+    expect(withDefaults({ google: { enabled: false, session: 'signed-in' } }).google?.enabled).toBe(false);
+  });
+});

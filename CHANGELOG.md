@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.72.2: LinkedIn and Google Jobs by default
+
+- **Google Jobs is on from the start,** alongside LinkedIn; every other site stays off until you tap it. Turning Google Jobs off is kept.
+- **One OK from Chrome:** Chrome must allow the extension to read Google's job listings once. "Search on" shows an "Allow Google Jobs" link until then, and pressing "Find more jobs" asks in the same tap.
+
 ## 0.72.1: Clean job titles from Google Jobs
 
 - **No leftover codes:** titles such as "AI Product Management Intern &#8211; Bengaluru" now read "AI Product Management Intern – Bengaluru".

@@ -21,6 +21,7 @@ import {
   jobSite,
   roleOf,
   inArea,
+  withDefaults,
   screenListing,
   searchUrl,
   type SitePrefs,
@@ -50,9 +51,9 @@ import { read } from '../storage/state';
 export async function readJobSites(): Promise<JobSitesState> {
   try {
     const raw = (await chrome.storage.local.get(JOB_SITES_KEY))[JOB_SITES_KEY] as JobSitesState | undefined;
-    return raw && typeof raw === 'object' ? raw : {};
+    return withDefaults(raw && typeof raw === 'object' ? raw : {});
   } catch {
-    return {};
+    return withDefaults({});
   }
 }
 

@@ -10,7 +10,15 @@
  */
 
 import { div, el, icon, text } from '../dom';
-import { JOB_SITES, JOB_SITES_KEY, type JobSite, type JobSiteId, type JobSiteState, type JobSitesState } from '../../../shared/job-sites';
+import {
+  JOB_SITES,
+  JOB_SITES_KEY,
+  type JobSite,
+  type JobSiteId,
+  type JobSiteState,
+  type JobSitesState,
+  withDefaults,
+} from '../../../shared/job-sites';
 
 interface Reply {
   ok: boolean;
@@ -52,7 +60,7 @@ function listen(): void {
   listening = true;
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !(JOB_SITES_KEY in changes)) return;
-    const next = (changes[JOB_SITES_KEY]?.newValue ?? {}) as JobSitesState;
+    const next = withDefaults(changes[JOB_SITES_KEY]?.newValue as JobSitesState | undefined);
     for (const m of [...mounted]) {
       if (!m.root.isConnected) mounted.delete(m);
       else m.paint(next);
@@ -64,7 +72,7 @@ function listen(): void {
 export async function jobSitesSummary(): Promise<{ on: number; ready: number }> {
   if (!ext()?.storage?.local) return { on: 0, ready: 0 };
   const got = (await chrome.storage.local.get(JOB_SITES_KEY).catch(() => ({}))) as Record<string, unknown>;
-  const state = got[JOB_SITES_KEY] as JobSitesState | undefined;
+  const state = withDefaults(got[JOB_SITES_KEY] as JobSitesState | undefined);
   const all = Object.values(state ?? {});
   return { on: all.filter(s => s?.enabled).length, ready: all.filter(s => s?.enabled && s.session === 'signed-in').length };
 }

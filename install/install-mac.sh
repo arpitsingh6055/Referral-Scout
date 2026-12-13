@@ -11,7 +11,7 @@
 
 set -euo pipefail
 
-VERSION="0.72.1"
+VERSION="0.72.2"
 URL="https://github.com/arpitsingh6055/Referral-Scout/releases/download/v${VERSION}/referral-scout-v${VERSION}-chrome-edge.zip"
 ROOT="$HOME/Library/Application Support/ReferralScout"
 TARGET="$ROOT/extension"

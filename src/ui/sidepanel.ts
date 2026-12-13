@@ -1,5 +1,5 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
-import { jobSitePicker } from './job-site-picker';
+import { askSiteAccess, jobSitePicker } from './job-site-picker';
 import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
@@ -513,7 +513,9 @@ function render(s: NetworkState): void {
         button(
           'Find more jobs',
           async () => {
+            const access = askSiteAccess();
             await setup.save();
+            await access;
             await act(
               { kind: 'network', action: 'findJobs' },
               `Job search started. Your ${undecided.length} undecided ${undecided.length === 1 ? 'job stays' : 'jobs stay'} on the list.`,
@@ -540,7 +542,9 @@ function render(s: NetworkState): void {
         button(
           jobs.length ? 'Find more jobs' : 'Find jobs and referrals',
           async () => {
+            const access = askSiteAccess();
             await setup.save();
+            await access;
             await act(
               { kind: 'network', action: 'findJobs' },
               'Job search started. First the search is planned, then LinkedIn jobs are read.',
