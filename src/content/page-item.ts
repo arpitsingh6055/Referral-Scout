@@ -76,9 +76,9 @@ function jobItem(doc: Document, href: string): PageItem | null {
   } catch {
     return null;
   }
-  const onJobPage = /^\/jobs\/view\/\d+/.test(parsed.pathname);
+  const onJobPage = /^\/jobs\/view\/(?:[^\/?#]*-)?\d+/.test(parsed.pathname);
   const id =
-    /^\/jobs\/view\/(\d+)/.exec(parsed.pathname)?.[1] ??
+    /^\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(parsed.pathname)?.[1] ??
     (parsed.pathname.startsWith('/jobs/') ? parsed.searchParams.get('currentJobId') : null);
   if (!id || !/^\d+$/.test(id)) return null;
   const parts = titleParts(doc.title);

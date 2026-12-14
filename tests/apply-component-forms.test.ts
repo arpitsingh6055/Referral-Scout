@@ -122,3 +122,54 @@ describe('a box that collects skills one at a time', () => {
     expect(tags).toEqual(['Product Management', 'SQL']);
   }, 20000);
 });
+
+describe('the page as the developer log keeps it', () => {
+  it('shows what each field holds now, not what the markup started with', async () => {
+    document.body.innerHTML = `<form><input id="n" value=""><input type="checkbox" id="c"><select id="s"><option>A</option><option>B</option></select><textarea id="t"></textarea><input type="password" id="p"><script>x()</script></form>`;
+    const { liveHtml } = await import('../src/content/apply');
+    (document.getElementById('n') as HTMLInputElement).value = 'Asha';
+    (document.getElementById('c') as HTMLInputElement).checked = true;
+    (document.getElementById('s') as HTMLSelectElement).value = 'B';
+    (document.getElementById('t') as HTMLTextAreaElement).value = 'Why me';
+    (document.getElementById('p') as HTMLInputElement).value = 'secret';
+    const html = liveHtml(document);
+    expect(html).toContain('id="n" value="Asha"');
+    expect(html).toMatch(/id="c"[^>]*checked/);
+    expect(html).toMatch(/<option selected="">B<\/option>/);
+    expect(html).toContain('>Why me</textarea>');
+    // A password typed on the page is never written into the log, and scripts are left out.
+    expect(html).not.toContain('secret');
+    expect(html).not.toContain('<script');
+  });
+});
+
+describe('Zoho month and year pickers', () => {
+  // Laid out as on a Zoho Recruit careers form: two pickers per date, each showing its choice, and a hidden
+  // "Loading" note after each. Read once the dates were chosen, the year picker took the month beside it as its name.
+  const picker = (id: string, shows: string) =>
+    `<rec-dropdown id="${id}"><lyte-dropdown id="cxd-${id}"><div class="lyteDummyEventContainer" tabindex="0" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-controls="cxdby-${id}"><lyte-drop-button><span class="lyteDropdownLabel">${shows}</span></lyte-drop-button></div><div class="lyteLoadMsg" style="display:none;">Loading</div></lyte-dropdown></rec-dropdown>`;
+  const page = (m1: string, y1: string, m2: string, y2: string) => `<form><div class="crc-form-tabularrow"><label>Duration</label>
+    <rec-month-range-component cx-prop-label="Duration"><div class="crc-form-duration">
+      <rec-month-component id="r_from"><div class="crc-form-durationfield">${picker('r_from_month', m1)}${picker('r_from_year', y1)}</div></rec-month-component>
+      <span>To</span>
+      <rec-month-component id="r_to"><div class="crc-form-durationfield">${picker('r_to_month', m2)}${picker('r_to_year', y2)}</div></rec-month-component>
+    </div></rec-month-range-component></div></form>`;
+  const read = async (html: string): Promise<string[]> => {
+    Element.prototype.getClientRects = function (this: Element) {
+      for (let n: Element | null = this; n; n = n.parentElement)
+        if ((n as HTMLElement).style?.display === 'none') return [] as unknown as DOMRectList;
+      return [{}] as unknown as DOMRectList;
+    };
+    document.body.innerHTML = html;
+    delete (globalThis as { __referralScoutApply?: unknown }).__referralScoutApply;
+    vi.resetModules();
+    await import('../src/content/apply');
+    return (globalThis as unknown as { __referralScoutApply: ApplyApi }).__referralScoutApply.scan().form.map(f => f.label);
+  };
+  it('keeps their names once they show a choice, so a filled page is not read as a new step', async () => {
+    const fresh = await read(page('Month', 'Year', 'Month', 'Year'));
+    const filled = await read(page('Jun', '2019', 'Jun', '2023'));
+    expect(fresh).toEqual(['Duration from month', 'Duration from year', 'Duration to month', 'Duration to year']);
+    expect(filled).toEqual(fresh);
+  });
+});

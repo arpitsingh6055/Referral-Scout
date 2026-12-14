@@ -1,3 +1,4 @@
+import { apiConfig } from './ai/config';
 /**
  * Where the AI spending record lives. The rules are in `shared/ai-budget`, which knows nothing about the browser;
  * this is the thin layer that reads and writes them, kept apart from the ChatGPT driver so that anything needing
@@ -40,6 +41,6 @@ export async function resetAiBudgetState(): Promise<AiBudget> {
 
 /** With an API key saved, that is the plan whatever was picked before it. */
 async function inferredTier(): Promise<AiTier> {
-  const api = await read<{ key?: string; model?: string } | null>('llm-api').catch(() => null);
-  return api && api.key && api.model ? 'api' : 'free';
+  const api = await apiConfig().catch(() => null);
+  return api ? 'api' : 'free';
 }

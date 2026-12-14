@@ -21,7 +21,7 @@ it('updates by key without duplicates and clears every store', async () => {
 });
 
 it('removes finished ChatGPT tasks after two weeks but keeps running ones and the newest dossier', async () => {
-  const { pruneAiJobs } = await import('../src/background/network-ai');
+  const { pruneAiJobs } = await import('../src/background/ai');
   const day = 86400000,
     now = 100 * day;
   const job = (id: string, kind: string, stage: string, age: number) => ({

@@ -12,6 +12,7 @@
  * Cookie values are never read or stored: only whether any cookie exists for the site.
  */
 
+import { devLog, devScope } from '../shared/devlog';
 import {
   DEFAULT_PREFS,
   JOB_SITES,
@@ -526,6 +527,7 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
               if (site.searchNeedsSignIn) throw new Error(`You are no longer signed in to ${site.name}.`);
             }
             let added = 0;
+            const verdicts: { title: string; company?: string; url: string; kept: boolean; why?: string }[] = [];
             for (const c of read.cards) {
               const key = c.id || c.url;
               if (seen.has(key)) continue;
@@ -545,6 +547,13 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
               );
               added++;
               const away = site.id === 'unstop' && !inArea(c.location, query.location) ? `Based in ${c.location}` : null;
+              verdicts.push({
+                title: c.title,
+                company: c.company,
+                url: c.url,
+                kept: !(why || away),
+                ...(why || away ? { why: (why ?? away)! } : {}),
+              });
               if (why || away) {
                 left.push(why ?? away!);
                 continue;
@@ -555,6 +564,23 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
               }
               cards.push(raw);
             }
+            void devLog({
+              kind: 'listings',
+              title: `${site.name} · “${term}” · page ${page + 1} · ${read.cards.length} read, ${verdicts.filter(v => v.kept).length} kept`,
+              ...devScope.current,
+              ext: 'json',
+              body: {
+                site: site.id,
+                searchUrl: url,
+                tabUrl: (await chrome.tabs.get(tabId).catch(() => undefined))?.url,
+                filters: prefs,
+                signedIn: read.signedIn,
+                signedOut: read.signedOut,
+                blocked: read.blocked,
+                verdicts,
+                raw: read.cards,
+              },
+            });
             if (!added) break; // nothing deeper on this term
             if (query.limit && cards.length >= query.limit) break;
             // A person reading results pauses between pages; so does this.

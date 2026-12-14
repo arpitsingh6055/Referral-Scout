@@ -68,7 +68,9 @@ import { buildAddressRecord, hasAddress } from '../shared/address';
 import { read, write } from '../storage/state';
 import { CONSENT_AUTOTICK_PREF } from '../shared/setup-status';
 import type { AiProfileDraft } from '../shared/profile-draft';
-import { askChatGpt, invalidateAiJob, recoverLatestAiReply } from './network-ai';
+import { aiService, apiConfigFor, askAi, invalidateAiJob, recoverLatestAiReply, saveAiService } from './ai';
+import { syncAiSiteScripts } from './ai/site-scripts';
+import { AI_SITES, type AiService } from '../shared/ai-sites';
 import { aiBudget, resetAiBudgetState, setAiTier, setCustomAiLimit } from './ai-budget-store';
 import { dossierStale } from '../shared/dossier';
 import { type AiTier, TIERS, budgetLine, perContactAllowed, usage } from '../shared/ai-budget';
@@ -253,8 +255,10 @@ export interface WorkspaceView {
   consentAutoTick?: boolean;
   /** True once the user has explicitly saved their privacy & usage reporting choice in onboarding or Settings. */
   usageConsentConfirmed?: boolean;
-  /** Whether automated ChatGPT tasks use Incognito (Temporary chat) or normal chat history. */
+  /** Whether automated AI chats use the site's temporary (no-history) chat or normal chat history. */
   chatgptMode?: ChatGptMode;
+  /** Which AI answers: ChatGPT, Gemini or Claude, on its website unless an API key for it is saved. */
+  aiService?: AiService;
   /**
    * True when the CV or LinkedIn profile has changed since the AI review that the profile screen calls approved.
    * The screen must not keep saying "Approved & Ready" about a review of a résumé that has been replaced.
@@ -446,6 +450,7 @@ export async function workspaceView(): Promise<WorkspaceView> {
     outreachAutomatic: network?.settings?.outreachMode === 'automatic',
     ...(network?.outreachRiskAckAt ? { outreachRiskAckAt: network.outreachRiskAckAt } : {}),
     chatgptMode: await chatGptMode(),
+    aiService: await aiService(),
     ...(await (async () => {
       const b = await aiBudget();
       const u = usage(b, now);
@@ -597,7 +602,7 @@ export async function processProfileWithChatGPT(): Promise<void> {
     55,
   );
   try {
-    const reply = await askChatGpt(prompt, new AbortController().signal, 'BUILD_DOSSIER', ownerKey, '', {
+    const reply = await askAi(prompt, new AbortController().signal, 'BUILD_DOSSIER', ownerKey, '', {
       startMs: 60000,
       totalMs: 300000,
       thinking: true,
@@ -744,6 +749,7 @@ export const workspaceRequest = z.discriminatedUnion('action', [
   }),
   z.object({ kind: z.literal('workspace'), action: z.literal('surface'), surface: z.enum(['tab', 'panel']) }),
   z.object({ kind: z.literal('workspace'), action: z.literal('setChatGptMode'), mode: z.enum(['incognito', 'normal']) }),
+  z.object({ kind: z.literal('workspace'), action: z.literal('setAiService'), service: z.enum(['chatgpt', 'gemini', 'claude']) }),
   z.object({ kind: z.literal('workspace'), action: z.literal('setAiTier'), tier: z.enum(['free', 'go', 'plus', 'api']) }),
   z.object({
     kind: z.literal('workspace'),
@@ -1136,6 +1142,28 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
     case 'surface':
       await setDefaultSurface(req.surface);
       break;
+    case 'setAiService': {
+      const site = AI_SITES[req.service];
+      // Gemini and Claude are optional sites: the dashboard asks the browser for them first. Without that, nothing changes.
+      if (req.service !== 'chatgpt' && !(await chrome.permissions.contains({ origins: [site.match] }).catch(() => false)))
+        throw new Error(`Allow Referral Scout to use ${new URL(site.origin).host} first, then choose ${site.name} again.`);
+      await saveAiService(req.service);
+      await syncAiSiteScripts();
+      const key = await apiConfigFor(site.api.provider);
+      await updateNetwork(s => {
+        s.aiService = req.service;
+        if (key) s.api = { model: key.model, ending: key.key.slice(-4) };
+        else delete s.api;
+        s.status = key
+          ? `${site.name} now answers every AI question, through your saved API key (${key.model}).`
+          : `${site.name} now answers every AI question, on its website. Stay signed in at ${new URL(site.origin).host}.`;
+        return s;
+      }).catch(() => undefined);
+      message = key
+        ? `${site.name} now answers every AI question, through your saved API key (${key.model}).`
+        : `${site.name} now answers every AI question, on its website. Stay signed in at ${new URL(site.origin).host}.`;
+      break;
+    }
     case 'setChatGptMode': {
       await saveChatGptMode(req.mode);
       await updateNetwork(s => ({

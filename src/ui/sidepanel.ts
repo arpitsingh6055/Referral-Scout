@@ -1,7 +1,10 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
 import { askSiteAccess, jobSitePicker } from './job-site-picker';
+import { watchShownInApp, watchYourActions } from './dev-mode';
 import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
+import { aiSwitchControl, switchAi } from './ai-switch';
+import { AI_SITES } from '../shared/ai-sites';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
 import { errorText, preserveViewportState, shouldSkipRenderWhileEditing } from './render';
 import {
@@ -365,6 +368,19 @@ function render(s: NetworkState): void {
     if (firstName) hello.append(node('p', `Hi ${firstName}`, 'view-greeting'));
     // Home is about the person's jobs; the search goal is a setting of the search, shown inside its card below.
     hello.append(node('h1', 'Your jobs', 'view-title'));
+    // Which AI answers, one tap from Home: people switch when one site is down or out of messages, so it is not
+    // left three screens deep in Settings.
+    const aiRow = node('div', '', 'ai-row');
+    aiRow.append(
+      node('span', 'AI', 'ai-row-label'),
+      aiSwitchControl(s.aiService ?? 'chatgpt', service => {
+        void switchAi(service).then(async res => {
+          if (!res.ok) return notify('error', res.error ?? 'Could not switch.');
+          await act({ kind: 'network', action: 'status' }, res.message ?? `${AI_SITES[service].name} now answers every AI question.`);
+        });
+      }),
+    );
+    hello.append(aiRow);
     void target;
 
     // While new results wait under Jobs the search itself is idle: the card stays calm and points there.
@@ -480,14 +496,24 @@ function render(s: NetworkState): void {
           'field-help',
         ),
       );
-      if (search.found.length)
-        run.append(
-          button(
-            ranking ? 'Choose now with what is ranked so far' : `Stop here and choose from ${search.found.length} jobs found`,
-            () => act({ kind: 'network', action: 'finishJobSearch' }),
-            'btn block',
-          ),
+      // Once pressed, the button says so and cannot be pressed again (it was pressed four times on 13 Dec 2026,
+      // because nothing on screen changed while the search wound down).
+      const stopping = ranking ? !!search.rankStop : search.cursor >= Number.MAX_SAFE_INTEGER;
+      if (search.found.length) {
+        const stop = button(
+          stopping
+            ? ranking
+              ? 'Showing the list…'
+              : 'Stopping, then ranking what was found…'
+            : ranking
+              ? 'Choose now with what is ranked so far'
+              : `Stop here and choose from ${search.found.length} jobs found`,
+          () => act({ kind: 'network', action: 'finishJobSearch' }),
+          'btn block',
         );
+        if (stopping) stop.setAttribute('disabled', '');
+        run.append(stop);
+      }
       extra.push(
         button(
           'Cancel this search',
@@ -785,6 +811,29 @@ function render(s: NetworkState): void {
       home.append(refs);
     }
     home.append(run);
+    /*
+     * While a fill types into a page the search card steps aside, but a search that is still running keeps one line
+     * with its own Stop (13 Dec 2026: the search vanished from Home during a fill, and seemed to have stopped).
+     */
+    if (hasActiveApplyCard && search?.status === 'finding') {
+      const mini = node('section', '', 'card run-mini');
+      mini.setAttribute('role', 'status');
+      const searching = search.ranking
+        ? `Job search: ranking ${search.ranking.done} of ${search.ranking.total}`
+        : `Job search running · ${search.found.length} found so far`;
+      mini.append(node('p', searching, 'run-mini-text'));
+      const stopping = search.ranking ? !!search.rankStop : search.cursor >= Number.MAX_SAFE_INTEGER;
+      if (search.found.length) {
+        const stop = button(
+          stopping ? 'Stopping…' : 'Stop and choose',
+          () => act({ kind: 'network', action: 'finishJobSearch' }),
+          'btn small',
+        );
+        if (stopping) stop.setAttribute('disabled', '');
+        mini.append(stop);
+      }
+      home.append(mini);
+    }
 
     /* ----- jobs ----- */
     const referralBox = accordion(
@@ -860,7 +909,7 @@ function render(s: NetworkState): void {
     if (!s.cv)
       tips.push([
         'Add your CV',
-        'ChatGPT can then mention your real background when it writes to people. It stays on this device.',
+        `${AI_SITES[s.aiService ?? 'chatgpt'].name} can then mention your real background when it writes to people. It stays on this device.`,
         'Add CV',
         () => openSetting('chatgpt', 'Your CV'),
       ]);
@@ -871,10 +920,11 @@ function render(s: NetworkState): void {
         'Review',
         () => openSetting('words', 'Your messages'),
       ]);
+    const aiSite = AI_SITES[s.aiService ?? 'chatgpt'];
     if (!s.api)
       tips.push([
-        'Use your OpenAI API key',
-        'Optional. If you have one, answers come straight from the API: faster, and no ChatGPT tab is opened. Without it the ChatGPT website is used.',
+        `Use your ${aiSite.api.label}`,
+        `Optional. If you have one, answers come straight from the API: faster, and no ${aiSite.name} tab is opened. Without it the ${aiSite.name} website is used.`,
         'Set up',
         () => openSetting('api', 'AI connection'),
       ]);
@@ -1171,4 +1221,32 @@ chrome.runtime?.onMessage?.addListener((message: unknown, sender, sendResponse) 
   toaster.show(payload.tone === 'error' ? 'error' : payload.tone === 'info' ? 'info' : 'success', fullToast);
   sendResponse({ shown: document.visibilityState === 'visible' });
   return false;
+});
+
+// Developer mode: your clicks and what they asked for.
+watchYourActions('side panel', () => ui.tab);
+// Developer mode: what this panel shows, beside the data it was drawn from, for comparing with the worker's log.
+watchShownInApp('side panel', () => {
+  const s = flags.last;
+  if (!s) return null;
+  return {
+    tab: ui.tab,
+    status: s.status,
+    jobSearch: s.jobSearch
+      ? {
+          status: s.jobSearch.status,
+          found: s.jobSearch.found.map((j, i) => ({
+            order: i + 1,
+            title: j.title,
+            company: j.company,
+            fit: j.fit,
+            picked: j.picked,
+            source: j.source,
+          })),
+          dropped: s.jobSearch.dropped,
+        }
+      : null,
+    referralJobs: (s.referralJobs ?? []).map(j => ({ title: j.title, company: j.company, found: j.found, finishedAt: j.finishedAt })),
+    contacts: s.contacts.length,
+  };
 });

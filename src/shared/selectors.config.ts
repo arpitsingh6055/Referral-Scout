@@ -72,6 +72,15 @@ export const selectors = {
     login: ['form[data-logged-out]', 'button[data-testid="login-button"]', 'a[href="/auth/login"]'],
     challenge: ['iframe[src*="challenges.cloudflare.com"]', '#challenge-running', '#challenge-stage'],
   },
+  /* Gemini and Claude: only what the shared page checks need. Their page drivers are in src/content/ai-sites.ts. */
+  gemini: {
+    login: [] as string[],
+    challenge: ['iframe[src*="recaptcha"]', 'form[action*="sorry" i]'],
+  },
+  claude: {
+    login: ['a[href="/login"]', 'button[data-testid="login-button"]'],
+    challenge: ['iframe[src*="challenges.cloudflare.com"]', '#challenge-running', '#challenge-stage'],
+  },
 } as const;
 
 export const atsSelectors = {
@@ -99,10 +108,14 @@ export type Site = keyof typeof selectors;
 export function siteForHost(host: string): Site | null {
   return (
     (
-      { 'linkedin.com': 'linkedin', 'www.linkedin.com': 'linkedin', 'chatgpt.com': 'chatgpt', 'mail.google.com': 'gmail' } as Record<
-        string,
-        Site
-      >
+      {
+        'linkedin.com': 'linkedin',
+        'www.linkedin.com': 'linkedin',
+        'chatgpt.com': 'chatgpt',
+        'mail.google.com': 'gmail',
+        'gemini.google.com': 'gemini',
+        'claude.ai': 'claude',
+      } as Record<string, Site>
     )[host] ?? null
   );
 }

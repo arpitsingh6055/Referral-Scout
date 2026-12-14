@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { aiJobId, askChatGpt, invalidateAiJob, recoverLatestAiReply } from '../src/background/network-ai';
+import { aiJobId, askAi, invalidateAiJob, recoverLatestAiReply } from '../src/background/ai';
 import { aiBudget, resetAiBudgetState, saveAiBudget } from '../src/background/ai-budget-store';
 import { emptyBudget, recordCall } from '../src/shared/ai-budget';
 import { put } from '../src/storage/database';
@@ -64,7 +64,7 @@ afterEach(async () => {
 
 it('retries a task that failed before anything was sent, in a fresh tab, instead of replaying the old error forever', async () => {
   await seed('failed', ['queued', 'tab_opened', 'current_document_ready', 'prompt_inserted']);
-  const reply = await askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER);
+  const reply = await askAi(PROMPT, new AbortController().signal, KIND, OWNER);
   expect(reply).toBe('{"schemaVersion":2}');
   expect(tabs.create).toHaveBeenCalledTimes(1); // fresh tab, so the old content-script record cannot interfere
   expect(tabs.remove).toHaveBeenCalledWith(7); // the stale tab with the unsent draft is closed
@@ -72,7 +72,7 @@ it('retries a task that failed before anything was sent, in a fresh tab, instead
 
 it('never resends a task whose message may already have been submitted', async () => {
   await seed('failed', ['queued', 'tab_opened', 'send_clicked']);
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).rejects.toThrow(/Recover reply/i);
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).rejects.toThrow(/Recover reply/i);
   expect(tabs.create).not.toHaveBeenCalled();
   const sent = tabs.sendMessage.mock.calls.map(c => (c[1] as { action?: string }).action);
   expect(sent).toEqual(['status']); // it only looked; it never began or executed a new submission
@@ -85,7 +85,7 @@ it('recovers a reply that is already on screen when the send could not be verifi
     .mockImplementation(async (_t: number, m: { action?: string }) =>
       m.action === 'status' ? { state: 'unknown', foundUserTurn: true, replyText: '{"schemaVersion":2}', documentId: 'doc' } : undefined,
     );
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
   expect(tabs.create).not.toHaveBeenCalled();
 });
 
@@ -94,7 +94,7 @@ it('does not mistake a reused, emptied tab for a signed-out ChatGPT: it opens Ch
   // stopped with "Open ChatGPT in the signed-in account" although ChatGPT was signed in.
   await seed('queued', ['queued', 'tab_opened']);
   tabs.get.mockImplementation(async (id: number) => (id === 7 ? { id, url: 'about:blank' } : { id, url: 'https://chatgpt.com/' }));
-  const reply = await askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER);
+  const reply = await askAi(PROMPT, new AbortController().signal, KIND, OWNER);
   expect(reply).toBe('{"schemaVersion":2}');
   expect(tabs.create).toHaveBeenCalled(); // ChatGPT opened in a usable tab
 });
@@ -105,13 +105,13 @@ it('waits while a reused tab is still loading ChatGPT, instead of failing on its
   tabs.get.mockImplementation(async (id: number) =>
     ++calls < 3 ? { id, url: 'about:blank', pendingUrl: 'https://chatgpt.com/' } : { id, url: 'https://chatgpt.com/' },
   );
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
 });
 
 it('says plainly when ChatGPT really asks to sign in', async () => {
   await seed('queued', ['queued']);
   tabs.get.mockImplementation(async (id: number) => ({ id, url: 'https://auth.openai.com/log-in' }));
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).rejects.toThrow(/sign in/i);
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).rejects.toThrow(/sign in/i);
 });
 
 it('recovers a finished reply when the ChatGPT tab refreshed mid-job (state is submitted with replyText)', async () => {
@@ -130,7 +130,7 @@ it('recovers a finished reply when the ChatGPT tab refreshed mid-job (state is s
     }
     return undefined;
   });
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":3}');
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":3}');
 });
 
 it('invalidates a cached malformed job so retrying sends a fresh request instead of replaying broken JSON', async () => {
@@ -151,11 +151,11 @@ it('invalidates a cached malformed job so retrying sends a fresh request instead
     },
   });
   // Before invalidation, cached broken result is returned.
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{broken');
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{broken');
   // Live tab recovery sees no finished reply, then invalidation clears the poisoned cache.
   await expect(recoverLatestAiReply(PROMPT, KIND, OWNER)).resolves.toBeNull();
   await invalidateAiJob(PROMPT, KIND, OWNER);
-  await expect(askChatGpt(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
+  await expect(askAi(PROMPT, new AbortController().signal, KIND, OWNER)).resolves.toBe('{"schemaVersion":2}');
 });
 
 it('runs interactive Draft Reply clicks immediately even when the background auto-AI budget is exhausted', async () => {
@@ -166,12 +166,12 @@ it('runs interactive Draft Reply clicks immediately even when the background aut
 
   // Background calls are blocked cleanly with an extension-limit message.
   await expect(
-    askChatGpt('Background job ranking', new AbortController().signal, 'LEGACY', OWNER, '', { priority: 'background' }),
+    askAi('Background job ranking', new AbortController().signal, 'LEGACY', OWNER, '', { priority: 'background' }),
   ).rejects.toThrow(/Extension auto-AI limit reached/);
 
   // Explicit interactive reply draft bypasses the background cap and leaves background calls count untouched.
   await expect(
-    askChatGpt('Draft LinkedIn reply', new AbortController().signal, 'LEGACY', OWNER, '', {
+    askAi('Draft LinkedIn reply', new AbortController().signal, 'LEGACY', OWNER, '', {
       startMs: 40_000,
       totalMs: 120_000,
       priority: 'interactive',
@@ -184,9 +184,9 @@ it('does not burn daily background quota or set a cooldown when a ChatGPT tab fa
   await saveAiBudget(emptyBudget('free'));
   await seed('queued', ['queued']);
   tabs.get.mockImplementation(async (id: number) => ({ id, url: 'https://auth.openai.com/log-in' }));
-  await expect(
-    askChatGpt(PROMPT, new AbortController().signal, 'WRITE_INVITATION_NOTE', OWNER, '', { priority: 'background' }),
-  ).rejects.toThrow(/sign in/i);
+  await expect(askAi(PROMPT, new AbortController().signal, 'WRITE_INVITATION_NOTE', OWNER, '', { priority: 'background' })).rejects.toThrow(
+    /sign in/i,
+  );
   const after = await aiBudget();
   expect(after.calls).toHaveLength(0);
   expect(after.cooldownUntil).toBeUndefined();
@@ -203,9 +203,9 @@ it('starts a cooldown only on genuine rate-limit errors and clears it cleanly wh
     if (m.action === 'status') return { state: 'failed', error: 'ChatGPT reports a usage limit. No retry was sent.' };
     return undefined;
   });
-  await expect(
-    askChatGpt(PROMPT, new AbortController().signal, 'WRITE_INVITATION_NOTE', OWNER, '', { priority: 'background' }),
-  ).rejects.toThrow(/usage limit/i);
+  await expect(askAi(PROMPT, new AbortController().signal, 'WRITE_INVITATION_NOTE', OWNER, '', { priority: 'background' })).rejects.toThrow(
+    /usage limit/i,
+  );
   const cooled = await aiBudget();
   expect(cooled.cooldownUntil).toBeGreaterThan(Date.now());
   expect(cooled.calls).toHaveLength(0);

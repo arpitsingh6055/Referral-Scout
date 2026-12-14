@@ -14,6 +14,7 @@ import { startRememberControls } from './remember';
 import { startReplyCopilot } from './reply';
 import { initInPageWayfindingHud } from './floating-hud';
 import { startHiringPostCapture } from './hiring-post';
+import { startAutoApplyButton } from './auto-apply-button';
 import { removeSetupEntry, showSetupEntry } from './setup-entry';
 import { isSetupStatus, SETUP_STATUS_KEY, type SetupStatus } from '../shared/setup-status';
 
@@ -27,6 +28,8 @@ function startControls(): void {
   initInPageWayfindingHud();
   startRememberControls();
   startReplyCopilot();
+  // "Auto apply" beside LinkedIn's Easy Apply / Apply on a job (14 Dec 2026).
+  if (onLinkedIn) startAutoApplyButton();
   // Feed hiring posts: only on LinkedIn, only in the top frame, and guarded so a re-injected script does not
   // install a second observer on the same tab.
   const hiringGuard = globalThis as typeof globalThis & { __referralScoutHiringPosts?: boolean };

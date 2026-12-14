@@ -49,7 +49,7 @@ export interface JourneyView {
   history: History;
 }
 
-const LINKEDIN_JOB = /^https:\/\/www\.linkedin\.com\/jobs\/view\/(\d+)/;
+const LINKEDIN_JOB = /^https:\/\/www\.linkedin\.com\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/;
 /** Saved jobs keep LinkedIn's own address shape, which the saved-item schema requires. */
 const savedUrl = (url: string): string | null => {
   const id = url.match(LINKEDIN_JOB)?.[1] ?? url.match(/linkedin\.com\/jobs\/.*[?&]currentJobId=(\d+)/)?.[1];

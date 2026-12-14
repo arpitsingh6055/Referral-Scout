@@ -5,6 +5,7 @@ import { ago, button, card, confirmModal, div, errorStateWithRetry, field, icon,
 import { jobSitesPanel } from '../components/job-sites-panel';
 import type { Ctx } from '../shell';
 import { type AiTier, TIERS } from '../../../shared/ai-budget';
+import { AI_SERVICES, AI_SITES, isAiService } from '../../../shared/ai-sites';
 
 /** Produces a non-PII diagnostics snapshot suitable for pasting into a bug report. */
 export function buildDiagnosticsSummary(ctx: Ctx): string {
@@ -108,20 +109,23 @@ export function settings(ctx: Ctx): HTMLElement {
         ),
       ];
 
-  const apiKey = input('', { type: 'password', placeholder: 'Paste an OpenAI API key', autocomplete: 'off' });
-  const apiModel = input('', { placeholder: 'Model name exactly as shown in your OpenAI account' });
+  /* The AI in use. Its own website by default; its API only when the person saves a key for it. */
+  const ai = AI_SITES[w.aiService ?? 'chatgpt'];
+  const vendor = ai.api.label.replace(/ API key$/, '');
+  const apiKey = input('', { type: 'password', placeholder: `Paste a ${ai.api.label}`, autocomplete: 'off' });
+  const apiModel = input(ai.api.defaultModel, { placeholder: ai.api.modelHint });
   apiKey.addEventListener('input', () => setFieldError(apiKey));
   apiModel.addEventListener('input', () => setFieldError(apiModel));
   const apiControls = w.connections.ai
     ? div('stack', [
-        text('p', 'field-help', 'A custom OpenAI API key is saved on this device. The key itself is never shown or included in exports.'),
+        text('p', 'field-help', `Your ${ai.api.label} is saved on this device. The key itself is never shown or included in exports.`),
         div('inline', [
           button('Test API key', 'btn btn-sm', () => ctx.runNetwork({ kind: 'network', action: 'testApi' })),
           button('Remove API key', 'btn btn-sm btn-danger', async () => {
             if (
               await confirmModal({
-                title: 'Remove OpenAI API key?',
-                description: 'Referral Scout will switch back to using your signed-in ChatGPT website session.',
+                title: `Remove ${ai.api.label}?`,
+                description: `Referral Scout will switch back to using your signed-in ${ai.name} website session.`,
                 confirmLabel: 'Remove API key',
                 tone: 'danger',
               })
@@ -134,25 +138,25 @@ export function settings(ctx: Ctx): HTMLElement {
         text(
           'p',
           'field-help',
-          'Optional. By default, AI-assisted tasks use your own signed-in ChatGPT website session; no API key is needed.',
+          `Optional. By default, AI-assisted tasks use your own signed-in ${ai.name} website session; no API key is needed. ${ai.api.keyHelp}`,
         ),
-        div('form-grid', [field('OpenAI API key', apiKey), field('Model', apiModel)]),
+        div('form-grid', [field(ai.api.label, apiKey), field('Model', apiModel)]),
         button('Save API key', 'btn btn-sm btn-primary', async () => {
           setFieldError(apiKey);
           setFieldError(apiModel);
           if (apiKey.value.trim().length < 20) {
-            setFieldError(apiKey, 'Paste the complete OpenAI API key.');
+            setFieldError(apiKey, `Paste the complete ${ai.api.label}.`);
             apiKey.focus();
-            return ctx.fail('Paste the complete OpenAI API key.');
+            return ctx.fail(`Paste the complete ${ai.api.label}.`);
           }
           if (apiModel.value.trim().length < 2) {
-            setFieldError(apiModel, 'Enter the model name as listed in your OpenAI account.');
+            setFieldError(apiModel, `Enter the model name as listed in your ${vendor} account.`);
             apiModel.focus();
-            return ctx.fail('Enter the model name exactly as listed in your OpenAI account.');
+            return ctx.fail(`Enter the model name exactly as listed in your ${vendor} account.`);
           }
           const permissions = chrome.permissions;
-          if (permissions?.request && !(await permissions.request({ origins: ['https://api.openai.com/*'] })))
-            return ctx.fail('Access to api.openai.com was not allowed, so the key was not saved.');
+          if (permissions?.request && !(await permissions.request({ origins: [ai.api.match] })))
+            return ctx.fail(`Access to ${new URL(ai.api.origin).host} was not allowed, so the key was not saved.`);
           await ctx.runNetwork({ kind: 'network', action: 'saveApi', key: apiKey.value.trim(), model: apiModel.value.trim() });
         }),
       ]);
@@ -260,17 +264,53 @@ export function settings(ctx: Ctx): HTMLElement {
             linkedinActions,
           ),
           connection(
-            'ChatGPT website',
-            (w.chatgptMode ?? 'incognito') === 'incognito' ? 'Incognito (Temporary)' : 'Normal chat',
+            'AI service',
+            ai.name,
             'green',
-            'Used for AI-assisted job search, ranking, and writing through your signed-in ChatGPT session. Incognito (Temporary chat) keeps automated searches out of your ChatGPT history.',
+            'Answers every AI question: job search, ranking, form answers and messages. It runs on your own signed-in website session; nothing is paid for unless you add an API key below.',
             [
               (() => {
                 const sel = document.createElement('select');
                 sel.className = 'input';
-                sel.setAttribute('aria-label', 'ChatGPT mode');
+                sel.setAttribute('aria-label', 'AI service');
+                for (const service of AI_SERVICES) {
+                  const opt = document.createElement('option');
+                  opt.value = service;
+                  opt.textContent = `${AI_SITES[service].name} website${service === 'chatgpt' ? ' (default)' : ''}`;
+                  opt.selected = ai.service === service;
+                  sel.append(opt);
+                }
+                sel.addEventListener('change', async () => {
+                  const service = sel.value;
+                  if (!isAiService(service)) return;
+                  const site = AI_SITES[service];
+                  // Gemini and Claude are optional sites: the browser asks once, here, while the person is choosing.
+                  if (
+                    service !== 'chatgpt' &&
+                    chrome.permissions?.request &&
+                    !(await chrome.permissions.request({ origins: [site.match] }))
+                  ) {
+                    sel.value = ai.service;
+                    return ctx.fail(`Access to ${new URL(site.origin).host} was not allowed, so ${ai.name} is still used.`);
+                  }
+                  await ctx.run({ kind: 'workspace', action: 'setAiService', service });
+                });
+                return sel;
+              })(),
+            ],
+          ),
+          connection(
+            `${ai.name} website`,
+            (w.chatgptMode ?? 'incognito') === 'incognito' ? 'Temporary chat' : 'Normal chat',
+            'green',
+            `Your signed-in ${ai.name} session in this browser. A temporary chat keeps automated questions out of your ${ai.name} history where ${ai.name} offers one.`,
+            [
+              (() => {
+                const sel = document.createElement('select');
+                sel.className = 'input';
+                sel.setAttribute('aria-label', 'Chat history mode');
                 for (const [val, label] of [
-                  ['incognito', 'Incognito (Temporary chat · default)'],
+                  ['incognito', 'Temporary chat (default)'],
                   ['normal', 'Normal chat history'],
                 ] as const) {
                   const opt = document.createElement('option');
@@ -285,33 +325,29 @@ export function settings(ctx: Ctx): HTMLElement {
                 });
                 return sel;
               })(),
-              button('Open ChatGPT', 'btn btn-sm', () =>
-                ctx.openExternal(
-                  (w.chatgptMode ?? 'incognito') === 'incognito' ? 'https://chatgpt.com/?temporary-chat=true' : 'https://chatgpt.com/',
-                ),
-              ),
+              button(`Open ${ai.name}`, 'btn btn-sm', () => ctx.openExternal(ai.newChat((w.chatgptMode ?? 'incognito') === 'incognito'))),
               button(
-                'Test ChatGPT',
+                `Test ${ai.name}`,
                 'btn btn-sm',
                 async () => {
                   try {
                     await testChatGpt();
-                    ctx.inform('ChatGPT is working in this browser session.');
+                    ctx.inform(`${ai.name} is working in this browser session.`);
                   } catch (error) {
-                    ctx.fail(error instanceof Error ? error.message : 'ChatGPT could not be reached.');
+                    ctx.fail(error instanceof Error ? error.message : `${ai.name} could not be reached.`);
                   }
                 },
-                { 'data-busy-label': 'Testing…', 'data-progress': 'Sending a quick test prompt to your ChatGPT session…' },
+                { 'data-busy-label': 'Testing…', 'data-progress': `Sending a quick test prompt to your ${ai.name} session…` },
               ),
             ],
           ),
           div('rule-row', [
             div('', [
-              text('div', 'rule-name', 'OpenAI API key (optional)'),
+              text('div', 'rule-name', `${ai.api.label} (optional)`),
               text(
                 'div',
                 'rule-note',
-                'An alternative to the ChatGPT website. OpenAI bills API use to your account; the key is stored locally and excluded from backups.',
+                `An alternative to the ${ai.name} website. ${vendor} bills API use to your account; the key is stored locally and excluded from backups.`,
               ),
             ]),
             div('inline', [pill(w.connections.ai ? 'Saved' : 'Not configured', w.connections.ai ? 'green' : 'grey')]),
@@ -322,7 +358,7 @@ export function settings(ctx: Ctx): HTMLElement {
             const summary = document.createElement('summary');
             summary.textContent = w.connections.ai
               ? 'Advanced: API connection settings'
-              : 'Advanced: use your own OpenAI API key (not required)';
+              : `Advanced: use your own ${ai.api.label} (not required)`;
             advanced.append(summary, apiControls);
             return advanced;
           })(),

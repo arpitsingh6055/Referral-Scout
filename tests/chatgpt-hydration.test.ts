@@ -9,6 +9,11 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { canon, describeMismatch, sameText } from '../src/content/dom';
 
+// The page driver registers once per page; each test here loads it into a fresh page.
+beforeEach(() => {
+  delete (globalThis as { __referralScoutAiV1?: boolean }).__referralScoutAiV1;
+});
+
 const ID = 'a'.repeat(64);
 const PROMPT = [
   'Return ONLY one JSON object.',

@@ -14,11 +14,14 @@ import { clearDatabase, closeDatabase } from '../src/storage/database';
 import { LINKEDIN_PAGE_SIZE } from '../src/shared/jobsearch';
 
 vi.mock('../src/background/network-ai', () => ({
-  askChatGpt: vi.fn().mockRejectedValue(new Error('not available')),
-  clearAiJobs: vi.fn(),
   prepareInvitation: vi.fn().mockResolvedValue('note'),
   prepareIntroduction: vi.fn().mockResolvedValue('intro'),
   prepareDossier: vi.fn().mockResolvedValue('dossier'),
+}));
+vi.mock('../src/background/ai', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/background/ai')>()),
+  askAi: vi.fn().mockRejectedValue(new Error('not available')),
+  clearAiJobs: vi.fn(),
 }));
 vi.mock('../src/background/network-browser', () => ({
   closeWorkWindow: vi.fn().mockResolvedValue(undefined),

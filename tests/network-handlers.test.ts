@@ -14,11 +14,14 @@ vi.mock('../src/background/network', async original => ({
 }));
 const savedApi: { value: unknown } = { value: null };
 vi.mock('../src/background/network-ai', () => ({
-  askChatGpt: vi.fn().mockRejectedValue(new Error('not available')),
-  clearAiJobs: vi.fn(),
   prepareInvitation: vi.fn(),
   prepareIntroduction: vi.fn(),
   prepareDossier: vi.fn(),
+}));
+vi.mock('../src/background/ai', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/background/ai')>()),
+  askAi: vi.fn().mockRejectedValue(new Error('not available')),
+  clearAiJobs: vi.fn(),
   apiConfig: vi.fn(async () => savedApi.value),
   saveApiConfig: vi.fn(async (v: unknown) => {
     savedApi.value = v;
@@ -276,7 +279,7 @@ it('"Check now" asks the engine for an immediate look', async () => {
 });
 
 it('keeps a conversation in step for someone who was asked, marks the reply, and drafts the next message without sending anything', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const page = {
     id: ID,
     frameId: 0,
@@ -331,12 +334,12 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
   expect(saved.thread).toHaveLength(2);
   expect(JSON.stringify(await ok({ action: 'status' }))).not.toContain('Sure, share your CV'); // conversations never reach the side panel
 
-  vi.mocked(askChatGpt).mockResolvedValueOnce('{"reply":"Thank you, Ananya. I have attached my CV."}');
+  vi.mocked(askAi).mockResolvedValueOnce('{"reply":"Thank you, Ananya. I have attached my CV."}');
   expect(await talk('draft')).toEqual({ ok: true, text: 'Thank you, Ananya. I have attached my CV.' });
-  expect(vi.mocked(askChatGpt).mock.calls.at(-1)![0]).toContain('Sure, share your CV');
+  expect(vi.mocked(askAi).mock.calls.at(-1)![0]).toContain('Sure, share your CV');
 
   // Drafting also works for any open LinkedIn chat not in Referral Scout, using matched jobs & user context without tracking the stranger.
-  vi.mocked(askChatGpt).mockResolvedValueOnce('{"reply":"Thanks! Who on your team handles PM hiring?"}');
+  vi.mocked(askAi).mockResolvedValueOnce('{"reply":"Thanks! Who on your team handles PM hiring?"}');
   expect(
     await talk('draft', {
       id: 'ACoAAB-stranger',
@@ -347,7 +350,7 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
       includeCv: false,
     }),
   ).toEqual({ ok: true, text: 'Thanks! Who on your team handles PM hiring?' });
-  const strangerPrompt = vi.mocked(askChatGpt).mock.calls.at(-1)![0];
+  const strangerPrompt = vi.mocked(askAi).mock.calls.at(-1)![0];
   expect(strangerPrompt).toContain('Objective guidance: Ask simply who handles hiring');
   expect(strangerPrompt).toContain('Ask about their growth team');
   expect(strangerPrompt).toContain('Product Lead at Acme');
@@ -363,12 +366,12 @@ it('keeps a conversation in step for someone who was asked, marks the reply, and
   });
   expect(fb.ok).toBe(true);
   expect(String(fb.text)).toContain('Riya');
-  vi.mocked(askChatGpt).mockRejectedValueOnce(new Error('Sign in to ChatGPT.'));
+  vi.mocked(askAi).mockRejectedValueOnce(new Error('Sign in to ChatGPT.'));
   expect(await talk('draft')).toMatchObject({ ok: false, error: 'ChatGPT could not draft a reply: Sign in to ChatGPT.' });
   // ChatGPT does not always use the "reply" key, or may answer in plain prose; the draft must still work.
-  vi.mocked(askChatGpt).mockResolvedValueOnce('{"text":"Thanks Ananya, attaching my CV now."}');
+  vi.mocked(askAi).mockResolvedValueOnce('{"text":"Thanks Ananya, attaching my CV now."}');
   expect(await talk('draft')).toEqual({ ok: true, text: 'Thanks Ananya, attaching my CV now.' });
-  vi.mocked(askChatGpt).mockResolvedValueOnce('Thanks a lot, Ananya — CV attached and link shared.');
+  vi.mocked(askAi).mockResolvedValueOnce('Thanks a lot, Ananya — CV attached and link shared.');
   expect(await talk('draft')).toEqual({ ok: true, text: 'Thanks a lot, Ananya — CV attached and link shared.' });
 });
 
@@ -568,7 +571,7 @@ it('lets the user opt in to usage reporting and revoke that choice independently
 });
 
 it('routes multi-question founder screening threads through RACE thinking mode, full CV/dossier/verified facts, and accepts >1500-char drafts', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const { write } = await import('../src/storage/state');
   const { PROFILE_KEY } = await import('../src/background/apply');
   const { saveProfile } = await import('../src/shared/persistence/campaign-store');
@@ -654,7 +657,7 @@ it('routes multi-question founder screening threads through RACE thinking mode, 
     'If a quick 15-minute call this week works well for you to align on scope, schedule, and team priorities before sharing my CV, let me know what slots suit best.',
   ].join('\n\n');
 
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
       reply: richReply,
       strategy: 'Answered all 5 founder questions with 2023-2025 evidence and honest Ghaziabad/Gurgaon constraint framing.',
@@ -687,7 +690,7 @@ it('routes multi-question founder screening threads through RACE thinking mode, 
     );
   });
 
-  const [sentPrompt, , , , , sentLimits] = vi.mocked(askChatGpt).mock.calls.at(-1)!;
+  const [sentPrompt, , , , , sentLimits] = vi.mocked(askAi).mock.calls.at(-1)!;
   expect(sentLimits).toMatchObject({ thinking: true, totalMs: 180_000, priority: 'interactive' });
   expect(sentPrompt).toContain('RACE DECISION CONTEXT');
   expect(sentPrompt).toContain('Founder / Executive');

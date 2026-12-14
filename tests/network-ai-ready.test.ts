@@ -1,4 +1,9 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi, beforeEach } from 'vitest';
+
+// The page driver registers once per page; each test here loads it into a fresh page.
+beforeEach(() => {
+  delete (globalThis as { __referralScoutAiV1?: boolean }).__referralScoutAiV1;
+});
 
 afterEach(() => {
   vi.useRealTimers();

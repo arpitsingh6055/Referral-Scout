@@ -161,6 +161,8 @@ export interface ApplyApi {
    * its data-rs-id), for ChatGPT to read as a file. Call after scan, so the ids are on the page.
    */
   pageHtml?(): string;
+  /** Developer mode: the whole page as it is now, with what each field holds written into the markup. */
+  devSnapshot?(): string;
   /** Tells the extension when the person moves the form on themselves (the site's own Next, a new page of fields). */
   watchSteps?(): void;
   /** Audit-only: reads back the live DOM state of scanned fields after filling without mutating anything. */
@@ -293,6 +295,30 @@ function componentLabel(el: Element): string {
 const machineName = (s: string): boolean =>
   !!s && !/\s/.test(s) && (/\d{4,}/.test(s) || /^[a-z]{1,4}[_-][0-9a-f]{3,}$/i.test(s) || /^(input|field|q)[_-]?\d+$/i.test(s));
 /** The question a control asks, in the words the person sees. */
+/**
+ * A name for a dropdown whose only visible name is its own choice. Zoho Recruit's month and year pickers show "Month"
+ * until one is chosen and "Jul" afterwards, so on the next read the field was called "Jul" and could no longer be
+ * matched to anything (13 Dec 2026). The row's own label ("Duration") and the picker's id ("…_from_month") say what it
+ * is: "Duration from month".
+ */
+function contextName(el: Element): string {
+  let hint = '';
+  let row = '';
+  let node: Element | null = el;
+  for (let i = 0; i < 8 && node; i++, node = node.parentElement) {
+    const id = `${node.id} ${node.getAttribute('aria-controls') ?? ''}`;
+    if (!hint) {
+      const m = /(from|to|start|end)[_-]?(month|year)|(month|year)[_-]?(from|to|start|end)/i.exec(id);
+      if (m) hint = `${(m[1] ?? m[4])!.toLowerCase()} ${(m[2] ?? m[3])!.toLowerCase()}`;
+    }
+    const own = [...node.children].find(c => c.tagName === 'LABEL' || c.tagName === 'LEGEND');
+    // The row's own label ("Duration"), not the small "From" / "To" over each half of a range.
+    const words = own ? clean(own.textContent) : '';
+    if (!row && own && own !== el && words && !/^(from|to|start|end|till|until|-|–)$/i.test(words)) row = words;
+    if (hint && row) break;
+  }
+  return [row, hint].filter(Boolean).join(' ').trim();
+}
 function labelOf(el: Element): string {
   const found = labelOfRaw(el);
   if (!machineName(found)) return found;
@@ -912,6 +938,102 @@ function markHidden(root: Element): Element[] {
   for (const el of hidden) el.setAttribute('data-rs-hidden', '1');
   return hidden;
 }
+/**
+ * The page as it stands, for the developer log. A copy of the markup alone shows what the page was built with, not
+ * what was typed into it: a field's current value, tick and choice live outside the markup. Those are written in, so
+ * the log shows the page after each change exactly as the person would see it. Fields the extension knows carry their
+ * id (`data-rs-id`), which matches the field list sent to ChatGPT. Hidden parts are kept and marked, not removed, since
+ * a field the reader missed is often one it thought was hidden. Open shadow roots are written out in place.
+ */
+export function liveHtml(doc: Document, max = 3_000_000): string {
+  const root = doc.documentElement;
+  if (!root) return '';
+  const marked = markHidden(root);
+  const live = [...root.querySelectorAll('input, textarea, select, [contenteditable="true"]')];
+  const copy = root.cloneNode(true) as Element;
+  for (const el of marked) el.removeAttribute('data-rs-hidden');
+  const copies = [...copy.querySelectorAll('input, textarea, select, [contenteditable="true"]')];
+  live.forEach((el, i) => {
+    const c = copies[i];
+    if (!c || c.tagName !== el.tagName) return;
+    if (el instanceof HTMLInputElement) {
+      if (el.type === 'checkbox' || el.type === 'radio') el.checked ? c.setAttribute('checked', '') : c.removeAttribute('checked');
+      else if (el.type === 'file') c.setAttribute('data-rs-files', [...(el.files ?? [])].map(f => f.name).join(', '));
+      else if (el.type !== 'password') c.setAttribute('value', el.value);
+    } else if (el instanceof HTMLTextAreaElement) c.textContent = el.value;
+    else if (el instanceof HTMLSelectElement)
+      [...el.options].forEach((o, j) => {
+        const co = (c as HTMLSelectElement).options?.[j] ?? c.querySelectorAll('option')[j];
+        if (co) o.selected ? co.setAttribute('selected', '') : co.removeAttribute('selected');
+      });
+  });
+  copy.querySelectorAll('script, style, noscript, link[rel="stylesheet"], svg').forEach(e => e.remove());
+  // Shadow roots are not copied by cloneNode; their markup goes in as a declarative template.
+  const hosts = [...root.querySelectorAll('*')].filter(h => h.shadowRoot);
+  if (hosts.length) {
+    const copyAll = [...copy.querySelectorAll('*')];
+    const liveAll = [...root.querySelectorAll('*')];
+    for (const h of hosts) {
+      const c = copyAll[liveAll.indexOf(h)];
+      if (!c) continue;
+      const t = doc.createElement('template');
+      t.setAttribute('shadowrootmode', 'open');
+      t.innerHTML = h.shadowRoot!.innerHTML;
+      c.prepend(t);
+    }
+  }
+  const out = `<!-- ${doc.location?.href ?? ''} at ${new Date().toISOString()} -->\n${copy.outerHTML}`;
+  return out.length > max ? `${out.slice(0, max)}\n<!-- cut at ${max} characters of ${out.length} -->` : out;
+}
+/**
+ * The page as a reader sees it, in reading order: headings, instructions and labels as plain lines, and each field the
+ * extension knows as a marker [[id]] in the place it sits. This is what a person would paste to ask for help with a
+ * form, and it is a fraction of the markup's size: one Zoho page's markup was 146,000 characters in the request, its
+ * text under 10,000 (13 Dec 2026). Hidden parts, scripts and the inside of a field (a dropdown's option list) are left
+ * out; the field list sent with it carries each field's options.
+ */
+export function pageOutline(root: Element, max = 30_000): string {
+  const BLOCK =
+    /^(address|article|aside|blockquote|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|label|legend|li|main|nav|ol|p|pre|section|table|tbody|thead|tfoot|tr|ul)$/i;
+  const SKIP = /^(script|style|noscript|svg|img|iframe|video|canvas|link|meta|template|option|datalist)$/i;
+  const lines: string[] = [];
+  let line = '';
+  let total = 0;
+  const flush = () => {
+    const t = line.replace(/\s+/g, ' ').trim();
+    if (t && lines.at(-1) !== t) {
+      lines.push(t);
+      total += t.length + 1;
+    }
+    line = '';
+  };
+  const walk = (node: Node): void => {
+    if (total > max) return;
+    if (node.nodeType === 3) {
+      line += ` ${node.textContent ?? ''}`;
+      return;
+    }
+    if (!(node instanceof Element) || SKIP.test(node.tagName)) return;
+    if (node instanceof HTMLElement && !visible(node) && !node.hasAttribute('data-rs-id')) return;
+    const id = node.getAttribute('data-rs-id');
+    if (id) {
+      line += ` [[${id}]] `;
+      // A dropdown or a box's own text is its value and options, already in the field list.
+      return;
+    }
+    const block = BLOCK.test(node.tagName);
+    if (block) flush();
+    if (/^h[1-6]$/i.test(node.tagName) || node.getAttribute('role') === 'heading') line += '## ';
+    for (const child of [...node.childNodes]) walk(child);
+    const shadow = (node as HTMLElement).shadowRoot;
+    if (shadow) for (const child of [...shadow.childNodes]) walk(child);
+    if (block) flush();
+  };
+  walk(root);
+  flush();
+  const out = lines.join('\n');
+  return out.length > max ? `${out.slice(0, max)}\n(page text cut at ${max} characters)` : out;
+}
 function cleanedHtml(root: Element, max = 16000): string {
   // Computed style exists only on the live tree, so the hidden parts are marked before the copy is taken and the
   // marks are removed straight afterwards.
@@ -1321,7 +1443,20 @@ async function chooseFromList(
     await sleep(250);
     return text;
   };
+  // A picker the page has switched off (an end date while "Currently pursuing" is ticked) is not an answer missed.
+  const off = (el: Element | null): boolean =>
+    !!el &&
+    (el.getAttribute('aria-disabled') === 'true' ||
+      (el as HTMLInputElement).disabled === true ||
+      /(^|[\s_-])(disabled|lyteDisabled|is-disabled)([\s_-]|$)/i.test(el.getAttribute('class') ?? ''));
+  if (off(control) || off(trigger) || off(trigger.parentElement))
+    return { ok: true, note: 'Not needed: the page has turned this field off.' };
   let everOpen = await open();
+  // A list that did not open the first time (the page was still drawing it) is given a second press.
+  if (!everOpen && !isOpen()) {
+    await sleep(600);
+    everOpen = await open();
+  }
   let chosen: string | null = null;
   if (isOpen()) chosen = await pick(500);
   if (!chosen && typed) {
@@ -2048,6 +2183,42 @@ function create(): ApplyApi {
          * answer could never be chosen (13 Dec 2026).
          */
         if ((kind === 'combobox' || widget === 'aria-listbox') && PLACEHOLDER_VALUE.test(value)) value = '';
+        // A picker named only by what it shows (its choice, or "Month"/"Year" before one) is named by its row instead.
+        if (kind === 'combobox' || kind === 'select') {
+          const l = label.trim().toLowerCase();
+          // What the neighbouring picker shows, with the site's own filler ("Jun Loading" over a year picker on Zoho).
+          const core = l
+            .replace(/\b(loading|-?none-?|select)\b\.*/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          const showsItself =
+            !!l &&
+            (l === value.trim().toLowerCase() ||
+              /^(month|year|mm|yyyy|day)$/.test(l) ||
+              // The neighbouring picker's choice ("Jun" over a year picker) or any bare month or year.
+              /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?$/.test(core) ||
+              /^(19|20)\d{2}$/.test(core) ||
+              (options ?? []).some(o => o.toLowerCase() === l || (l.length >= 3 && o.toLowerCase().startsWith(l))));
+          if (showsItself) {
+            const named = contextName(el);
+            if (named)
+              label = /\b(month|year)\b/i.test(named)
+                ? named
+                : `${named} ${/^(month|mm)$/.test(l) ? 'month' : /^(year|yyyy)$/.test(l) ? 'year' : ''}`.trim();
+          }
+        }
+        /*
+         * A skills box keeps what was added as tags beside it and empties itself. Read as empty, it was answered
+         * again on every later round, each time with other skills (Node.js and Docker for a PM role, 13 Dec 2026).
+         * Its answer is the tags it holds.
+         */
+        if (!value && el instanceof HTMLInputElement && TAG_BOX.test(`${el.placeholder} ${label}`)) {
+          const tagList = el.parentElement?.closest('ul, ol, [class*="tag" i], [class*="chip" i], [class*="token" i], [class*="skill" i]');
+          const chips = clean(tagList?.textContent)
+            .replace(/\s*[×✕]\s*/g, ', ')
+            .replace(/(,\s*)+$/, '');
+          if (chips.length > 1) value = chips;
+        }
         if (kind === 'file' && (!label || /^(upload( a)?( file)?|browse|choose( a)? file|attach( file)?|select file)$/i.test(label))) {
           const labelledHost = el.closest('[aria-labelledby]');
           const hostLabel = labelledHost ? textOfIds(labelledHost.getAttribute('aria-labelledby'), labelledHost) : '';
@@ -2393,13 +2564,16 @@ function create(): ApplyApi {
      * every page of the form, and ChatGPT read all of it before answering. The fields themselves, with their labels
      * and options, are listed separately in the same file; this is only their surroundings.
      */
+    devSnapshot() {
+      return liveHtml(document);
+    },
     pageHtml() {
       if (!document.body) return '';
       const live = [...entries.values()].flatMap(e => e.els).filter(el => el.isConnected);
       let scope: Element = live.length ? commonAncestor(live) : document.body;
       // One or two fields share a small box: widen it until the step's headings and instructions are inside too.
       while (scope !== document.body && scope.parentElement && clean(scope.textContent).length < 1500) scope = scope.parentElement;
-      return cleanedHtml(scope, scope === document.body ? 60_000 : 120_000);
+      return pageOutline(scope, scope === document.body ? 30_000 : 40_000);
     },
     async harvestOptions(max = 20) {
       const out: { id: string; options: string[]; truncated: boolean }[] = [];
@@ -2881,7 +3055,8 @@ function create(): ApplyApi {
       return { clicked: label };
     },
     openNextJob() {
-      const current = new URL(location.href).searchParams.get('currentJobId') ?? /\/jobs\/view\/(\d+)/.exec(location.pathname)?.[1] ?? '';
+      const current =
+        new URL(location.href).searchParams.get('currentJobId') ?? /\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(location.pathname)?.[1] ?? '';
       const card = nextJobCard(document, current);
       if (!card) return '';
       const link = card.el.querySelector<HTMLElement>('a[href*="/jobs/view/"], a[href*="currentJobId="]') ?? card.el;
@@ -3100,7 +3275,7 @@ function jobCards(doc: Document): { el: HTMLElement; id: string; text: string }[
     const id =
       /(\d{5,})/.exec(el.getAttribute('componentkey') ?? '')?.[1] ??
       /^\d+$/.exec(el.getAttribute('data-job-id') ?? '')?.[0] ??
-      /currentJobId=(\d+)|\/jobs\/view\/(\d+)/
+      /currentJobId=(\d+)|\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/
         .exec(el.querySelector('a[href]')?.getAttribute('href') ?? '')
         ?.slice(1)
         .find(Boolean) ??

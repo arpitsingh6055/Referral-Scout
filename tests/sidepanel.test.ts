@@ -279,7 +279,10 @@ it('tracks outcomes: a pipeline row per company, one-press marks on a person, an
 
 it('routes AI-key management to dashboard Settings rather than duplicating connection forms in the side panel', async () => {
   await open();
-  expect(byText('details.acc summary', 'AI connection')!.textContent).toContain('ChatGPT website (default)');
+  expect(byText('details.acc summary', 'AI connection')!.textContent).toContain('ChatGPT website · Temporary chat');
+  // Which AI answers is one tap here and on Home, not only in the dashboard.
+  expect([...document.querySelectorAll('details.acc .ai-switch button')].map(b => b.textContent)).toEqual(['ChatGPT', 'Gemini', 'Claude']);
+  expect(document.querySelector('.ai-row .ai-switch [aria-pressed="true"]')?.textContent).toBe('ChatGPT');
   expect(byText('button', 'Manage AI connection in dashboard')).toBeTruthy();
   expect(document.querySelector('input[type=password]')).toBeNull();
 });

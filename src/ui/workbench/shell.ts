@@ -11,6 +11,7 @@ import { send, sendNetwork, sendWorkspace, view, workspace, type CampaignView, t
 import { describeTier, snapshot, type GovernorSnapshot } from '../../background/memory-governor';
 import { isProfileApproved, isProfilePendingReview } from '../../shared/domain/profile';
 import type { NetworkRequest } from '../../shared/network';
+import { aiSwitchControl, askAiSiteAccess } from '../ai-switch';
 import {
   button,
   div,
@@ -332,6 +333,21 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
     themeRow.append(b);
   }
 
+  // Which AI answers, on every page of the dashboard: one tap, not a trip into Settings.
+  const aiRow = div('rail-ai', [
+    text('div', 'rail-ai-label', 'AI'),
+    aiSwitchControl(
+      ctx.workspace?.aiService ?? 'chatgpt',
+      service => {
+        void askAiSiteAccess(service).then(refused =>
+          refused ? ctx.fail(refused) : ctx.run({ kind: 'workspace', action: 'setAiService', service }),
+        );
+      },
+      { group: 'rail-theme', button: 'rail-theme-btn' },
+    ),
+  ]);
+  for (const b of aiRow.querySelectorAll('button')) b.setAttribute('data-allow-during-action', 'true');
+
   const closeBtn = button(
     '',
     'btn btn-ghost btn-sm btn-icon rail-close',
@@ -416,6 +432,7 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
             ctx.workspace?.connections.linkedin ? `Signed in: ${ctx.workspace.linkedinProfileName || 'LinkedIn'}` : 'Ready when you are.',
           ),
         ]),
+    aiRow,
     themeRow,
   ]);
 
@@ -508,10 +525,11 @@ function actionProgress(action: string): string {
     enqueueShortlisted: 'Adding shortlisted jobs to your application queue…',
     suppressContact: 'Marking contact as do-not-contact…',
     surface: 'Updating default toolbar surface…',
-    testAi: 'Checking your ChatGPT connection…',
-    testApi: 'Testing your OpenAI API key…',
-    saveApi: 'Saving your OpenAI API key…',
-    clearApi: 'Removing your OpenAI API key…',
+    testAi: 'Checking your AI connection…',
+    setAiService: 'Switching the AI service…',
+    testApi: 'Testing your API key…',
+    saveApi: 'Saving your API key…',
+    clearApi: 'Removing your API key…',
     deleteCv: 'Deleting your CV from this device…',
     processProfileWithChatGPT: 'Asking ChatGPT to reconcile your CV and LinkedIn evidence… Nothing is being added to your profile yet.',
     approveAiProfileDraft: 'Adding the approved ChatGPT suggestions to Profile & Answers…',
@@ -1104,6 +1122,7 @@ export async function mount(): Promise<void> {
   addEventListener('referral-scout-cv-progress', event => {
     const detail = (event as CustomEvent<{ active?: boolean; percent?: number; label?: string }>).detail;
     if (!detail) return;
+    const was = cvProgress;
     cvProgress = {
       active: !!detail.active,
       percent: detail.percent ?? 0,
@@ -1111,6 +1130,17 @@ export async function mount(): Promise<void> {
       startedAt: detail.active ? (cvProgress.active ? cvProgress.startedAt : Date.now()) : 0,
     };
     if (state) lastSyncFloatingHud?.();
+    /*
+     * The page shows the reading at once, in place of the Upload button: it used to keep showing "Upload CV" for the
+     * few seconds the file was read, then jump to Review (13 Dec 2026). When reading ends, the page is redrawn by the
+     * refresh that follows, so the upload box does not flash back in between.
+     */
+    if (state && cvProgress.active && (!was.active || was.label !== cvProgress.label)) render(true);
+    // Reading ended and nothing else redrew the page (the refresh after it failed): the reading view is taken down.
+    else if (state && was.active && !cvProgress.active)
+      setTimeout(() => {
+        if (!cvProgress.active) render(true);
+      }, 1500);
   });
 
   addEventListener('referral-scout-review-change', () => {

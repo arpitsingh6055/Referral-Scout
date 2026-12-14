@@ -77,10 +77,27 @@ export function trustedSite(sender: chrome.runtime.MessageSender, id: string): b
     return (
       url.protocol === 'https:' &&
       !url.port &&
-      ['linkedin.com', 'www.linkedin.com', 'mail.google.com', 'gemini.google.com', 'chatgpt.com'].includes(url.hostname) &&
+      ['linkedin.com', 'www.linkedin.com', 'mail.google.com', 'gemini.google.com', 'chatgpt.com', 'claude.ai'].includes(url.hostname) &&
       (!sender.origin || sender.origin === url.origin)
     );
   } catch {
     return false;
   }
+}
+
+/**
+ * The "Auto apply" button on a LinkedIn job page is the extension's own page (auto-apply.html) shown in a frame there.
+ * Only that page, from this extension, inside a real tab, may start a fill this way: a LinkedIn page cannot send
+ * extension messages at all, and every other frame or page is refused.
+ */
+export function autoApplySender(sender: chrome.runtime.MessageSender, id: string, pageUrl: string): number | undefined {
+  if (sender.id !== id || typeof sender.tab?.id !== 'number' || !sender.url) return undefined;
+  try {
+    const url = new URL(sender.url);
+    const page = new URL(pageUrl);
+    if (url.protocol !== page.protocol || url.host !== page.host || url.pathname !== page.pathname) return undefined;
+  } catch {
+    return undefined;
+  }
+  return sender.tab.id;
 }

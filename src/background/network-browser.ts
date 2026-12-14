@@ -1,4 +1,6 @@
+import { aiServiceForUrl } from '../shared/ai-sites';
 import { networkPageCommand, networkReplySchema, type NetworkPageCommand } from '../shared/network';
+import { devLog, devScope } from '../shared/devlog';
 import { publishActiveMission } from '../shared/progress-store';
 import { read, write } from '../storage/state';
 import { FALLBACK_WORKER_TABS, staggerMultiplier, workerCeiling } from './memory-governor';
@@ -139,10 +141,47 @@ export async function networkCommand(
 ): Promise<unknown> {
   signal.throwIfAborted();
   const cmd = networkPageCommand.parse({ ...input, kind: 'network.page', requestId: crypto.randomUUID(), deadline: Date.now() + 60000 });
+  const started = Date.now();
+  // Developer mode: each command run on a LinkedIn page, with the page it ran on and what came back.
+  const logged = (result: unknown, error?: unknown): void =>
+    void devLog({
+      kind: 'linkedin',
+      title: `${cmd.action}${error ? ' · failed' : ''}`,
+      ...devScope.current,
+      ext: 'json',
+      body: async () => ({
+        command: { ...cmd, requestId: undefined },
+        page: (await chrome.tabs.get(tabId).catch(() => undefined))?.url,
+        tookMs: Date.now() - started,
+        ...(error ? { error: error instanceof Error ? error.message : String(error) } : { result }),
+      }),
+    });
+  try {
+    const data = await networkCommandRun(tabId, cmd, signal);
+    logged(data);
+    return data;
+  } catch (error) {
+    logged(undefined, error);
+    throw error;
+  }
+}
+async function networkCommandRun(tabId: number, cmd: NetworkPageCommand, signal: AbortSignal): Promise<unknown> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
   try {
     const raw = await Promise.race([
       chrome.tabs.sendMessage(tabId, cmd),
+      // Stopped: the page is told to drop what it is doing, and nothing waits for its answer.
+      new Promise<never>((_, reject) => {
+        onAbort = () => {
+          void Promise.resolve()
+            .then(() => chrome.tabs.sendMessage(tabId, { kind: 'network.cancel' }))
+            .catch(() => undefined);
+          reject(signal.reason instanceof Error ? signal.reason : new Error('Stopped.'));
+        };
+        if (signal.aborted) onAbort();
+        else signal.addEventListener('abort', onAbort, { once: true });
+      }),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new Error('LinkedIn stopped responding for a minute.')), 60000);
       }),
@@ -152,6 +191,7 @@ export async function networkCommand(
     return reply.data;
   } finally {
     if (timer) clearTimeout(timer);
+    if (onAbort) signal.removeEventListener('abort', onAbort);
   }
 }
 export async function readyNetworkTab(tabId: number, signal: AbortSignal): Promise<void> {
@@ -325,7 +365,7 @@ export async function closeWorkWindow(): Promise<void> {
   if (windowId === undefined || windowId < 0) return;
   try {
     const tabs = await chrome.tabs.query({ windowId });
-    if (tabs.some(t => /^https:\/\/chatgpt\.com\//.test(t.url ?? ''))) return;
+    if (tabs.some(t => aiServiceForUrl(t.url) !== null)) return; // an AI chat is still answering there
     if (tabs.length === 1 && tabs[0]!.url === 'about:blank') {
       // Already tidy. After half an hour with nothing to do, close the window itself; the next task opens a new one.
       const since = (await read<number>('work-idle-since')) ?? 0;
@@ -551,6 +591,13 @@ export async function focusManagedTab(tabId?: number, fallbackUrl?: string): Pro
 
 export async function networkTab(url: string, signal: AbortSignal): Promise<number> {
   signal.throwIfAborted();
+  void devLog({
+    kind: 'linkedin',
+    title: `open ${url.replace(/^https:\/\/www\.linkedin\.com/, '')}`,
+    ...devScope.current,
+    ext: 'json',
+    body: { opened: url },
+  });
   let id = await read<number>('network-tab');
   // A tab kept for the person to look at is never navigated away: the next page opens in another tab.
   if (id !== undefined && id >= 0 && (await isHeld(id))) id = undefined;

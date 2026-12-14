@@ -6,7 +6,7 @@ import { beginResetGeneration, clearDatabase, finishResetGeneration } from '../s
 import { abortAllApply } from './apply';
 import { resetNetworkRuntime } from './network';
 import { closeWorkWindow } from './network-browser';
-import { saveApiConfig } from './network-ai';
+import { saveApiConfig } from './ai';
 import { stopRunnerAndWait } from './runner';
 import { applySurfaceBehaviour } from './surfaces';
 import { clearAllProgressTasks } from '../shared/progress-store';
@@ -23,7 +23,8 @@ export async function clearAllLocalData(): Promise<void> {
     abortAllApply();
     await resetNetworkRuntime();
     await closeWorkWindow().catch(() => undefined);
-    await saveApiConfig(null);
+    // Every saved API key goes: OpenAI's, Google's and Anthropic's.
+    for (const provider of ['openai', 'gemini', 'anthropic'] as const) await saveApiConfig(null, provider);
     await clearDatabase();
     await Promise.resolve(chrome.alarms?.clearAll?.()).catch(() => undefined);
     await Promise.resolve(chrome.storage?.local?.clear?.()).catch(() => undefined);

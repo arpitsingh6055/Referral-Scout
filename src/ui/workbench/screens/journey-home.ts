@@ -26,6 +26,7 @@ import {
 import type { JourneyRequest, JourneyView } from '../../../background/journey-actions';
 import { ago, button, div, el, emptyState, icon, text } from '../dom';
 import type { Ctx } from '../shell';
+import { showLinkedinStep } from './welcome';
 
 let filter: GroupId | 'all' = 'all';
 
@@ -350,7 +351,8 @@ export const journeyHomeHeader = (ctx: Ctx): { title: string; sub: string; actio
   sub: 'Your jobs, where you stand with each, and the next step. Applying is always one click away.',
   actions: [
     !ctx.workspace?.connections?.linkedin
-      ? button('Find more jobs', 'btn', () => undefined, { disabled: true, title: 'Read your LinkedIn profile first' })
+      ? // Not a dead button: it goes to the step where the profile is read.
+        button('Read your LinkedIn profile to find jobs →', 'btn', () => showLinkedinStep(ctx))
       : ctx.workspace?.jobSearch?.status === 'finding'
         ? button('Searching for jobs…', 'btn', () => ctx.go('jobs'), { disabled: true })
         : button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),

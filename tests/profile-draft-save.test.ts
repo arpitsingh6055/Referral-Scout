@@ -250,3 +250,14 @@ it('filters resolved CV/LinkedIn merge diagnostics into mergeNotes and supports 
   expect(reopened.review?.status).toBe('reopened');
   expect(reopened.employment).toHaveLength(1);
 });
+
+it('a redraw after a CV is chosen does not try to put the file back (the browser refuses, 13 Dec 2026)', () => {
+  document.body.innerHTML = '<input type="file" data-k="cv">';
+  const before = document.querySelector('input')!;
+  before.dispatchEvent(new Event('input', { bubbles: true }));
+  const snap = snapshotForm(document.body);
+  snap.values.set('cv', 'C:\\fakepath\\cv.pdf');
+  snap.dirty.add('cv');
+  document.body.innerHTML = '<input type="file" data-k="cv">';
+  expect(() => restoreForm(document.body, snap)).not.toThrow();
+});

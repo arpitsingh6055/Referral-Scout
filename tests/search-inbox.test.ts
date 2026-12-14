@@ -17,8 +17,9 @@ vi.mock('../src/background/network', async original => ({
   ...(await original<typeof import('../src/background/network')>()),
   networkTick: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../src/background/network-ai', () => ({
-  askChatGpt: vi.fn().mockRejectedValue(new Error('not available')),
+vi.mock('../src/background/ai', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/background/ai')>()),
+  askAi: vi.fn().mockRejectedValue(new Error('not available')),
   clearAiJobs: vi.fn(),
   apiConfig: vi.fn(async () => null),
   saveApiConfig: vi.fn(),

@@ -1,6 +1,11 @@
 import 'fake-indexeddb/auto';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+// The page driver registers once per page; each test here loads it into a fresh page.
+beforeEach(() => {
+  delete (globalThis as { __referralScoutAiV1?: boolean }).__referralScoutAiV1;
+});
+
 // The November 2026 ChatGPT build: no data-message-author-role, the marker split across spans, the answer in
 // [data-response-body] [data-dil-response].
 const ID = 'defbdb4459fdc7898012d8f013c9b3b2e15930beea9ddb78034caae868b1bad3';
@@ -61,7 +66,7 @@ it('detects and toggles ChatGPT Temporary chat (incognito) button from live DOM'
 
 it('defaults ChatGPT mode to incognito (?temporary-chat=true) and persists normal mode toggle', async () => {
   const { clearDatabase, openDatabase } = await import('../src/storage/database');
-  const { chatGptMode, saveChatGptMode, chatGptUrl } = await import('../src/background/network-ai');
+  const { chatGptMode, saveChatGptMode, chatGptUrl } = await import('../src/background/chatgpt-mode');
   await openDatabase();
   await clearDatabase();
   expect(await chatGptMode()).toBe('incognito');

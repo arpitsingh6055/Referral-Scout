@@ -37,6 +37,14 @@ function step(
 
 /** A card to bring into view after the next re-renders, set when the consent card is saved. */
 let scrollAfterRender: { id: string; until: number } | undefined;
+/** Until when step 2 is outlined, after the person was sent back to it. */
+let flashLinkedin = 0;
+/** Opens setup at step 2 (LinkedIn), outlined, for a button elsewhere that needs the profile read first. */
+export function showLinkedinStep(ctx: { go: (screen: 'welcome') => void }): void {
+  scrollAfterRender = { id: 'setup-linkedin', until: Date.now() + 2500 };
+  flashLinkedin = Date.now() + 2500;
+  ctx.go('welcome');
+}
 /** Whether the consent card shows its full form even after the choices were saved. Survives re-renders. */
 let editingConsent = false;
 
@@ -173,10 +181,11 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
   profileCard.dataset.hudTarget = 'linkedin';
   profileCard.id = 'setup-linkedin';
+  if (Date.now() < flashLinkedin) profileCard.classList.add('card-attention');
   if (scrollAfterRender && Date.now() < scrollAfterRender.until) {
     const id = scrollAfterRender.id;
     // After the shell has put the old scroll position back.
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start' }));
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }));
   } else scrollAfterRender = undefined;
 
   const cvFile = el('input', { type: 'file', accept: cvAccept, class: 'setup-file', 'aria-label': 'Choose CV file' });
@@ -204,7 +213,9 @@ export function welcome(ctx: Ctx): HTMLElement {
         w.cvName ? text('span', 'cell-muted', w.cvName) : null,
       ]),
       div('inline', [
-        el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [cvReady ? 'Replace CV' : 'Upload CV']),
+        ctx.cvLiveMessage
+          ? el('span', { class: 'btn', 'aria-disabled': 'true', 'aria-busy': 'true' }, ['Reading your CV…'])
+          : el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [cvReady ? 'Replace CV' : 'Upload CV']),
         cvFile,
       ]),
       guidedReviewWorkspace(ctx, {
@@ -248,8 +259,16 @@ export function welcome(ctx: Ctx): HTMLElement {
           setFieldError(target);
           setFieldError(locations);
           if (!linkedInReady) {
-            profileCard.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-            return ctx.fail('Read your LinkedIn profile first (step 2): sign in to LinkedIn, then press “I’ve signed in — read profile”.');
+            /*
+             * Taken back to step 2 and shown it, not only told. The scroll used to be undone by the redraw the error
+             * message causes, so the person stayed at step 5 with a sentence pointing elsewhere (13 Dec 2026).
+             */
+            scrollAfterRender = { id: 'setup-linkedin', until: Date.now() + 2500 };
+            flashLinkedin = Date.now() + 2500;
+            profileCard.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            return ctx.fail(
+              'Read your LinkedIn profile first: step 2 is highlighted. Sign in to LinkedIn, then press “I’ve signed in — read profile”.',
+            );
           }
           if (!roles.length) {
             setFieldError(target, 'Enter at least one role, such as “Product Management Intern”.');
@@ -488,7 +507,7 @@ export function welcome(ctx: Ctx): HTMLElement {
       // lands on step 3. So the move to step 2 is held and made after each of those re-renders, for a moment.
       if (!settled) scrollAfterRender = { id: 'setup-linkedin', until: Date.now() + 2500 };
       await ctx.refresh();
-      if (!settled) document.getElementById('setup-linkedin')?.scrollIntoView({ block: 'start' });
+      if (!settled) document.getElementById('setup-linkedin')?.scrollIntoView?.({ block: 'start' });
     },
     { 'data-busy-label': 'Saving…' },
   );

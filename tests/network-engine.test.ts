@@ -8,11 +8,14 @@ import { prepareInvitation } from '../src/background/network-ai';
 import { clearDatabase, closeDatabase } from '../src/storage/database';
 
 vi.mock('../src/background/network-ai', () => ({
-  askChatGpt: vi.fn().mockRejectedValue(new Error('not available')),
-  clearAiJobs: vi.fn(),
   prepareInvitation: vi.fn().mockResolvedValue('AI note'),
   prepareIntroduction: vi.fn().mockResolvedValue('AI intro'),
   prepareDossier: vi.fn().mockResolvedValue('dossier'),
+}));
+vi.mock('../src/background/ai', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/background/ai')>()),
+  askAi: vi.fn().mockRejectedValue(new Error('not available')),
+  clearAiJobs: vi.fn(),
 }));
 vi.mock('../src/background/network-browser', () => ({
   closeWorkWindow: vi.fn().mockResolvedValue(undefined),
@@ -702,8 +705,8 @@ it('referral outreach sends without a second approval, and leaves general contac
 
 /* ---------- job search pipeline ---------- */
 it('plans once, searches each planned title, then offers one job per company with the best ones ticked', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  const { askAi } = await import('../src/background/ai');
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
       searchTerms: ['operations intern', 'supply chain intern'],
       referralTitles: { large: ['recruiter', 'team lead', 'CEO'], mid: ['HR'], small: ['founder'] },
@@ -736,12 +739,12 @@ it('plans once, searches each planned title, then offers one job per company wit
     ['Lane', '14', true],
   ]);
   expect(saved.jobSearch!.dropped?.some(d => d.company === 'Acme' && /internship/i.test(d.why))).toBe(true);
-  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(2);
 });
 
 it('falls back to built-in titles when ChatGPT is not available, and says so', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
-  vi.mocked(askChatGpt).mockRejectedValueOnce(new Error('Sign in to ChatGPT or resolve its challenge in the visible tab.'));
+  const { askAi } = await import('../src/background/ai');
+  vi.mocked(askAi).mockRejectedValueOnce(new Error('Sign in to ChatGPT or resolve its challenge in the visible tab.'));
   await seed({ active: false, jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: 1 } }, { roles: ['Operations intern'] });
   await networkTick();
   const saved = await getNetwork();
@@ -794,7 +797,7 @@ it('for a chosen company: opens the job, reads the company size, and searches re
 });
 
 it('asks ChatGPT once, for every chosen company together, who can refer there, before any company is searched', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const job = (n: number, company: string, title: string) => ({
     url: `https://www.linkedin.com/jobs/view/9${n}/`,
     title,
@@ -806,8 +809,8 @@ it('asks ChatGPT once, for every chosen company together, who can refer there, b
     found: 0,
   });
   await seed({ scope: 'referrals', referralJobs: [job(1, 'Microsoft', 'Sales Intern'), job(2, 'Tinyco', 'Operations Intern')] });
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
       companies: [
         {
@@ -832,8 +835,8 @@ it('asks ChatGPT once, for every chosen company together, who can refer there, b
   await networkTick();
   const saved = await getNetwork(),
     [ms, tiny] = saved.referralJobs!;
-  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
-  const prompt = vi.mocked(askChatGpt).mock.calls[0]![0] as string;
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(1);
+  const prompt = vi.mocked(askAi).mock.calls[0]![0] as string;
   expect(prompt).toContain('Microsoft');
   expect(prompt).toContain('Tinyco');
   expect(prompt).toContain('Sales Intern');
@@ -844,11 +847,11 @@ it('asks ChatGPT once, for every chosen company together, who can refer there, b
   expect(tiny!.strategy).toMatchObject({ type: 'startup', titles: ['founder', 'head of operations'] });
   expect(saved.status).toMatch(/planned who to ask at 2 companies/);
   await networkTick(); // no second prompt
-  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(1);
 });
 
 it('carries on with built-in rules, and says so, when ChatGPT cannot plan the companies', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   await seed({
     scope: 'referrals',
     referralJobs: [
@@ -864,8 +867,8 @@ it('carries on with built-in rules, and says so, when ChatGPT cannot plan the co
       },
     ],
   });
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockRejectedValueOnce(new Error('Sign in to ChatGPT or resolve its challenge in the visible tab.'));
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockRejectedValueOnce(new Error('Sign in to ChatGPT or resolve its challenge in the visible tab.'));
   await networkTick();
   let saved = await getNetwork();
   expect(saved.referralJobs![0]).toMatchObject({ strategyTried: true });
@@ -877,7 +880,7 @@ it('carries on with built-in rules, and says so, when ChatGPT cannot plan the co
     suggested: [],
   });
   await networkTick(); // the search itself still goes ahead
-  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(1);
   expect(vi.mocked(networkCommand).mock.calls.some(c => (c[1] as { action: string }).action === 'jobInfo')).toBe(true);
 });
 
@@ -943,7 +946,7 @@ it('a company whose search page cannot be read does not stop anything: it is clo
 
 // 13 Dec 2026: every job worth reading is ranked against the others in ONE thinking call, not in rounds of sixteen.
 it('ranks thirty jobs from thirty companies in one ChatGPT call', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const found = Array.from({ length: 30 }, (_, i) => ({
     id: String(500000 + i),
     url: `https://www.linkedin.com/jobs/view/${500000 + i}/`,
@@ -968,13 +971,13 @@ it('ranks thirty jobs from thirty companies in one ChatGPT call', async () => {
     },
     { specializations: [], specializationsChosen: true },
   );
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({ rank: found.map((j, i) => ({ id: j.id, fit: 40 + i, basis: 'domain', quals: [], why: 'fits' })) }),
   );
   await networkTick();
-  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
-  const prompt = vi.mocked(askChatGpt).mock.calls[0]![0] as string;
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(1);
+  const prompt = vi.mocked(askAi).mock.calls[0]![0] as string;
   expect(prompt.match(/=== LISTING \d+ · id \d+ ===/g)).toHaveLength(30);
   const saved = await getNetwork();
   expect(saved.jobSearch!.status).toBe('choosing');
@@ -984,7 +987,7 @@ it('ranks thirty jobs from thirty companies in one ChatGPT call', async () => {
 });
 
 it('runs the shortlist past ChatGPT once and takes out the listings it rejects, keeping the reasons to show', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const found = (id: string, title: string, company: string, promoted = false) => ({
     id,
     url: `https://www.linkedin.com/jobs/view/${id}/`,
@@ -1020,8 +1023,8 @@ it('runs the shortlist past ChatGPT once and takes out the listings it rejects, 
     // This test is about the plain review: the seeker has explicitly chosen no qualifications.
     { specializations: [], specializationsChosen: true },
   );
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
       remove: [
         { id: '333333', why: 'Paid course, not a job' },
@@ -1031,9 +1034,9 @@ it('runs the shortlist past ChatGPT once and takes out the listings it rejects, 
   );
   await networkTick();
   const saved = await getNetwork();
-  expect(vi.mocked(askChatGpt)).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(1);
   // One thinking call, with the job pages in an attached text file.
-  const [prompt, , kind, , , limits] = vi.mocked(askChatGpt).mock.calls[0]!;
+  const [prompt, , kind, , , limits] = vi.mocked(askAi).mock.calls[0]!;
   expect(prompt).toContain('job-listings.txt');
   expect(prompt).toContain('Promoted listing: yes');
   expect(kind).toBe('RANK_JOBS');
@@ -1047,7 +1050,7 @@ it('runs the shortlist past ChatGPT once and takes out the listings it rejects, 
 });
 
 it('ranks jobs against the full background by default when the profile shows a qualification, strongest fit first', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const found = (id: string, title: string, company: string, score: number) => ({
     id,
     url: `https://www.linkedin.com/jobs/view/${id}/`,
@@ -1079,8 +1082,8 @@ it('ranks jobs against the full background by default when the profile shows a q
       ? { text: (cmd.url ?? '').includes('222222') ? 'PGDM/MBA students preferred. Market sizing work.' : 'Build roadmaps.' }
       : undefined,
   );
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
       remove: [],
       rank: [
@@ -1091,16 +1094,16 @@ it('ranks jobs against the full background by default when the profile shows a q
   );
   await networkTick();
   const saved = await getNetwork();
-  const prompt = String(vi.mocked(askChatGpt).mock.calls[0]![0]);
+  const prompt = String(vi.mocked(askAi).mock.calls[0]![0]);
   expect(prompt).toContain('SEEKER BACKGROUND');
   expect(prompt).toContain('"MBA/PGDM"'); // pre-selected from the "PGDM" headline, nothing ticked
   expect(prompt).toContain('PGDM/MBA students preferred'); // the full description went in
   /*
    * Ranking a batch against a CV is the hardest judgement the extension makes, and it ran in ChatGPT's instant
-   * mode: `askChatGpt` only enables thinking when `limits.thinking` is set, and the limits object for this call
+   * mode: `askAi` only enables thinking when `limits.thinking` is set, and the limits object for this call
    * never set it. `thinkingAllowed` still caps the request by plan, so a free account is unaffected.
    */
-  const limits = vi.mocked(askChatGpt).mock.calls[0]![5] as { thinking?: boolean; totalMs?: number } | undefined;
+  const limits = vi.mocked(askAi).mock.calls[0]![5] as { thinking?: boolean; totalMs?: number } | undefined;
   expect(limits?.thinking).toBe(true);
   expect(limits?.totalMs ?? 0).toBeGreaterThan(120_000); // a thinking answer needs longer than the instant ceiling
   expect(saved.jobSearch!.status).toBe('choosing');
@@ -1117,7 +1120,7 @@ it('stops retrying descriptions once a run of them comes back empty, and says so
    * time in a single reused tab and emitted no status, so the panel sat on "Last update 6 min ago" while a working
    * engine spent minutes to end up ranking on titles alone. A run of empty pages is a changed page, not a slow one.
    */
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const found = (id: string, score: number) => ({
     id,
     url: `https://www.linkedin.com/jobs/view/${id}/`,
@@ -1146,8 +1149,8 @@ it('stops retrying descriptions once a run of them comes back empty, and says so
     reads += 1;
     return { text: '' }; // what a dead selector returns: no text, not closed
   });
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockResolvedValueOnce(JSON.stringify({ remove: [], rank: [] }));
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(JSON.stringify({ remove: [], rank: [] }));
   await networkTick();
   // One pass over the batch, then at most RETRY_GIVE_UP retries - not a second full pass.
   expect(reads).toBeGreaterThanOrEqual(ids.length);
@@ -1159,7 +1162,7 @@ it('stops retrying descriptions once a run of them comes back empty, and says so
 });
 
 it('drops closed jobs reporting "Not currently accepting applications" before asking ChatGPT to rank', async () => {
-  const { askChatGpt } = await import('../src/background/network-ai');
+  const { askAi } = await import('../src/background/ai');
   const found = (id: string, title: string, company: string, score: number) => ({
     id,
     url: `https://www.linkedin.com/jobs/view/${id}/`,
@@ -1193,8 +1196,8 @@ it('drops closed jobs reporting "Not currently accepting applications" before as
         : { text: 'Open product internship.' }
       : undefined,
   );
-  vi.mocked(askChatGpt).mockClear();
-  vi.mocked(askChatGpt).mockResolvedValueOnce(
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
       remove: [],
       rank: [{ id: '222222', fit: 80, basis: 'domain', quals: [], why: 'good match' }],
@@ -1202,7 +1205,7 @@ it('drops closed jobs reporting "Not currently accepting applications" before as
   );
   await networkTick();
   const saved = await getNetwork();
-  const prompt = String(vi.mocked(askChatGpt).mock.calls[0]![0]);
+  const prompt = String(vi.mocked(askAi).mock.calls[0]![0]);
   expect(prompt).not.toContain('ClearancePort');
   expect(prompt).toContain('OpenCo');
   expect(saved.jobSearch!.status).toBe('choosing');
@@ -1855,4 +1858,116 @@ it('a picked connection you messaged in the last 30 days is left for you, and sa
   expect(alex.reason).toBe(
     'You messaged each other in the last 30 days, so nothing was added to that conversation. Ask them yourself in LinkedIn.',
   );
+});
+
+it('developer mode logs the job search: what was screened, read, ranked, dropped and shown, filed under the search', async () => {
+  const { askAi } = await import('../src/background/ai');
+  const dev = await import('../src/shared/devlog');
+  dev.resetDevModeCache();
+  vi.stubGlobal('chrome', {
+    runtime: { id: 'abc', onMessage: { addListener: vi.fn() } },
+    tabs: { sendMessage: vi.fn().mockResolvedValue({}), update: vi.fn().mockResolvedValue({}) },
+    alarms: { create: vi.fn() },
+    storage: {
+      local: { get: async () => ({ [dev.DEV_MODE_KEY]: true }), set: async () => undefined },
+      onChanged: { addListener: () => undefined },
+    },
+  });
+  const found = (id: string, title: string, company: string) => ({
+    id,
+    url: `https://www.linkedin.com/jobs/view/${id}/`,
+    title,
+    company,
+    location: 'India',
+    insight: '',
+    term: 'pm intern',
+    score: 50,
+    picked: false,
+  });
+  await seed(
+    {
+      plan: {
+        forRoles: 'Product Management internship',
+        terms: ['pm intern'],
+        titles: { large: [], mid: [], small: [] },
+        source: 'rules',
+        at: 1,
+      },
+      jobSearch: {
+        status: 'finding',
+        cursor: 1,
+        startedAt: Date.UTC(2026, 11, 13, 9, 30),
+        found: [found('111111', 'Product Intern', 'Acme'), found('333333', 'Product Management Course Intern', 'SkillMill')],
+      },
+    },
+    { specializations: [], specializationsChosen: true },
+  );
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockResolvedValueOnce(JSON.stringify({ remove: [{ id: '333333', why: 'Paid course, not a job' }] }));
+  await networkTick();
+  // The ranking call is filed with this search, so its message and reply land in the same folder.
+  const limits = vi.mocked(askAi).mock.calls[0]![5] as { dev?: { run?: string; title?: string } };
+  expect(limits.dev?.run).toBe('search-2026-12-13-09-30');
+  await dev.devLog({ kind: 'note', title: 'flush', body: '' });
+  const entries = (await dev.readDevLog()).filter(e => e.run === 'search-2026-12-13-09-30');
+  expect(entries.map(e => e.kind)).toEqual(['screened', 'descriptions', 'ranked', 'search-result']);
+  const result = JSON.parse(entries.at(-1)!.body) as { shown: { title: string; rank: number }[]; dropped: { why: string }[] };
+  expect(result.shown.map(j => j.title)).toEqual(['Product Intern']);
+  expect(result.dropped).toEqual([expect.objectContaining({ why: 'Paid course, not a job' })]);
+  expect(dev.fileNameOf(entries[0]!)).toMatch(/^job-searches\/search-2026-12-13-09-30\//);
+  await dev.clearDevLog();
+  dev.resetDevModeCache();
+});
+
+it('"Stop here and choose" cuts off the title being searched at once, instead of waiting for it to finish', async () => {
+  const { cutJobSearchStep } = await import('../src/background/network');
+  await seed(
+    {
+      active: false,
+      plan: {
+        forRoles: 'Product Management internship',
+        terms: ['pm intern', 'apm intern'],
+        titles: { large: [], mid: [], small: [] },
+        source: 'rules',
+        at: 1,
+      },
+      jobSearch: {
+        status: 'finding',
+        cursor: 1,
+        startedAt: 1,
+        found: [
+          {
+            id: '1',
+            url: 'https://www.linkedin.com/jobs/view/1/',
+            title: 'PM Intern',
+            company: 'Acme',
+            location: 'India',
+            insight: '',
+            term: 'pm intern',
+            score: 50,
+            picked: false,
+          },
+        ],
+      },
+    },
+    { specializations: [], specializationsChosen: true },
+  );
+  // LinkedIn is slow to answer: the command only ends when it is cancelled.
+  vi.mocked(networkCommand).mockImplementation(
+    (_tab, _cmd, signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason), { once: true })),
+  );
+  const tick = networkTick();
+  await new Promise(r => setTimeout(r, 50));
+  await updateNetwork(s => {
+    s.jobSearch!.cursor = Number.MAX_SAFE_INTEGER;
+    return s;
+  });
+  const started = Date.now();
+  cutJobSearchStep();
+  await tick;
+  expect(Date.now() - started).toBeLessThan(1000);
+  // No error is recorded: being stopped is not a failure, and the next step ranks what was found.
+  const saved = await getNetwork();
+  expect(saved.jobSearch!.status).toBe('finding');
+  expect(saved.jobSearch!.cursor).toBe(Number.MAX_SAFE_INTEGER);
 });
