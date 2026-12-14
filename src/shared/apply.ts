@@ -69,7 +69,7 @@ export function pageKindFromUrl(raw: string): PageKind {
   const host = u.hostname.replace(/^www\./, '');
   if (host === 'chatgpt.com' || host.endsWith('.chatgpt.com')) return 'unsupported';
   if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) {
-    if (/^\/jobs\/view\/\d+/.test(u.pathname)) return 'linkedin-job';
+    if (/^\/jobs\/view\/(?:[^\/?#]*-)?\d+/.test(u.pathname)) return 'linkedin-job';
     if (u.pathname.startsWith('/jobs/') && /^\d+$/.test(u.searchParams.get('currentJobId') ?? '')) return 'linkedin-job';
     return u.pathname.startsWith('/jobs') ? 'linkedin-list' : 'unsupported';
   }
@@ -1889,7 +1889,7 @@ export function sameApplication(a: string, b: string): boolean {
     try {
       const u = new URL(raw);
       if (!/(^|\.)linkedin\.com$/.test(u.hostname)) return null;
-      return /^\/jobs\/view\/(\d+)/.exec(u.pathname)?.[1] ?? u.searchParams.get('currentJobId') ?? '';
+      return /^\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(u.pathname)?.[1] ?? u.searchParams.get('currentJobId') ?? '';
     } catch {
       return null;
     }

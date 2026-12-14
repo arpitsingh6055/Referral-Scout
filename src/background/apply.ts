@@ -896,7 +896,7 @@ async function externalFor(tabId: number | undefined, url: string): Promise<Dete
 const pageJobs = new Map<string, NonNullable<Detect['pageJob']>>();
 async function linkedinJobOf(tabId: number | undefined, url: string): Promise<Detect['pageJob']> {
   const id =
-    /linkedin\.com\/jobs\/view\/(\d+)/.exec(url)?.[1] ??
+    /linkedin\.com\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(url)?.[1] ??
     (/linkedin\.com\/jobs\//.test(url) ? /[?&]currentJobId=(\d+)/.exec(url)?.[1] : undefined);
   if (!id || tabId === undefined) return null;
   const jobUrl = `https://www.linkedin.com/jobs/view/${id}/`;
@@ -1019,7 +1019,7 @@ function jobUrlFor(url: string): string {
   try {
     const u = new URL(url);
     if (/(^|\.)linkedin\.com$/.test(u.hostname)) {
-      const id = /^\/jobs\/view\/(\d+)/.exec(u.pathname)?.[1] ?? u.searchParams.get('currentJobId');
+      const id = /^\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(u.pathname)?.[1] ?? u.searchParams.get('currentJobId');
       if (id && /^\d+$/.test(id)) return `https://www.linkedin.com/jobs/view/${id}/`;
     }
     return `${u.origin}${u.pathname}`;
@@ -1457,7 +1457,7 @@ async function knownJobText(tabId: number): Promise<string> {
   const s = await loadSession(tabId);
   if (s?.jobText?.trim()) return s.jobText;
   const url = s?.job?.url ?? s?.url ?? '';
-  const id = /\/jobs\/view\/(\d+)/.exec(url)?.[1] ?? /[?&]currentJobId=(\d+)/.exec(url)?.[1];
+  const id = /\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(url)?.[1] ?? /[?&]currentJobId=(\d+)/.exec(url)?.[1];
   if (!id) return '';
   const cache = (await read<Record<string, { text: string; closed?: boolean }>>('job-descriptions').catch(() => undefined)) ?? {};
   return cache[id]?.text ?? '';

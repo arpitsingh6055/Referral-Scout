@@ -3055,7 +3055,8 @@ function create(): ApplyApi {
       return { clicked: label };
     },
     openNextJob() {
-      const current = new URL(location.href).searchParams.get('currentJobId') ?? /\/jobs\/view\/(\d+)/.exec(location.pathname)?.[1] ?? '';
+      const current =
+        new URL(location.href).searchParams.get('currentJobId') ?? /\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(location.pathname)?.[1] ?? '';
       const card = nextJobCard(document, current);
       if (!card) return '';
       const link = card.el.querySelector<HTMLElement>('a[href*="/jobs/view/"], a[href*="currentJobId="]') ?? card.el;
@@ -3274,7 +3275,7 @@ function jobCards(doc: Document): { el: HTMLElement; id: string; text: string }[
     const id =
       /(\d{5,})/.exec(el.getAttribute('componentkey') ?? '')?.[1] ??
       /^\d+$/.exec(el.getAttribute('data-job-id') ?? '')?.[0] ??
-      /currentJobId=(\d+)|\/jobs\/view\/(\d+)/
+      /currentJobId=(\d+)|\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/
         .exec(el.querySelector('a[href]')?.getAttribute('href') ?? '')
         ?.slice(1)
         .find(Boolean) ??

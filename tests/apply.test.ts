@@ -33,6 +33,10 @@ import type { ApplyApi } from '../src/content/apply';
 describe('which pages can be filled', () => {
   it('tells one job from a list of jobs', () => {
     expect(pageKindFromUrl('https://www.linkedin.com/jobs/view/4012345678/')).toBe('linkedin-job');
+    // LinkedIn's newer job addresses put the title before the id (seen 14 Dec 2026).
+    expect(pageKindFromUrl('https://www.linkedin.com/jobs/view/founder-s-office-product-strategy-internship-at-sbnri-4499817790/')).toBe(
+      'linkedin-job',
+    );
     expect(pageKindFromUrl('https://www.linkedin.com/jobs/search/?currentJobId=4012345678&keywords=pm')).toBe('linkedin-job');
     expect(pageKindFromUrl('https://www.linkedin.com/jobs/search/?keywords=pm')).toBe('linkedin-list');
     expect(pageKindFromUrl('https://www.linkedin.com/in/someone/')).toBe('unsupported');
@@ -1744,5 +1748,15 @@ describe('ATS pre-form navigation, SPA form waiter, and stale tab recovery', () 
       document.querySelector('span')!.textContent = '2/4 pages';
     }, 30);
     await expect(api.waitAfterNext(500)).resolves.toBe('mutated');
+  });
+});
+
+describe('LinkedIn job addresses with the title before the id', () => {
+  it('give the same job id as the plain address', async () => {
+    const { jobIdOf } = await import('../src/shared/reply-copilot');
+    expect(jobIdOf('https://www.linkedin.com/jobs/view/founder-s-office-product-strategy-internship-at-sbnri-4499817790/')).toBe(
+      '4499817790',
+    );
+    expect(jobIdOf('https://www.linkedin.com/jobs/view/4499817790/')).toBe('4499817790');
   });
 });

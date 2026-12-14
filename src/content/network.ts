@@ -759,7 +759,7 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
     // The full job description, read from LinkedIn's "About the job" block. Used only to prioritise (never exclude)
     // jobs whose description calls for the seeker's qualification. The block key carries the job id.
     const idFrom = (raw: string): string => {
-      const direct = /\/jobs\/view\/(\d+)/.exec(raw)?.[1];
+      const direct = /\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(raw)?.[1];
       if (direct) return direct;
       try {
         return new URL(raw, location.origin).searchParams.get('currentJobId') ?? '';

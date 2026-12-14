@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.72.6: LinkedIn job pages with the title in the address
+
+- **"Fill this application" shows on every LinkedIn job page again.** LinkedIn now writes some job addresses with the title before the number (`/jobs/view/founder-s-office-…-4499817790/`); those pages were taken for a job list.
+
 ## 0.72.5: Choose ChatGPT, Gemini or Claude
 
 - **One switch, three AIs.** ChatGPT, Gemini or Claude answers every AI question, chosen in one tap on Home, in Settings, and in the dashboard's sidebar. Each runs on its website, where you are signed in; an API key for each is optional.

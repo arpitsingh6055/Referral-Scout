@@ -95,7 +95,7 @@ export const MILESTONES = ['Save', 'Referral', 'Apply'] as const;
  * still one job. LinkedIn addresses carry the job's number in two shapes (`/jobs/view/123/` and `?currentJobId=123`).
  */
 export function jobKey(url: string): string {
-  const id = url.match(/linkedin\.com\/jobs\/view\/(\d+)/)?.[1] ?? url.match(/[?&]currentJobId=(\d+)/)?.[1];
+  const id = url.match(/linkedin\.com\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/)?.[1] ?? url.match(/[?&]currentJobId=(\d+)/)?.[1];
   if (id) return `li:${id}`;
   try {
     const u = new URL(url);

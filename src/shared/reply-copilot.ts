@@ -145,7 +145,8 @@ const isCvSharedMessage = (text: string): boolean => {
   if (CV_FUTURE_OFFER_RE.test(text) && !CV_ACTUALLY_SENT_RE.test(text)) return false;
   return CV_ACTUALLY_SENT_RE.test(text);
 };
-const JOB_LINK_SHARED_RE = /linkedin\.com\/jobs\/view\/\d+|https?:\/\/\S+\/jobs?\b|\b(?:job|req)\s*(?:id|#)\s*[:#-]?\s*[a-z0-9-]{3,}/i;
+const JOB_LINK_SHARED_RE =
+  /linkedin\.com\/jobs\/view\/(?:[^\/?#]*-)?\d+|https?:\/\/\S+\/jobs?\b|\b(?:job|req)\s*(?:id|#)\s*[:#-]?\s*[a-z0-9-]{3,}/i;
 const REFERRAL_ASKED_RE = /\b(?:refer(?:ral|ring|red)?|opportunit(?:y|ies)|openings?|internship|apply(?:ing)?|role\s+at)\b/i;
 
 const ASKED_FOR_JOB_OR_CV_RE =
@@ -276,7 +277,7 @@ export function analyzeThreadState(
 }
 
 /** Extracts a LinkedIn numeric job id from a job URL when available. */
-export const jobIdOf = (url: string): string | undefined => /\/jobs\/view\/(\d+)/.exec(url)?.[1];
+export const jobIdOf = (url: string): string | undefined => /\/jobs\/view\/(?:[^\/?#]*-)?(\d+)/.exec(url)?.[1];
 
 /** Infers a concise contact role label from category and headline for the prompt. */
 export function inferRecipientRole(category: string | undefined, headline: string): string {
