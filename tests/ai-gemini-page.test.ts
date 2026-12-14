@@ -102,3 +102,30 @@ it('puts the page file in the message when Gemini takes no files (signed out), a
   expect(sent).toContain('Email [[f2]]');
   expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
 });
+
+it('attaches the page file through Gemini’s file box and sees Gemini’s chip, which shows the name without “.txt”', async () => {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.className = 'hidden-file-input';
+  document.querySelector('fieldset')!.append(input);
+  // As on the live page: the chip reads "TXT" and "application-page" in two spans.
+  Object.defineProperty(input, 'files', {
+    configurable: true,
+    get: () => [],
+    set: (files: File[]) => {
+      const chip = document.createElement('uploader-file-preview');
+      chip.innerHTML = `<gem-attachment><span class="gem-attachment-extension-label">TXT</span><span class="gem-attachment-text">${files[0]!.name.replace(/\.txt$/, '')}</span></gem-attachment>`;
+      document.querySelector('fieldset')!.append(chip);
+    },
+  });
+  const prompt = withAttachment('Fill this form. The page is in the attached file.', {
+    name: 'application-page.txt',
+    text: 'Email [[f2]]',
+  });
+  await runTask({ prompt });
+  const stages = events.map(e => e.stage);
+  expect(stages).toContain('file_attached');
+  expect(stages).not.toContain('file_inlined');
+  expect(document.querySelector('.user-query-container')!.textContent).not.toContain('Email [[f2]]');
+  expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
+});

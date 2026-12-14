@@ -40,6 +40,8 @@ export interface ChatDriver {
   blockedPath: RegExp;
   /** The file inputs of the message box, the one that takes a plain text file first. */
   fileInputs(area: HTMLElement): HTMLInputElement[];
+  /** Where an attached file's chip shows its name, when the site does not show the whole file name. */
+  attachmentNames?: string;
   /** Turns the site's thinking setting on or off. Absent: the site has none to set. */
   thinking?(want: boolean, signal: AbortSignal, report: Report): Promise<void>;
   /** The site's own no-history chat switch. */
@@ -182,6 +184,7 @@ const gemini: ChatDriver = {
   login: [],
   challenge: ['iframe[src*="recaptcha"]', 'form[action*="sorry" i]'],
   blockedPath: /^\/sorry\b/,
+  attachmentNames: 'uploader-file-preview .gem-attachment-text, gem-attachment .gem-attachment-text',
   fileInputs: area =>
     textInputFirst([
       ...area.querySelectorAll<HTMLInputElement>('input[type="file"]'),

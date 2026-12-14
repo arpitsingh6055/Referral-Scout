@@ -288,7 +288,13 @@ async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): 
   if (!editor || !form)
     throw new Error(`${site.name} message box was not found, so the page file could not be attached. Nothing was sent.`);
   const blob = new File([file.text], file.name, { type: 'text/plain' });
-  const shown = (): boolean => (form.textContent ?? '').includes(file.name) || !!form.querySelector(`[title="${CSS.escape(file.name)}"]`);
+  // Sites show the file as a chip: ChatGPT and Claude with its full name; Gemini (live, December 2026) splits it into
+  // an "TXT" label and "application-page", so the name without its extension counts too.
+  const base = file.name.replace(/\.[a-z0-9]+$/i, '');
+  const shown = (): boolean =>
+    (form.textContent ?? '').includes(file.name) ||
+    !!form.querySelector(`[title="${CSS.escape(file.name)}"]`) ||
+    [...form.querySelectorAll<HTMLElement>(site.attachmentNames ?? '[data-never]')].some(e => (e.textContent ?? '').trim() === base);
   const input = site.fileInputs(form)[0];
   if (input) {
     const dt = new DataTransfer();
