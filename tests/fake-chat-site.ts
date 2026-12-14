@@ -162,6 +162,26 @@ export function installFakeBrowser(site: Site, answer: { thoughts?: string; part
     },
   });
   vi.spyOn(document, 'readyState', 'get').mockReturnValue('complete');
+  // jsdom has no DataTransfer or ClipboardEvent; these carry a file the way Chrome's do. The fake pages ignore the
+  // file, as signed-out Gemini does, unless a test makes them show it.
+  class FakeDataTransfer {
+    readonly list: File[] = [];
+    readonly items = { add: (f: File) => this.list.push(f) };
+    get files(): FileList {
+      return this.list as unknown as FileList;
+    }
+  }
+  vi.stubGlobal('DataTransfer', FakeDataTransfer);
+  if (typeof ClipboardEvent === 'undefined')
+    vi.stubGlobal(
+      'ClipboardEvent',
+      class extends Event {
+        constructor(type: string, init: EventInit & { clipboardData?: unknown }) {
+          super(type, init);
+        }
+      },
+    );
+  Object.defineProperty(HTMLInputElement.prototype, 'files', { configurable: true, get: () => [], set: () => undefined });
 }
 
 function enableSend(site: Site, answer: { thoughts?: string; parts: string[] }): void {
@@ -240,7 +260,7 @@ function sendIt(site: Site, answer: { thoughts?: string; parts: string[] }): voi
 let listener!: (input: unknown, sender: unknown, respond: (r: unknown) => void) => boolean | void;
 
 /** Loads the page driver into the fake page and hands it one task, as the background does. */
-export async function runTask(options: { thinking?: boolean; temporaryChat?: boolean; ms?: number } = {}): Promise<void> {
+export async function runTask(options: { thinking?: boolean; temporaryChat?: boolean; ms?: number; prompt?: string } = {}): Promise<void> {
   vi.resetModules();
   delete (globalThis as { __referralScoutAiV1?: boolean }).__referralScoutAiV1;
   vi.stubGlobal('chrome', {
@@ -275,7 +295,7 @@ export async function runTask(options: { thinking?: boolean; temporaryChat?: boo
     ...(options.temporaryChat !== undefined ? { temporaryChat: options.temporaryChat } : {}),
   };
   expect(send(begin)).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
-  expect(send({ action: 'part', index: 0, chunk: PROMPT })).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
+  expect(send({ action: 'part', index: 0, chunk: options.prompt ?? PROMPT })).toHaveBeenCalledWith(expect.objectContaining({ ok: true }));
   expect(send({ action: 'execute' })).toHaveBeenCalledWith(expect.objectContaining({ ok: true, state: 'running' }));
   await vi.advanceTimersByTimeAsync(options.ms ?? 40000);
 }

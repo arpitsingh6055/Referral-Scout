@@ -2,6 +2,7 @@
 /** The Gemini page driver, on a fake Gemini page built from its live markup (see fake-chat-site.ts). */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { buildPage, events, installFakeBrowser, page, ping, runTask } from './fake-chat-site';
+import { withAttachment } from '../src/shared/attachment';
 
 const ANSWER = '{"schemaVersion":2,"summary":"Product intern"}';
 beforeEach(() => {
@@ -78,4 +79,26 @@ it('stops on a Gemini usage-limit notice and says it was Gemini', async () => {
   await runTask();
   expect(events.find(e => e.stage === 'failed')?.error).toMatch(/Gemini reports a usage limit/);
   expect(page.clicks).toBe(0);
+});
+
+it('puts the page file in the message when Gemini takes no files (signed out), and sends the whole of it', async () => {
+  // The fake page has a file box that ignores files, as signed-out Gemini does.
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.className = 'hidden-file-input';
+  document.querySelector('fieldset')!.append(input);
+  const prompt = withAttachment('Fill this form. The page is in the attached file.', {
+    name: 'application-page.txt',
+    text: 'First name [[f1]]\nEmail [[f2]]',
+  });
+  await runTask({ prompt, ms: 60000 });
+  const stages = events.map(e => e.stage);
+  expect(stages).toContain('file_inlined');
+  expect(stages).not.toContain('file_attached');
+  expect(stages).not.toContain('failed');
+  expect(page.clicks).toBe(1);
+  const sent = document.querySelector('.user-query-container')!.textContent!;
+  expect(sent).toContain('ATTACHED FILE application-page.txt:');
+  expect(sent).toContain('Email [[f2]]');
+  expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
 });

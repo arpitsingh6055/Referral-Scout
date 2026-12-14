@@ -27,6 +27,7 @@ export type AiStage =
   | 'thinking_unverified'
   | 'composer_stable'
   | 'file_attached'
+  | 'file_inlined'
   | 'prompt_inserted'
   | 'insertion_verified'
   | 'send_clicked'
@@ -121,6 +122,7 @@ export function registerAiMessages(): void {
           'thinking_unverified',
           'composer_stable',
           'file_attached',
+          'file_inlined',
           'prompt_inserted',
           'insertion_verified',
           'send_clicked',

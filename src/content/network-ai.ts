@@ -3,7 +3,7 @@
  * page-context injection: it types, presses Send and reads the answer as a person would, through the site's driver in
  * ./ai-sites.ts, and verifies each step by what is on screen.
  */
-import { ATTACH_OPEN, type AttachedFile } from '../shared/attachment';
+import { ATTACH_OPEN, inlineAttachment, type AttachedFile } from '../shared/attachment';
 import { z } from 'zod';
 import { describeMismatch, find, guard, insert, readEditor, sameText, sleep, visible, wait, send } from './dom';
 import { DRIVERS, driverForPage, type ChatDriver } from './ai-sites';
@@ -282,7 +282,7 @@ async function setTemporaryChat(id: string, want: boolean, signal: AbortSignal):
  * paste of the file when that input is missing. Waits until the site shows the file and lets the message be sent,
  * which is when its upload has finished. Long page captures go this way, so nothing is cut to fit the message box.
  */
-async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): Promise<void> {
+async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): Promise<boolean> {
   const editor = composer();
   const form = area();
   if (!editor || !form)
@@ -301,10 +301,11 @@ async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): 
     dt.items.add(blob);
     editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
   }
-  await wait(() => (shown() ? true : null), signal, 20000).catch(() => {
-    throw new Error(`${site.name} did not accept the page file. Nothing was sent.`);
-  });
+  // Signed out, Gemini takes no files at all, and a site may ignore a paste a script makes. The caller then puts the
+  // file's text in the message itself, which every site accepts.
+  if (!(await wait(() => (shown() ? true : null), signal, 20000).catch(() => null))) return false;
   await progress(id, 'file_attached');
+  return true;
 }
 /** Splits a prompt into the words typed in the message box and the file attached to it (see `withAttachment`). */
 function splitAttachment(prompt: string): { typed: string; file?: AttachedFile } {
@@ -318,7 +319,7 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
   const signal = new AbortController().signal;
   let clicked = false; // once Send was pressed, a failure may hide a real submission
   const { typed: prompt, file } = splitAttachment(whole);
-  const full = `${marker(id)}\n${prompt}`;
+  let full = `${marker(id)}\n${prompt}`;
   try {
     await progress(id, 'current_document_ready');
     await wait(() => chatReady() || turnFor(id), signal, 60000);
@@ -352,7 +353,11 @@ async function perform(id: string, whole: string, parentId?: string, thinking?: 
             `An earlier unsent prompt could not be cleared from ${site.name}. Delete the text in ${site.name}’s message box, then try again.`,
           );
       }
-      if (file) await attachFile(id, file, signal);
+      if (file && !(await attachFile(id, file, signal))) {
+        // Not attached: the same text goes in the message, under the file's name, so nothing is left out.
+        full = `${marker(id)}\n${inlineAttachment(whole)}`;
+        await progress(id, 'file_inlined');
+      }
       insert(composer() ?? editor, full);
       await progress(id, 'prompt_inserted');
       // Rich editors re-render a long paste asynchronously. Poll for the complete text rather than
