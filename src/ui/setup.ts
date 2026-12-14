@@ -1,6 +1,5 @@
 /** Side-panel launcher and legacy outreach controls; profile, CV and provider connections are managed in the dashboard. */
 import { jobSitePicker } from './job-site-picker';
-import { buildDevMode } from './dev-mode';
 import { introduction, renderNote, type NetworkState, type OutreachSettings, SAFE, riskNotes, defaultSettings } from '../shared/network';
 import { buildApplySettings } from './apply';
 import { aiSwitchControl, switchAi } from './ai-switch';
@@ -245,7 +244,7 @@ export function buildSetup(
       'btn block',
     ),
   );
-  panel.append(who, wordsAcc.box, advanced.box, chatGpt, buildApplySettings(), api, general.box, buildDevMode());
+  panel.append(who, wordsAcc.box, advanced.box, chatGpt, buildApplySettings(), api, general.box);
   // Every change saves by itself when the field is left (13 Dec 2026). A "Save changes" button in the middle of
   // folded sections left it unclear what had been kept. Application details and the CV have their own saving.
   const saved = node('p', 'Changes save by themselves.', 'fine autosave');

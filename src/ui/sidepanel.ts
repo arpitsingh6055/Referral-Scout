@@ -1,6 +1,5 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
 import { askSiteAccess, jobSitePicker } from './job-site-picker';
-import { watchShownInApp, watchYourActions } from './dev-mode';
 import { searchOutcome } from '../shared/referral-progress';
 import './network.css';
 import { aiSwitchControl, switchAi } from './ai-switch';
@@ -1221,32 +1220,4 @@ chrome.runtime?.onMessage?.addListener((message: unknown, sender, sendResponse) 
   toaster.show(payload.tone === 'error' ? 'error' : payload.tone === 'info' ? 'info' : 'success', fullToast);
   sendResponse({ shown: document.visibilityState === 'visible' });
   return false;
-});
-
-// Developer mode: your clicks and what they asked for.
-watchYourActions('side panel', () => ui.tab);
-// Developer mode: what this panel shows, beside the data it was drawn from, for comparing with the worker's log.
-watchShownInApp('side panel', () => {
-  const s = flags.last;
-  if (!s) return null;
-  return {
-    tab: ui.tab,
-    status: s.status,
-    jobSearch: s.jobSearch
-      ? {
-          status: s.jobSearch.status,
-          found: s.jobSearch.found.map((j, i) => ({
-            order: i + 1,
-            title: j.title,
-            company: j.company,
-            fit: j.fit,
-            picked: j.picked,
-            source: j.source,
-          })),
-          dropped: s.jobSearch.dropped,
-        }
-      : null,
-    referralJobs: (s.referralJobs ?? []).map(j => ({ title: j.title, company: j.company, found: j.found, finishedAt: j.finishedAt })),
-    contacts: s.contacts.length,
-  };
 });

@@ -198,6 +198,14 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
 // Earlier versions paused here on every reload, which left a "Resume" button on a panel that had never been started.
 chrome.runtime.onInstalled.addListener(() => {
   void injectOpenTabs();
+  // A test build (0.72.x, developer mode) could keep a log of every fill on this device. That build is gone: its
+  // switch and log are deleted here, so nothing it recorded stays behind.
+  void chrome.storage.local.remove('rs-dev-mode').catch(() => undefined);
+  try {
+    indexedDB.deleteDatabase('rs-devlog');
+  } catch {
+    /* never created */
+  }
   void initialize()
     .then(() =>
       updateNetwork(s => {

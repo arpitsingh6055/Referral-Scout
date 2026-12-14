@@ -3,12 +3,11 @@
  * or through that provider's API when they saved their own key.
  *
  * Every feature calls `askAi` and nothing else. The router here does what is the same for every model: the budget and
- * its cooldown, the developer log, the trace, the health note the panel warns with, and the choice of transport. What
+ * its cooldown, the trace, the health note the panel warns with, and the choice of transport. What
  * differs lives behind it: `web-chat.ts` (+ the page drivers in src/content/ai-sites.ts) for the websites, and one
  * client per provider in `providers/`. A new model is a new driver or client, never a change to a caller.
  */
 import { inlineAttachment } from '../../shared/attachment';
-import { devLog, splitSent } from '../../shared/devlog';
 import { write as writeState } from '../../storage/state';
 import { get, put } from '../../storage/database';
 import { type AiPriority, budgetLine, mayAsk, recordCall, recordLimitHit, recordSuccess, thinkingAllowed } from '../../shared/ai-budget';
@@ -121,19 +120,6 @@ export async function askAi(
     : cappedThinking
       ? `${service}-thinking`
       : `${service}-instant`;
-  // Developer mode: exactly what goes to the AI, the typed words and the attached file apart, before it is sent.
-  const what = limits?.dev?.title ?? kind;
-  const devTags = { run: limits?.dev?.run, step: limits?.dev?.step };
-  const sent = splitSent(prompt);
-  void devLog({
-    kind: 'sent',
-    title: `${what} · ${mode}`,
-    ext: 'txt',
-    ...devTags,
-    body: () =>
-      `JOB KIND: ${kind}\nOWNER: ${owner || '-'}\nTRANSPORT: ${transport} (${model})\nMODE: ${mode}${limits?.thinking && !cappedThinking ? ' (thinking was asked for but this plan does not allow it)' : ''}\nCHARACTERS: ${prompt.length}${sent.file ? ` (message ${sent.words.length}, attached file "${sent.file.name}" ${sent.file.text.length})` : ''}\n\n----- MESSAGE -----\n${sent.words}`,
-  });
-  if (sent.file) void devLog({ kind: 'sent-file', title: `${what} · ${sent.file.name}`, ext: 'txt', ...devTags, body: sent.file.text });
   const trace = (rawResponse: string, error?: string): void =>
     limits?.onTrace?.({
       transport,
@@ -157,13 +143,6 @@ export async function askAi(
         await put('meta', { id: turnKey(id), value: { prompt: question, reply: text, at: Date.now() } }).catch(() => undefined);
       }
     } else text = await askWeb(prompt, signal, kind, owner, parentId, capped, service);
-    void devLog({
-      kind: 'reply',
-      title: `${what} · ${Math.round((Date.now() - startedAt) / 100) / 10}s`,
-      ext: 'txt',
-      ...devTags,
-      body: text,
-    });
     trace(text);
     const updated = priority === 'background' ? recordSuccess(recordCall(budget)) : recordSuccess(budget);
     await saveAiBudget(updated);
@@ -171,13 +150,6 @@ export async function askAi(
     return text;
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    void devLog({
-      kind: 'reply',
-      title: `${what} · failed`,
-      ext: 'txt',
-      ...devTags,
-      body: `NO REPLY after ${Date.now() - startedAt} ms: ${message}`,
-    });
     trace('', message);
     // Failed, aborted, or timed-out runs must NOT burn background quota; only a genuine limit sets a cooldown.
     if ((e instanceof AiError && e.code === 'rate_limit') || GENUINE_LIMIT_ERROR.test(message)) await saveAiBudget(recordLimitHit(budget));

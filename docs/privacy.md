@@ -1,10 +1,10 @@
-# Referral Scout Privacy Policy (v0.72.4)
+# Referral Scout Privacy Policy (v0.73.0)
 
 **Effective Date:** 25 November 2026  
 **Product:** Referral Scout (Chrome & Edge Manifest V3 Browser Extension)  
 **Published Policy URL:** https://referral-scout.vercel.app/privacy
 
-Referral Scout is built on a **local-first, user-controlled architecture**. There is no proprietary Referral Scout cloud account, database, or ad-tracking SDK. Your personal profile, CV files, job search targets, contacts, and application history remain in browser storage on your device unless you explicitly initiate an action using your own third-party sessions (LinkedIn, ChatGPT/OpenAI, Gmail, or a target employer's application portal).
+Referral Scout is built on a **local-first, user-controlled architecture**. There is no proprietary Referral Scout cloud account, database, or ad-tracking SDK. Your personal profile, CV files, job search targets, contacts, and application history remain in browser storage on your device unless you explicitly initiate an action using your own third-party sessions (LinkedIn, the AI you choose (ChatGPT, Gemini or Claude), Gmail, or a target employer's application portal).
 
 ---
 
@@ -21,7 +21,7 @@ Referral Scout stores the following records locally inside your browser (`chrome
 Referral Scout reads your device's total and available physical memory through the browser's `system.memory` permission so it can scale how many pages it opens in the background — one at a time on a low-memory laptop, up to three on a machine with memory to spare — and keep your browser responsive. These readings are used only to set an in-memory concurrency limit for the current session. They are never written to storage, never included in a data export, and never transmitted anywhere.
 
 **Retention & Deletion Controls:**  
-You retain full control of your data. In **Workbench → Settings**, you can export a local JSON backup (`Export a backup`, which deliberately excludes any optional OpenAI API key), delete your saved CV (`Delete CV`), suppress individual contacts permanently, or wipe all local extension data at once (`Delete everything`). Uninstalling the extension removes browser-managed storage.
+You retain full control of your data. In **Workbench → Settings**, you can export a local JSON backup (`Export a backup`, which deliberately excludes any optional AI API key), delete your saved CV (`Delete CV`), suppress individual contacts permanently, or wipe all local extension data at once (`Delete everything`). Uninstalling the extension removes browser-managed storage.
 
 ---
 
@@ -36,15 +36,16 @@ notice (such as LinkedIn's search limit), that search stops and the page is left
 
 ## 3. Website Sessions & External Transfers You Initiate
 
-Referral Scout never collects or stores your LinkedIn, Google/Gmail, or ChatGPT passwords, authentication cookies, or OAuth refresh tokens. Instead, it operates only through tabs/windows inside your own browser session when you trigger a feature:
+Referral Scout never collects or stores your LinkedIn, Google/Gmail, ChatGPT, Gemini or Claude passwords, authentication cookies, or OAuth refresh tokens. Instead, it operates only through tabs/windows inside your own browser session when you trigger a feature:
 
 - **LinkedIn (`linkedin.com`):** Only after you sign in yourself and start profile reading, job discovery, or referral outreach, Referral Scout reads the visible page elements needed for that task. By default, invitation/message drafts wait for your approval.
-- **AI Assistance (`chatgpt.com` or Optional OpenAI API Key):**
-  - By default, AI tasks (CV-to-LinkedIn profile reconciliation, job ranking, form field mapping) send only the relevant task prompt and text context through your own signed-in ChatGPT web tab. When you fill an application, the page's fields, the job description and your CV text go to ChatGPT as one attached text file (`application-page.txt`). Your original PDF/DOCX file is never sent.
-  - If you optionally configure your own OpenAI API key in Settings (`https://api.openai.com/*`), task prompts are sent directly from your browser to OpenAI under your API billing account.
+- **AI Assistance (your choice of ChatGPT, Gemini or Claude; optional API key):**
+  - You choose which AI answers in one switch (Home, Settings, or the dashboard sidebar). AI tasks (CV-to-LinkedIn profile reconciliation, job ranking, form field mapping) send only the relevant task prompt and text context through that AI's website in your own signed-in tab: `chatgpt.com` (the default), `gemini.google.com` or `claude.ai`. Choosing Gemini or Claude asks your browser for access to that one site first. When you fill an application, the page's fields, the job description and your CV text go to the chosen AI as one attached text file (`application-page.txt`), or inside the message when the site takes no file. Your original PDF/DOCX file is never sent.
+  - If you optionally save your own API key for the chosen AI in Settings, task prompts are sent directly from your browser to that provider under your own API account: OpenAI (`https://api.openai.com/*`), Google (`https://generativelanguage.googleapis.com/*`) or Anthropic (`https://api.anthropic.com/*`). Keys stay on this device and are never exported.
 - **Gmail (`mail.google.com`):** Connecting Gmail is optional and not required for job search or LinkedIn workflows. When enabled, Referral Scout interacts strictly with your signed-in Gmail tab to draft messages and check reply status without requesting restricted Gmail API scopes.
 - **Other job sites (Naukri, foundit, Indeed India, Instahyre, Wellfound, Cutshort, Glassdoor), optional:** off until you turn a site on. Turning one on asks your browser for access to that site and the optional `cookies` permission, which is used only to check whether that site has set any cookies in your browser (none means you are signed out there); cookie values are never used, stored or sent. Referral Scout then searches that site's job listings in your own signed-in browser. Turning the site off hands the access back.
 - **Employer & ATS Application Portals:** When you click **Fill this application** on an external careers page, your browser prompts you to grant access for that specific site origin (`optional_host_permissions`), fills fields with your saved profile/answers, attaches your CV when requested, and pauses before final submission under the default Review policy.
+- **Auto apply on LinkedIn:** an **Auto apply** button sits beside LinkedIn's Easy Apply or Apply on a job page. It is the extension's own page shown there, and it does nothing until you press it. Pressing it starts the same fill as **Fill this application**, in that tab. For a job on the company's site, the first press asks your browser once for access to job sites (`https://*/*`), so the application can be followed to the company's page and filled there without stopping; you can decline, and then only that one site is asked for. Under the default Review policy you press the final Submit yourself.
 
 ---
 

@@ -57,5 +57,5 @@
     "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'"
   },
   "optional_permissions": ["cookies"],
-  "optional_host_permissions": ["https://api.openai.com/*", "https://media.licdn.com/*", "https://referral-scout.vercel.app/*", "https://*/*", "http://*/*"]
+  "optional_host_permissions": ["https://api.openai.com/*", "https://gemini.google.com/*", "https://claude.ai/*", "https://generativelanguage.googleapis.com/*", "https://api.anthropic.com/*", "https://media.licdn.com/*", "https://referral-scout.vercel.app/*", "https://*/*", "http://*/*"]
 }

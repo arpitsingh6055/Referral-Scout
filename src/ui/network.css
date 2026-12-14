@@ -3896,15 +3896,6 @@ details.jr-people > summary {
   color: #b3261e;
 }
 
-/* Settings: developer mode switch. */
-.dev-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0 4px;
-  font-weight: 600;
-}
-
 /* A running search, kept to one line while a fill types into a page. */
 .run-mini {
   display: flex;

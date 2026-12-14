@@ -35,7 +35,18 @@ assert.deepEqual(manifest.host_permissions, [
 // (the pattern only allows asking; each site is its own grant).
 assert.deepEqual(
   manifest.optional_host_permissions ?? [],
-  ['https://api.openai.com/*', 'https://media.licdn.com/*', 'https://referral-scout.vercel.app/*', 'https://*/*', 'http://*/*'],
+  [
+    'https://api.openai.com/*',
+    // Gemini or Claude when the person picks that AI (their website, or their own API key for it).
+    'https://gemini.google.com/*',
+    'https://claude.ai/*',
+    'https://generativelanguage.googleapis.com/*',
+    'https://api.anthropic.com/*',
+    'https://media.licdn.com/*',
+    'https://referral-scout.vercel.app/*',
+    'https://*/*',
+    'http://*/*',
+  ],
   'Unexpected optional website access',
 );
 assert.ok(!(manifest.host_permissions ?? []).some(h => h.includes('*://*') || h === '<all_urls>'), 'Broad access must never be required');

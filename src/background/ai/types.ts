@@ -69,6 +69,4 @@ export interface AskLimits {
   thinking?: boolean;
   priority?: AiPriority;
   onTrace?: (info: AskTraceInfo) => void;
-  /** Developer mode: the application run and step this call belongs to, and what it is for. */
-  dev?: { run?: string; step?: number; title?: string };
 }

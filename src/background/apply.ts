@@ -7,7 +7,6 @@
  * put into an upload field of an application the person chose to fill.
  */
 import { withAttachment } from '../shared/attachment';
-import { devLog } from '../shared/devlog';
 import { z } from 'zod';
 import { activeCampaign, getProfile } from '../shared/persistence/campaign-store';
 import {
@@ -160,38 +159,9 @@ function currentTraceStep(tabId: number): ApplyTraceStep | undefined {
   return activeTraces.get(tabId)?.steps.at(-1);
 }
 
-/** Developer mode: the run and step an entry belongs to. */
-function devTags(tabId: number): { run?: string; step?: number } {
-  const t = activeTraces.get(tabId);
-  return t ? { run: t.runId, ...(t.steps.length ? { step: t.steps.length - 1 } : {}) } : {};
-}
-const fieldName = (form: FormField[], id: string): string => {
-  const f = form.find(x => x.id === id);
-  return f ? `${f.label || '(no label)'} [${f.kind}${f.required ? ', required' : ''}] #${id}` : `#${id}`;
-};
-/** Developer mode: the whole page, every frame, with what each field holds, as it is right now. */
-function devPage(tabId: number, kind: 'page-before' | 'page-after', title: string): void {
-  void devLog({
-    kind,
-    title,
-    ext: 'html',
-    ...devTags(tabId),
-    body: async () =>
-      (
-        await everyFrame(
-          tabId,
-          () => (globalThis as { __referralScoutApply?: ApplyApi }).__referralScoutApply?.devSnapshot?.() ?? '',
-        ).catch(() => [] as unknown[])
-      )
-        .filter((h): h is string => typeof h === 'string' && !!h)
-        .join('\n<!-- ======== next frame ======== -->\n'),
-  });
-}
-/** Developer mode: an action on the page, and where it led, as it is recorded. */
+/** Records an action on the page in this run's trace. */
 function pushAction(tabId: number, action: ApplyTraceAction, step = currentTraceStep(tabId)): void {
   step?.actions.push(action);
-  if (action.kind === 'fill' || action.kind === 'file') return;
-  void devLog({ kind: 'navigation', title: `${action.kind}${action.label ? ` · ${action.label}` : ''}`, ...devTags(tabId), body: action });
 }
 async function flushTrace(tabId: number): Promise<void> {
   const trace = activeTraces.get(tabId);
@@ -1631,27 +1601,6 @@ async function fillStep(
       prompts: [],
       actions: [],
     });
-    const at = `${page.step ? `${page.step} · ` : ''}${page.form.length} fields`;
-    void devLog({
-      kind: 'read',
-      title: `attempt ${attempt} · ${at}`,
-      ...devTags(tabId),
-      body: {
-        url,
-        title: tab.title,
-        attempt,
-        step: page.step,
-        hasNext: page.hasNext,
-        hasSubmit: page.hasSubmit,
-        captcha: page.captcha,
-        frames: trace.steps.at(-1)!.frameTree,
-        fields: page.form,
-        addEntryButtons: page.actions ?? [],
-        buttons: page.controls ?? [],
-        job: page.job,
-      },
-    });
-    devPage(tabId, 'page-before', at);
   }
   const lists = !linkedin && !!page.actions?.length;
   // How many entries a list already shows, where the page does not say: rows of fields that repeat under it (Zoho).
@@ -1916,29 +1865,6 @@ async function fillStep(
       openLists: openLists.map(a => `${a.id}:${a.label}`),
       noModelNeeded: routing.noModelNeeded,
     };
-    const names = (ids: { id: string }[]) => ids.map(f => fieldName(page.form, f.id));
-    void devLog({
-      kind: 'routing',
-      title: `${local.fill.length + local.files.length} from profile · ${quick.length} standard · ${essays.length} thinking · ${routing.ask.length} to you`,
-      ...devTags(tabId),
-      body: {
-        alreadyDoneOrNotNeeded: page.form.filter(f => !todo.some(t => t.id === f.id)).map(f => fieldName(page.form, f.id)),
-        fromProfile: names(local.fill),
-        filesFromProfile: names(local.files),
-        toChatGptStandard: names(quick),
-        toChatGptThinking: names(essays),
-        leftToYou: names(routing.ask),
-        addEntryListsOffered: openLists.map(a => a.label),
-        noChatGptNeeded: routing.noModelNeeded,
-      },
-    });
-    if (local.fill.length || local.files.length)
-      void devLog({
-        kind: 'local-answers',
-        title: `${local.fill.length} answers, ${local.files.length} files`,
-        ...devTags(tabId),
-        body: local,
-      });
   }
   /*
    * A security check on the page never stops the rest of the form being filled. It used to: Greenhouse, Lever, Ashby
@@ -1968,7 +1894,6 @@ async function fillStep(
         onTrace: t => {
           info = t;
         },
-        dev: { ...devTags(tabId), title: `fill ${meta.callKind}${meta.batchIndex !== undefined ? ` ${meta.batchIndex + 1}` : ''}` },
       }).catch((e: unknown) => {
         if (signal.aborted) throw e;
         aiDown = aiUnavailable(e instanceof Error ? e.message : String(e));
@@ -2132,16 +2057,6 @@ async function fillStep(
     }
     const quickPlan = mergePlans(quickParts);
     const ai = mergePlans([quickPlan, essayPlan].filter((p): p is FillPlan => !!p));
-    quickParts.forEach((part, i) =>
-      devLog({
-        kind: 'interpreted',
-        title: `fill quick ${i + 1} · ${part.fill.length} answers, ${part.ask.length} to you`,
-        ...devTags(tabId),
-        body: part,
-      }),
-    );
-    if (essayPlan)
-      void devLog({ kind: 'interpreted', title: `fill essay · ${essayPlan.fill.length} answers`, ...devTags(tabId), body: essayPlan });
     if (!ai) {
       // ChatGPT is unavailable, not wrong. Everything the saved answers and details cover is already in `plan`;
       // the questions that needed ChatGPT are handed to the person rather than losing the whole application.
@@ -2294,12 +2209,6 @@ async function fillStep(
   }
   if (plan.fill.length || plan.files.length) await update(tabId, s => ({ ...s, stage: 'filling', message: 'Filling the form…' }));
   if (stepTrace) stepTrace.plan = structuredClone(plan);
-  void devLog({
-    kind: 'interpreted',
-    title: `final plan · ${plan.fill.length} answers, ${plan.files.length} files, ${plan.ask.length} to you`,
-    ...devTags(tabId),
-    body: plan,
-  });
   plan = { ...plan, fill: dropEndOfCurrent(plan.fill, page.form) };
   const results = plan.fill.length || plan.files.length ? await applyPlan(tabId, plan, page.form, cv, photo) : [];
   // The CV is required for every application. With no ordinary upload field on this step (a site that adds it when
@@ -2354,13 +2263,6 @@ async function fillStep(
     }
   }
   if (stepTrace) {
-    void devLog({
-      kind: 'actions',
-      title: `${results.filter(r => r.ok).length} of ${results.length} took`,
-      ...devTags(tabId),
-      body: stepTrace.actions.filter(a => a.kind === 'fill' || a.kind === 'file' || a.kind === 'attachFallback'),
-    });
-    devPage(tabId, 'page-after', `after filling ${results.length}`);
   }
   await mark(tabId, page.form, plan, byId);
   // Lists that need more entries (two jobs in the CV, no "Role" yet): press their "Add" button that many times, then
@@ -2849,7 +2751,6 @@ async function applyPlan(
      * into the same questions, found again by their labels in order, once.
      */
     if (!results) {
-      void devLog({ kind: 'note', title: `fill failed in frame ${frame}: ${why.slice(0, 120)}`, ...devTags(tabId), body: { why, frame } });
       await new Promise(r => setTimeout(r, 1500));
       const again = await scanAll(tabId).catch(() => [] as Frame[]);
       const fresh = again.find(f => f.frameId === frame)?.result.form ?? [];
@@ -2949,18 +2850,6 @@ async function run(tabId: number, task: (signal: AbortSignal) => Promise<void>):
     initialUrl: initialSession?.url ?? '',
     steps: [],
   });
-  void devLog({
-    kind: 'run-start',
-    title: initialSession?.url ?? `tab ${tabId}`,
-    ...devTags(tabId),
-    body: {
-      version: chrome.runtime.getManifest?.().version,
-      tabId,
-      url: initialSession?.url,
-      startedAt: new Date().toISOString(),
-      preview: initialSession?.preview ?? false,
-    },
-  });
   const keepAlive = setInterval(() => void chrome.runtime.getPlatformInfo(), 20000);
   try {
     await task(controller.signal);
@@ -2986,21 +2875,6 @@ async function run(tabId: number, task: (signal: AbortSignal) => Promise<void>):
         t.finalStage = s.stage;
         t.finalMessage = s.message;
       }
-      void devLog({
-        kind: 'run-end',
-        title: `${t.finalStage ?? 'stopped'}${t.error ? ' · error' : ''}`,
-        ...devTags(tabId),
-        body: {
-          finalStage: t.finalStage,
-          finalMessage: t.finalMessage,
-          error: t.error,
-          steps: t.steps.length,
-          seconds: Math.round(((t.finishedAt ?? Date.now()) - t.startedAt) / 1000),
-          session: s
-            ? { filled: s.filled, files: s.files, ask: s.ask, leftForYou: s.leftForYou, summary: s.summary, stepCount: s.stepCount }
-            : null,
-        },
-      });
       await flushTrace(tabId);
       activeTraces.delete(tabId);
     }
@@ -3281,7 +3155,7 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
   if (!clicked?.clicked) throw new Error(clicked?.error ?? 'The page changed; press Fill again.');
   /*
    * A Next that loads a new page unloads the script that was waiting on the old one, and Chrome then never answers
-   * the call: the fill sat on "Moving on…" for good and page 2 was never filled (found with developer mode, 13 Dec
+   * the call: the fill sat on "Moving on…" for good and page 2 was never filled (found 13 Dec
    * 2026, on a two-page form). The wait is capped, and the loop below finds the new page.
    */
   const settled = await Promise.race([
@@ -3292,12 +3166,6 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
     ).catch(() => 'timeout' as const),
     new Promise<'timeout'>(r => setTimeout(() => r('timeout'), 4000)),
   ]);
-  void devLog({
-    kind: 'note',
-    title: `after Next: ${String(settled)}`,
-    ...devTags(tabId),
-    body: { settled, url: (await chrome.tabs.get(tabId).catch(() => undefined))?.url },
-  });
   if (settled === 'error') {
     const checkTab = await chrome.tabs.get(tabId).catch(() => undefined);
     const checkFrames = await scanAll(tabId, pageKindFromUrl(checkTab?.url ?? '') === 'linkedin-job').catch(() => [] as Frame[]);
@@ -3318,13 +3186,6 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
       return await pressNext(tabId, signal, false);
     }
     nextTrace.postErrors = problems;
-    if (problems.length)
-      void devLog({
-        kind: 'site-errors',
-        title: `${problems.length} complaint${problems.length === 1 ? '' : 's'}`,
-        ...devTags(tabId),
-        body: problems,
-      });
     const said = refusalSentence(problems);
     await update(tabId, x => ({
       ...x,
@@ -3375,13 +3236,6 @@ async function pressNext(tabId: number, signal: AbortSignal, allowRecover = true
     return await pressNext(tabId, signal, false);
   }
   nextTrace.postErrors = problems;
-  if (problems.length)
-    void devLog({
-      kind: 'site-errors',
-      title: `${problems.length} complaint${problems.length === 1 ? '' : 's'}`,
-      ...devTags(tabId),
-      body: problems,
-    });
   const said = refusalSentence(problems);
   await update(tabId, x => ({
     ...x,

@@ -1860,65 +1860,6 @@ it('a picked connection you messaged in the last 30 days is left for you, and sa
   );
 });
 
-it('developer mode logs the job search: what was screened, read, ranked, dropped and shown, filed under the search', async () => {
-  const { askAi } = await import('../src/background/ai');
-  const dev = await import('../src/shared/devlog');
-  dev.resetDevModeCache();
-  vi.stubGlobal('chrome', {
-    runtime: { id: 'abc', onMessage: { addListener: vi.fn() } },
-    tabs: { sendMessage: vi.fn().mockResolvedValue({}), update: vi.fn().mockResolvedValue({}) },
-    alarms: { create: vi.fn() },
-    storage: {
-      local: { get: async () => ({ [dev.DEV_MODE_KEY]: true }), set: async () => undefined },
-      onChanged: { addListener: () => undefined },
-    },
-  });
-  const found = (id: string, title: string, company: string) => ({
-    id,
-    url: `https://www.linkedin.com/jobs/view/${id}/`,
-    title,
-    company,
-    location: 'India',
-    insight: '',
-    term: 'pm intern',
-    score: 50,
-    picked: false,
-  });
-  await seed(
-    {
-      plan: {
-        forRoles: 'Product Management internship',
-        terms: ['pm intern'],
-        titles: { large: [], mid: [], small: [] },
-        source: 'rules',
-        at: 1,
-      },
-      jobSearch: {
-        status: 'finding',
-        cursor: 1,
-        startedAt: Date.UTC(2026, 11, 13, 9, 30),
-        found: [found('111111', 'Product Intern', 'Acme'), found('333333', 'Product Management Course Intern', 'SkillMill')],
-      },
-    },
-    { specializations: [], specializationsChosen: true },
-  );
-  vi.mocked(askAi).mockClear();
-  vi.mocked(askAi).mockResolvedValueOnce(JSON.stringify({ remove: [{ id: '333333', why: 'Paid course, not a job' }] }));
-  await networkTick();
-  // The ranking call is filed with this search, so its message and reply land in the same folder.
-  const limits = vi.mocked(askAi).mock.calls[0]![5] as { dev?: { run?: string; title?: string } };
-  expect(limits.dev?.run).toBe('search-2026-12-13-09-30');
-  await dev.devLog({ kind: 'note', title: 'flush', body: '' });
-  const entries = (await dev.readDevLog()).filter(e => e.run === 'search-2026-12-13-09-30');
-  expect(entries.map(e => e.kind)).toEqual(['screened', 'descriptions', 'ranked', 'search-result']);
-  const result = JSON.parse(entries.at(-1)!.body) as { shown: { title: string; rank: number }[]; dropped: { why: string }[] };
-  expect(result.shown.map(j => j.title)).toEqual(['Product Intern']);
-  expect(result.dropped).toEqual([expect.objectContaining({ why: 'Paid course, not a job' })]);
-  expect(dev.fileNameOf(entries[0]!)).toMatch(/^job-searches\/search-2026-12-13-09-30\//);
-  await dev.clearDevLog();
-  dev.resetDevModeCache();
-});
-
 it('"Stop here and choose" cuts off the title being searched at once, instead of waiting for it to finish', async () => {
   const { cutJobSearchStep } = await import('../src/background/network');
   await seed(

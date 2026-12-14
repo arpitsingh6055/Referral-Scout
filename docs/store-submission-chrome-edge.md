@@ -1,6 +1,6 @@
-# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.72.4)
+# Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.73.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`104` Vitest test files / `1,440` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.72.4-chrome-edge.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`113` Vitest test files / `1,507` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.73.0-chrome-edge.zip`).
 
 ---
 
@@ -14,7 +14,7 @@
 - **Primary Language:** `English`
 - **Website (`homepage_url`):** `https://referral-scout.vercel.app`
 - **Support URL:** `https://github.com/arpitsingh6055/Referral-Scout`
-- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.72.4 source in [`docs/privacy.md`](privacy.md))*
+- **Privacy Policy URL:** `https://referral-scout.vercel.app/privacy` *(canonical v0.73.0 source in [`docs/privacy.md`](privacy.md))*
 
 ### Single-Purpose Description (Chrome Web Store Policy Statement)
 
@@ -33,6 +33,8 @@
 > - **Smart 3-Tier Answer Bank:** Includes Student / Fresher Smart-Defaults, 1-click chips for work authorization, notice period, and relocation, and Just-in-Time learning as real forms ask new questions.
 > - **You Pick Your Referrers:** For each job, searches LinkedIn the way a person would (recruiters, the hiring team, people you know, your school's alumni), shows every search and what it found as it runs, then lets you tick who to contact. Nothing is sent until you press Contact, and nobody is contacted twice for overlapping roles.
 > - **Human-in-the-Loop Application Autofill:** Fills LinkedIn Easy Apply and 27+ major ATS portals (Greenhouse, Lever, Workday, Ashby, Workable, Naukri, Instahyre, Wellfound, Zoho Recruit, Keka, Darwinbox, and more), automatically pausing in **Needs You** for logins, security checks, missing answers, or final submission review.
+> - **Auto apply from LinkedIn:** An **Auto apply** button beside LinkedIn's Easy Apply or Apply starts the fill in one press: Easy Apply opens and is filled, or the company's own application page is followed, past its landing page, and filled. You press Submit.
+> - **Your Choice of AI:** ChatGPT, Gemini or Claude answers, switched in one tap, each on its own website where you are signed in, or through your own optional API key.
 >
 > **Private & Safe by Design:**
 > - **100% Local Storage:** Your CV, profile, Answer Bank, jobs, contacts, and conversations stay in your browser (`chrome.storage.local` and IndexedDB).
@@ -40,6 +42,7 @@
 > - **No Unattended Spam:** Applications pause before submit by default (`submitPolicy: 'review'`), and outreach drafts wait for explicit user approval.
 >
 > **What You Should Know Before Installing:**
+> - **AI Website Terms:** ChatGPT, Gemini and Claude are used through your own signed-in tab. Their terms may restrict automated use of their websites; an API key, if you have one, avoids that.
 > - **LinkedIn Terms & Account Risk:** LinkedIn does not permit automated activity. Referral Scout sets no sending limits of its own by default (you can set a daily or weekly limit in Settings), sends nothing you have not approved, and stops the moment LinkedIn shows its own limit or a security check — but any automation on LinkedIn carries a real risk that your account is warned, restricted or closed. You are asked to accept that risk once, before the first invitation or message, and no pacing removes it.
 
 ---
@@ -56,7 +59,8 @@
 | **`system.memory`** | Reads total and available physical memory to scale how many background pages Referral Scout processes concurrently, so the browser remains responsive on low-RAM devices. Readings are taken on demand, used only to set an in-memory concurrency limit, and are never stored, exported, or transmitted. |
 | **`notifications`** | Alerts the user only when an active workflow reaches a human-in-the-loop pause gate (e.g., login required, security check, or submission confirmation needed in Today / Needs You). |
 | **`host_permissions` (`linkedin.com`, `chatgpt.com`, `mail.google.com`)** | Core supported workflows: reading the signed-in user's profile, job listings, and contacts on LinkedIn (only when initiated by the user); running structured CV/JD reconciliation prompts through the user's own signed-in `chatgpt.com` session; and drafting/checking Gmail replies locally through the signed-in Gmail tab without requesting restricted Gmail REST API OAuth scopes. |
-| **`optional_host_permissions` (`api.openai.com`, `media.licdn.com`, `referral-scout.vercel.app`, `https://*/*`, `http://*/*`)** | Never granted at install. Requested strictly per-origin at runtime via browser permission prompt: `api.openai.com` only if the user enters their own OpenAI API key; `media.licdn.com` only if they opt to use their LinkedIn photo; `referral-scout.vercel.app` only if they opt in to one-time anonymous usage counting; and `https://*/*` / `http://*/*` strictly for the single employer/ATS origin where the user clicks **"Fill this application"**, or a job site (Naukri, Indeed India, etc.) the user turns on to search. |
+| **`optional_host_permissions` (`api.openai.com`, `gemini.google.com`, `claude.ai`, `generativelanguage.googleapis.com`, `api.anthropic.com`, `media.licdn.com`, `referral-scout.vercel.app`, `https://*/*`, `http://*/*`)** | Never granted at install. Requested strictly per-origin at runtime via browser permission prompt: `gemini.google.com` or `claude.ai` only if the user picks Gemini or Claude as their AI (used through their own signed-in tab, as `chatgpt.com` is); `api.openai.com`, `generativelanguage.googleapis.com` or `api.anthropic.com` only if the user saves their own API key for that provider; `media.licdn.com` only if they opt to use their LinkedIn photo; `referral-scout.vercel.app` only if they opt in to one-time anonymous usage counting; and `https://*/*` / `http://*/*` strictly for the single employer/ATS origin where the user clicks **"Fill this application"**, or a job site (Naukri, Indeed India, etc.) the user turns on to search. The first press of **Auto apply** on a LinkedIn job that is applied for on the company's site asks once for `https://*/*`, because that site is only known after LinkedIn's Apply is followed; declining still lets the fill ask for the one site. |
+| **`web_accessible_resources` (`auto-apply.html`, on `https://www.linkedin.com/*` only)** | The **Auto apply** button shown beside LinkedIn's Easy Apply / Apply is this extension page in a small frame, so the press can show the browser's own permission prompt. It reads nothing from the page and does nothing until pressed. |
 | **`optional_permissions` (`cookies`)** | Never granted at install. Requested only when the user turns on an optional job site (Naukri, foundit, Indeed India, Instahyre, Wellfound, Cutshort, Glassdoor), to check whether that site has set any cookies in the user's browser (none means signed out). Cookie values are never used, stored, or transmitted, and the permission is handed back when the last such site is turned off. |
 
 ---
@@ -121,9 +125,9 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.72.4-chrome-edge.zip` (`1,048.0 kB`, `sha256:a741f9a09932661dc64f3840273d2c3762b1157c0b3d9195f6a307bb10dfed4a`; verify current SHA-256 via `pnpm package`) |
+| Package | Upload | `release/referral-scout-v0.73.0-chrome-edge.zip` (`1,064.1 kB`, `sha256:02241c27e3bdbd28f1cc2dfd83a6b78b6bfbf002ffce0b480eb8d45418a6730f`; verify current SHA-256 via `pnpm package`) |
 | Properties | Category | Productivity |
-| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.72.4`) before submission so live disclosures match. |
+| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.73.0`) before submission so live disclosures match. |
 | Properties | Website | `https://referral-scout.vercel.app` |
 | Properties | Support contact | Set a monitored address |
 | Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |
