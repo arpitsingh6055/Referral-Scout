@@ -98,6 +98,23 @@ it('asks Gemini on gemini.google.com when Gemini is chosen', async () => {
   expect(opened[0]).toBe('https://gemini.google.com/app');
 });
 
+it('tells Gemini a task that should think is important, since Gemini always runs on Auto; quick tasks go as written', async () => {
+  const { GEMINI_DEPTH } = await import('../src/background/ai/web-chat');
+  await saveAiService('gemini');
+  const sent = () =>
+    tabs.sendMessage.mock.calls
+      .map(c => c[1] as { action?: string; chunk?: string })
+      .filter(m => m.action === 'part')
+      .map(m => m.chunk)
+      .join('');
+  await askAi('Rank these jobs', signal(), 'RANK_JOBS', 'owner', '', { thinking: true });
+  expect(sent()).toBe(`${GEMINI_DEPTH}\n\nRank these jobs`);
+  tabs.sendMessage.mockClear();
+  executed = false;
+  await askAi('Quick one', signal(), 'LEGACY', 'owner');
+  expect(sent()).toBe('Quick one');
+});
+
 it('uses the chosen AI’s own API only when its key is saved: an OpenAI key does not make Claude use OpenAI', async () => {
   await saveApiConfig({ key: 'sk-openai-0123456789abcdef', model: 'gpt-5-mini' }, 'openai');
   await saveAiService('claude');

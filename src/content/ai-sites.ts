@@ -188,35 +188,27 @@ const gemini: ChatDriver = {
       ...document.querySelectorAll<HTMLInputElement>('input[type="file"].hidden-file-input'),
     ]).filter((v, i, all) => all.indexOf(v) === i && !/^image\/\*,video/.test(v.accept)),
   /**
-   * Gemini's mode picker (live, December 2026): Auto, "Everyday help" (fast), "Deeper analysis" (thinks), and
-   * "Code & complex work". A task that should think gets Deeper analysis; a task that should be quick goes back to
-   * Auto when it finds Deeper analysis on, so one long task never makes the next one slow. A mode the person picked
-   * for code is left as it is.
+   * Gemini's mode picker (live, December 2026): Auto, "Everyday help" (fast), "Deeper analysis" and "Code & complex
+   * work". Every task runs on Auto, which picks the model itself; a task that should think says so in its prompt
+   * instead (see askWeb). Any other mode left on, by the person or an older version, is put back to Auto.
    */
   async thinking(want, signal, report) {
     const picker = (): HTMLElement | null => find([GEMINI_MODE]);
-    const current = (): string => label(picker() ?? document.body);
-    const btn = picker();
-    if (!btn) {
+    const isAuto = (): boolean => /currently auto\b|^\s*auto\b/i.test(label(picker() ?? document.body));
+    if (!picker()) {
       if (want) await report('thinking_skipped');
       return;
     }
-    const deep = /deeper|neon|thinking/i;
-    if (want ? deep.test(current()) || /code & complex|carbon/i.test(current()) : !deep.test(current())) {
-      if (want) await report('thinking_verified');
-      return;
+    if (!isAuto()) {
+      picker()!.click();
+      await sleep(700, signal);
+      const auto = menuItems().find(e => /^\s*auto\b/i.test(e.textContent ?? ''));
+      if (auto) {
+        auto.click();
+        await sleep(600, signal);
+      } else escape();
     }
-    btn.click();
-    await sleep(700, signal);
-    const option = menuItems().find(e => (want ? deep : /^\s*auto\b/i).test(e.textContent ?? ''));
-    if (!option) {
-      escape();
-      if (want) await report('thinking_skipped');
-      return;
-    }
-    option.click();
-    await sleep(600, signal);
-    if (want) await report(deep.test(current()) ? 'thinking_verified' : 'thinking_unverified');
+    if (want) await report(isAuto() ? 'thinking_verified' : 'thinking_unverified');
   },
   temporary: {
     button: () =>

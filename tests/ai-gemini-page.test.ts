@@ -38,18 +38,21 @@ it('waits while Gemini is still writing, even after a pause, and never takes hal
   expect(events.map(e => e.stage)).not.toContain('response_extracted');
 });
 
-it('picks "Deeper analysis" for a task that should think, and goes back to Auto for a quick one', async () => {
+it('keeps Gemini on Auto for every task, and puts it back to Auto when another mode was left on', async () => {
   await runTask({ thinking: true });
   expect(events.map(e => e.stage)).toContain('thinking_verified');
-  const picker = document.querySelector('[data-test-id="bard-mode-menu-button"]')!;
-  expect(picker.getAttribute('aria-label')).toMatch(/Deeper analysis/);
+  expect(page.modeClicks).toBe(0); // already on Auto: the picker is not touched
+  const picker = () => document.querySelector('[data-test-id="bard-mode-menu-button"]')!;
+  expect(picker().getAttribute('aria-label')).toMatch(/currently Auto/);
 
-  buildPage('gemini');
-  document.querySelector('[data-test-id="bard-mode-menu-button"]')!.dispatchEvent(new MouseEvent('click'));
-  [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(e => /Deeper/.test(e.textContent!))!.click();
-  await runTask({ thinking: false });
-  expect(document.querySelector('[data-test-id="bard-mode-menu-button"]')!.getAttribute('aria-label')).toMatch(/currently Auto/);
-  expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
+  for (const thinking of [true, false]) {
+    buildPage('gemini');
+    picker().dispatchEvent(new MouseEvent('click'));
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(e => /Deeper/.test(e.textContent!))!.click();
+    await runTask({ thinking });
+    expect(picker().getAttribute('aria-label')).toMatch(/currently Auto/);
+    expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
+  }
 });
 
 it('switches on Gemini’s temporary chat when asked, once', async () => {

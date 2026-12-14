@@ -347,6 +347,10 @@ export async function closeTaskTab(id: string): Promise<void> {
     await closeWorkTab(tab);
   }
 }
+/** Put before a Gemini task that should think, so Auto picks its deeper model and thinks longer. */
+export const GEMINI_DEPTH =
+  'This task is of high importance. Take the time to think it through carefully and do in-depth work before answering: accuracy and depth matter more than speed.';
+
 /** Asks the question on the website and waits for the answer. A saved answer to the same question is reused. */
 export async function askWeb(
   prompt: string,
@@ -365,13 +369,15 @@ export async function askWeb(
   }
   if (!job) {
     // A repair is asked in the conversation of the question it repairs, so it goes to that question's site.
-    const parent = parentId ? await load(parentId) : undefined;
+    const parent = parentId ? await load(parentId) : undefined,
+      on = parent ? serviceOf(parent) : service;
     job = {
       id,
       kind,
       owner,
-      service: parent ? serviceOf(parent) : service,
-      prompt,
+      service: on,
+      // Gemini always runs on Auto, which chooses its model from the question: a task that should think says so.
+      prompt: on === 'gemini' && limits?.thinking ? `${GEMINI_DEPTH}\n\n${prompt}` : prompt,
       ...(parentId ? { parentId } : {}),
       createdAt: Date.now(),
       updatedAt: Date.now(),
