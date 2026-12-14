@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Referral Scout — Jobs, Referrals & Autofill",
   "short_name": "Ref Scout",
-  "version": "0.72.6",
+  "version": "0.73.0",
   "description": "Find jobs matching your CV, rank referrers, draft outreach, and autofill applications—always under your review.",
   "homepage_url": "https://referral-scout.vercel.app",
   "minimum_chrome_version": "120",
@@ -45,6 +45,12 @@
       "matches": ["https://www.linkedin.com/*", "https://linkedin.com/*", "https://chatgpt.com/*"],
       "js": ["health.js"],
       "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["auto-apply.html"],
+      "matches": ["https://www.linkedin.com/*"]
     }
   ],
   "content_security_policy": {

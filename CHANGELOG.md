@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.0: Auto apply on LinkedIn
+
+- **"⚡ Auto apply" beside LinkedIn's Easy Apply or Apply**, on a job's page and on the job open in a search. One press starts the fill in that tab, with nothing more to confirm: Easy Apply opens and is filled; an Apply on the company's site is followed there, past its landing page ("Apply", "I'm interested"), and the form is filled with your chosen AI. You still press Submit.
+- For jobs on a company's site, the first press asks Chrome once to allow Referral Scout on job sites (Chrome's own prompt), so later applications never stop to ask. Refused, the fill still starts and that one site is asked for as before.
+
 ## 0.72.6: LinkedIn job pages with the title in the address
 
 - **"Fill this application" shows on every LinkedIn job page again.** LinkedIn now writes some job addresses with the title before the number (`/jobs/view/founder-s-office-…-4499817790/`); those pages were taken for a job list.

@@ -61,6 +61,8 @@ for (const file of [
   // The workbench is an extension-hosted page, not a separate web app: it must ship inside the package.
   'workbench.html',
   'workbench.js',
+  // The Auto apply button LinkedIn job pages show in a frame.
+  ...manifest.web_accessible_resources.flatMap(r => r.resources),
 ]) {
   await access(`dist/${file}`);
 }

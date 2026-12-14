@@ -33,7 +33,7 @@ export default defineConfig(({ mode }) => mode === "preview" ? {
     // code is emitted without either.
     modulePreload: false,
     rollupOptions: {
-      input: { sidepanel: "sidepanel.html", workbench: "workbench.html", "service-worker": "src/background/service-worker.ts" },
+      input: { sidepanel: "sidepanel.html", workbench: "workbench.html", "auto-apply": "auto-apply.html", "service-worker": "src/background/service-worker.ts" },
       output: { entryFileNames: "[name].js", chunkFileNames: "chunks/[name]-[hash].js", inlineDynamicImports: false }
     }
   }

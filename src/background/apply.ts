@@ -67,7 +67,7 @@ import { dossierUsable } from '../shared/dossier';
 import { extractJson } from '../parsers/json';
 import { read, write } from '../storage/state';
 import { all, remove } from '../storage/database';
-import { trustedExtension } from '../validators/security';
+import { autoApplySender, trustedExtension } from '../validators/security';
 import { AI_HEALTH_KEY, aiName, askAi, thinkingAvailable, type AiHealth, type AskTraceInfo } from './ai';
 import { openManagedTab } from './network-browser';
 import { getNetwork, queueReferral, updateNetwork } from './network';
@@ -3729,6 +3729,22 @@ export function registerApplyMessages(): void {
     ) {
       schedulePageCheck(sender.tab.id);
       return false;
+    }
+    // "Auto apply" pressed beside LinkedIn's Apply button: the fill starts in that tab at once, as Fill does in the side
+    // panel, with nothing more to confirm. Easy Apply opens and is filled; an Apply on the company's site is followed
+    // there, past its landing page, and filled. The person still presses Submit.
+    if (input && typeof input === 'object' && (input as { kind?: unknown }).kind === 'apply-auto') {
+      const tab = autoApplySender(sender, chrome.runtime.id, chrome.runtime.getURL('auto-apply.html'));
+      if (tab === undefined) return false;
+      void (async () => {
+        if (isRunning(tab)) return { started: false, message: 'Already filling this application.' };
+        if (!(await cvFile())) throw new Error('Upload your CV in the dashboard first (Profile & Answers).');
+        await start(tab, 1);
+        return { started: true };
+      })()
+        .then(data => respond({ ok: true, ...data }))
+        .catch(e => respond({ ok: false, error: applyError(e instanceof Error ? e.message : String(e)) }));
+      return true;
     }
     if (!input || typeof input !== 'object' || (input as { kind?: unknown }).kind !== 'apply') return false;
     if (!trustedExtension(sender, chrome.runtime.id)) return false;
