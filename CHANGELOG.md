@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.72.5: Choose ChatGPT, Gemini or Claude
+
+- **One switch, three AIs.** ChatGPT, Gemini or Claude answers every AI question, chosen in one tap on Home, in Settings, and in the dashboard's sidebar. Each runs on its website, where you are signed in; an API key for each is optional.
+- **Gemini** always runs on Auto, and a task that needs care says it is important. The application page goes in as a file, as with Ctrl+V; a file left over from an earlier try is removed first, and if Gemini takes no file the page goes in the message instead.
+- **Claude**: answers shown with curly quotes are read correctly.
+
 ## 0.72.4: Dropdowns, skills and education sections are filled
 
 Tested end to end on the NOVIXPERT Zoho Recruit form (13 Dec 2026); every fix applies to any form built the same way.

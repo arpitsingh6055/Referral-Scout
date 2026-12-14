@@ -291,10 +291,24 @@ async function attachFile(id: string, file: AttachedFile, signal: AbortSignal): 
   // Sites show the file as a chip: ChatGPT and Claude with its full name; Gemini (live, December 2026) splits it into
   // an "TXT" label and "application-page", so the name without its extension counts too.
   const base = file.name.replace(/\.[a-z0-9]+$/i, '');
+  const chips = (): HTMLElement[] => [...form.querySelectorAll<HTMLElement>(site.attachmentNames ?? '[data-never]')];
+  // A page file left in the box by an earlier try ("application-page", "application-page (1)") is removed first, so
+  // the message carries one copy of this page, never an older one.
+  for (const old of chips().filter(e => (e.textContent ?? '').trim().startsWith(base))) {
+    const chip = old.closest('uploader-file-preview, gem-attachment') ?? old.parentElement;
+    // The real <button> inside Gemini's close control: a selector list would return its wrapper first, which ignores clicks.
+    (
+      chip?.querySelector<HTMLElement>('.gem-attachment-close-button button') ??
+      chip?.querySelector<HTMLElement>('button[aria-label*="Remove" i], .gem-attachment-close-button')
+    )?.click();
+  }
+  if (chips().some(e => (e.textContent ?? '').trim().startsWith(base))) await sleep(800, signal);
+  const before = chips().length;
   const shown = (): boolean =>
     (form.textContent ?? '').includes(file.name) ||
     !!form.querySelector(`[title="${CSS.escape(file.name)}"]`) ||
-    [...form.querySelectorAll<HTMLElement>(site.attachmentNames ?? '[data-never]')].some(e => (e.textContent ?? '').trim() === base);
+    chips().some(e => (e.textContent ?? '').trim() === base) ||
+    chips().length > before;
   const input = site.fileInputs(form)[0];
   if (input) {
     const dt = new DataTransfer();

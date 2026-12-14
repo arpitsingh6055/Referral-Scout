@@ -129,3 +129,25 @@ it('attaches the page file through Gemini’s file box and sees Gemini’s chip,
   expect(document.querySelector('.user-query-container')!.textContent).not.toContain('Email [[f2]]');
   expect(events.find(e => e.stage === 'response_extracted')?.text).toBe(ANSWER);
 });
+
+it('removes a page file left in Gemini’s box by an earlier try, so only this page is sent', async () => {
+  const fieldset = document.querySelector('fieldset')!;
+  const chip = (name: string): HTMLElement => {
+    const el = document.createElement('uploader-file-preview');
+    el.innerHTML = `<gem-attachment><span class="gem-attachment-extension-label">TXT</span><span class="gem-attachment-text">${name}</span><gem-icon-button class="gem-attachment-close-button"><button></button></gem-icon-button></gem-attachment>`;
+    el.querySelector('button')!.addEventListener('click', () => el.remove());
+    fieldset.append(el);
+    return el;
+  };
+  chip('application-page');
+  chip('application-page (1)');
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.className = 'hidden-file-input';
+  fieldset.append(input);
+  Object.defineProperty(input, 'files', { configurable: true, get: () => [], set: () => chip('application-page') });
+  const prompt = withAttachment('Fill this form.', { name: 'application-page.txt', text: 'Email [[f2]]' });
+  await runTask({ prompt });
+  expect(events.map(e => e.stage)).toContain('file_attached');
+  expect([...document.querySelectorAll('.gem-attachment-text')].map(e => e.textContent)).toEqual(['application-page']);
+});
