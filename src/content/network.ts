@@ -740,15 +740,14 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
       document.querySelector<HTMLElement>(`[componentkey="job-card-component-ref-${id}"]`);
     const clickTarget = jobCardClickTarget;
     /*
-     * At most 20 seconds per results page, and give up after two jobs in a row show nothing. The whole LinkedIn
-     * search of one title must finish inside 90 seconds or every listing it read is thrown away (15 Dec 2026 log:
-     * ten jobs at 5 to 8 seconds each, three pages, "LinkedIn Jobs did not answer in time", 0 jobs found). What is
-     * not read here, the ranking pass still reads on its own.
+     * Every job on the page is read (15 Dec 2026: "read all job descriptions along with reading jobs"); about
+     * 1.2 seconds each on live LinkedIn. Three jobs in a row that show nothing mean the layout changed, so the
+     * rest are left for the ranking pass rather than waiting eight seconds on each.
      */
-    const stopAt = Math.min(cmd.deadline - 2000, Date.now() + 20_000);
+    const stopAt = cmd.deadline - 2000;
     let misses = 0;
     for (const id of cmd.ids) {
-      if (signal.aborted || Date.now() > stopAt || misses >= 2) break;
+      if (signal.aborted || Date.now() > stopAt || misses >= 3) break;
       const marker = cardFor(id);
       if (!marker) {
         out.push({ id, text: '' }); // not on this page; the caller decides what to do about it
