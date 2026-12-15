@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.73.4: LinkedIn's chip in "Search on" always switches
+
+- The LinkedIn chip on the side panel's Home can be switched off and on at any time. With no other site on, it says LinkedIn will still be searched so the search finds something. The panel's own refresh no longer flips it back.
+
 ## 0.73.3: Every job description is read while the list is open
 
 - **The job search reads the description of every job on each LinkedIn results page** as it goes, about a second or two each, instead of only the best one per company. Only a description read in the last fourteen days is skipped. If three jobs in a row show nothing, LinkedIn's page has changed and the rest are read later during ranking.

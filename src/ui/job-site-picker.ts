@@ -27,6 +27,8 @@ async function readState(): Promise<JobSitesState> {
 
 /** Last state any picker read, and which sites Chrome has allowed: for asking inside a click, which cannot wait. */
 let known: JobSitesState = withDefaults({});
+/** Last LinkedIn switch any picker saw, so a picker drawn again by the panel's refresh starts in the right state. */
+let linkedinKnown = true;
 const allowed = new Set<string>();
 async function refreshAccess(): Promise<void> {
   for (const site of JOB_SITES) {
@@ -74,7 +76,7 @@ export function jobSitePicker(): HTMLElement {
   const root = node('div', '', 'site-picker');
   root.setAttribute('data-site-picker', '');
   let state: JobSitesState = {};
-  let linkedinOn = true;
+  let linkedinOn = linkedinKnown;
   let more = false;
   let error = '';
 
@@ -90,12 +92,7 @@ export function jobSitePicker(): HTMLElement {
       : 'LinkedIn jobs are off. Referrers are still found on LinkedIn.';
     linkedin.addEventListener('click', () => {
       error = '';
-      if (linkedinOn && !on.length) {
-        error = 'Turn on another site first: a search needs at least one place to look for jobs.';
-        paint();
-        return;
-      }
-      linkedinOn = !linkedinOn;
+      linkedinOn = linkedinKnown = !linkedinOn;
       paint();
       void Promise.resolve(ext()?.storage?.local?.set({ [LINKEDIN_JOBS_KEY]: linkedinOn })).catch(fail);
     });
@@ -149,6 +146,14 @@ export function jobSitePicker(): HTMLElement {
         ? `${count} sites are on${linkedinOn ? ', counting LinkedIn' : ''}. Each one adds time to every search; 2 or 3 is plenty.`
         : 'Pick 2 or 3. Google Jobs alone covers Naukri, Indeed and companies’ own career pages.';
     lines.push(node('p', advice, `site-picker-note${count > SUGGESTED_MAX + 1 ? ' warn' : ''}`));
+    if (!linkedinOn && !on.length)
+      lines.push(
+        node(
+          'p',
+          'No job site is on. Turn one on, or LinkedIn will still be searched so the search finds something.',
+          'site-picker-note warn',
+        ),
+      );
     if (error) lines.push(node('p', error, 'site-picker-note error'));
     root.replaceChildren(label, chips, ...lines);
   };
@@ -192,7 +197,7 @@ export function jobSitePicker(): HTMLElement {
     }
     if (area !== 'local') return;
     if (LINKEDIN_JOBS_KEY in changes) {
-      linkedinOn = changes[LINKEDIN_JOBS_KEY]?.newValue !== false;
+      linkedinOn = linkedinKnown = changes[LINKEDIN_JOBS_KEY]?.newValue !== false;
       paint();
     }
     if (!(JOB_SITES_KEY in changes)) return;
@@ -207,7 +212,7 @@ export function jobSitePicker(): HTMLElement {
     const got = (await ext()
       ?.storage?.local?.get(LINKEDIN_JOBS_KEY)
       .catch(() => ({}))) as Record<string, unknown> | undefined;
-    linkedinOn = got?.[LINKEDIN_JOBS_KEY] !== false;
+    linkedinOn = linkedinKnown = got?.[LINKEDIN_JOBS_KEY] !== false;
     await refreshAccess();
     paint();
   });
