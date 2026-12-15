@@ -35,6 +35,12 @@ const person = (name: string, job: string, extra: Partial<NetworkContact> = {}):
   }) as NetworkContact;
 
 describe('jobKey', () => {
+  it('keeps Google Jobs listings apart: each is google.com/search with its own htidocid', () => {
+    const a = 'https://www.google.com/search?ibp=htl;jobs&q=Product%20Internship&htidocid=KCQfoYvdye7xzesDAAAAAA%3D%3D&hl=en';
+    const b = 'https://www.google.com/search?ibp=htl;jobs&q=Product%20Management&htidocid=Ivd17acKkSdBZW54AAAAAA%3D%3D&hl=en';
+    expect(jobKey(a)).not.toBe(jobKey(b));
+    expect(jobKey(a)).toBe(jobKey(a.replace('&hl=en', '')));
+  });
   it('treats the two LinkedIn address shapes of one job as the same job', () => {
     expect(jobKey('https://www.linkedin.com/jobs/view/123/')).toBe(jobKey('https://www.linkedin.com/jobs/search/?currentJobId=123&k=pm'));
   });

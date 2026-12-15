@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.73.5: Every Google Jobs result reaches your list
+
+- **Google Jobs results were merged into one job.** Every Google listing's address is google.com/search, told apart only by its listing id, and the Jobs list grouped jobs by address alone: five Google jobs found and ranked showed as "1 to decide". Each now keeps its own place.
+
 ## 0.73.4: LinkedIn's chip in "Search on" always switches
 
 - The LinkedIn chip on the side panel's Home can be switched off and on at any time. With no other site on, it says LinkedIn will still be searched so the search finds something. The panel's own refresh no longer flips it back.
