@@ -99,6 +99,14 @@ export function jobKey(url: string): string {
   if (id) return `li:${id}`;
   try {
     const u = new URL(url);
+    /*
+     * Some sites name the job in the query, not the path: every Google Jobs listing is google.com/search, which
+     * made all of them one job on the Jobs list (15 Dec 2026: five Google jobs found, "1 to decide").
+     */
+    for (const param of ['htidocid', 'jk', 'vjk', 'gh_jid']) {
+      const v = u.searchParams.get(param);
+      if (v) return `${`${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}`.toLowerCase()}?${param}=${v}`;
+    }
     return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}`.toLowerCase();
   } catch {
     return url.trim().toLowerCase();
