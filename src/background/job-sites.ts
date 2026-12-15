@@ -623,7 +623,8 @@ export function jobSiteAdapter(site: JobSite): SourceAdapter {
       if (!state?.enabled) return { state: 'unavailable', message: `${site.name} is turned off.`, lastCheckedAt: now };
       if (!(await hasAccess(site)))
         return { state: 'needs-sign-in', message: `Referral Scout no longer has access to ${site.name}.`, lastCheckedAt: now };
-      if (state.session !== 'signed-in')
+      // A site with no account (Google Jobs) has nothing to sign in to: its stored session may say anything.
+      if (!site.noAccount && state.session !== 'signed-in')
         return { state: 'needs-sign-in', message: `Sign in to ${site.name} in this browser to include it.`, lastCheckedAt: now };
       return { state: 'ready', message: `Searching ${site.name} in your own signed-in session.`, lastCheckedAt: now };
     },

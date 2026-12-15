@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.2: Google Jobs searches again; a slow LinkedIn page no longer loses its jobs
+
+- **Google Jobs was skipped on every search**, reported as "Sign in to Google Jobs", though Google Jobs needs no account. It is searched now whenever it is on and allowed.
+- **"No jobs found" after reading LinkedIn's results.** Reading descriptions in the results list could take a minute per page, and when one title took longer than 90 seconds every listing it had read was thrown away. Reading descriptions there now stops after 20 seconds per page (about 15 jobs at LinkedIn's speed) or after two jobs in a row show nothing; the rest are read later, during ranking.
+
 ## 0.73.1: Job descriptions are read again; LinkedIn can be turned off
 
 - **Job search reads each LinkedIn description again.** LinkedIn changed its job cards so that the only button inside a card is "Dismiss". The search pressed it instead of opening the job, so no description was read (and jobs could be hidden from your LinkedIn list). It now presses the card itself, waits up to 8 seconds for the description, and never touches Dismiss or Save.
