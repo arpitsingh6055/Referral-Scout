@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.3: Every job description is read while the list is open
+
+- **The job search reads the description of every job on each LinkedIn results page** as it goes, about a second or two each, instead of only the best one per company. Only a description read in the last fourteen days is skipped. If three jobs in a row show nothing, LinkedIn's page has changed and the rest are read later during ranking.
+- A LinkedIn title now has up to 15 minutes to finish, so reading every description can no longer make it give up and lose the listings it read.
+
 ## 0.73.2: Google Jobs searches again; a slow LinkedIn page no longer loses its jobs
 
 - **Google Jobs was skipped on every search**, reported as "Sign in to Google Jobs", though Google Jobs needs no account. It is searched now whenever it is on and allowed.

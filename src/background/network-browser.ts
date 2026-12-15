@@ -138,9 +138,11 @@ export async function networkCommand(
   tabId: number,
   input: Partial<NetworkPageCommand> & Pick<NetworkPageCommand, 'action'>,
   signal: AbortSignal,
+  /** How long the page may work on this command; reading every description on a results page needs more than a minute. */
+  allowMs = 60000,
 ): Promise<unknown> {
   signal.throwIfAborted();
-  const cmd = networkPageCommand.parse({ ...input, kind: 'network.page', requestId: crypto.randomUUID(), deadline: Date.now() + 60000 });
+  const cmd = networkPageCommand.parse({ ...input, kind: 'network.page', requestId: crypto.randomUUID(), deadline: Date.now() + allowMs });
   const started = Date.now();
   // Developer mode: each command run on a LinkedIn page, with the page it ran on and what came back.
   const logged = (result: unknown, error?: unknown): void =>
@@ -183,7 +185,10 @@ async function networkCommandRun(tabId: number, cmd: NetworkPageCommand, signal:
         else signal.addEventListener('abort', onAbort, { once: true });
       }),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error('LinkedIn stopped responding for a minute.')), 60000);
+        timer = setTimeout(
+          () => reject(new Error('LinkedIn stopped responding for a minute.')),
+          Math.max(60000, cmd.deadline - Date.now() + 5000),
+        );
       }),
     ]);
     const reply = networkReplySchema.parse(raw);

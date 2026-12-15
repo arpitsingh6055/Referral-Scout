@@ -67,7 +67,6 @@ import {
   rankPrompt,
   rankFromReply,
   clampDescription,
-  MAX_COMPANIES,
   RANK_ONE_PASS,
   RANK_TARGET,
   PRIORITY_FIT,
@@ -704,8 +703,8 @@ const DESC_CACHE = 'job-descriptions',
  * shortlist: score order, one company at a time. The score needs only the card (title, insight, promoted), so
  * this costs nothing beyond what was already parsed.
  */
-const HARVEST_PER_PAGE = 10,
-  HARVEST_PER_SEARCH = MAX_COMPANIES * 2;
+const HARVEST_PER_PAGE = 100,
+  HARVEST_PER_SEARCH = 1000;
 type DescCache = Record<string, { text: string; closed?: boolean; at: number }>;
 async function saveDescriptions(cache: DescCache): Promise<void> {
   const fresh = Object.entries(cache)
@@ -753,6 +752,7 @@ const collectLinkedinCards = (
       // what the ranking pass will ask for. A company is only struck off once a description actually came back,
       // so a card that refuses to render does not quietly take its company's place in the budget.
       const want = Math.min(HARVEST_PER_PAGE, harvest.left);
+      const heldCache: DescCache = (await read<DescCache>(DESC_CACHE).catch(() => undefined)) ?? {};
       const byId = new Map<string, string>();
       const wanted: string[] = [];
       const onThisPage = new Set<string>();
@@ -761,8 +761,11 @@ const collectLinkedinCards = (
         .sort((a, b) => b.score - a.score || a.at - b.at)
         .map(x => x.row)) {
         if (wanted.length >= want) break;
+        // Every job on the page is read now (15 Dec 2026), not one per company; only a description read in the
+        // last fourteen days is skipped.
+        const held = heldCache[row.id];
+        if (held && Date.now() - held.at < DESC_TTL && (held.text || held.closed)) continue;
         const key = normalizeCompany(row.company);
-        if (key && (harvest.companies.has(key) || onThisPage.has(key))) continue;
         if (key) {
           onThisPage.add(key);
           byId.set(row.id, key);
@@ -772,7 +775,7 @@ const collectLinkedinCards = (
       try {
         const gathered = z
           .array(z.object({ id: z.string(), text: z.string().default(''), closed: z.boolean().optional() }))
-          .parse(await networkCommand(tab, { action: 'jobTexts', ids: wanted }, signal));
+          .parse(await networkCommand(tab, { action: 'jobTexts', ids: wanted }, signal, 15_000 + wanted.length * 9_000));
         const cache: DescCache = (await read<DescCache>(DESC_CACHE)) ?? {};
         let kept = 0;
         for (const entry of gathered) {
@@ -1419,6 +1422,9 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
     });
     runs = await searchAll(adapters, { terms: [term], location: s.location, maxPages: pages, sitePrefs }, signal, {
       tabConcurrency: Math.max(1, ceiling),
+      // Reading every description on every page takes a few minutes per title; the 90-second default threw away
+      // every listing LinkedIn had already read (15 Dec 2026).
+      timeoutMs: 15 * 60_000,
     });
     for (const run of runs)
       void devLog({

@@ -224,7 +224,7 @@ it('a failed harvest costs the search nothing, because the ranking pass can stil
   expect(saved.paused).toBeUndefined();
 });
 
-it('spends its gathering budget once across the whole search, not per term', async () => {
+it('reads every job on the results page, not one per company or a capped few', async () => {
   await seed({ jobPages: 1 });
   const asked: string[][] = [];
   const many = Array.from({ length: 30 }, (_, i) => row(String(900 + i), `Co${i}`));
@@ -238,6 +238,6 @@ it('spends its gathering budget once across the whole search, not per term', asy
     return [];
   });
   await networkTick();
-  // At most the per-page allowance, never the whole page of thirty.
-  expect(asked[0]!.length).toBeLessThanOrEqual(10);
+  // 15 Dec 2026: every listing's description is read while the list is open.
+  expect(asked[0]!.length).toBe(30);
 });
