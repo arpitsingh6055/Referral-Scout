@@ -8,7 +8,7 @@
  * the request is made first thing in the click handler. A site that needs an account and is not signed in gets a
  * "Sign in" link that opens the site's own sign-in page in a normal tab; Referral Scout never sees a password.
  */
-import { JOB_SITES, JOB_SITES_KEY, type JobSite, type JobSitesState, withDefaults } from '../shared/job-sites';
+import { JOB_SITES, JOB_SITES_KEY, LINKEDIN_JOBS_KEY, type JobSite, type JobSitesState, withDefaults } from '../shared/job-sites';
 import { node } from './core';
 
 /** Shown first and suggested: they cover the most for a student or graduate in India. */
@@ -74,6 +74,7 @@ export function jobSitePicker(): HTMLElement {
   const root = node('div', '', 'site-picker');
   root.setAttribute('data-site-picker', '');
   let state: JobSitesState = {};
+  let linkedinOn = true;
   let more = false;
   let error = '';
 
@@ -81,8 +82,23 @@ export function jobSitePicker(): HTMLElement {
     const on = JOB_SITES.filter(s => state[s.id]?.enabled);
     const label = node('p', 'Search on', 'site-picker-label');
     const chips = node('div', '', 'site-chips');
-    const linkedin = node('span', 'LinkedIn', 'site-chip on fixed');
-    linkedin.title = 'Always searched: referrals come from LinkedIn.';
+    const linkedin = node('button', 'LinkedIn', `site-chip${linkedinOn ? ' on' : ''}`);
+    linkedin.type = 'button';
+    linkedin.setAttribute('aria-pressed', String(linkedinOn));
+    linkedin.title = linkedinOn
+      ? 'Searching LinkedIn jobs. Tap to search only the other sites (referrers are still found on LinkedIn).'
+      : 'LinkedIn jobs are off. Referrers are still found on LinkedIn.';
+    linkedin.addEventListener('click', () => {
+      error = '';
+      if (linkedinOn && !on.length) {
+        error = 'Turn on another site first: a search needs at least one place to look for jobs.';
+        paint();
+        return;
+      }
+      linkedinOn = !linkedinOn;
+      paint();
+      void Promise.resolve(ext()?.storage?.local?.set({ [LINKEDIN_JOBS_KEY]: linkedinOn })).catch(fail);
+    });
     chips.append(linkedin);
     const shown = more ? ordered() : ordered().filter(s => FIRST.includes(s.id) || state[s.id]?.enabled);
     for (const site of shown) {
@@ -127,11 +143,12 @@ export function jobSitePicker(): HTMLElement {
       line.append(link);
       lines.push(line);
     }
+    const count = on.length + (linkedinOn ? 1 : 0);
     const advice =
-      on.length > SUGGESTED_MAX
-        ? `${on.length + 1} sites are on, counting LinkedIn. Each one adds time to every search; 2 or 3 is plenty.`
+      count > SUGGESTED_MAX + 1
+        ? `${count} sites are on${linkedinOn ? ', counting LinkedIn' : ''}. Each one adds time to every search; 2 or 3 is plenty.`
         : 'Pick 2 or 3. Google Jobs alone covers Naukri, Indeed and companies’ own career pages.';
-    lines.push(node('p', advice, `site-picker-note${on.length > SUGGESTED_MAX ? ' warn' : ''}`));
+    lines.push(node('p', advice, `site-picker-note${count > SUGGESTED_MAX + 1 ? ' warn' : ''}`));
     if (error) lines.push(node('p', error, 'site-picker-note error'));
     root.replaceChildren(label, chips, ...lines);
   };
@@ -173,7 +190,12 @@ export function jobSitePicker(): HTMLElement {
       ext()?.storage?.onChanged?.removeListener(listener);
       return;
     }
-    if (area !== 'local' || !(JOB_SITES_KEY in changes)) return;
+    if (area !== 'local') return;
+    if (LINKEDIN_JOBS_KEY in changes) {
+      linkedinOn = changes[LINKEDIN_JOBS_KEY]?.newValue !== false;
+      paint();
+    }
+    if (!(JOB_SITES_KEY in changes)) return;
     state = known = withDefaults(changes[JOB_SITES_KEY]?.newValue as JobSitesState | undefined);
     void refreshAccess().then(paint);
   };
@@ -182,6 +204,10 @@ export function jobSitePicker(): HTMLElement {
   void readState().then(async next => {
     root.dataset.mounted = '1';
     state = known = next;
+    const got = (await ext()
+      ?.storage?.local?.get(LINKEDIN_JOBS_KEY)
+      .catch(() => ({}))) as Record<string, unknown> | undefined;
+    linkedinOn = got?.[LINKEDIN_JOBS_KEY] !== false;
     await refreshAccess();
     paint();
   });

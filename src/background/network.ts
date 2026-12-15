@@ -1,5 +1,6 @@
 import { searchOutcome } from '../shared/referral-progress';
 import { z } from 'zod';
+import { LINKEDIN_JOBS_KEY, linkedinJobsOn } from '../shared/job-sites';
 import { jobKey, searchInbox } from '../shared/journey';
 import {
   legacyNoteTemplate,
@@ -98,7 +99,7 @@ import { PLATFORM_LIMITS } from '../shared/race';
 import { perContactAllowed } from '../shared/ai-budget';
 import { aiBudget } from './ai-budget-store';
 import { publishActiveMission } from '../shared/progress-store';
-import { hashText, registry, searchAll, type Health, type RawJobCard, type SourceRun } from '../connectors/job-sources';
+import { hashText, registry, searchAll, type Health, type RawJobCard, type SourceRun, type SourceId } from '../connectors/job-sources';
 import { isJobSiteUrl, readJobSiteDescription, signedInSiteAdapters } from './job-sites';
 import { workerCeiling } from './memory-governor';
 import { loadSeenIndex, markPresented, markReposts, triageFound } from './job-memory';
@@ -1259,7 +1260,18 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
   // Other job sites the person turned on and is signed in to search the same term in the same tick, queued behind
   // the shared tab ceiling. Sites that are off, signed out or no longer accessible are simply not in this list.
   const others = await signedInSiteAdapters().catch(() => []);
-  const where = others.length ? `LinkedIn and ${listNames(others.map(a => a.name))}` : 'LinkedIn jobs';
+  // LinkedIn's job list can be switched off in "Search on", but only while another site is there to search instead.
+  const storedLinkedin = await Promise.resolve()
+    .then(() => chrome.storage.local.get(LINKEDIN_JOBS_KEY))
+    .then(got => (got as Record<string, unknown> | undefined)?.[LINKEDIN_JOBS_KEY])
+    .catch(() => undefined);
+  const useLinkedin = linkedinJobsOn(storedLinkedin, others.length);
+  const siteIds: SourceId[] = [...(useLinkedin ? (['linkedin'] as const) : []), ...others.map(a => a.id)];
+  const where = !useLinkedin
+    ? listNames(others.map(a => a.name))
+    : others.length
+      ? `LinkedIn and ${listNames(others.map(a => a.name))}`
+      : 'LinkedIn jobs';
   await note(s, `Searching ${where} for “${term}” (${search.cursor + 1} of ${s.plan.terms.length})…`);
   /*
    * One term per engine tick, through the adapter registry.
@@ -1299,7 +1311,7 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
     ),
     linkedinHealth,
     others,
-    enabled: ['linkedin', ...others.map(a => a.id)],
+    enabled: siteIds,
   });
   // Tab sources queue behind the live worker ceiling, which is recomputed from free memory. One source today, but
   // the limit is what makes adding a second one safe rather than a cause of tab thrashing.
