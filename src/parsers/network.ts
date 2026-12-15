@@ -333,11 +333,21 @@ export function jobRows(doc: ParentNode): JobRow[] {
  * nothing, which silently broke reading descriptions from the list, so every job was opened on its own instead.
  */
 export function jobCardClickTarget(marker: HTMLElement): HTMLElement {
-  const inner = marker.querySelector<HTMLElement>('a[href*="/jobs/view/"]') ?? marker.querySelector<HTMLElement>('[role="button"], button');
+  // Checked live (15 Dec 2026): the card itself is now the `role="button"` element carrying the componentkey, and
+  // the only real <button> inside it is "Dismiss <title> job". Picking the first button inside the card clicked
+  // Dismiss, which hides the job from the person's LinkedIn and never opened its description. So: the card when it
+  // is the button; else its job link; else a role="button" block inside it; never a <button> control such as
+  // Dismiss or Save.
+  if (marker.getAttribute('role') === 'button') return marker;
+  const link = marker.querySelector<HTMLElement>('a[href*="/jobs/view/"]');
+  if (link) return link;
+  const control = (el: Element): boolean =>
+    el.tagName === 'BUTTON' || /\b(dismiss|save|hide|not interested|report)\b/i.test(el.getAttribute('aria-label') ?? '');
+  const inner = [...marker.querySelectorAll<HTMLElement>('[role="button"]')].find(b => !control(b));
   if (inner) return inner;
   let node: HTMLElement = marker;
   for (let i = 0; i < 6 && node.parentElement; i++) {
-    if (node.getAttribute('role') === 'button' || node.tagName === 'A') return node;
+    if ((node.getAttribute('role') === 'button' || node.tagName === 'A') && !control(node)) return node;
     node = node.parentElement;
   }
   return marker;

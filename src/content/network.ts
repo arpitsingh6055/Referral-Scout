@@ -750,7 +750,7 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
       clickTarget(marker).click();
       // The pane settles about 1.2s after the click (measured on live LinkedIn, Dec 2026). The budget is headroom
       // for a slow render, not an expectation: the poll returns as soon as the pane belongs to this job.
-      const found = await wait(() => readJob(id), signal, 5000).catch(() => null);
+      const found = await wait(() => readJob(id), signal, 8000).catch(() => null);
       out.push({ id, text: (found?.text ?? '').slice(0, 8000), ...(found?.closed ? { closed: true } : {}) });
     }
     return out;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.1: Job descriptions are read again; LinkedIn can be turned off
+
+- **Job search reads each LinkedIn description again.** LinkedIn changed its job cards so that the only button inside a card is "Dismiss". The search pressed it instead of opening the job, so no description was read (and jobs could be hidden from your LinkedIn list). It now presses the card itself, waits up to 8 seconds for the description, and never touches Dismiss or Save.
+- **LinkedIn can be turned off in "Search on"**, to search only the other job sites. It stays on while it is the only site left. Referrers are always found on LinkedIn.
+
 ## 0.73.0: Auto apply on LinkedIn
 
 - **"⚡ Auto apply" beside LinkedIn's Easy Apply or Apply**, on a job's page and on the job open in a search. One press starts the fill in that tab, with nothing more to confirm: Easy Apply opens and is filled; an Apply on the company's site is followed there, past its landing page ("Apply", "I'm interested"), and the form is filled with your chosen AI. You still press Submit.

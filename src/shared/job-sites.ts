@@ -220,6 +220,13 @@ export type JobSitesState = Partial<Record<JobSiteId, JobSiteState>>;
 
 /** chrome.storage.local key. Small, and readable by every extension page so screens update on change. */
 export const JOB_SITES_KEY = 'rs:job-sites';
+/**
+ * Whether job searches include LinkedIn's job list (15 Dec 2026: the person asked to be able to turn it off).
+ * Missing means on. Referral searches always use LinkedIn; this switch is only about where jobs are found.
+ */
+export const LINKEDIN_JOBS_KEY = 'rs:linkedin-jobs';
+/** LinkedIn's job list is searched unless it was turned off AND another site is on to search instead. */
+export const linkedinJobsOn = (stored: unknown, otherSitesOn: number): boolean => stored !== false || otherSitesOn === 0;
 
 /**
  * Google Jobs is on until the person turns it off (13 Dec 2026: "default can be kept as LinkedIn & Google only").
