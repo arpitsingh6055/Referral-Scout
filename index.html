@@ -7,7 +7,7 @@
     <meta name="description" content="A free Chrome and Edge extension for job seekers. It ranks jobs against your CV, finds the people whose referral counts, drafts the ask for you to approve, fills applications you submit, and keeps every conversation on the job it belongs to." />
     <meta property="og:title" content="Referral Scout: never lose the thread of a job search" />
     <meta property="og:description" content="Job, person, conversation, next step: kept together in one side panel beside LinkedIn." />
-    <meta property="og:image" content="/assets/walkthrough/13-dashboard-home.png" />
+    <meta property="og:image" content="/assets/walkthrough/w17-dashboard-home.png" />
     <link rel="icon" href="/assets/icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -355,6 +355,7 @@
       .concl .three div { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px 20px; font-size: 15px; color: var(--ink-2); }
       .concl .three b { color: var(--ink); display: block; font-size: 24px; letter-spacing: -0.02em; }
 
+      .pill { background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
       /* lightbox */
       .lb { position: fixed; inset: 0; z-index: 100; background: rgba(18, 16, 28, 0.86); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 28px; cursor: zoom-out; }
       .lb.open { display: flex; }
@@ -399,8 +400,8 @@
           <p class="fine">Free · Runs in your browser with your own LinkedIn and AI sign-ins · Nothing is sent without your approval</p>
         </div>
         <div class="hero-visual" aria-hidden="true">
-          <div class="phone a"><img src="/assets/walkthrough/03-panel-home.png" alt="" width="800" height="1720" /></div>
-          <div class="phone b"><img src="/assets/walkthrough/08-pick-referrers.png" alt="" width="800" height="1800" /></div>
+          <div class="phone a"><img src="/assets/walkthrough/w14-home-needs-you.png" alt="" width="800" height="1720" /></div>
+          <div class="phone b"><img src="/assets/walkthrough/w09-pick-people.png" alt="" width="800" height="1800" /></div>
           <div class="chip c1"><span class="dot" style="background: var(--green-soft); color: var(--green)">88</span><div>88% fit<small>Asks for MBA/PGDM, fintech product</small></div></div>
           <div class="chip c2"><span class="dot" style="background: var(--brand-soft); color: var(--brand)">✓</span><div>Priya will refer you<small>Next step: apply now</small></div></div>
           <div class="chip c3"><span class="dot" style="background: var(--amber-soft); color: var(--amber)">1</span><div>1 note to approve<small>Nothing is sent until you do</small></div></div>
@@ -605,6 +606,9 @@
           <span class="eyebrow">Product walkthrough · version 0.73.11</span>
           <h2>A week of internship hunting, <em>screen by screen</em>.</h2>
           <p class="lead">Every screen here is the real extension, running on sample data. Click any screenshot to enlarge it.</p>
+          <div class="three" style="justify-content:flex-start;margin-top:22px;display:flex;gap:8px;flex-wrap:wrap">
+            <div class="pill">1–2 · Set up</div><div class="pill">3–6 · Find jobs</div><div class="pill">7–9 · Get referred</div><div class="pill">10 · Apply</div><div class="pill">11–12 · Stay on top of it</div>
+          </div>
         </div>
         <div class="walk">
           <div class="walk-steps" id="steps"></div>
@@ -771,16 +775,18 @@
       // The walkthrough: one source of truth for the scrolling steps (desktop) and the inline screenshots (mobile).
       const W = '/assets/walkthrough/';
       const STEPS = [
-        { t: 'Set up once, in a few minutes', p: ['A short guided setup: your privacy choices, your own LinkedIn profile read from your signed-in session, your CV, extra job sites, and what you are looking for. Only three steps are required.', 'The side panel shows the same checklist, so you can finish without leaving LinkedIn.'], a: 'No more re-typing your details', shots: [{ s: '01-setup.png', k: 'wide', u: 'Referral Scout · Set up' }] },
-        { t: 'Open the panel: what needs you, right now', p: ['Home answers one question: what should I do now? The whole search at a glance, then a short Needs you list: a referral that agreed, a note to approve, an application ready to send. Each with the button that does it.'], a: 'Answers: “depending on memory to manage pending interactions”', shots: [{ s: '03-panel-home.png' }, { s: '00-panel-home-dark.png' }] },
-        { t: 'Every job, ranked by fit, with the reason', p: ['Jobs from LinkedIn and the job sites you chose, each scored against your CV and profile. For each one: apply now, ask for a referral first, or Not for me.', 'Done picking? Set the rest aside in one tap. The list never turns into a backlog.'], a: 'Answers: “finding relevant opportunities takes time”', shots: [{ s: '04-panel-jobs.png' }] },
-        { t: 'One page per job: why it fits, and what\u2019s next', p: ['Open a job and it has its own page: where it stands, the next step, why it matches you, and the full job description the search already read.'], a: 'Answers: “no connection between job, person, conversation and next action”', shots: [{ s: '05-job-detail.png' }, { s: '06-job-description.png' }] },
-        { t: 'Find the people whose referral counts', p: ['Ask for a referral and it searches the company carefully, a few searches at a time, well inside LinkedIn\u2019s limits. People are grouped the way you think about them: recruiters, the hiring team, people you already know, alumni.', 'The strongest are ticked for you. Nothing is sent until you press Contact, and Contact nobody is always there.'], a: 'Answers: “finding relevant employees is time-consuming”', shots: [{ s: '07-referral-next-step.png' }, { s: '08-pick-referrers.png' }] },
-        { t: 'Approve a specific ask, not a vague one', p: ['Every invitation is drafted for this person and this role, under LinkedIn\u2019s 200-character limit, and shown to you in full. Edit it, approve it, or skip. Invitations go out one at a time; nothing is ever sent twice.'], a: 'Answers: “personalised outreach takes time” and “vague asks get skipped”', shots: [{ s: '09-approve-note.png' }] },
-        { t: 'The conversation stays on the job', p: ['Acceptances are checked on their own and the job moves forward. When a reply arrives, the reply helper in the LinkedIn chat shows which job you discussed. When someone agrees to refer you, the next step becomes Apply now, with a reminder to tell them once you have.'], a: 'Answers: “delayed replies lead to lost context” and “missed follow-ups”', shots: [{ s: '10-your-referral.png' }] },
-        { t: 'Apply in minutes. You press Submit.', p: ['On any application page: Fill this application. It fills the form from your CV and saved answers, page by page, asks you in the panel about anything only you know, and highlights every field it filled. Then it stops. You review and submit.', 'Right: a live Zoho Recruit form (test data), three education entries filled with their dates.'], a: 'Answers: “re-entering the same details for every application”', shots: [{ s: '11-apply-panel.png' }, { s: '12b-form-filled.png' }] },
-        { t: 'The full picture, on a big screen', p: ['The dashboard shows the same jobs with more room: what needs you, the selected job\u2019s progress and people, why each job ranks where it does, and one record per person, so nobody is approached twice as a stranger.'], a: 'Answers: “candidates and referrers face information gaps”', shots: [{ s: '13-dashboard-home.png', k: 'wide', u: 'Referral Scout · Home' }] },
-        { t: 'See everything it did, and stay in control', p: ['Activity is a plain record of every action taken for you. Settings shows which AI it uses (your own ChatGPT, Gemini or Claude), how hard it may work in the background, and your privacy choices.'], a: 'Trust, built in', shots: [{ s: '16-settings.png', k: 'wide', u: 'Referral Scout · Settings' }] },
+        { ph: 'Set up', t: 'Open the side panel', p: ['Referral Scout lives in the browser\u2019s side panel, right next to LinkedIn. The first time you open it, it shows a short setup checklist and one button: Open setup dashboard.'], a: 'Set up once, about ten minutes', shots: [{ s: 'w01-panel-setup.png' }] },
+        { ph: 'Set up', t: 'Finish setup in the dashboard', p: ['Your privacy choices, your own LinkedIn profile read from your signed-in session, your CV, extra job sites, and what you are looking for. Only three steps are required. Then back to the side panel.'], a: 'Answers: \u201cre-entering the same details every time\u201d', shots: [{ s: 'w02-dashboard-setup.png', k: 'wide', u: 'Referral Scout \u00b7 Set up' }] },
+        { ph: 'Find jobs', t: 'Start a job search', p: ['Home shows the job search card: the role and location you want, the sites to search on (LinkedIn plus Google Jobs, Internshala, Naukri and more), and one button: Find jobs and referrals.'], a: 'One button to start', shots: [{ s: 'w03-start-search.png' }] },
+        { ph: 'Find jobs', t: 'Watch it search and rank', p: ['It runs in the background while you keep browsing. A live tracker shows every step: planning the titles, searching each one, then reading every full job description and ranking it against your CV.', 'In a hurry? Choose now with what is ranked so far.'], a: 'Answers: \u201cfinding relevant opportunities takes time\u201d', shots: [{ s: 'w04-searching.png' }] },
+        { ph: 'Find jobs', t: 'Choose your jobs', p: ['Jobs lists what it found, best fit first. For each one: Apply now, Ask for a referral first, or Not for me. Done picking? Set the rest aside in one tap, so the list never becomes a backlog.'], a: 'Stopping is a choice, not forgetting', shots: [{ s: 'w05-choose-jobs.png' }] },
+        { ph: 'Find jobs', t: 'Open a job: why it fits, what\u2019s next', p: ['Each job has its own page: where it stands, the next step, why it matches you, and the full job description the search already read.'], a: 'Answers: \u201cno connection between job, person, conversation and next action\u201d', shots: [{ s: 'w06-job-page.png' }, { s: 'w07-job-description.png' }] },
+        { ph: 'Get referred', t: 'Find the people whose referral counts', p: ['Ask for a referral and it searches the company carefully, a few searches at a time, well inside LinkedIn\u2019s limits. People are grouped the way you think about them: recruiters, the hiring team, people you already know, alumni.', 'The strongest are ticked for you. Nothing is sent until you press Contact.'], a: 'Answers: \u201cfinding relevant employees is time-consuming\u201d', shots: [{ s: 'w08-referral-next-step.png' }, { s: 'w09-pick-people.png' }] },
+        { ph: 'Get referred', t: 'Approve a specific ask, not a vague one', p: ['Every invitation is drafted for this person and this role, under LinkedIn\u2019s 200-character limit, and shown to you in full. Edit it, approve it, or skip. Invitations go out one at a time; nothing is ever sent twice.'], a: 'Answers: \u201cpersonalised outreach takes time\u201d', shots: [{ s: 'w10-approve-note.png' }] },
+        { ph: 'Get referred', t: 'Keep the conversation on the job', p: ['Acceptances are checked on their own and the job moves forward. When a reply arrives, the reply helper in the LinkedIn chat shows which job you discussed. When someone agrees to refer you, the next step becomes Apply now, with a reminder to tell them once you have.'], a: 'Answers: \u201cdelayed replies lead to lost context\u201d', shots: [{ s: 'w11-referral-agreed.png' }] },
+        { ph: 'Apply', t: 'Fill the application. You press Submit.', p: ['Apply now opens the application in a new tab, and the panel offers Fill this application. It fills the form from your CV and saved answers, page by page, asks you about anything only you know, and highlights every field it filled. Then it stops; you review and submit.', 'Right: a live Zoho Recruit form (test data), three education entries filled with their dates.'], a: 'Nothing is ever submitted for you', shots: [{ s: 'w12-apply-panel.png' }, { s: 'w13-form-filled.png' }] },
+        { ph: 'Stay on top of it', t: 'Home: what needs you, every time', p: ['From now on, Home answers one question: what should I do now? A short Needs you list: a referral that agreed, a note to approve, an application ready to send. Each with the button that does it. Activity records everything the extension did.'], a: 'Answers: \u201cdepending on memory to manage pending interactions\u201d', shots: [{ s: 'w14-home-needs-you.png' }, { s: 'w15-home-dark.png' }] },
+        { ph: 'Stay on top of it', t: 'The dashboard, for the full picture', p: ['The Dashboard button opens the same jobs on a bigger screen: what needs you, the selected job\u2019s progress and people, why each job ranks where it does, and one record per person, so nobody is approached twice as a stranger.'], a: 'Answers: \u201ccandidates and referrers face information gaps\u201d', shots: [{ s: 'w17-dashboard-home.png', k: 'wide', u: 'Referral Scout \u00b7 Home' }] },
       ];
 
       const stepsEl = document.getElementById('steps');
@@ -796,7 +802,7 @@
         const el = document.createElement('article');
         el.className = 'ws';
         el.dataset.i = i;
-        el.innerHTML = `<div class="num">Step ${i + 1}</div><h3>${st.t}</h3>${st.p.map(x => `<p>${x}</p>`).join('')}<span class="answers">${st.a}</span><div class="inline">${visual(st, false)}</div>`;
+        el.innerHTML = `<div class="num">Step ${i + 1} · ${st.ph}</div><h3>${st.t}</h3>${st.p.map(x => `<p>${x}</p>`).join('')}<span class="answers">${st.a}</span><div class="inline">${visual(st, false)}</div>`;
         stepsEl.append(el);
         const fig = document.createElement('figure');
         fig.innerHTML = visual(st, i === 0);
