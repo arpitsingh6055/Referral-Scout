@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.10: 1.5 minutes per results page; when LinkedIn stalls, its tab stays open for you
+
+- **The list read gets 1.5 minutes per page of results.** A working list reads a description in about a second.
+- **When it runs over, or not one description shows (most often LinkedIn has signed you out),** the search stops, the LinkedIn tab is left exactly as it is and brought to the front, and the panel says: check that tab, sign in there, then start the search again. The tab is no longer tidied away.
+
 ## 0.73.9: LinkedIn descriptions are read in the list again; job pages are never opened one by one
 
 - **Descriptions were not being read in the search list since 0.73.3.** That version gave the list read up to 15s + 9s a job (about 4 minutes for 25 jobs), but the LinkedIn page still refused any command due in more than 2 minutes, silently. So no description was read in the list, and ranking fell back to opening each job's page. The page now accepts commands of up to 20 minutes.

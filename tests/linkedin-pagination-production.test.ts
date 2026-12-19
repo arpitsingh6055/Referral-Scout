@@ -9,7 +9,7 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { defaultSettings, emptyNetwork } from '../src/shared/network';
 import { getNetwork, networkTick, updateNetwork } from '../src/background/network';
-import { networkCommand, networkTab } from '../src/background/network-browser';
+import { holdTab, networkCommand, networkTab, showHeldTab } from '../src/background/network-browser';
 import { clearDatabase, closeDatabase } from '../src/storage/database';
 import { LINKEDIN_PAGE_SIZE } from '../src/shared/jobsearch';
 
@@ -32,6 +32,8 @@ vi.mock('../src/background/network-browser', () => ({
   openWorkTab: vi.fn().mockResolvedValue(9),
   PARALLEL_PAGES: 2,
   readPagesInParallel: vi.fn(async () => new Map()),
+  holdTab: vi.fn().mockResolvedValue(undefined),
+  showHeldTab: vi.fn().mockResolvedValue(true),
 }));
 
 const me = { name: 'Arpit Singh', url: 'https://www.linkedin.com/in/arpit45/', headline: 'PGDM', location: 'India', about: '' };
@@ -50,7 +52,7 @@ function respond(pages: Record<string, unknown>[][]): void {
   let page = 0;
   vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
     const action = (cmd as { action?: string }).action;
-    if (action === 'jobTexts') return []; // nothing harvested; the ranking pass would read them the old way
+    if (action === 'jobTexts') return ((cmd as { ids?: string[] }).ids ?? []).map(id => ({ id, text: `Description of ${id}.` }));
     if (action === 'jobs') return pages[page++] ?? [];
     return [];
   });
@@ -85,7 +87,12 @@ async function seed(settings: Partial<typeof defaultSettings> = {}) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 9, 11, 0, 0));
-  vi.mocked(networkCommand).mockReset();
+  // The list read answers with a description per job, as a working results page does.
+  vi.mocked(networkCommand)
+    .mockReset()
+    .mockImplementation(async (_tab, cmd) =>
+      cmd.action === 'jobTexts' ? (cmd.ids ?? []).map(id => ({ id, text: `Description of ${id}.` })) : undefined,
+    );
   vi.mocked(networkTab).mockReset().mockResolvedValue(9);
   vi.stubGlobal('chrome', {
     runtime: { id: 'abc', onMessage: { addListener: vi.fn() } },
@@ -210,18 +217,45 @@ it('gathers descriptions from the results page itself, instead of opening a tab 
   expect(opened()).toHaveLength(1);
 });
 
-it('a failed harvest costs the search nothing, because the ranking pass can still read pages itself', async () => {
+it('a list that does not show its descriptions within 1.5 minutes stops the search and leaves the LinkedIn tab open', async () => {
+  /*
+   * The person's rule (19 Dec 2026): give the list read 1.5 minutes. Running over means something is wrong on the
+   * page, most often a sign-out, so the tab is kept as it is, brought forward, and the person is told to check it.
+   */
   await seed({ jobPages: 1 });
-  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+  vi.mocked(holdTab).mockClear();
+  vi.mocked(showHeldTab).mockClear();
+  let allowed = 0;
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd, _signal, allowMs) => {
     const c = cmd as { action?: string };
-    if (c.action === 'jobTexts') throw new Error('The detail pane did not render.');
-    if (c.action === 'jobs') return [row('81', 'Stripe')];
+    if (c.action === 'jobTexts') {
+      allowed = allowMs ?? 0;
+      throw new Error('LinkedIn took too long to respond.');
+    }
+    if (c.action === 'jobs') return [row('81', 'Stripe'), row('82', 'Lane'), row('83', 'Zepto')];
     return [];
   });
   await networkTick();
   const saved = await getNetwork();
-  expect(saved.jobSearch!.found.map(j => j.id)).toEqual(['81']);
-  expect(saved.paused).toBeUndefined();
+  expect(allowed).toBe(90_000);
+  expect(vi.mocked(holdTab)).toHaveBeenCalledWith(9);
+  expect(vi.mocked(showHeldTab)).toHaveBeenCalledWith(9);
+  expect(saved.paused).toBeTruthy();
+  expect(saved.status).toMatch(/LinkedIn tab is left open .*signed out/);
+});
+
+it('a results page where not one description shows (signed out) is treated the same way', async () => {
+  await seed({ jobPages: 1 });
+  vi.mocked(holdTab).mockClear();
+  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
+    const c = cmd as { action?: string; ids?: string[] };
+    if (c.action === 'jobTexts') return (c.ids ?? []).map(id => ({ id, text: '' }));
+    if (c.action === 'jobs') return [row('91', 'Stripe'), row('92', 'Lane'), row('93', 'Zepto')];
+    return [];
+  });
+  await networkTick();
+  expect(vi.mocked(holdTab)).toHaveBeenCalledWith(9);
+  expect((await getNetwork()).paused).toBeTruthy();
 });
 
 it('reads every job on the results page, not one per company or a capped few', async () => {
