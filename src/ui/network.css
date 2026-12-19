@@ -3958,3 +3958,16 @@ details.jr-people > summary {
 details.acc .ai-switch {
   margin: 4px 0 8px;
 }
+
+/* The job description on a job's page: closed until opened, and scrolls inside itself when long. */
+.jr-description summary {
+  cursor: pointer;
+}
+.jr-description-text {
+  margin-top: 8px;
+  max-height: 360px;
+  overflow: auto;
+  white-space: pre-line;
+  line-height: 1.5;
+  font-size: 13px;
+}

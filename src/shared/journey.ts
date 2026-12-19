@@ -477,3 +477,16 @@ export function searchInbox(network: JourneyInput['network']): SearchInbox | nul
     ...(search.finishedAt ? { finishedAt: search.finishedAt } : {}),
   };
 }
+
+/**
+ * The ids a job's description is kept under: the search's own id for it (`google:…`, `naukri:…`), and LinkedIn's
+ * job number for a LinkedIn link. Descriptions are read while the search runs and kept in `job-descriptions`.
+ */
+export function descriptionIds(s: NetworkState, j: Pick<JobJourney, 'key' | 'url'>): string[] {
+  const ids: string[] = [];
+  const found = (s.jobSearch?.found ?? []).find(f => jobKey(f.url) === j.key);
+  if (found?.id) ids.push(found.id);
+  const linkedin = /\/jobs\/view\/(?:[^/?#]*-)?(\d+)/.exec(j.url)?.[1] ?? /[?&]currentJobId=(\d+)/.exec(j.url)?.[1];
+  if (linkedin) ids.push(linkedin);
+  return ids;
+}

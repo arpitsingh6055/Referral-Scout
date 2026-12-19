@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.73.11: A job's description on its page
+
+- **"Job description" on each job's page, closed until you open it.** It shows the full description the search already read, so opening it loads nothing from LinkedIn or any job site. Long descriptions scroll inside the box.
+
 ## 0.73.10: 1.5 minutes per results page; when LinkedIn stalls, its tab stays open for you
 
 - **The list read gets 1.5 minutes per page of results.** A working list reads a description in about a second.
