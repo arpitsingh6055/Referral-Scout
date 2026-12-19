@@ -263,7 +263,9 @@ const presented = (r: SeenJob): boolean => r.presentedCount > 0;
  */
 export function classify(input: JobIdentityInput, index: SeenIndex): Classification {
   const id = identify(input);
-  const exact = index.byIdentity.get(id.identityKey) ?? (id.canonicalUrl ? index.byUrl.get(id.canonicalUrl) : undefined);
+  // An address that names no single job (Google's results page, saved by builds before 0.73.7) is never a match.
+  const urlUsable = !!id.canonicalUrl && !/^google\.com\/search$/.test(id.canonicalUrl);
+  const exact = index.byIdentity.get(id.identityKey) ?? (urlUsable ? index.byUrl.get(id.canonicalUrl!) : undefined);
 
   if (exact) {
     if (!presented(exact))

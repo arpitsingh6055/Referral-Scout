@@ -220,9 +220,16 @@ export function canonicalJobUrl(raw: string): string | null {
     const u = new URL(raw);
     u.hash = '';
     const keep = new URLSearchParams();
-    for (const [k, v] of u.searchParams) if (/^(jobid|currentjobid|gh_jid|job_id|id)$/i.test(k)) keep.set(k.toLowerCase(), v);
+    for (const [k, v] of u.searchParams) if (/^(jobid|currentjobid|gh_jid|job_id|id|jk|vjk)$/i.test(k)) keep.set(k.toLowerCase(), v);
     u.search = keep.toString();
-    return `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${u.search}`.toLowerCase();
+    const base = `${u.host.replace(/^www\./, '')}${u.pathname.replace(/\/+$/, '')}${u.search}`.toLowerCase();
+    /*
+     * Every Google Jobs listing is google.com/search; only `htidocid` tells them apart, and it is case-sensitive
+     * (base64). Without it every Google job shared one address, so a new one matched an old one as "shown before"
+     * and was held back: 11 found, 11 held back, 0 listed (19 Dec 2026 log).
+     */
+    const doc = new URL(raw).searchParams.get('htidocid');
+    return doc ? `${base}${u.search ? '&' : '?'}htidocid=${doc}` : base;
   } catch {
     return null;
   }

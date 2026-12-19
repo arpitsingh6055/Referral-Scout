@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.73.7: New Google jobs are no longer hidden as "shown before"
+
+- **Every Google job was being held back as already seen.** The list of jobs you've been shown kept every Google listing under one address (google.com/search), so any new Google job matched an old one and was hidden: 11 found, 11 held back, 0 listed. Each Google listing is now remembered by its own id; records saved by earlier builds under the bare address never match.
+
 ## 0.73.6: More Google Jobs results; Gemini and Claude told to think hardest
 
 - **Google Jobs returns up to four times as many listings.** The words "in the last month" in the Google query cut its answer from 20 listings to 6–8 for the same title (checked live). They are gone; each listing's age is still checked from its "posted" date, so old jobs stay out. Up to 30 listings are read per title instead of 16.

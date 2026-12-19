@@ -221,3 +221,10 @@ describe('ranking', () => {
     );
   });
 });
+
+it('keeps each Google Jobs listing its own address, so one is never "shown before" because another was', () => {
+  const a = canonicalJobUrl('https://www.google.com/search?ibp=htl;jobs&q=PM%20Intern&htidocid=THuHm260M4mmXeJCAAAAAA%3D%3D&hl=en');
+  const b = canonicalJobUrl('https://www.google.com/search?ibp=htl;jobs&q=PM%20Intern&htidocid=xpRx4erXa8uW6CO2AAAAAA%3D%3D&hl=en');
+  expect(a).not.toBe(b);
+  expect(a).toBe('google.com/search?htidocid=THuHm260M4mmXeJCAAAAAA==');
+});
