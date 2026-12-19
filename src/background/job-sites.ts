@@ -444,7 +444,7 @@ async function readResults(
     const [res] =
       site.id === 'google'
         ? await chrome.scripting
-            .executeScript({ target: { tabId }, func: readGoogleJobs, args: [16] })
+            .executeScript({ target: { tabId }, func: readGoogleJobs, args: [30] })
             .catch(() => [] as chrome.scripting.InjectionResult<PageReadout>[])
         : await chrome.scripting
             .executeScript({ target: { tabId }, func: readUnstop, args: [roleOf(term), prefs.intern ? 'internships' : 'jobs', page + 1] })

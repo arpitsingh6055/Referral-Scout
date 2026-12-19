@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.6: More Google Jobs results; Gemini and Claude told to think hardest
+
+- **Google Jobs returns up to four times as many listings.** The words "in the last month" in the Google query cut its answer from 20 listings to 6–8 for the same title (checked live). They are gone; each listing's age is still checked from its "posted" date, so old jobs stay out. Up to 30 listings are read per title instead of 16.
+- **Gemini and Claude are told to use their highest level of thinking and most capable model** for the tasks that need it (ranking jobs, written answers), and to weigh each item against your requirements before answering. Gemini's model setting stays on Auto.
+
 ## 0.73.5: Every Google Jobs result reaches your list
 
 - **Google Jobs results were merged into one job.** Every Google listing's address is google.com/search, told apart only by its listing id, and the Jobs list grouped jobs by address alone: five Google jobs found and ranked showed as "1 to decide". Each now keeps its own place.
