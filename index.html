@@ -506,6 +506,7 @@
       @media (max-width: 1180px) { .nav.scrolled .wrap { margin-left: 12px; margin-right: 12px; } }
       .announce { display: inline-flex; align-items: center; gap: 10px; padding: 6px 14px 6px 6px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 14px; font-weight: 500; box-shadow: 0 4px 14px -8px rgba(30, 24, 80, 0.25); margin-bottom: 22px; transition: transform 0.2s, box-shadow 0.2s; }
       .announce:hover { text-decoration: none; transform: translateY(-1px); box-shadow: 0 10px 24px -10px rgba(30, 24, 80, 0.35); }
+      .opt-tag { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--brand); background: var(--brand-soft); padding: 4px 10px; border-radius: 999px; margin-bottom: 12px; }
       .announce b { color: var(--brand); }
       @media (max-width: 480px) { .announce { font-size: 13px; gap: 8px; } .announce .logos i:nth-child(n+3) { display: none; } }
       .announce .logos { display: inline-flex; }
@@ -950,18 +951,20 @@
         </div>
         <div class="options">
           <div class="opt reveal">
-            <h3>Edge Add-ons store</h3>
-            <p>One click from the official Microsoft Edge store. Updates arrive on their own.</p>
-            <a class="btn primary" href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Get it for Edge</a>
+            <span class="opt-tag">Recommended · One click</span>
+            <h3>Install from the store</h3>
+            <p>Works in both Chrome and Edge. Open the store page, click <b>Get</b>, and updates arrive on their own.</p>
+            <a class="btn primary" href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Get Referral Scout</a>
           </div>
           <div class="opt reveal">
-            <h3>Direct install: Chrome or Edge</h3>
-            <p>Download the extension and add it to Chrome or Edge in under a minute.</p>
-            <a class="btn primary" href="/download/referral-scout.zip" download>Download for Chrome &amp; Edge · 1 MB</a>
+            <span class="opt-tag">Alternative</span>
+            <h3>Or install it directly</h3>
+            <p>If you prefer, download the file and add it yourself in three steps.</p>
+            <a class="btn ghost" href="/download/referral-scout.zip" download>Download the extension · 1 MB</a>
             <ol>
               <li>Unzip the file into a folder you'll keep.</li>
-              <li>Open <code>chrome://extensions</code> in Chrome, or <code>edge://extensions</code> in Edge, and turn on <b>Developer mode</b>.</li>
-              <li>Click <b>Load unpacked</b> and choose that folder. Pin Referral Scout and open its side panel.</li>
+              <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on <b>Developer mode</b>.</li>
+              <li>Click <b>Load unpacked</b>, choose the folder, then pin Referral Scout.</li>
             </ol>
           </div>
         </div>
