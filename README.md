@@ -4,50 +4,71 @@
 
 # Referral Scout
 
-**Local-first Chrome & Edge assistant for CV-ranked job discovery, company prioritization, warm referrer outreach, and human-in-the-loop application autofill.**
+**Find jobs that fit you. Ask the right people. Never lose the thread.**
+
+A free Chrome and Edge extension that keeps every job, the people who could refer you, your conversations with them
+and your next step in one place, right beside LinkedIn.
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5b5bd6)](manifest.json)
-[![Version](https://img.shields.io/badge/Version-0.61.0-10b981)](CHANGELOG.md)
-[![Vitest](https://img.shields.io/badge/Vitest-55%20suites%20%E2%80%A2%20869%20tests-0ea5e9)](#verification--packaging)
+[![Version](https://img.shields.io/badge/Version-0.73.11-10b981)](CHANGELOG.md)
+[![Tests](https://img.shields.io/badge/Vitest-116%20test%20files-0ea5e9)](#verification--packaging)
 [![CSP Strict](https://img.shields.io/badge/Security-Local--First%20%7C%20Strict%20CSP-6366f1)](SECURITY.md)
 
-**[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc)** · **[Architecture](docs/architecture.md)** · **[Development Guide](docs/development.md)** · **[Privacy Policy](docs/privacy.md)** · **[Chrome & Edge Store Packet](docs/store-submission-chrome-edge.md)**
+**[Product brief & walkthrough](docs/product-walkthrough.md)** · **[Website](https://referral-scout.vercel.app)** · **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc)** · **[Architecture](docs/architecture.md)** · **[Development Guide](docs/development.md)** · **[Privacy Policy](docs/privacy.md)**
 
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" alt="Side Panel Home" width="260" />
+  <img src="docs/walkthrough/03-panel-home.png" alt="Side panel home: what needs you" width="250" />
   &nbsp;
-  <img src="docs/screenshots/tracker.png" alt="Live Progress & Referral Tracker" width="260" />
+  <img src="docs/walkthrough/05-job-detail.png" alt="One page per job, with its next step" width="250" />
   &nbsp;
-  <img src="docs/screenshots/jobs.png" alt="Jobs & Referrers" width="260" />
+  <img src="docs/walkthrough/08-pick-referrers.png" alt="Pick who to ask for a referral" width="250" />
 </p>
 
 ---
 
-## Key Capabilities
+## Why it exists
 
-- **Smart CV & LinkedIn Reconciliation:** Parses PDF/DOCX resumes locally, compares your CV against your signed-in LinkedIn profile through ChatGPT, surfaces Before/After conflict diffs with 1-click **"Looks Good — Save All"** confirmation, and hydrates your Candidate Profile and Answer Bank atomically (`profileStorage.ts`).
-- **3-Tier Student-Friendly Answer Bank & Just-in-Time Learning:** Organizes questions into **Tier 1 Core Essentials** (1-click pill presets for authorization, availability, start date, relocation), **Tier 2 Role Preferences**, and a collapsible **Tier 3 Auto-Learned Accordion**. Detects **Student / Intern** profiles automatically to offer 1-click safe smart defaults (`Immediate`, `N/A (Student)` CTC).
-- **6-Stage Floating Progress HUD:** Cross-context persistent bottom HUD (`chrome.storage.local` + Closed-Shadow-DOM host overlays) that guides you cleanly across setup, CV review, campaign creation, LinkedIn job search, **Needs You** approvals, and active queue progress.
-- **Opportunity-Centred Workspace & Today's Priorities:** Unified 6-tab **Opportunity Workspace** (`Overview`, `Application`, `People`, `Conversations`, `Timeline`, `Outcome`) per vacancy with pre-flight application readiness checks, multi-role contact collision prevention, and a ranked **Today's Priorities** action feed.
-- **Company Ranking, Cross-Channel Conversations & Pin Priority:** Discovers LinkedIn roles, qualifies eligibility against your real profile, ranks target companies transparently (`rankCompanies()`), tracks LinkedIn + Gmail replies per opportunity, and supports 1-click **Pin company** boosts.
-- **Human-in-the-Loop Application Queue & Referrer Outreach:** Runs a lease-backed queue across LinkedIn Easy Apply and **27 ATS platforms** (Greenhouse, Lever, Workday, Ashby, Workable, Recruitee, Teamtailor, Naukri, Instahyre, Wellfound, Zoho Recruit, Keka, Darwinbox, and more). Automatically pauses in **Needs You** for logins, CAPTCHAs, unfamiliar questions, uncertain submissions, or final review—while healthy applications continue.
+For students and early-career professionals, a job search is a chain: **a job → the right person there → a
+conversation → the next action**. LinkedIn holds each link separately, so candidates hold the chain together with
+memory, spreadsheets and notifications. It breaks in the same places every time:
 
----
+- Finding the right employee to ask takes too long.
+- Tracking jobs, contacts and conversations is manual, and the tracker goes stale in two weeks.
+- Replies arrive 4 to 20 days later, when the context is already gone.
+- Follow-ups are missed, or avoided because they feel pushy.
+- Writing a personal note for every person takes time, so people send vague asks that get ignored.
 
-## End-to-End User Workflow
+Relevant opportunities get lost to poor coordination, not to a lack of skill. **Referral Scout keeps the chain in one
+place.** Read the full [product brief and walkthrough](docs/product-walkthrough.md): the problem, who has it, what we
+heard from job seekers, and a screen-by-screen tour of version 0.73.11.
+
+## What it does
+
+| | |
+| --- | --- |
+| **Find** | Searches LinkedIn, and optionally Google Jobs, Naukri, Indeed, Internshala, Unstop, foundit, Instahyre, Wellfound, Cutshort and Glassdoor. |
+| **Understand the fit** | Reads each job's full description against your CV and LinkedIn profile; gives a fit score and one line on why it matches. |
+| **Find the right people** | Finds recruiters, the hiring team, senior people, alumni and people you already know at the company, in a few careful searches. |
+| **Ask** | Drafts a short, role-specific note for each person. Nothing is sent until you approve it; invitations go out one at a time. |
+| **Apply** | Fills application forms from your CV and saved answers, page by page, and asks you about anything it is unsure of. You press Submit. |
+| **Track** | One page per job with its stage, people and conversation, and a **Needs you** list of the few things that need a decision. |
+
+It uses your own LinkedIn sign-in and your own ChatGPT, Gemini or Claude account. Your data stays in your browser.
 
 ```mermaid
 flowchart LR
-  S1["1. Connect LinkedIn & Upload CV<br/>(Local PDF/DOCX + /in/me)"] --> S2["2. Guided AI Profile Review<br/>(Before/After diffs + 1-click Save All)"]
-  S2 --> S3["3. Answer Bank & Target Campaign<br/>(Tier-1 Presets + Student Smart-Defaults)"]
-  S3 --> S4["4. Discover Jobs & Rank Companies<br/>(CV Fit Scoring + Pin Company Boost)"]
-  S4 --> S5A["5a. Application Queue<br/>(Easy Apply & 27 ATS Portals)"]
-  S4 --> S5B["5b. Referrer Outreach<br/>(Allocator + Draft Approval + Gmail)"]
-  S5A -->|"Unknown field, login, CAPTCHA or review"| NY["Needs You Inbox & HUD Jump<br/>(Answer once -> Synced everywhere)"]
-  NY -->|"Self-healing queue resume"| S5A
-  S5B -->|"Acceptances & replies"| OUT["Outcome Tracking"]
+  A["Find jobs<br/>(LinkedIn + job sites)"] --> B["Rank by fit<br/>(your CV + profile)"]
+  B --> C["Apply now"]
+  B --> D["Ask for a referral"]
+  B --> X["Not for me"]
+  D --> E["Pick who to contact<br/>(recruiters, hiring team, alumni)"]
+  E --> F["Approve each note"]
+  F --> G["Accepted / replied / will refer"]
+  G --> C
+  C --> H["Form filled for you<br/>(you press Submit)"]
+  H --> I["Applied, tracked on the job"]
 ```
 
 ---
@@ -94,7 +115,7 @@ flowchart TB
 
 ```text
 .
-├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.61.0)
+├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.73.11)
 ├── package.json                  # Dependencies, scripts (check, test, build, package)
 ├── install/                      # Unpacked installer scripts (macOS & Windows)
 ├── public/icons/                 # Extension icons (16, 32, 48, 128 PNG)
@@ -107,12 +128,14 @@ flowchart TB
 │   ├── content/                  # Host-page scripts (apply.ts, network.ts, shadow-DOM HUD)
 │   ├── shared/                   # Domain models, state machines, allocator, progress-store
 │   └── ui/                       # Workbench (12 screens) & Side Panel components
-├── tests/                        # 55 Vitest test files (869 unit & integration tests)
+├── tests/                        # 116 Vitest test files (unit & integration)
 └── docs/
     ├── architecture.md           # Deep technical architecture & schemas
     ├── development.md            # Dev setup, testing, selectors & release checklist
+    ├── product-walkthrough.md    # Product brief and screen-by-screen walkthrough (0.73.11)
     ├── privacy.md                # Store-compliant privacy policy
     ├── store-submission-chrome-edge.md  # Chrome Web Store & Edge Add-ons review packet
+    ├── walkthrough/              # Real 0.73.11 screenshots used by the walkthrough
     └── screenshots/              # Store preview screenshots
 ```
 
@@ -143,7 +166,7 @@ Load the generated `dist/` folder in `chrome://extensions` or `edge://extensions
 ```bash
 pnpm format:check   # Prettier style check (src, tests, scripts)
 pnpm typecheck      # Strict TypeScript check
-pnpm test           # 55 suites, 869 tests (Vitest + JSDOM + fake-indexeddb)
+pnpm test           # 116 test files (Vitest + JSDOM + fake-indexeddb)
 pnpm check          # Full CI gate: format + vitest + tsc + vite builds + check-build.mjs
 pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 ```
