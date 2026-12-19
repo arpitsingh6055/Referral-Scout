@@ -908,6 +908,8 @@ async function handle(cmd: NetworkPageCommand, signal: AbortSignal): Promise<unk
   claimed.add(cmd.intentId);
   return cmd.action === 'connect' ? connect(cmd, signal) : cmd.action === 'follow' ? follow(cmd, signal) : message(cmd, signal);
 }
+/** The longest a single LinkedIn page command may be given. */
+const MAX_COMMAND_MS = 20 * 60_000;
 const installed = globalThis as typeof globalThis & { __referralScoutNetworkV1?: boolean };
 // chrome.runtime is gone in a content script whose extension was reloaded while the tab stayed open; guarding the
 // registration stops an uncaught "reading 'onMessage' of undefined" from aborting the whole content bundle.
@@ -931,7 +933,12 @@ if (canRegister)
       return false;
     }
     const parsed = networkPageCommand.safeParse(input);
-    if (!parsed.success || parsed.data.deadline < Date.now() || parsed.data.deadline > Date.now() + 120000) return false;
+    /*
+     * A command may run for up to 20 minutes: reading every description in a 25-job list takes the background up to
+     * 15s + 9s a job (4 minutes). The old 2-minute ceiling silently refused that command, so no description was read
+     * in the list and the search fell back to opening each job's own page (19 Dec 2026 log).
+     */
+    if (!parsed.success || parsed.data.deadline < Date.now() || parsed.data.deadline > Date.now() + MAX_COMMAND_MS) return false;
     const cmd = parsed.data,
       signal = controller.signal;
     void handle(cmd, signal)

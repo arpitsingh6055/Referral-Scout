@@ -81,6 +81,11 @@ async function seed(patch: Partial<ReturnType<typeof emptyNetwork>> = {}, settin
   }));
 }
 const urls = () => vi.mocked(networkTab).mock.calls.map(c => new URL(String(c[0])));
+/** What the list harvest stores: each LinkedIn description, read beside its card while the search ran. */
+async function harvested(texts: Record<string, { text: string; closed?: boolean }>): Promise<void> {
+  const { write } = await import('../src/storage/state');
+  await write('job-descriptions', Object.fromEntries(Object.entries(texts).map(([id, v]) => [id, { ...v, at: Date.now() }])));
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -1077,11 +1082,7 @@ it('ranks jobs against the full background by default when the profile shows a q
       found: [found('111111', 'Product Intern', 'Acme', 90), found('222222', 'Strategy Intern', 'Betaco', 40)],
     },
   });
-  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) =>
-    cmd.action === 'jobText'
-      ? { text: (cmd.url ?? '').includes('222222') ? 'PGDM/MBA students preferred. Market sizing work.' : 'Build roadmaps.' }
-      : undefined,
-  );
+  await harvested({ '111111': { text: 'Build roadmaps.' }, '222222': { text: 'PGDM/MBA students preferred. Market sizing work.' } });
   vi.mocked(askAi).mockClear();
   vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({
@@ -1113,12 +1114,11 @@ it('ranks jobs against the full background by default when the profile shows a q
   vi.mocked(networkCommand).mockReset();
 });
 
-it('stops retrying descriptions once a run of them comes back empty, and says so', async () => {
+it('never opens LinkedIn job pages one by one before ranking: a job the list could not read is ranked on its card', async () => {
   /*
-   * When LinkedIn moved the description block off its stable key, every page came back empty, so the one-more-try
-   * fallback fired for every job in the batch instead of the occasional slow render. Those retries run one at a
-   * time in a single reused tab and emitted no status, so the panel sat on "Last update 6 min ago" while a working
-   * engine spent minutes to end up ranking on titles alone. A run of empty pages is a changed page, not a slow one.
+   * The person's standing rule (19 Dec 2026): LinkedIn descriptions are read inside the search list while the
+   * search runs. When the list read failed, ranking used to open every job's own page, one by one, which is
+   * exactly what they had asked never to happen.
    */
   const { askAi } = await import('../src/background/ai');
   const found = (id: string, score: number) => ({
@@ -1132,7 +1132,7 @@ it('stops retrying descriptions once a run of them comes back empty, and says so
     score,
     picked: false,
   });
-  const ids = ['111111', '222222', '333333', '444444', '555555', '666666'];
+  const ids = ['111111', '222222', '333333'];
   await seed({
     plan: {
       forRoles: 'Product Management internship',
@@ -1143,21 +1143,15 @@ it('stops retrying descriptions once a run of them comes back empty, and says so
     },
     jobSearch: { status: 'finding', cursor: 1, startedAt: 1, found: ids.map((id, i) => found(id, 90 - i)) },
   });
-  let reads = 0;
-  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) => {
-    if (cmd.action !== 'jobText') return undefined;
-    reads += 1;
-    return { text: '' }; // what a dead selector returns: no text, not closed
-  });
+  await harvested({ '111111': { text: 'Build roadmaps.' } }); // the other two were not read in the list
+  vi.mocked(networkCommand).mockResolvedValue(undefined);
+  vi.mocked(networkTab).mockClear();
   vi.mocked(askAi).mockClear();
   vi.mocked(askAi).mockResolvedValueOnce(JSON.stringify({ remove: [], rank: [] }));
   await networkTick();
-  // One pass over the batch, then at most RETRY_GIVE_UP retries - not a second full pass.
-  expect(reads).toBeGreaterThanOrEqual(ids.length);
-  expect(reads).toBeLessThan(ids.length * 2);
-  const saved = await getNetwork();
-  // The panel is told why, rather than sitting on a status from before the retries began.
-  expect((saved.log ?? []).some(e => /could not be read|Re-reading a job description/i.test(e.text))).toBe(true);
+  expect(vi.mocked(networkCommand).mock.calls.filter(c => c[1].action === 'jobText')).toEqual([]);
+  expect(urls().filter(u => u.pathname.startsWith('/jobs/view/'))).toEqual([]);
+  expect(vi.mocked(askAi)).toHaveBeenCalledTimes(1); // still ranked
   vi.mocked(networkCommand).mockReset();
 });
 
@@ -1189,13 +1183,7 @@ it('drops closed jobs reporting "Not currently accepting applications" before as
       found: [found('111111', 'Product Owner Intern', 'ClearancePort', 90), found('222222', 'Product Intern', 'OpenCo', 60)],
     },
   });
-  vi.mocked(networkCommand).mockImplementation(async (_tab, cmd) =>
-    cmd.action === 'jobText'
-      ? (cmd.url ?? '').includes('111111')
-        ? { text: 'Product internship.', closed: true }
-        : { text: 'Open product internship.' }
-      : undefined,
-  );
+  await harvested({ '111111': { text: 'Product internship.', closed: true }, '222222': { text: 'Open product internship.' } });
   vi.mocked(askAi).mockClear();
   vi.mocked(askAi).mockResolvedValueOnce(
     JSON.stringify({

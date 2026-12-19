@@ -1088,6 +1088,14 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
             }
             attempted.add(job.id);
             read_ += 1;
+          } else if (!isJobSiteUrl(job.url)) {
+            /*
+             * A LinkedIn job's description is read inside the search list, beside the card, while the search runs.
+             * Its own page is never opened one by one before ranking (the person's standing rule, 19 Dec 2026): a
+             * job the list could not show is ranked on its title and what the card said.
+             */
+            attempted.add(job.id);
+            read_ += 1;
           } else toFetch.push(job);
         }
         await progress(read_);
