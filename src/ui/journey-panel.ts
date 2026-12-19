@@ -15,6 +15,7 @@ import {
   MILESTONES,
   STAGE_LABEL,
   groupOf,
+  descriptionIds,
   jobKey,
   journeys,
   milestoneStates,
@@ -27,6 +28,7 @@ import {
 } from '../shared/journey';
 import { pickable, searchesThisMonth, topPickEach, type NetworkContact, type NetworkState } from '../shared/network';
 import type { ReferralJob } from '../shared/referral';
+import { read } from '../storage/state';
 import type { Detect } from '../background/apply';
 import type { JourneyRequest, JourneyView } from '../background/journey-actions';
 
@@ -513,6 +515,26 @@ function track(j: JobJourney): HTMLElement {
   return ol;
 }
 
+/**
+ * The full job description, closed until the person opens it (19 Dec 2026). It is read from what the search
+ * already gathered, so opening it loads nothing from LinkedIn or any job site.
+ */
+function descriptionBlock(s: NetworkState, j: JobJourney): HTMLElement {
+  const block = node('details', '', 'jr-block jr-description');
+  block.append(node('summary', 'Job description', 'jr-block-title'));
+  const body = node('div', 'Loading…', 'jr-description-text fine');
+  block.append(body);
+  const ids = descriptionIds(s, j);
+  void read<Record<string, { text?: string }>>('job-descriptions')
+    .catch(() => undefined)
+    .then(cache => {
+      const text = ids.map(id => cache?.[id]?.text?.trim()).find(Boolean);
+      body.textContent = text || 'The description was not read for this job. Open the job page to see it.';
+      body.className = text ? 'jr-description-text' : 'jr-description-text fine';
+    });
+  return block;
+}
+
 export function jobScreen(s: NetworkState): HTMLElement {
   const box = node('div', '', 'jr-detail');
   const list = panelJourneys(s);
@@ -552,6 +574,7 @@ export function jobScreen(s: NetworkState): HTMLElement {
     why.append(node('h2', 'Why it matches you', 'jr-block-title'), node('p', j.why));
     box.append(why);
   }
+  box.append(descriptionBlock(s, j));
 
   // The referral search for this job, live, above the people it found.
   const refJob = (s.referralJobs ?? []).find(r => jobKey(r.url) === j.key && r.mode === 'referral');
