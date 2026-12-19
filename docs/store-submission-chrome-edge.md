@@ -1,6 +1,6 @@
 # Referral Scout — Chrome Web Store & Microsoft Edge Partner Center Submission Packet (v0.73.0)
 
-**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`113` Vitest test files / `1,514` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.73.6-chrome-edge.zip`).
+**Release Artifacts:** Built & verified via `pnpm check && pnpm package` (`113` Vitest test files / `1,515` tests passing, strict `tsc --noEmit`, `scripts/check-build.mjs` MV3 pre-flight validator, `referral-scout.zip`, and `release/referral-scout-v0.73.7-chrome-edge.zip`).
 
 ---
 
@@ -125,9 +125,9 @@ which is what makes them fit a 1280x800 frame without distortion or cropping.
 
 | Step | Field | Value |
 |---|---|---|
-| Package | Upload | `release/referral-scout-v0.73.6-chrome-edge.zip` (`1,064.7 kB`, `sha256:8d7140bbd43d9825b6e39e75be30a46c1bb9fc5daa9c343c056f015a84190519`; verify current SHA-256 via `pnpm package`) |
+| Package | Upload | `release/referral-scout-v0.73.7-chrome-edge.zip` (`1,064.8 kB`, `sha256:1aaf4dfe697a638efe2b7ba1eb03e67b3cdb90477add019508b5746a8c0ea050`; verify current SHA-256 via `pnpm package`) |
 | Properties | Category | Productivity |
-| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.73.6`) before submission so live disclosures match. |
+| Properties | Privacy policy URL | **Must be a public URL.** `https://referral-scout.vercel.app/privacy` is served from `main:privacy.html`; sync it with `docs/privacy.md` (`v0.73.7`) before submission so live disclosures match. |
 | Properties | Website | `https://referral-scout.vercel.app` |
 | Properties | Support contact | Set a monitored address |
 | Store listing | Display name | Taken from the manifest: `Referral Scout — Jobs, Referrals & Autofill` (43 chars) |
