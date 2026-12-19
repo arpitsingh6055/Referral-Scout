@@ -300,6 +300,61 @@
       footer { border-top: 1px solid var(--line); padding: 34px 0 50px; color: var(--ink-3); font-size: 14px; }
       footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
 
+
+      /* implicit pains */
+      .under { margin-top: 18px; border: 1px solid #3a3170; border-radius: var(--radius); padding: 28px; background: rgba(122, 108, 255, 0.06); }
+      .under h3 { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: #a99fff; margin-bottom: 14px; }
+      .under ol { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 18px; counter-reset: u; }
+      .under li { color: #d4cff0; font-size: 15px; counter-increment: u; }
+      .under li::before { content: counter(u); display: block; font-family: var(--serif); font-style: italic; font-size: 26px; color: #a99fff; line-height: 1.1; margin-bottom: 6px; }
+      .under li b { color: #fff; }
+      @media (max-width: 900px) { .under ol { grid-template-columns: 1fr 1fr; } }
+      /* method */
+      .lat { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 44px; }
+      .lat > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+      .lat h3 { font-size: 22px; margin-bottom: 4px; }
+      .lat h3 em { font-family: var(--serif); color: var(--brand); font-weight: 400; }
+      .lat .s { color: var(--ink-3); font-size: 14px; margin-bottom: 12px; }
+      .lat ul { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 15px; }
+      .lat li { padding: 3px 0; }
+      .aeiou { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; margin-top: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+      .aeiou div { padding: 20px; border-left: 1px solid var(--line); }
+      .aeiou div:first-child { border-left: 0; }
+      .aeiou b { display: flex; align-items: baseline; gap: 6px; font-size: 15px; margin-bottom: 6px; }
+      .aeiou b span { font-family: var(--serif); font-style: italic; font-size: 30px; color: var(--brand); font-weight: 400; line-height: 1; }
+      .aeiou p { margin: 0; color: var(--ink-2); font-size: 14px; }
+      @media (max-width: 900px) { .lat { grid-template-columns: 1fr; } .aeiou { grid-template-columns: 1fr 1fr; } .aeiou div { border-left: 0; border-top: 1px solid var(--line); } }
+      /* benefits */
+      .benefits { margin-top: 48px; display: grid; gap: 10px; }
+      .brow { display: grid; grid-template-columns: 1fr 40px 1fr; align-items: center; gap: 12px; }
+      .brow > div { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 16px 20px; font-size: 15.5px; color: var(--ink-2); }
+      .brow > div b { color: var(--ink); }
+      .brow > div.emo { background: var(--brand-soft); border-color: transparent; }
+      .brow > div.emo b { color: var(--brand); font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 22px; margin-right: 6px; }
+      .brow i { text-align: center; color: var(--ink-3); font-style: normal; }
+      .bhead { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 12px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); padding: 0 4px; }
+      @media (max-width: 760px) { .brow, .bhead { grid-template-columns: 1fr; } .brow i, .bhead span:nth-child(2) { display: none; } .bhead { display: none; } .brow { margin-bottom: 10px; } }
+      /* critical questions */
+      .tabs { display: inline-flex; gap: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-top: 30px; flex-wrap: wrap; }
+      .tabs button { border: 0; background: transparent; font: 600 14.5px var(--sans); padding: 10px 20px; border-radius: 999px; color: var(--ink-2); cursor: pointer; }
+      .tabs button[aria-selected='true'] { background: var(--brand); color: #fff; }
+      .qpanel { display: none; margin-top: 22px; }
+      .qpanel.on { display: grid; gap: 12px; }
+      .qpanel .lede2 { color: var(--ink-2); margin: 0 0 6px; font-size: 16px; }
+      .q { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+      .q > div { padding: 18px 20px; border-left: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
+      .q > div:first-child { border-left: 0; color: var(--ink); font-weight: 650; font-size: 16px; }
+      .q small { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; }
+      .q .ok { color: var(--green); }
+      @media (max-width: 860px) { .q { grid-template-columns: 1fr; } .q > div { border-left: 0; border-top: 1px solid var(--line); } .q > div:first-child { border-top: 0; } }
+      /* conclusion */
+      .concl { padding: 110px 0; text-align: center; }
+      .concl p.big { font-family: var(--serif); font-size: clamp(30px, 3.8vw, 48px); line-height: 1.18; max-width: 980px; margin: 18px auto 0; letter-spacing: -0.01em; }
+      .concl p.big span { color: var(--brand); font-style: italic; }
+      .concl .three { display: flex; justify-content: center; gap: 12px; margin-top: 34px; flex-wrap: wrap; }
+      .concl .three div { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 14px 20px; font-size: 15px; color: var(--ink-2); }
+      .concl .three b { color: var(--ink); display: block; font-size: 24px; letter-spacing: -0.02em; }
+
       /* lightbox */
       .lb { position: fixed; inset: 0; z-index: 100; background: rgba(18, 16, 28, 0.86); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 28px; cursor: zoom-out; }
       .lb.open { display: flex; }
@@ -324,8 +379,8 @@
           <a href="#problem">The problem</a>
           <a href="#people">Who it's for</a>
           <a href="#walkthrough">Walkthrough</a>
-          <a href="#principles">Principles</a>
-          <a href="/privacy">Privacy</a>
+          <a href="#benefits">Benefits</a>
+          <a href="#questions">Prototyping</a>
           <a class="btn primary small" href="#install">Get the extension</a>
         </div>
       </div>
@@ -392,6 +447,16 @@
           <div class="pain reveal"><div class="ico">✎</div><h3>Personal notes take time</h3><p>Writing a specific message for every person is slow, and LinkedIn limits how many you can send.</p></div>
           <div class="pain wide reveal"><p><b>The cost is invisible but real.</b> One student we spoke to was shortlisted for an internship, then missed the interview because the message was buried in notifications. Nobody lost that role for lack of ability.</p></div>
         </div>
+        <div class="under reveal">
+          <h3>Underneath what people say, what's really going on</h3>
+          <ol>
+            <li><b>No continuous connection</b> between job → person → conversation → next action.</li>
+            <li><b>Memory does the work</b> of managing every pending interaction.</li>
+            <li><b>Delays create uncertainty</b>, and context quietly disappears.</li>
+            <li><b>Candidates and referrers see different information</b>, and neither owns the next step.</li>
+            <li><b>Poor coordination</b> turns relevant opportunities into missed ones.</li>
+          </ol>
+        </div>
       </div>
     </div>
 
@@ -399,8 +464,24 @@
       <div class="wrap">
         <div class="reveal">
           <span class="eyebrow">What we heard</span>
-          <h2>In their <em>own words</em>.</h2>
-          <p class="lead">Paraphrased from conversations with job seekers. Names left out.</p>
+          <h2>We looked, asked, and <em>tried it ourselves</em>.</h2>
+          <p class="lead">We watched how people actually run their search, talked to MBA students and working professionals, and ran the same workflows ourselves.</p>
+        </div>
+        <div class="lat">
+          <div class="reveal"><h3><em>Look</em></h3><div class="s">What we observed</div><ul><li>Replies take 4 to 20 days, and opportunities are missed in the wait</li><li>Accepted connections get no follow-up</li><li>Candidates rely on external trackers</li><li>Classes and work create delays</li></ul></div>
+          <div class="reveal"><h3><em>Ask</em></h3><div class="s">What people told us</div><ul><li>Job-search habits and where they hurt</li><li>Confusion over CVs, trouble following up</li><li>LinkedIn's limits, and asks that are unclear to the recipient</li><li>Social hesitation: the “tone tax” of asking</li></ul></div>
+          <div class="reveal"><h3><em>Try</em></h3><div class="s">What we ran ourselves</div><ul><li>Tracked several companies and roles for a week</li><li>Compared generic with role-specific messages</li><li>Tested a weekly tracker against the inbox</li></ul></div>
+        </div>
+        <div class="aeiou reveal">
+          <div><b><span>A</span>Activities</b><p>Search jobs, find referrers; tailor CVs, track, follow up; check notifications.</p></div>
+          <div><b><span>E</span>Environment</b><p>LinkedIn, plus Excel, phone notes, email and job portals, around classes and work.</p></div>
+          <div><b><span>I</span>Interactions</b><p>Planned outreach and follow-ups; spontaneous feed finds, replies and pings.</p></div>
+          <div><b><span>O</span>Objects</b><p>Job links, JDs, CVs, messages, trackers. Hardest: linking a job to a contact and a conversation.</p></div>
+          <div><b><span>U</span>Users</b><p>Active, organised and informal seekers, and the HRs and managers they reach.</p></div>
+        </div>
+        <div class="reveal" style="margin-top: 72px">
+          <h2 style="font-size: clamp(28px, 3.4vw, 40px)">In their <em>own words</em>.</h2>
+          <p class="lead">Paraphrased from our conversations. Names left out.</p>
         </div>
         <div class="voices">
           <div class="voice reveal"><p>“I apply to five or six internships a day. I don't keep a tracker; I just rely on LinkedIn notifications. I missed an interview that way.”</p><div class="who"><i>MBA</i>First-year MBA student, internship search</div></div>
@@ -476,7 +557,7 @@
     <div class="hmw">
       <div class="wrap reveal">
         <p class="center" style="margin: 0 0 18px"><span class="eyebrow">The question we set out to answer</span></p>
-        <blockquote>How might we connect candidates, their networks and opportunities, so that <span>every step carries its context forward?</span></blockquote>
+        <blockquote>How might we connect candidates, networks and opportunities to enable <span>context-driven career progression?</span></blockquote>
         <div class="three"><div><b>Deep</b> · conversations over weeks</div><div><b>Broad</b> · every company, site and AI</div><div><b>Dynamic</b> · always one next step</div></div>
       </div>
     </div>
@@ -495,6 +576,25 @@
           <div class="you reveal"><i>YOU DECIDE</i><b>Ask</b><span>A specific note per person. Nothing goes out until you approve.</span></div>
           <div class="you reveal"><i>YOU SUBMIT</i><b>Apply</b><span>Forms filled from your CV and answers. You press Submit.</span></div>
           <div class="reveal"><i>IT DOES</i><b>Track</b><span>Every job's stage, people, replies and next step in one place.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="benefits" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Functional and emotional benefits</span>
+          <h2>What it does, and <em>how it feels</em>.</h2>
+          <p class="lead">Job seekers told us they feel hopeful when someone offers a referral, frustrated by silence, hesitant to follow up, and disappointed by missed chances. We designed to keep the hope and remove the rest.</p>
+        </div>
+        <div class="benefits">
+          <div class="bhead"><span>Functional: what it does</span><span></span><span>Emotional: how it feels</span></div>
+          <div class="brow reveal"><div><b>Jobs ranked by fit</b>, each with the reason it matches</div><i>→</i><div class="emo"><b>Confident</b>your time goes to roles worth it</div></div>
+          <div class="brow reveal"><div><b>The right people found</b> and grouped in minutes</div><i>→</i><div class="emo"><b>Unafraid</b>of cold outreach: you know who and why</div></div>
+          <div class="brow reveal"><div><b>A specific note drafted</b> for each person and role</div><i>→</i><div class="emo"><b>At ease</b>no “tone tax” on every message</div></div>
+          <div class="brow reveal"><div><b>Every reply and next step kept on the job</b></div><i>→</i><div class="emo"><b>Relieved</b>nothing to remember or reconstruct</div></div>
+          <div class="brow reveal"><div><b>A follow-up prompt</b> with the context in front of you</div><i>→</i><div class="emo"><b>Brave</b>enough to follow up without feeling pushy</div></div>
+          <div class="brow reveal"><div><b>Forms filled for you</b>; nothing sent or submitted without you</div><i>→</i><div class="emo"><b>In control</b>and trusting it with your name</div></div>
         </div>
       </div>
     </section>
@@ -526,6 +626,39 @@
           <div class="principle reveal"><b>iv.</b><h3>Stopping is a choice</h3><p>“Not for me”, “Contact nobody” and “Skip” are first-class. Nothing is dropped by accident.</p></div>
           <div class="principle reveal"><b>v.</b><h3>Never blocks moving on</h3><p>A finished search is an inbox you work through in any order, not a gate.</p></div>
           <div class="principle reveal"><b>vi.</b><h3>Local first, your accounts</h3><p>Your CV and jobs stay in your browser. It uses your own LinkedIn and AI sign-ins and never asks for a password.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="questions" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">What we will test through prototyping</span>
+          <h2>The <em>critical questions</em> still open.</h2>
+          <p class="lead">It works today; that doesn't make the concept proven. Here is what we are testing, how, and what would tell us we're right.</p>
+          <div class="tabs" role="tablist">
+            <button role="tab" aria-selected="true" data-q="d">Desirability · do people want it?</button>
+            <button role="tab" aria-selected="false" data-q="f">Feasibility · can we build it reliably?</button>
+            <button role="tab" aria-selected="false" data-q="v">Viability · can it last?</button>
+          </div>
+        </div>
+        <div class="qpanel on" data-qp="d">
+          <div class="q"><div>Will job seekers trust a tool to draft asks in their name?</div><div><small>How we test</small>Watch first-time users approve, edit or reject drafted notes</div><div><small>Signal</small><span class="ok">Most notes approved with light edits</span></div></div>
+          <div class="q"><div>Will they give up their own spreadsheet for it?</div><div><small>How we test</small>A live 7 to 10 day, multi-role job-search sprint</div><div><small>Signal</small><span class="ok">Spreadsheet abandoned by day 3</span></div></div>
+          <div class="q"><div>Do specific asks really beat generic ones?</div><div><small>How we test</small>A/B test of referral message prompts</div><div><small>Signal</small><span class="ok">Higher acceptance and reply rates</span></div></div>
+          <div class="q"><div>Do referrers find these asks easier to say yes to?</div><div><small>How we test</small>Show sample asks to employees and alumni</div><div><small>Signal</small><span class="ok">They could forward it without a question back</span></div></div>
+        </div>
+        <div class="qpanel" data-qp="f">
+          <div class="q"><div>Can it work within LinkedIn's limits without risking accounts?</div><div><small>How we test</small>Long-running real use with strict pacing and stop-on-check</div><div><small>Signal</small><span class="ok">Zero warnings or restrictions</span></div></div>
+          <div class="q"><div>Is the fit ranking accurate enough to trust?</div><div><small>How we test</small>Compare its top ten with the candidate's own ranking</div><div><small>Signal</small><span class="ok">Strong overlap; they agree with “why it fits”</span></div></div>
+          <div class="q"><div>Can autofill handle the variety of real forms?</div><div><small>How we test</small>Measured runs on live Greenhouse, Lever, Ashby, Workable and Zoho forms</div><div><small>Signal</small><span class="ok">Nearly every field right; unsure ones asked</span></div></div>
+          <div class="q"><div>Can it stay local-first on the user's own AI account?</div><div><small>How we test</small>Full journey on ChatGPT, Gemini and Claude sign-ins, no server</div><div><small>Signal</small><span class="ok">Same results, no data off the device</span></div></div>
+        </div>
+        <div class="qpanel" data-qp="v">
+          <div class="q"><div>Who pays: students, campuses or career services?</div><div><small>How we test</small>Placement-cell interviews; a free vs premium pilot</div><div><small>Signal</small><span class="ok">A campus or a share of students would pay</span></div></div>
+          <div class="q"><div>Can it stay free for students?</div><div><small>How we test</small>Track running cost per active user</div><div><small>Signal</small><span class="ok">Near-zero: the user's own AI does the heavy work</span></div></div>
+          <div class="q"><div>How exposed are we to platform changes?</div><div><small>How we test</small>Track breakages and fix time across site updates</div><div><small>Signal</small><span class="ok">Fixed in days; more sources, less dependence</span></div></div>
+          <div class="q"><div>How does it spread?</div><div><small>How we test</small>Campus ambassadors; Edge and Chrome store listings</div><div><small>Signal</small><span class="ok">Word of mouth inside a batch</span></div></div>
         </div>
       </div>
     </section>
@@ -573,6 +706,14 @@
         </div>
       </div>
     </section>
+
+    <div class="concl" id="conclusion">
+      <div class="wrap reveal">
+        <span class="eyebrow">In conclusion</span>
+        <p class="big">Job seekers don't lose opportunities for lack of effort. They lose them when the job, the person, the conversation and the next step drift apart. <span>Referral Scout keeps them together,</span> so every candidate reaches the right people with the right ask, and no opportunity is lost to a forgotten thread.</p>
+        <div class="three"><div><b>Fewer</b>missed opportunities</div><div><b>Braver</b>more specific outreach</div><div><b>Calmer</b>a search run on context, not memory</div></div>
+      </div>
+    </div>
 
     <div class="install" id="install">
       <div class="wrap">
@@ -689,6 +830,14 @@
         b.addEventListener('click', () => {
           document.querySelectorAll('[data-map]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
           map.classList.toggle('fixed', b.dataset.map === 'fixed');
+        }),
+      );
+
+      // Critical-question tabs.
+      document.querySelectorAll('[data-q]').forEach(b =>
+        b.addEventListener('click', () => {
+          document.querySelectorAll('[data-q]').forEach(x => x.setAttribute('aria-selected', String(x === b)));
+          document.querySelectorAll('[data-qp]').forEach(p => p.classList.toggle('on', p.dataset.qp === b.dataset.q));
         }),
       );
 
