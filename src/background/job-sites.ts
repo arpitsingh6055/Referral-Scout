@@ -16,6 +16,7 @@ import {
   DEFAULT_PREFS,
   JOB_SITES,
   JOB_SITES_KEY,
+  NOT_REAL_BOARDS,
   PAGES_PER_SITE,
   isJobSiteId,
   jobSite,
@@ -443,7 +444,7 @@ async function readResults(
     const [res] =
       site.id === 'google'
         ? await chrome.scripting
-            .executeScript({ target: { tabId }, func: readGoogleJobs, args: [30] })
+            .executeScript({ target: { tabId }, func: readGoogleJobs, args: [60, NOT_REAL_BOARDS.source] })
             .catch(() => [] as chrome.scripting.InjectionResult<PageReadout>[])
         : await chrome.scripting
             .executeScript({ target: { tabId }, func: readUnstop, args: [roleOf(term), prefs.intern ? 'internships' : 'jobs', page + 1] })
