@@ -25,10 +25,14 @@ const NOW = Date.parse('2026-12-13T12:00:00Z');
 afterEach(() => vi.unstubAllGlobals());
 
 describe('search addresses carry each site’s own filters', () => {
-  it('asks Google for its job listings with the type, place and date in the words, as its own chips do', () => {
+  it('asks Google for its job listings with the type and place in the words, as its own chips do', () => {
     const url = new URL(searchUrl('google', 'Product Manager', 'Gurugram, India', 0, intern));
     expect(url.searchParams.get('udm')).toBe('8');
-    expect(url.searchParams.get('q')).toBe('Product Manager internship in Gurgaon in the last month');
+    // No "in the last month": it cut Google's answer from 20 listings to 6-8 (15 Dec 2026); age is checked per listing.
+    expect(url.searchParams.get('q')).toBe('Product Manager internship in Gurgaon');
+    expect(new URL(searchUrl('google', 'Product Manager', 'remote', 0, { ...intern, days: 7 })).searchParams.get('q')).toBe(
+      'Product Manager internship remote in the last week',
+    );
   });
   it('uses Internshala’s role path, not its keyword search', () => {
     expect(searchUrl('internshala', 'Product Manager Intern', 'Gurgaon', 0, intern)).toBe(

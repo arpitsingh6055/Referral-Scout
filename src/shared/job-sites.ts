@@ -323,7 +323,9 @@ export function searchUrl(id: JobSiteId, term: string, location: string, page = 
         term.trim(),
         prefs.intern && !/\bintern/i.test(term) ? 'internship' : '',
         city ? `in ${city}` : remote ? 'remote' : '',
-        prefs.days <= 3 ? 'in the last 3 days' : prefs.days <= 7 ? 'in the last week' : prefs.days <= 31 ? 'in the last month' : '',
+        // No "in the last month": checked live 15 Dec 2026, it cut Google's answer from 20 listings to 6-8 for the
+        // same title. Age is still checked on every listing afterwards (`siteDrop`), from the "posted" chip.
+        prefs.days <= 7 ? (prefs.days <= 3 ? 'in the last 3 days' : 'in the last week') : '',
       ].filter(Boolean);
       return `https://www.google.com/search?q=${encodeURIComponent(words.join(' '))}&udm=8&hl=en&gl=in`;
     }

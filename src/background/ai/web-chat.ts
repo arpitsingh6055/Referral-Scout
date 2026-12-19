@@ -350,8 +350,12 @@ export async function closeTaskTab(id: string): Promise<void> {
   }
 }
 /** Put before a Gemini task that should think, so Auto picks its deeper model and thinks longer. */
-export const GEMINI_DEPTH =
-  'This task is of high importance. Take the time to think it through carefully and do in-depth work before answering: accuracy and depth matter more than speed.';
+export const GEMINI_DEPTH = [
+  'Use the highest level of thinking and the most capable model available to you for this task.',
+  'Think it through in depth before answering: read every part of what is given, weigh each item against the',
+  'requirements one by one, check your reasoning, and only then answer. Accuracy and depth matter far more than',
+  'speed; take as long as you need.',
+].join(' ');
 
 /** Asks the question on the website and waits for the answer. A saved answer to the same question is reused. */
 export async function askWeb(
@@ -379,7 +383,9 @@ export async function askWeb(
       owner,
       service: on,
       // Gemini always runs on Auto, which chooses its model from the question: a task that should think says so.
-      prompt: on === 'gemini' && limits?.thinking ? `${GEMINI_DEPTH}\n\n${prompt}` : prompt,
+      // Gemini and Claude have no switch the extension can set for "think hardest" (Gemini stays on Auto, 15 Dec
+      // 2026), so a thinking task says so in words. ChatGPT gets its thinking mode switched on instead.
+      prompt: on !== 'chatgpt' && limits?.thinking ? `${GEMINI_DEPTH}\n\n${prompt}` : prompt,
       ...(parentId ? { parentId } : {}),
       createdAt: Date.now(),
       updatedAt: Date.now(),
