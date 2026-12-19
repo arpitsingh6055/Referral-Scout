@@ -24,6 +24,7 @@ vi.mock('../src/background/network-browser', () => ({
   readyNetworkTab: vi.fn(),
   showWorkTab: vi.fn(),
   holdTab: vi.fn().mockResolvedValue(undefined),
+  showHeldTab: vi.fn().mockResolvedValue(true),
   openWorkTab: vi.fn().mockResolvedValue(9),
   PARALLEL_PAGES: 4,
   // The pool is tested on its own (network-browser.test.ts); here pages are simply read one after another.
@@ -90,7 +91,12 @@ async function harvested(texts: Record<string, { text: string; closed?: boolean 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 10, 9, 11, 0, 0));
-  vi.mocked(networkCommand).mockReset();
+  // The list read answers with a description per job, as a working results page does.
+  vi.mocked(networkCommand)
+    .mockReset()
+    .mockImplementation(async (_tab, cmd) =>
+      cmd.action === 'jobTexts' ? (cmd.ids ?? []).map(id => ({ id, text: `Description of ${id}.` })) : undefined,
+    );
   vi.mocked(networkTab).mockReset().mockResolvedValue(9);
   vi.mocked(prepareInvitation).mockClear();
   vi.stubGlobal('chrome', {

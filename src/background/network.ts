@@ -90,6 +90,7 @@ import {
   readPagesInParallel,
   PARALLEL_PAGES,
   holdTab,
+  showHeldTab,
 } from './network-browser';
 import { prepareIntroduction, prepareInvitation } from './network-ai';
 import { askAi } from './ai';
@@ -705,6 +706,15 @@ const DESC_CACHE = 'job-descriptions',
  */
 const HARVEST_PER_PAGE = 100,
   HARVEST_PER_SEARCH = 1000;
+/**
+ * The most one page of LinkedIn results gets to show its descriptions (19 Dec 2026, the person's choice). A
+ * working list reads a description in about a second, so 25 jobs take well under this. Running over it means
+ * something is wrong on the page, most often LinkedIn having signed the person out.
+ */
+const LIST_READ_MS = 90_000;
+/** Said when the list read ran out of time; it names a sign-out so the search stops and waits for the person. */
+const LIST_STUCK =
+  'LinkedIn did not show the job descriptions within 1.5 minutes. The LinkedIn tab is left open for you: check it, you may have been signed out. Sign in there, then start the search again.';
 type DescCache = Record<string, { text: string; closed?: boolean; at: number }>;
 async function saveDescriptions(cache: DescCache): Promise<void> {
   const fresh = Object.entries(cache)
@@ -772,10 +782,13 @@ const collectLinkedinCards = (
         }
         wanted.push(row.id);
       }
+      let stuck = false;
       try {
         const gathered = z
           .array(z.object({ id: z.string(), text: z.string().default(''), closed: z.boolean().optional() }))
-          .parse(await networkCommand(tab, { action: 'jobTexts', ids: wanted }, signal, 15_000 + wanted.length * 9_000));
+          .parse(await networkCommand(tab, { action: 'jobTexts', ids: wanted }, signal, LIST_READ_MS));
+        // Not one description out of several: the page is not the results list it was a moment ago.
+        if (wanted.length >= 3 && !gathered.some(g => g.text || g.closed)) stuck = true;
         const cache: DescCache = (await read<DescCache>(DESC_CACHE)) ?? {};
         let kept = 0;
         for (const entry of gathered) {
@@ -795,6 +808,13 @@ const collectLinkedinCards = (
         }
       } catch (error) {
         if (signal.aborted) throw error;
+        stuck = true; // ran past LIST_READ_MS, or the page stopped answering
+      }
+      if (stuck) {
+        // The tab is kept exactly as it is and brought forward, so the person can see what LinkedIn is showing.
+        await holdTab(tab).catch(() => undefined);
+        await showHeldTab(tab).catch(() => undefined);
+        throw new Error(LIST_STUCK);
       }
     }
     return rows.map(r => ({
