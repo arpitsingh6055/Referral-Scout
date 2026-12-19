@@ -1,4 +1,4 @@
-# Referral Scout Privacy Policy (v0.73.8)
+# Referral Scout Privacy Policy (v0.73.9)
 
 **Effective Date:** 25 November 2026  
 **Product:** Referral Scout (Chrome & Edge Manifest V3 Browser Extension)  

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.9: LinkedIn descriptions are read in the list again; job pages are never opened one by one
+
+- **Descriptions were not being read in the search list since 0.73.3.** That version gave the list read up to 15s + 9s a job (about 4 minutes for 25 jobs), but the LinkedIn page still refused any command due in more than 2 minutes, silently. So no description was read in the list, and ranking fell back to opening each job's page. The page now accepts commands of up to 20 minutes.
+- **Ranking no longer opens LinkedIn job pages one by one, ever.** A job whose description the list could not show is ranked on its card. Pages on other job sites are still read, since those sites have no list view to read from.
+
 ## 0.73.8: Google Jobs reads its whole list, not the first ten
 
 - **Only about ten Google listings were read per title.** Google adds more listings as the last one scrolls into view; the extension scrolled the window instead, which loads nothing. It now brings the last listing into view until Google has no more, up to 60 per title (checked live: 9, then 19, then 28).

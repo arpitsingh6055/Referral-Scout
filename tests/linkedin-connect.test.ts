@@ -280,3 +280,16 @@ it('does not decide on Follow alone when Connect paints a moment later in the he
   const reply = await askRelationship();
   expect(reply).toMatchObject({ ok: true, data: { state: 'not-connected' } });
 }, 15000);
+
+it('accepts a long command (reading every description in a list takes minutes), not only ones due within 2 minutes', async () => {
+  page();
+  const reply = await new Promise<{ ok: boolean }>(resolve => {
+    const handled = listener(
+      { kind: 'network.page', requestId: crypto.randomUUID(), deadline: Date.now() + 4 * 60_000, action: 'selftest' },
+      { id: 'abc', url: 'chrome-extension://abc/service-worker.js', origin: 'chrome-extension://abc' },
+      resolve as never,
+    );
+    if (handled !== true) resolve({ ok: false });
+  });
+  expect(reply.ok).toBe(true);
+});
