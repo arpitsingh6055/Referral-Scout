@@ -434,6 +434,41 @@
         .reveal { opacity: 1; transform: none; }
         .chip { animation: none; }
       }
+
+      /* light everywhere: no dark blocks */
+      .problem { background: linear-gradient(180deg, #f3f1ff 0%, #faf9ff 100%); color: var(--ink); border: 1px solid #e6e2fb; }
+      .problem .eyebrow, .install .eyebrow { color: var(--brand); }
+      .problem h2 em, .install h2 em { color: var(--brand); }
+      .problem .lead, .install .lead { color: var(--ink-2); }
+      .pain { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); }
+      .pain .ico { background: var(--brand-soft); color: var(--brand); }
+      .pain p { color: var(--ink-2); }
+      .pain.wide { background: linear-gradient(135deg, #ffffff, #f1efff); border-color: #ddd8fb; }
+      .pain.wide p { color: var(--ink-2); }
+      .pain.wide b { color: var(--ink); }
+      .under { background: var(--paper); border: 1px solid #ddd8fb; box-shadow: var(--shadow); }
+      .under h3, .under li::before { color: var(--brand); }
+      .under li { color: var(--ink-2); }
+      .under li b { color: var(--ink); }
+      .install { background: linear-gradient(160deg, #efedff 0%, #f8f7ff 55%, #fdfcff 100%); color: var(--ink); border: 1px solid #e6e2fb; }
+      .opt { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); }
+      .opt p { color: var(--ink-2); }
+      .opt ol { color: var(--ink-2); }
+      .opt code { background: var(--brand-soft); color: var(--brand); }
+      .install .btn.ghost { color: var(--ink); border-color: var(--line-2); background: var(--paper); }
+      .insight { background: linear-gradient(135deg, #f1efff, #ffffff); color: var(--ink); border: 1px solid #ddd8fb; border-left: 4px solid var(--brand); }
+      .insight > span { color: var(--brand); }
+      .insight p { color: var(--ink-2); }
+      .insight p b { color: var(--ink); }
+      .insight p em { color: var(--brand); }
+      .insight small { color: var(--ink-3); border-top-color: #e6e2fb; }
+      .known { background: var(--brand-soft); color: var(--ink-2); }
+      .known h4, .known b { color: var(--ink); } .known a { color: var(--brand); }
+      .proto { background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); }
+      .proto div { border-left-color: var(--line); }
+      .proto b { color: var(--brand); }
+      .proto span { color: var(--ink-2); }
+      @media (max-width: 820px) { .proto div:nth-child(n + 3) { border-top-color: var(--line); } }
     </style>
   </head>
   <body>
