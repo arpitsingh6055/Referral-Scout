@@ -413,7 +413,7 @@ export function readJobDescription(): { text: string; closed: boolean } {
  *
  * It scrolls once to the end of the list so Google loads its next ten, the same as a person scrolling.
  */
-export async function readGoogleJobs(max = 20): Promise<PageReadout> {
+export async function readGoogleJobs(max = 20, skipVia = ''): Promise<PageReadout> {
   const clean = (s: string | null | undefined): string => (s ?? '').replace(/\s+/g, ' ').trim();
   const lines = (el: Element): string[] => ((el as HTMLElement).innerText ?? el.textContent ?? '').split('\n').map(clean).filter(Boolean);
   const sleep = (ms: number): Promise<void> => new Promise(r => setTimeout(r, ms));
@@ -423,11 +423,19 @@ export async function readGoogleJobs(max = 20): Promise<PageReadout> {
   if (blocked) return { cards: [], signedIn: false, signedOut: false, blocked: true, pending: false };
 
   const listings = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-share-url*="htidocid"]')];
-  if (listings().length && listings().length < max) {
-    window.scrollTo(0, document.body.scrollHeight);
-    for (let i = 0; i < 10 && listings().length < Math.min(max, 20); i++) await sleep(400);
-    window.scrollTo(0, 0);
+  /*
+   * Google draws about ten listings and adds ten more each time the LAST listing is scrolled into view; scrolling
+   * the window to the bottom does not do it (checked live 19 Dec 2026: 9 -> 19 -> 28 by bringing the last card
+   * into view, 9 for ever with window.scrollTo). Keep going until the list stops growing or `max` is reached.
+   */
+  for (let round = 0; round < 12 && listings().length && listings().length < max; round++) {
+    const before = listings().length;
+    listings()[before - 1]!.scrollIntoView?.({ block: 'end' });
+    for (let i = 0; i < 10 && listings().length === before; i++) await sleep(250);
+    if (listings().length === before) break; // Google has no more to give
   }
+  window.scrollTo(0, 0);
+  const skip = skipVia ? new RegExp(skipVia, 'i') : null;
   const cards: PageCard[] = [];
   for (const item of listings().slice(0, max)) {
     const share = item.getAttribute('data-share-url') ?? '';
@@ -460,6 +468,11 @@ export async function readGoogleJobs(max = 20): Promise<PageReadout> {
       url: `https://www.google.com/search?ibp=htl;jobs&q=${encodeURIComponent(title)}&htidocid=${docid}&hl=en`,
     };
     if (!title || !company) continue;
+    // A listing from a board that is dropped anyway is not opened: no time spent reading a page that is thrown away.
+    if (skip && card.via && skip.test(card.via)) {
+      cards.push(card);
+      continue;
+    }
     // Open the listing's panel and read it.
     const opener = item.querySelector<HTMLElement>('[jsname="y1Aese"], [role="button"]') ?? item;
     opener.click();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.73.8: Google Jobs reads its whole list, not the first ten
+
+- **Only about ten Google listings were read per title.** Google adds more listings as the last one scrolls into view; the extension scrolled the window instead, which loads nothing. It now brings the last listing into view until Google has no more, up to 60 per title (checked live: 9, then 19, then 28).
+- Listings from boards that are dropped anyway (MyInternships.in, JobLeads, BeBee and the like) are no longer opened to read their description, so the longer list costs little extra time.
+
 ## 0.73.7: New Google jobs are no longer hidden as "shown before"
 
 - **Every Google job was being held back as already seen.** The list of jobs you've been shown kept every Google listing under one address (google.com/search), so any new Google job matched an old one and was hidden: 11 found, 11 held back, 0 listed. Each Google listing is now remembered by its own id; records saved by earlier builds under the bare address never match.

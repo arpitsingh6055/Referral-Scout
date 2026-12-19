@@ -406,7 +406,7 @@ export interface ScreenInput {
  * names no real team), or that resell other boards' listings behind a sign-up. Seen in Google's results, Dec 2026.
  * Shine is left out at the person's request (13 Dec 2026): they do not trust its listings.
  */
-const NOT_REAL_BOARDS =
+export const NOT_REAL_BOARDS =
   /^(shine(\.com)?|myinternships\.in|bebee|jobleads|kit job|jooble|talent\.com|whatjobs|jobrapido|adzuna|learn4good)$/i;
 
 /** The fewest years a listing asks for, from "5 - 8 Years", "3 years of exp", "18 - 22 yrs", "5+ YOE". */
