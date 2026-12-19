@@ -50,7 +50,7 @@ heard from job seekers, and a screen-by-screen tour of version 0.73.11.
 | --- | --- |
 | **Find** | Searches LinkedIn, and optionally Google Jobs, Naukri, Indeed, Internshala, Unstop, foundit, Instahyre, Wellfound, Cutshort and Glassdoor. |
 | **Understand the fit** | Reads each job's full description against your CV and LinkedIn profile; gives a fit score and one line on why it matches. |
-| **Find the right people** | Finds recruiters, the hiring team, senior people, alumni and people you already know at the company, in a few careful searches. |
+| **Find the right people** | Finds recruiters, the hiring team, senior people, alumni and people you already know at the company. |
 | **Ask** | Drafts a short, role-specific note for each person. Nothing is sent until you approve it; invitations go out one at a time. |
 | **Apply** | Fills application forms from your CV and saved answers, page by page, and asks you about anything it is unsure of. You press Submit. |
 | **Track** | One page per job with its stage, people and conversation, and a **Needs you** list of the few things that need a decision. |
@@ -181,10 +181,10 @@ pnpm package        # Builds & verifies referral-scout.zip with SHA-256 hash
 
 ## LinkedIn Terms & Account Risk
 
-LinkedIn does not permit automated activity. Referral Scout paces itself well below LinkedIn's limits, sends
-nothing you have not approved, and halts the moment LinkedIn shows a security check — but any automation on
+LinkedIn does not permit automated activity. Referral Scout sends nothing you have not approved, stops when
+LinkedIn reports an invitation limit, and halts the moment LinkedIn shows a security check — but any automation on
 LinkedIn carries a real risk that your account is warned, restricted or closed. The product asks you to accept
-that risk once, before the first invitation or message, and will not send until you do. No pacing removes it.
+that risk once, before the first invitation or message, and will not send until you do. Daily and weekly invitation limits can be set in the dashboard; they are off by default. No limit removes the risk.
 
 See [PRIVACY POLICY](docs/privacy.md), [SECURITY.md](SECURITY.md), [CONTRIBUTING.md](CONTRIBUTING.md), and [CHANGELOG.md](CHANGELOG.md).
 

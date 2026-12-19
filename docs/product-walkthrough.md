@@ -21,7 +21,7 @@ Every screenshot in this document is the real extension, version 0.73.11, runnin
 8. [Functional and emotional benefits](#8-functional-and-emotional-benefits)
 9. [Product walkthrough](#9-product-walkthrough)
 10. [Design principles](#10-design-principles)
-11. [Why this, and not the alternatives](#11-why-this-and-not-the-alternatives)
+11. [Two concepts, one decision](#11-two-concepts-one-decision)
 12. [Critical questions we will explore through prototyping](#12-critical-questions-we-will-explore-through-prototyping)
 13. [How we measure success](#13-how-we-measure-success)
 14. [What comes next](#14-what-comes-next)
@@ -147,7 +147,7 @@ Mapped end to end, the referral journey has ten steps in three phases. Each brea
 | --- | --- | --- | --- |
 | Before outreach | 1. Finds an opening on LinkedIn | Dozens of results, no sense of fit | Ranks every job against your CV and says why it fits |
 | | 2. Tailors the CV to the role | Done again for every job | Reads your CV once; fills forms from it |
-| | 3. Searches for alumni, HR, the hiring team | Slow, and capped by LinkedIn's search limit | Finds and groups the right people at the company, in a few careful searches |
+| | 3. Searches for alumni, HR, the hiring team | Slow, and capped by LinkedIn's search limit | Finds and groups the right people at the company, and groups them |
 | Outreach | 4. Sends a connection request | Generic note, or none | Drafts a short note for the specific role, for you to approve |
 | | 5. Drafts and sends the pitch | Written from scratch each time | Drafts the message once the invitation is accepted |
 | | 6. Logs it in Excel, notes or memory | Manual, and soon stale | Logged automatically, on the job it belongs to |
@@ -199,7 +199,7 @@ account for the AI parts. There is no new account to create, and the data stays 
 | One clear next step per job, and a short **Needs you** list | **Calm and momentum**: you always know what to do next |
 | A follow-up prompt when it is time, with the context in front of you | **Courage** to follow up without feeling pushy |
 | Applications filled from your CV; you only check and submit | **Control**: nothing is sent or submitted without you |
-| Fewer, better asks at a human pace | **Pride** in asking well, and **trust** that your account is safe |
+| Fewer, better asks, each one approved by you | **Pride** in asking well, and **trust** that your account is safe |
 
 The emotional side matters as much as the functional one. The people we spoke to felt *hopeful* when someone
 offered a referral, *frustrated* by silence, *hesitant* about follow-ups and *disappointed* by missed chances.
@@ -277,8 +277,8 @@ full **job description**, already read by the search, so opening it costs nothin
 
 #### Step 7. Find the people whose referral counts
 
-Press **Ask for a referral** and Referral Scout looks for people at that company, a few careful searches at a time
-so it stays well inside LinkedIn's limits. When it is done, the job's next step becomes **Pick who to contact**.
+Press **Ask for a referral** and Referral Scout looks for people at that company, and groups them for you,
+stopping if LinkedIn reports a limit. When it is done, the job's next step becomes **Pick who to contact**.
 
 People are grouped the way a candidate thinks about them: recruiters and HR, the hiring team and senior people,
 people you already know there, and others who work there. Alumni and existing connections are marked. The strongest
@@ -291,7 +291,7 @@ are ticked for you. Nothing is sent until you press **Contact**, and **Contact n
 #### Step 8. Approve a specific ask, not a vague one
 
 Every invitation note is drafted for this person and this role, kept under LinkedIn's 200-character limit, and
-shown to you in full. Edit it, approve it, or skip the person. Invitations go out one at a time, at a human pace. If
+shown to you in full. Edit it, approve it, or skip the person. Invitations go out one at a time. If
 LinkedIn ever stops responding mid-send, the extension checks the chat or profile before trying again, so nothing
 is ever sent twice.
 
@@ -362,7 +362,7 @@ LinkedIn and privacy choices.
 1. **The candidate decides; the product does the legwork.** Nothing is sent without approval. No application is
    ever submitted by the extension.
 2. **One next step per job.** Every job has exactly one thing to do next, and the button that does it.
-3. **Specific beats volume.** Fewer, better asks: the right people, a note about this role, sent at a human pace.
+3. **Specific beats volume.** Fewer, better asks: the right people, a note about this role, each one approved by you.
    This is also what keeps a candidate's LinkedIn account safe.
 4. **Stopping is a choice.** "Not for me", "Contact nobody" and "Skip" are first-class actions, so nothing is
    dropped by accident.
@@ -372,52 +372,122 @@ LinkedIn and privacy choices.
 7. **Work where people already are.** LinkedIn, the job sites they already use, and the AI account they already
    have.
 
-## 11. Why this, and not the alternatives
+## 11. Two concepts, one decision
 
-| Alternative | What it does well | Where it falls short |
+We took two concepts into evaluation. Both answer the same "how might we", and both look reasonable on paper. The
+evidence from our 18 conversations is what separates them.
+
+### What 18 conversations tell us, counted
+
+We coded every interview transcript (first-year MBA students and working professionals) for three things: how
+the person keeps track today, whether they described losing an opportunity or its context, and how long replies
+took. The coding is ours. These are counts, not survey percentages.
+
+| How they keep track today | People |
+| --- | --- |
+| Nothing outside LinkedIn: the inbox, notifications or memory | **9 of 18** |
+| Loose notes on a phone or in a diary | 3 of 18 |
+| A spreadsheet, filled in by hand | 5 of 18 |
+| A home-made tracker, fed by their own script | 1 of 18 |
+
+- **15 of 18** described losing a person, a reply or a whole opportunity: a missed interview, an internship lost
+  after a month and a half of unread messages, a connection accepted and never messaged.
+- **Replies arrive late.** Often a week or more. The longest were 15 to 20 days. One candidate counted
+  about one positive reply per 200 messages.
+- **Even the trackers fail.** People who keep a spreadsheet still forget to update it. The most organised person
+  we met rebuilds their tracker every one to two weeks.
+- **Counter-evidence we take seriously.** One professional felt referrals work less well in today's market. One
+  student comes from a field where referrals move through portfolios and professors, not LinkedIn. Several prefer
+  one or two well-chosen people to many.
+
+**The insight that decides between the concepts:** the problem is not a missing place to write things down. Half
+the people we met never write anything down. The other half do, and it still breaks, because entering data by hand
+is the step that gets skipped. Asked what would help, one candidate described an integrated view of the week
+with a reminder of what is due, explicitly instead of "a separate Excel sheet or another app".
+
+### The two concepts, side by side
+
+| | **Concept A: a standalone career app** | **Concept B: Referral Scout, inside the browser** |
 | --- | --- | --- |
-| Spreadsheets and notes | Flexible, free | Manual, goes stale in two weeks, knows nothing about the job or the person |
-| Job boards and alerts | Lots of openings | No fit reasoning, no people, no conversation |
-| Mass-messaging tools | Volume | Vague asks that get ignored, and the fastest way to get a LinkedIn account restricted |
-| Application autofill tools | Faster forms | Only the last step; no referrals, no tracking |
-| **Referral Scout** | **The whole chain, job to person to conversation to next step, in one place** | Needs Chrome or Edge on a computer |
+| **The idea** | A web or mobile app that collects jobs, contacts and follow-ups in one tracker with a calendar | A side panel that works where the job search already happens and builds the record as you go |
+| **Desirability** | Solves storage. But it asks for the one behaviour people already fail at: switching apps and typing updates in. | Removes the typing. The job, the person, the note and the next step are saved because they happened, not because someone wrote them down. |
+| **Riskiest assumption** | People will keep a second app up to date by hand | People will let a tool draft and track their outreach, and will trust it |
+| **Feasibility** | Easy to build. No dependence on any platform. | Built and working (version 0.73.11). Depends on LinkedIn's pages and rules, and LinkedIn's policy on extensions is the biggest risk (see below). |
+| **Viability** | A crowded category: well-funded trackers already sell at $29 to $40 a month to a US audience | A narrower wedge (referrals for students in India) where the job, the person and the conversation are linked, which a manual tracker cannot do |
+| **Our call** | Stronger on feasibility, weaker on the root cause | **Chosen.** It targets the root cause. Its risks are real, so they are what we prototype first. |
+
+Concept A is not wrong. It is a better spreadsheet. Our research says a better spreadsheet is still a spreadsheet:
+it fails the moment the week gets busy.
 
 ## 12. Critical questions we will explore through prototyping
 
-The product works today, but a working product is not a proven concept. These are the questions we are testing,
-how we test each one, and what would tell us we are right.
+For each lens we picked the assumptions that would kill the concept if they were wrong and that we have the least
+evidence for. Each is written as a test card: what we believe, how we will test it, what we will measure, and the
+result that would prove us right or wrong. The numbers in the pass marks are targets we set before testing, not
+results.
 
-### Desirability: do people want this?
+**The prototype:** a 7 to 10 day multi-role job-search sprint with 8 to 10 first-year MBA students. Half keep their
+current method for the first five days, then switch, so every person is compared with themselves.
 
-| Question | How we test it | Signal we are right |
-| --- | --- | --- |
-| Will job seekers trust a tool to draft asks in their name? | Watch first-time users approve, edit or reject drafted notes | Most notes approved with light edits, not rewritten |
-| Will they give up their own spreadsheet or notes for it? | A live 7 to 10 day, multi-role job-search sprint with students | They stop updating the spreadsheet by day 3 |
-| Do specific asks really get more replies than generic ones? | A/B test of referral message prompts: role-specific vs generic | Higher acceptance and reply rate for specific notes |
-| Does "one next step per job" feel helpful or restrictive? | Think-aloud sessions on the Home and Jobs screens | People act on the next step without hunting for options |
-| Do referrers find these asks easier to say yes to? | Show sample asks to employees and alumni; ask what they would do | They can forward the ask without asking a question back |
+### Desirability: will people actually use it?
 
-### Feasibility: can we build it reliably?
+| # | We believe | We test it by | We measure | We are right if |
+| --- | --- | --- | --- | --- |
+| D1 | People will stop keeping their own record once the tool keeps it for them | The sprint: current method for five days, Referral Scout for five | Manual entries made; replies whose job they could name within 10 seconds; follow-ups missed | No manual tracking after day 3, and missed follow-ups at least halve |
+| D2 | Specific asks get answered more than vague ones ("silence is not apathy") | A/B test: role-specific invitation vs a generic one, same senders, same week | Acceptance rate and reply rate | The specific note gets at least 1.5 times the replies |
+| D3 | Seekers will trust a draft sent in their name, if they approve it first | Watch first-time users meet the approval step (think-aloud) | Drafts sent as written, lightly edited, rewritten or skipped; comfort score out of 5 | Most drafts sent with light edits; average comfort of 4 or more |
 
-| Question | How we test it | Signal we are right |
-| --- | --- | --- |
-| Can it work on LinkedIn's pages, within LinkedIn's limits, without risking accounts? | Long-running use on real accounts with strict pacing and stop-on-check | Zero warnings or restrictions across the sprint |
-| Is the fit ranking accurate enough to trust? | Compare its top ten with the candidate's own ranking of the same jobs | Strong overlap; candidates agree with the "why it fits" line |
-| Can autofill handle the variety of real application forms? | Measured fill runs on live forms (Greenhouse, Lever, Ashby, Workable, Zoho Recruit) | Nearly every field filled correctly; unsure fields asked, never guessed |
-| Can it stay local-first, on the user's own AI account? | Run the full journey with ChatGPT, Gemini and Claude sign-ins, no server | Same results with no data stored off the device |
+### Feasibility: can it work without hurting the user?
 
-### Viability: can it last?
+| # | We believe | We test it by | We measure | We are right if |
+| --- | --- | --- | --- | --- |
+| F1 | It can deliver its value without putting the user's LinkedIn account at risk | The sprint, with conservative daily and weekly invitation limits switched on for everyone | LinkedIn warnings, limits hit, restrictions | Zero warnings and zero restrictions across all accounts |
+| F2 | A specific ask can reach every contact, even on a free account | Log how many invitations go out without a note, then send the specific ask as a message after the connection is accepted | Share of contacts who receive a job-specific ask by any route | At least 90% receive one |
+| F3 | Its records are accurate enough to replace a spreadsheet | Audit every job, person and conversation created in the sprint against what really happened | Links between job, person and conversation that are correct; form fields filled correctly | At least 95% of links correct; no field guessed |
 
-| Question | How we test it | Signal we are right |
-| --- | --- | --- |
-| Who pays, if anyone: students, campuses, or career services? | Interviews with placement cells and a free vs premium pilot | A campus or a share of students willing to pay for more |
-| Is the running cost low enough to stay free for students? | Track cost per active user (the user's own AI account does the heavy work) | Near-zero cost per user |
-| How exposed are we to platform rules and changes? | Track breakages and fix time across LinkedIn and job-site updates | Fixed within days; more job sites reduce dependence on one |
-| How does it spread? | Campus ambassadors and store listings on Edge and Chrome | Word of mouth inside a batch; weekly active use through a season |
+**What we already know about feasibility:**
+- **LinkedIn does not allow extensions that automate activity or scrape, and says accounts using them may be
+  restricted.** This is the single biggest risk to the concept. Referral Scout already shows this warning, asks the
+  user to approve every invitation, and stops when LinkedIn reports a limit. F1 decides how far automation can go.
+- **Free accounts can add a personal note to only a few invitations a month.** LinkedIn's own help pages say five in
+  one place and three in another. The rest go without a note. That is why F2 tests asking after the connection is
+  accepted.
+- **Our own audit found a gap.** The extension's warning says it keeps to limits well below LinkedIn's. In the code,
+  the daily and weekly invitation limits are off by default, and invitations are not spaced out. That has to be
+  fixed before the sprint, which is why F1 turns the limits on.
 
-These map directly onto how people already work around the problem today: personal trackers, weekly reviews, and
-trial and error with message wording. Each prototype test replicates one of those natural workarounds and asks
-whether Referral Scout does it better.
+### Viability: can it sustain itself?
+
+| # | We believe | We test it by | We measure | We are right if |
+| --- | --- | --- | --- | --- |
+| V1 | Placement cells will pay for this, even if students won't | Show a demo and a pilot offer to placement cells and career services | Pilots agreed; what they would pay for (a batch-wide view, with consent) | At least two campuses agree to a pilot |
+| V2 | Enough students will pay for more | A "Pro" button that leads to a price page, plus four standard price-sensitivity questions | Click-through to the price page; the price range that is "too cheap" and "too expensive" | At least 5% of weekly users click, and a viable price band appears |
+| V3 | It can survive a change in LinkedIn's rules | Count, during the sprint, which actions do not depend on LinkedIn: other job sites, autofill, the job record | Share of useful actions that are not LinkedIn automation | At least half, so the product still stands if outreach automation goes |
+
+**What we already know about viability:**
+- **It costs almost nothing to run per user.** The AI runs on the user's own ChatGPT, Gemini or Claude sign-in (or
+  their own API key), and their data stays in their browser. So AI-written messages are not a good thing to charge
+  for: users already have that AI for free.
+- **The comparable tools charge US prices.** Teal+ is listed at $29 a month and Huntr Pro at $40 a month, aimed at
+  US job seekers. That price is unlikely to work for students in India, which is why V1 tests the campus as the
+  buyer.
+- **It already ships on Edge.** The Edge Add-ons listing exists. A Chrome Web Store listing does not yet. For now
+  Chrome users install it from a download.
+
+**The order matters.** If F1 fails, nothing else matters, so it runs from day one. If D1 fails, the concept is a
+tracker and Concept A's simplicity wins. V1 and V2 only make sense once D1 holds.
+
+### Sources
+
+- Interview transcripts: our own 18 conversations, coded by us.
+- LinkedIn Help, [Prohibited software and extensions](https://www.linkedin.com/help/linkedin/answer/a1341387).
+- LinkedIn Help, [Invitation limit reached](https://www.linkedin.com/help/billing/answer/a550555) (five notes a
+  month) and [Personalize invitations to connect](https://www.linkedin.com/help/linkedin/answer/46662) (three).
+- Competitor prices as listed in December 2026, from third-party pricing round-ups: Teal+ $29 a month, Huntr Pro
+  $40 a month. Check the vendors' own pages before quoting them.
+- Referral benchmark: Lever's 2016 study (reported by SHRM) found referred candidates far more likely to be hired
+  than applicants from job postings. It is old, and newer data shows a smaller gap.
+- Product facts: Referral Scout source code, version 0.73.11.
 
 ## 13. How we measure success
 
@@ -459,7 +529,7 @@ outreach, and a job search that runs on context instead of memory.
 | 1:00 – 3:30 | **What we learned**: insights, target users, the broken journey | [2](#2-the-problem), [3](#3-who-has-it-our-target-users), [4](#4-what-we-heard-key-insights), [5](#5-where-the-journey-breaks) |
 | 3:30 – 4:30 | **Benefits**: functional and emotional | [8. Functional and emotional benefits](#8-functional-and-emotional-benefits) |
 | 4:30 – 6:30 | **Demo**: the walkthrough, steps 3 to 10 | [9. Product walkthrough](#9-product-walkthrough) |
-| 6:30 – 7:30 | **Critical questions** we test through prototyping | [12. Desirability, feasibility, viability](#12-critical-questions-we-will-explore-through-prototyping) |
+| 6:30 – 7:30 | **Two concepts, and the critical questions** we test through prototyping | [11. Two concepts](#11-two-concepts-one-decision), [12. Desirability, feasibility, viability](#12-critical-questions-we-will-explore-through-prototyping) |
 | 7:30 – 8:00 | **Conclusion** | [15. Conclusion](#15-conclusion) |
 
 ---
