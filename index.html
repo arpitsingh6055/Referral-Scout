@@ -3,119 +3,700 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Referral Scout: find jobs that fit you, get referred</title>
-    <meta name="description" content="A free Chrome and Edge extension that ranks LinkedIn jobs against your CV, finds the people whose referral counts, and drafts the messages for you to approve." />
+    <title>Referral Scout: every job, every person, every next step, in one place</title>
+    <meta name="description" content="A free Chrome and Edge extension for job seekers. It ranks jobs against your CV, finds the people whose referral counts, drafts the ask for you to approve, fills applications you submit, and keeps every conversation on the job it belongs to." />
+    <meta property="og:title" content="Referral Scout: never lose the thread of a job search" />
+    <meta property="og:description" content="Job, person, conversation, next step: kept together in one side panel beside LinkedIn." />
+    <meta property="og:image" content="/assets/walkthrough/13-dashboard-home.png" />
+    <link rel="icon" href="/assets/icon.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
     <style>
-      :root { font: 16px/1.6 system-ui, -apple-system, Segoe UI, sans-serif; --bg:#0e131b; --card:#151c27; --line:#2a3546; --text:#e8edf5; --muted:#a3afc0; --dim:#75839a; --accent:#8ab4f8; --green:#10b981; }
+      :root {
+        --bg: #fbfaf7;
+        --paper: #ffffff;
+        --ink: #15131f;
+        --ink-2: #4a4760;
+        --ink-3: #7a778d;
+        --line: #e8e5ee;
+        --line-2: #d9d5e3;
+        --brand: #5b4cf0;
+        --brand-2: #7a6cff;
+        --brand-soft: #efedff;
+        --green: #0f8a5f;
+        --green-soft: #e3f5ec;
+        --amber: #b7791f;
+        --amber-soft: #fdf3e1;
+        --rose: #c2415d;
+        --rose-soft: #fde8ec;
+        --night: #12101c;
+        --radius: 18px;
+        --shadow: 0 1px 2px rgba(21, 19, 31, 0.04), 0 12px 32px -12px rgba(21, 19, 31, 0.18);
+        --shadow-lg: 0 2px 4px rgba(21, 19, 31, 0.04), 0 40px 80px -24px rgba(40, 30, 110, 0.35);
+        --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --serif: 'Instrument Serif', Georgia, serif;
+      }
       * { box-sizing: border-box; }
-      body { margin: 0; background: var(--bg); color: var(--text); }
-      a { color: var(--accent); text-decoration: none; }
+      html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+      img { max-width: 100%; height: auto; display: block; }
+      a { color: var(--brand); text-decoration: none; }
       a:hover { text-decoration: underline; }
-      .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px; }
-      header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; }
-      .brand { font-weight: 800; font-size: 18px; color: var(--text); }
-      nav a { margin-left: 22px; color: var(--muted); font-size: 15px; }
-      .hero { text-align: center; padding: 64px 0 40px; }
-      h1 { font-size: clamp(36px, 6vw, 58px); line-height: 1.08; letter-spacing: -1.5px; margin: 0 0 18px; }
-      h1 span { color: var(--accent); }
-      .lede { color: var(--muted); font-size: 19px; max-width: 640px; margin: 0 auto 30px; }
-      .btn { display: inline-block; padding: 13px 24px; border-radius: 10px; font-weight: 700; margin: 6px; }
-      .btn.primary { background: var(--accent); color: #0e131b; }
-      .btn.ghost { border: 1px solid var(--line); color: var(--text); }
-      .btn:hover { text-decoration: none; filter: brightness(1.08); }
-      .note { color: var(--dim); font-size: 14px; margin-top: 14px; }
-      .shots { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; padding: 30px 0 10px; }
-      .shots img { width: 260px; max-width: 100%; border-radius: 12px; border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0,0,0,.45); }
-      section { padding: 60px 0; border-top: 1px solid var(--line); }
-      h2 { font-size: 30px; letter-spacing: -0.5px; margin: 0 0 8px; }
-      .sub { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
-      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
-      .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
-      .card h3 { margin: 0 0 8px; font-size: 17px; }
-      .card p { margin: 0; color: var(--muted); font-size: 15px; }
-      .num { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(138,180,248,.15); color: var(--accent); font-weight: 800; margin-bottom: 12px; }
-      pre { background: #0a0f16; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 13px; color: #c9d4e3; white-space: pre-wrap; word-break: break-all; }
-      .os { margin-top: 22px; }
-      .os h3 { margin: 0 0 6px; font-size: 16px; }
-      ul.checks { list-style: none; padding: 0; margin: 0; }
-      ul.checks li { padding: 8px 0 8px 28px; position: relative; color: var(--muted); }
-      ul.checks li::before { content: "✓"; position: absolute; left: 0; color: var(--green); font-weight: 800; }
-      ul.checks b { color: var(--text); }
-      footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--dim); font-size: 14px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-      @media (max-width: 600px) { nav a:not(.keep) { display: none; } }
+      .wrap { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
+      .eyebrow { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--brand); }
+      .eyebrow::before { content: ''; width: 18px; height: 2px; background: currentColor; border-radius: 2px; }
+      h1, h2, h3 { letter-spacing: -0.025em; margin: 0; }
+      h2 { font-size: clamp(32px, 4.4vw, 52px); line-height: 1.06; font-weight: 800; margin: 14px 0 16px; }
+      h2 em, h1 em { font-family: var(--serif); font-weight: 400; font-style: italic; letter-spacing: -0.01em; color: var(--brand); }
+      .lead { font-size: 19px; color: var(--ink-2); max-width: 680px; margin: 0; }
+      section { padding: 112px 0; }
+      .center { text-align: center; }
+      .center .lead { margin: 0 auto; }
+
+      /* nav */
+      .nav { position: sticky; top: 0; z-index: 40; background: rgba(251, 250, 247, 0.82); backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid transparent; transition: border-color 0.2s; }
+      .nav.scrolled { border-bottom-color: var(--line); }
+      .nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; color: var(--ink); }
+      .brand img { width: 30px; height: 30px; border-radius: 8px; }
+      .brand:hover { text-decoration: none; }
+      .links { display: flex; align-items: center; gap: 28px; }
+      .links a { color: var(--ink-2); font-size: 14.5px; font-weight: 500; }
+      .links a:hover { color: var(--ink); text-decoration: none; }
+      .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font-weight: 650; font-size: 15px; border: 1px solid transparent; transition: transform 0.15s, box-shadow 0.15s, background 0.15s; cursor: pointer; }
+      .btn:hover { text-decoration: none; transform: translateY(-1px); }
+      .btn.primary { background: var(--brand); color: #fff; box-shadow: 0 8px 22px -8px rgba(91, 76, 240, 0.7); }
+      .btn.primary:hover { background: #4d3fe0; }
+      .btn.ghost { background: var(--paper); color: var(--ink); border-color: var(--line-2); }
+      .btn.small { padding: 9px 16px; font-size: 14px; border-radius: 10px; }
+      @media (max-width: 900px) { .links a:not(.btn) { display: none; } }
+
+      /* hero */
+      .hero { padding: 72px 0 40px; position: relative; overflow: hidden; }
+      .hero::before { content: ''; position: absolute; inset: -40% -10% auto; height: 900px; background: radial-gradient(closest-side, rgba(122, 108, 255, 0.18), transparent 70%), radial-gradient(closest-side at 80% 40%, rgba(15, 138, 95, 0.08), transparent 70%); pointer-events: none; }
+      .hero-grid { position: relative; display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; align-items: center; }
+      .hero h1 { font-size: clamp(42px, 6.2vw, 76px); line-height: 1.02; font-weight: 800; margin: 18px 0 22px; }
+      .hero .lead { font-size: 20px; }
+      .cta { display: flex; gap: 12px; flex-wrap: wrap; margin: 32px 0 18px; }
+      .fine { font-size: 13.5px; color: var(--ink-3); }
+      .hero-visual { position: relative; height: 640px; }
+      .phone { position: absolute; width: 330px; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid var(--line); background: #fff; }
+      .phone.a { left: 8%; top: 0; z-index: 2; }
+      .phone.b { right: 0; top: 90px; width: 300px; transform: rotate(3deg); z-index: 1; opacity: 0.97; }
+      .chip { position: absolute; z-index: 3; display: flex; align-items: center; gap: 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; box-shadow: var(--shadow); font-size: 13.5px; font-weight: 600; animation: float 6s ease-in-out infinite; }
+      .chip small { display: block; font-weight: 500; color: var(--ink-3); font-size: 12px; }
+      .chip .dot { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 14px; font-weight: 800; }
+      .chip.c1 { left: -4%; top: 120px; }
+      .chip.c2 { right: 4%; bottom: 120px; animation-delay: -2s; }
+      .chip.c3 { left: 2%; bottom: 40px; animation-delay: -4s; }
+      @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+      @media (max-width: 980px) {
+        .hero-grid { grid-template-columns: 1fr; }
+        .hero-visual { height: 560px; max-width: 520px; margin: 0 auto; width: 100%; }
+        .phone.a { left: 0; } .phone.b { right: 0; }
+      }
+      @media (max-width: 560px) {
+        .hero-visual { height: 630px; }
+        .phone.a { width: 280px; } .phone.b { display: none; }
+        .chip.c1 { left: auto; right: 0; } .chip.c3 { display: none; }
+      }
+
+      /* stats */
+      .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); margin-top: 64px; overflow: hidden; }
+      .stat { padding: 26px 28px; border-left: 1px solid var(--line); }
+      .stat:first-child { border-left: 0; }
+      .stat b { display: block; font-size: 38px; letter-spacing: -0.03em; font-weight: 800; line-height: 1.1; }
+      .stat span { color: var(--ink-2); font-size: 14.5px; }
+      @media (max-width: 820px) { .stats { grid-template-columns: 1fr 1fr; } .stat { padding: 20px; } .stat b { font-size: 28px; } .stat:nth-child(3) { border-left: 0; } .stat:nth-child(n + 3) { border-top: 1px solid var(--line); } }
+
+      /* chain */
+      .chain { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 56px; position: relative; }
+      .link { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px 24px 24px; box-shadow: var(--shadow); }
+      .link .n { font-family: var(--serif); font-style: italic; font-size: 40px; line-height: 1; color: var(--brand); }
+      .link h3 { font-size: 20px; margin: 12px 0 6px; }
+      .link p { margin: 0; color: var(--ink-2); font-size: 15px; }
+      .link .break { margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line-2); font-size: 13.5px; color: var(--rose); font-weight: 600; }
+      .link:not(:last-child)::after { content: ''; position: absolute; right: -14px; top: 50%; width: 12px; height: 2px; background: repeating-linear-gradient(90deg, var(--rose) 0 3px, transparent 3px 6px); }
+      @media (max-width: 900px) { .chain { grid-template-columns: 1fr 1fr; } .link::after { display: none; } }
+      @media (max-width: 560px) { .chain { grid-template-columns: 1fr; } }
+
+      /* problem */
+      .problem { background: var(--night); color: #f1effa; border-radius: 32px; margin: 0 16px; padding: 104px 0; }
+      .problem .eyebrow { color: #a99fff; }
+      .problem h2 em { color: #a99fff; }
+      .problem .lead { color: #b9b4cf; }
+      .pains { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 52px; }
+      .pain { border: 1px solid #2c2840; background: #1a1727; border-radius: var(--radius); padding: 24px; }
+      .pain .ico { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: #2a2445; color: #c3bbff; margin-bottom: 16px; }
+      .pain h3 { font-size: 17.5px; margin-bottom: 6px; }
+      .pain p { margin: 0; color: #a9a4bf; font-size: 15px; }
+      .pain.wide { background: linear-gradient(135deg, #2b2160, #1a1727 70%); border-color: #3a3170; }
+      .pain.wide p { color: #d4cff0; font-size: 16px; }
+      .pain.wide b { color: #fff; }
+      @media (max-width: 900px) { .pains { grid-template-columns: 1fr; } .pain.wide { grid-column: auto; } }
+
+      /* voices */
+      .voices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 52px; }
+      .voice { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; position: relative; }
+      .voice p { font-family: var(--serif); font-size: 25px; line-height: 1.3; margin: 0 0 18px; letter-spacing: -0.005em; }
+      .voice .who { font-size: 14px; color: var(--ink-3); display: flex; align-items: center; gap: 10px; }
+      .voice .who i { width: 28px; height: 28px; border-radius: 50%; background: var(--brand-soft); display: grid; place-items: center; font-style: normal; font-weight: 700; color: var(--brand); font-size: 12px; }
+      @media (max-width: 760px) { .voices { grid-template-columns: 1fr; } .voice p { font-size: 22px; } }
+      .tf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+      .tf div { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+      .tf b { font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--brand); }
+      .tf p { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); }
+      @media (max-width: 860px) { .tf { grid-template-columns: 1fr 1fr; } }
+
+      /* insights */
+      .insights { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+      .insight { border-radius: var(--radius); padding: 26px 28px; background: var(--brand-soft); }
+      .insight h3 { font-size: 19px; margin-bottom: 6px; }
+      .insight p { margin: 0; color: var(--ink-2); }
+      .insight .tag { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--brand); }
+      @media (max-width: 760px) { .insights { grid-template-columns: 1fr; } }
+
+      /* personas */
+      .personas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 52px; }
+      .persona { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; }
+      .persona .av { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; font-size: 22px; margin-bottom: 16px; }
+      .persona h3 { font-size: 18px; }
+      .persona .q { font-family: var(--serif); font-style: italic; font-size: 19px; color: var(--ink); margin: 10px 0 12px; line-height: 1.3; }
+      .persona p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+      .persona.other { background: transparent; border-style: dashed; }
+      @media (max-width: 980px) { .personas { grid-template-columns: 1fr 1fr; } }
+      @media (max-width: 560px) { .personas { grid-template-columns: 1fr; } }
+
+      /* journey map */
+      .toggle { display: inline-flex; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-top: 30px; }
+      .toggle button { border: 0; background: transparent; font: 600 14px var(--sans); padding: 9px 18px; border-radius: 999px; color: var(--ink-2); cursor: pointer; }
+      .toggle button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+      .phases { display: grid; grid-template-columns: 3fr 3fr 4fr; gap: 16px; margin-top: 28px; }
+      .phase { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+      .phase > h3 { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 14px; display: flex; justify-content: space-between; }
+      .step { display: grid; grid-template-columns: 30px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+      .step:first-of-type { border-top: 0; padding-top: 0; }
+      .step .k { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; background: #f2f0f6; color: var(--ink-2); }
+      .step b { display: block; font-size: 15px; }
+      .step .now, .step .fix { font-size: 14px; margin-top: 2px; }
+      .step .now { color: var(--rose); }
+      .step .fix { color: var(--green); display: none; }
+      .map.fixed .step .now { display: none; }
+      .map.fixed .step .fix { display: block; }
+      .map.fixed .step .k { background: var(--green-soft); color: var(--green); }
+      .map:not(.fixed) .step.hurt .k { background: var(--rose-soft); color: var(--rose); }
+      @media (max-width: 900px) { .phases { grid-template-columns: 1fr; } }
+
+      /* hmw */
+      .hmw { padding: 96px 0; }
+      .hmw blockquote { margin: 0 auto; max-width: 920px; text-align: center; font-family: var(--serif); font-size: clamp(30px, 4vw, 50px); line-height: 1.15; letter-spacing: -0.01em; }
+      .hmw blockquote span { color: var(--brand); font-style: italic; }
+      .hmw .three { display: flex; justify-content: center; gap: 10px; margin-top: 30px; flex-wrap: wrap; }
+      .hmw .three div { background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-size: 14px; color: var(--ink-2); }
+      .hmw .three b { color: var(--ink); }
+
+      /* solution */
+      .flow { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 52px; }
+      .flow div { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 18px 16px; position: relative; }
+      .flow div b { display: block; font-size: 16px; margin: 8px 0 4px; }
+      .flow div span { color: var(--ink-2); font-size: 13.5px; display: block; line-height: 1.45; }
+      .flow div i { font-style: normal; font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; color: var(--ink-3); }
+      .flow div.you { border-color: var(--brand); background: var(--brand-soft); }
+      .flow div.you i { color: var(--brand); }
+      @media (max-width: 980px) { .flow { grid-template-columns: repeat(3, 1fr); } }
+      @media (max-width: 560px) { .flow { grid-template-columns: 1fr 1fr; } }
+
+      /* walkthrough */
+      .walk { display: grid; grid-template-columns: 0.8fr 1.2fr; gap: 56px; margin-top: 56px; }
+      .walk-steps { display: flex; flex-direction: column; }
+      .ws { padding: 34vh 0; opacity: 0.32; transition: opacity 0.35s; }
+      .ws:first-child { padding-top: 8vh; }
+      .ws:last-child { padding-bottom: 30vh; }
+      .ws.on { opacity: 1; }
+      .ws .num { font-family: var(--serif); font-style: italic; color: var(--brand); font-size: 22px; }
+      .ws h3 { font-size: 30px; line-height: 1.12; margin: 6px 0 12px; }
+      .ws p { color: var(--ink-2); margin: 0 0 12px; font-size: 16.5px; }
+      .ws .answers { display: inline-block; margin-top: 6px; font-size: 13.5px; font-weight: 600; color: var(--green); background: var(--green-soft); border-radius: 999px; padding: 6px 12px; }
+      .ws .inline { display: none; }
+      .stage { position: sticky; top: 92px; height: calc(100vh - 120px); display: grid; place-items: center; }
+      .stage figure { margin: 0; position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transform: translateY(14px) scale(0.985); transition: opacity 0.45s, transform 0.45s; pointer-events: none; }
+      .stage figure.on { opacity: 1; transform: none; pointer-events: auto; }
+      .shot { border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow-lg); background: #fff; cursor: zoom-in; }
+      .shot.panel { width: min(380px, 100%); max-height: calc(100vh - 150px); }
+      .shot.panel img { width: 100%; height: auto; }
+      .pair { display: flex; gap: 18px; align-items: flex-start; justify-content: center; }
+      .pair .shot.panel { width: min(270px, 48%); }
+      .browser { width: 100%; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow-lg); background: #fff; cursor: zoom-in; }
+      .browser .bar { height: 34px; background: #f4f2f8; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 7px; padding: 0 14px; }
+      .browser .bar i { width: 10px; height: 10px; border-radius: 50%; background: #dcd8e5; }
+      .browser .bar span { margin-left: 12px; font-size: 12px; color: var(--ink-3); background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 2px 12px; }
+      @media (max-width: 980px) {
+        .walk { grid-template-columns: 1fr; gap: 0; }
+        .stage { display: none; }
+        .ws { padding: 36px 0; opacity: 1; border-top: 1px solid var(--line); }
+        .ws:first-child { padding-top: 0; border-top: 0; }
+        .ws:last-child { padding-bottom: 0; }
+        .ws .inline { display: block; margin-top: 22px; }
+        .ws .inline .pair .shot.panel { width: 48%; }
+        .ws .inline .shot.panel { margin: 0 auto; width: min(340px, 100%); }
+      }
+
+      /* principles */
+      .principles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 52px; }
+      .principle { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; }
+      .principle b { font-family: var(--serif); font-style: italic; font-size: 34px; color: var(--brand); line-height: 1; }
+      .principle h3 { font-size: 18px; margin: 12px 0 6px; }
+      .principle p { margin: 0; color: var(--ink-2); font-size: 15px; }
+      @media (max-width: 900px) { .principles { grid-template-columns: 1fr 1fr; } }
+      @media (max-width: 560px) { .principles { grid-template-columns: 1fr; } }
+
+      /* compare */
+      .compare { margin-top: 48px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+      .compare table { width: 100%; border-collapse: collapse; font-size: 15px; }
+      .compare th, .compare td { text-align: left; padding: 16px 20px; border-top: 1px solid var(--line); vertical-align: top; }
+      .compare thead th { border-top: 0; font-size: 12.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); background: #faf9fc; }
+      .compare td { color: var(--ink-2); }
+      .compare td:first-child { color: var(--ink); font-weight: 650; }
+      .compare tr.us td { background: var(--brand-soft); color: var(--ink); }
+      .compare tr.us td:first-child { color: var(--brand); }
+      .compare .y { color: var(--green); font-weight: 700; }
+      .compare .n { color: #b9b5c6; }
+      .scroll-x { overflow-x: auto; }
+      .compare table { min-width: 720px; }
+
+      /* metrics + next */
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 48px; }
+      .card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px; }
+      .card h3 { font-size: 20px; margin-bottom: 14px; }
+      .card ul { list-style: none; margin: 0; padding: 0; }
+      .card li { padding: 12px 0; border-top: 1px solid var(--line); display: flex; gap: 14px; justify-content: space-between; font-size: 15px; color: var(--ink-2); }
+      .card li:first-child { border-top: 0; }
+      .card li b { color: var(--ink); font-weight: 650; }
+      .card li em { font-style: normal; font-size: 13px; color: var(--green); font-weight: 650; white-space: nowrap; }
+      @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+
+      /* install */
+      .install { background: linear-gradient(160deg, #1b1640, #12101c 60%); color: #f1effa; border-radius: 32px; margin: 0 16px; padding: 100px 0; }
+      .install .eyebrow { color: #a99fff; }
+      .install h2 em { color: #a99fff; }
+      .install .lead { color: #b9b4cf; }
+      .options { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 48px; }
+      .opt { background: rgba(255, 255, 255, 0.04); border: 1px solid #2f2a4a; border-radius: var(--radius); padding: 30px; }
+      .opt h3 { font-size: 22px; margin-bottom: 8px; }
+      .opt p { color: #b9b4cf; margin: 0 0 20px; }
+      .opt ol { margin: 18px 0 0; padding-left: 20px; color: #cfcae4; font-size: 15px; }
+      .opt ol li { padding: 4px 0; }
+      .opt code { background: #2a2445; padding: 2px 7px; border-radius: 6px; font-size: 13.5px; color: #e7e3ff; }
+      .install .btn.ghost { background: transparent; color: #fff; border-color: #4a4370; }
+      @media (max-width: 860px) { .options { grid-template-columns: 1fr; } }
+
+      /* privacy + footer */
+      .privacy { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 40px; }
+      .privacy div { border-top: 2px solid var(--ink); padding-top: 16px; }
+      .privacy h3 { font-size: 16.5px; margin-bottom: 6px; }
+      .privacy p { margin: 0; color: var(--ink-2); font-size: 14.5px; }
+      @media (max-width: 860px) { .privacy { grid-template-columns: 1fr 1fr; } }
+      footer { border-top: 1px solid var(--line); padding: 34px 0 50px; color: var(--ink-3); font-size: 14px; }
+      footer .wrap { display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+
+      /* lightbox */
+      .lb { position: fixed; inset: 0; z-index: 100; background: rgba(18, 16, 28, 0.86); backdrop-filter: blur(6px); display: none; align-items: center; justify-content: center; padding: 28px; cursor: zoom-out; }
+      .lb.open { display: flex; }
+      .lb img { max-height: 92vh; max-width: 94vw; width: auto; border-radius: 14px; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5); }
+      .lb figcaption { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: #d9d5ea; font-size: 14px; }
+
+      .reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.7s, transform 0.7s; }
+      .reveal.in { opacity: 1; transform: none; }
+      @media (prefers-reduced-motion: reduce) {
+        html { scroll-behavior: auto; }
+        .reveal, .stage figure, .ws { transition: none; }
+        .reveal { opacity: 1; transform: none; }
+        .chip { animation: none; }
+      }
     </style>
   </head>
   <body>
-    <div class="wrap">
-      <header>
-        <div class="brand">Referral Scout</div>
-        <nav>
-          <a href="#how">How it works</a>
-          <a href="#install">Install</a>
-          <a href="/privacy" class="keep">Privacy</a>
-        </nav>
-      </header>
-
-      <div class="hero">
-        <h1>Find jobs that fit you.<br /><span>Get referred.</span></h1>
-        <p class="lede">Referral Scout is a free browser extension for Chrome and Edge. It searches LinkedIn for the role you want, ranks every job against your CV and profile, finds the people at each company whose referral counts, and drafts the messages for you to approve.</p>
-        <a class="btn primary" href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Get it for Edge</a>
-        <a class="btn ghost" href="#install">Install on Chrome</a>
-        <p class="note">Runs in your own browser with your own LinkedIn and ChatGPT sign-ins. Nothing is sent without your approval.</p>
-        <div class="shots">
-          <img src="/screenshots/home.png" alt="Referral Scout side panel home" />
-          <img src="/screenshots/jobs.png" alt="Ranked jobs and referrers" />
-          <img src="/screenshots/tracker.png" alt="Live progress and referral tracker" />
+    <nav class="nav" id="nav">
+      <div class="wrap">
+        <a class="brand" href="#top"><img src="/assets/icon.png" alt="" />Referral Scout</a>
+        <div class="links">
+          <a href="#problem">The problem</a>
+          <a href="#people">Who it's for</a>
+          <a href="#walkthrough">Walkthrough</a>
+          <a href="#principles">Principles</a>
+          <a href="/privacy">Privacy</a>
+          <a class="btn primary small" href="#install">Get the extension</a>
         </div>
       </div>
+    </nav>
 
-      <section id="how">
-        <h2>Five steps from CV to referral</h2>
-        <p class="sub">You set it up once in about ten minutes. After that, the extension does the searching and drafting, and stops whenever it needs a decision from you.</p>
-        <div class="grid">
-          <div class="card"><div class="num">1</div><h3>Connect LinkedIn and upload your CV</h3><p>Your PDF or DOCX is parsed locally in the browser, then compared with your LinkedIn profile.</p></div>
-          <div class="card"><div class="num">2</div><h3>Review your profile once</h3><p>Where your CV and LinkedIn disagree, you see a before/after diff and save everything in one click.</p></div>
-          <div class="card"><div class="num">3</div><h3>Pick the role you want</h3><p>Answer a few core questions (work authorization, start date, relocation). Students get safe defaults automatically.</p></div>
-          <div class="card"><div class="num">4</div><h3>Get jobs ranked by fit</h3><p>Each job's full description is read against your background, and target companies are ranked. Pin a company to push it up.</p></div>
-          <div class="card"><div class="num">5</div><h3>Approve referral messages and applications</h3><p>It finds who to ask, drafts the outreach, and queues applications. Anything uncertain lands in a <b>Needs You</b> inbox.</p></div>
+    <header class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div>
+          <span class="eyebrow">For job seekers who ask for referrals</span>
+          <h1>Never lose the <em>thread</em> of a job search.</h1>
+          <p class="lead">A job search is a chain: a job, the right person there, a conversation, and the next step. Referral Scout keeps that chain together in one side panel beside LinkedIn, so no opportunity slips through because a reply took a week.</p>
+          <div class="cta">
+            <a class="btn primary" href="#install">Get it free for Chrome &amp; Edge</a>
+            <a class="btn ghost" href="#walkthrough">See how it works</a>
+          </div>
+          <p class="fine">Free · Runs in your browser with your own LinkedIn and AI sign-ins · Nothing is sent without your approval</p>
         </div>
-      </section>
-
-      <section>
-        <h2>What it handles for you</h2>
-        <p class="sub">The repetitive parts of a job search, with you kept in control of anything that gets sent.</p>
-        <ul class="checks">
-          <li><b>Fit-ranked job discovery.</b> Jobs are scored against your real CV, not keyword matches, so the top of the list is worth your time.</li>
-          <li><b>Warm referrer outreach.</b> It picks the people whose referral carries weight at each company and drafts a message you approve before it goes.</li>
-          <li><b>Application autofill on LinkedIn Easy Apply and 27 ATS portals</b>, including Greenhouse, Lever, Workday, Ashby, Workable and Naukri. It pauses for logins, CAPTCHAs, new questions and final review.</li>
-          <li><b>An answer bank that learns.</b> Answer an unfamiliar question once and it is reused on every later form.</li>
-          <li><b>One tracker for every opportunity.</b> People, LinkedIn and Gmail replies, timeline and outcome per job, plus a daily list of what to do next.</li>
-        </ul>
-      </section>
-
-      <section id="install">
-        <h2>Install</h2>
-        <p class="sub">On Edge, install from the <a href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Edge Add-ons store</a>. On Chrome, run the one-line installer for your system.</p>
-        <div class="os">
-          <h3>Windows (PowerShell, not as administrator)</h3>
-          <pre>powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/arpitsingh6055/Referral-Scout/job-search-pipeline/install/install-windows.ps1 | iex"</pre>
+        <div class="hero-visual" aria-hidden="true">
+          <div class="phone a"><img src="/assets/walkthrough/03-panel-home.png" alt="" width="800" height="1720" /></div>
+          <div class="phone b"><img src="/assets/walkthrough/08-pick-referrers.png" alt="" width="800" height="1800" /></div>
+          <div class="chip c1"><span class="dot" style="background: var(--green-soft); color: var(--green)">88</span><div>88% fit<small>Asks for MBA/PGDM, fintech product</small></div></div>
+          <div class="chip c2"><span class="dot" style="background: var(--brand-soft); color: var(--brand)">✓</span><div>Priya will refer you<small>Next step: apply now</small></div></div>
+          <div class="chip c3"><span class="dot" style="background: var(--amber-soft); color: var(--amber)">1</span><div>1 note to approve<small>Nothing is sent until you do</small></div></div>
         </div>
-        <div class="os">
-          <h3>macOS (Terminal)</h3>
-          <pre>curl -fsSL https://raw.githubusercontent.com/arpitsingh6055/Referral-Scout/job-search-pipeline/install/install-mac.sh | bash</pre>
+      </div>
+      <div class="wrap">
+        <div class="stats reveal">
+          <div class="stat"><b>4–20 days</b><span>for a referral request to get a reply</span></div>
+          <div class="stat"><b>2 weeks</b><span>before a personal job tracker goes stale</span></div>
+          <div class="stat"><b>10 steps</b><span>from finding a job to a referral, and most live in memory</span></div>
+          <div class="stat"><b>0</b><span>messages or applications sent without you</span></div>
         </div>
-        <p class="sub" style="margin-top:22px">On the extensions page that opens, turn on <b>Developer mode</b>, click <b>Load unpacked</b> and paste the folder path the installer copied for you. You can also download the zip from <a href="https://github.com/arpitsingh6055/Referral-Scout/releases">Releases</a> and load it the same way.</p>
-      </section>
+      </div>
+    </header>
 
-      <section>
-        <h2>Your data stays in your browser</h2>
-        <p class="sub" style="margin-bottom:0">Your CV, profile, jobs and contacts are stored locally in the browser. The extension uses the LinkedIn, ChatGPT and Gmail tabs you are already signed in to, and only opens job sites you allow. The only thing it reports is an anonymous install count with your public LinkedIn name. Read the full <a href="/privacy">privacy policy</a>.</p>
-      </section>
+    <section id="chain">
+      <div class="wrap">
+        <div class="center reveal">
+          <span class="eyebrow">The insight</span>
+          <h2>Four things a candidate has to <em>hold together</em>.</h2>
+          <p class="lead">LinkedIn keeps each of these separate. Nothing connects the job to the person, the person to the conversation, or the conversation to what you should do next. So people hold the chain in their heads, and it snaps.</p>
+        </div>
+        <div class="chain">
+          <div class="link reveal"><div class="n">1</div><h3>The job</h3><p>Dozens of openings a day, with no sense of which ones really fit you.</p><div class="break">Breaks: too many, no reason why</div></div>
+          <div class="link reveal"><div class="n">2</div><h3>The person</h3><p>Who at this company could refer you: a recruiter, the hiring manager, an alum?</p><div class="break">Breaks: slow to find, capped by limits</div></div>
+          <div class="link reveal"><div class="n">3</div><h3>The conversation</h3><p>A note, an acceptance, a reply that arrives a week later about a role you've half forgotten.</p><div class="break">Breaks: context lost in the wait</div></div>
+          <div class="link reveal"><div class="n">4</div><h3>The next action</h3><p>Follow up, thank them, apply, tell them you applied. Each one easy to forget.</p><div class="break">Breaks: no prompt, so it's skipped</div></div>
+        </div>
+      </div>
+    </section>
 
-      <footer>
-        <span>Referral Scout is an independent project, not affiliated with LinkedIn or OpenAI.</span>
-        <span><a href="/privacy">Privacy</a> · <a href="https://github.com/arpitsingh6055/Referral-Scout">GitHub</a></span>
-      </footer>
+    <div class="problem" id="problem">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">The problem</span>
+          <h2>Good candidates lose good roles to <em>coordination</em>, not skill.</h2>
+          <p class="lead">We spoke with MBA students hunting for internships and professionals looking for their next role. The same five pains came up in almost every conversation.</p>
+        </div>
+        <div class="pains">
+          <div class="pain reveal"><div class="ico">⌕</div><h3>Finding the right person takes too long</h3><p>Scrolling company pages and mutuals for someone whose referral would actually count, job after job.</p></div>
+          <div class="pain reveal"><div class="ico">▦</div><h3>Tracking is manual</h3><p>Jobs, contacts and conversations live in Excel, notes, or just memory. Trackers get rebuilt every couple of weeks.</p></div>
+          <div class="pain reveal"><div class="ico">◷</div><h3>Late replies lose the context</h3><p>A reply lands 4 to 20 days later. Which role was it? What did I say? People reconstruct it, or let it drop.</p></div>
+          <div class="pain reveal"><div class="ico">↻</div><h3>Follow-ups are missed, or avoided</h3><p>An accepted request gives no prompt. And people hesitate: how do I follow up without sounding pushy?</p></div>
+          <div class="pain reveal"><div class="ico">✎</div><h3>Personal notes take time</h3><p>Writing a specific message for every person is slow, and LinkedIn limits how many you can send.</p></div>
+          <div class="pain wide reveal"><p><b>The cost is invisible but real.</b> One student we spoke to was shortlisted for an internship, then missed the interview because the message was buried in notifications. Nobody lost that role for lack of ability.</p></div>
+        </div>
+      </div>
     </div>
+
+    <section id="heard">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">What we heard</span>
+          <h2>In their <em>own words</em>.</h2>
+          <p class="lead">Paraphrased from conversations with job seekers. Names left out.</p>
+        </div>
+        <div class="voices">
+          <div class="voice reveal"><p>“I apply to five or six internships a day. I don't keep a tracker; I just rely on LinkedIn notifications. I missed an interview that way.”</p><div class="who"><i>MBA</i>First-year MBA student, internship search</div></div>
+          <div class="voice reveal"><p>“I apply to ten to fifteen jobs every weekend. I built my own tracker, and I replace it every two weeks.”</p><div class="who"><i>ENG</i>Software engineer, looking for the next role</div></div>
+          <div class="voice reveal"><p>“Replies usually take more than a week. Often it's an auto-reply, and then nothing.”</p><div class="who"><i>MBA</i>First-year marketing student</div></div>
+          <div class="voice reveal"><p>“Sometimes the message limit is reached, and I have to draft every message on my own. It takes a lot of time.”</p><div class="who"><i>MBA</i>MBA student, product analyst roles</div></div>
+        </div>
+        <div class="tf reveal">
+          <div><b>Think</b><p>“Which role did I discuss with whom?”</p></div>
+          <div><b>Feel</b><p>Hopeful when someone offers a referral; frustrated by silence.</p></div>
+          <div><b>See</b><p>Job posts, employee profiles, alumni, peers landing internships.</p></div>
+          <div><b>Do</b><p>Search, check profiles, send requests, track it all in Excel or memory.</p></div>
+        </div>
+        <div class="insights">
+          <div class="insight reveal"><span class="tag">What we learned</span><h3>Silence isn't apathy.</h3><p>Referrers skip vague asks, because a vague ask makes them do the work. So every ask Referral Scout drafts names the role and the reason.</p></div>
+          <div class="insight reveal"><span class="tag">What we learned</span><h3>Not every drop-off is friction.</h3><p>Some people stop a thread for good reasons. So stopping is a clear choice (“Not for me”, “Contact nobody”), never something that happens by forgetting.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="people" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Who it's for</span>
+          <h2>Three kinds of seeker, and the person <em>on the other side</em>.</h2>
+        </div>
+        <div class="personas">
+          <div class="persona reveal"><div class="av" style="background: var(--brand-soft)">⚡</div><h3>The active seeker</h3><div class="q">“I apply every day.”</div><p>5 to 15 applications a day, a referral ask for most. Volume isn't the problem; keeping track of it is.</p></div>
+          <div class="persona reveal"><div class="av" style="background: var(--green-soft)">▦</div><h3>The organised seeker</h3><div class="q">“I built my own tracker.”</div><p>Weekly trackers, follow-up cycles, even scripts. They've proved the need, and they pay for it in hours.</p></div>
+          <div class="persona reveal"><div class="av" style="background: var(--amber-soft)">☁</div><h3>The informal seeker</h3><div class="q">“I just use notifications.”</div><p>Newer to LinkedIn, no fixed process, messages HR directly. Most likely to drop a thread without noticing.</p></div>
+          <div class="persona other reveal"><div class="av" style="background: var(--rose-soft)">↩</div><h3>The referrer</h3><div class="q">“What exactly do you want?”</div><p>An employee, alum or recruiter who would help, if the ask were specific: which role, why you, what to forward.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="journey" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">The journey, mapped</span>
+          <h2>Ten steps. <em>Six</em> places it breaks.</h2>
+          <p class="lead">Before outreach, during it, and after. Flip the switch to see what changes.</p>
+          <div class="toggle" role="group" aria-label="Show the journey">
+            <button type="button" aria-pressed="true" data-map="now">Today</button>
+            <button type="button" aria-pressed="false" data-map="fixed">With Referral Scout</button>
+          </div>
+        </div>
+        <div class="map" id="map">
+          <div class="phases">
+            <div class="phase reveal">
+              <h3>Before outreach</h3>
+              <div class="step hurt"><span class="k">1</span><div><b>Finds an opening on LinkedIn</b><div class="now">Dozens of results, no sense of fit</div><div class="fix">Every job ranked against your CV, with the reason</div></div></div>
+              <div class="step"><span class="k">2</span><div><b>Tailors the CV to the role</b><div class="now">Re-typed into every form</div><div class="fix">CV read once; forms filled from it</div></div></div>
+              <div class="step hurt"><span class="k">3</span><div><b>Searches for alumni and HR</b><div class="now">Slow, and capped by search limits</div><div class="fix">The right people found and grouped for you</div></div></div>
+            </div>
+            <div class="phase reveal">
+              <h3>Outreach</h3>
+              <div class="step"><span class="k">4</span><div><b>Sends a connection request</b><div class="now">Generic note, or none</div><div class="fix">A short note for this role, approved by you</div></div></div>
+              <div class="step hurt"><span class="k">5</span><div><b>Drafts and sends a pitch</b><div class="now">Written from scratch every time</div><div class="fix">Drafted when they accept; you approve</div></div></div>
+              <div class="step hurt"><span class="k">6</span><div><b>Logs it in Excel or memory</b><div class="now">Manual, and soon stale</div><div class="fix">Logged on the job, automatically</div></div></div>
+            </div>
+            <div class="phase reveal">
+              <h3>After outreach</h3>
+              <div class="step hurt"><span class="k">7</span><div><b>Request accepted, no prompt</b><div class="now">The thread goes cold</div><div class="fix">The job moves to its next step on its own</div></div></div>
+              <div class="step"><span class="k">8</span><div><b>Applies to parallel roles</b><div class="now">Context mixes between companies</div><div class="fix">One page per job, its own people and status</div></div></div>
+              <div class="step"><span class="k">9</span><div><b>Reply arrives 4 to 20 days later</b><div class="now">“Which role was this again?”</div><div class="fix">The chat shows the job you discussed</div></div></div>
+              <div class="step hurt"><span class="k">10</span><div><b>Rebuilds context, or drops it</b><div class="now">Opportunity lost</div><div class="fix">Nothing to rebuild: it's all on the job</div></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="hmw">
+      <div class="wrap reveal">
+        <p class="center" style="margin: 0 0 18px"><span class="eyebrow">The question we set out to answer</span></p>
+        <blockquote>How might we connect candidates, their networks and opportunities, so that <span>every step carries its context forward?</span></blockquote>
+        <div class="three"><div><b>Deep</b> · conversations over weeks</div><div><b>Broad</b> · every company, site and AI</div><div><b>Dynamic</b> · always one next step</div></div>
+      </div>
+    </div>
+
+    <section id="product" style="padding-top: 40px">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">What we built</span>
+          <h2>One <em>job journey</em> per job.</h2>
+          <p class="lead">Referral Scout is a free extension for Chrome and Edge. Each job you find gets a stage and exactly one next step, and carries its people and conversations with it. The extension does the legwork; you make every decision that matters.</p>
+        </div>
+        <div class="flow">
+          <div class="reveal"><i>IT DOES</i><b>Find</b><span>LinkedIn plus Google Jobs, Naukri, Indeed, Internshala, Unstop and more.</span></div>
+          <div class="reveal"><i>IT DOES</i><b>Rank</b><span>Reads each full description against your CV; a fit score and why.</span></div>
+          <div class="reveal"><i>IT DOES</i><b>Find people</b><span>Recruiters, hiring team, alumni and people you know.</span></div>
+          <div class="you reveal"><i>YOU DECIDE</i><b>Ask</b><span>A specific note per person. Nothing goes out until you approve.</span></div>
+          <div class="you reveal"><i>YOU SUBMIT</i><b>Apply</b><span>Forms filled from your CV and answers. You press Submit.</span></div>
+          <div class="reveal"><i>IT DOES</i><b>Track</b><span>Every job's stage, people, replies and next step in one place.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="walkthrough" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Product walkthrough · version 0.73.11</span>
+          <h2>A week of internship hunting, <em>screen by screen</em>.</h2>
+          <p class="lead">Every screen here is the real extension, running on sample data. Click any screenshot to enlarge it.</p>
+        </div>
+        <div class="walk">
+          <div class="walk-steps" id="steps"></div>
+          <div class="stage" id="stage" aria-hidden="true"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="principles" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Design principles</span>
+          <h2>Built to be <em>trusted</em> with your job search.</h2>
+        </div>
+        <div class="principles">
+          <div class="principle reveal"><b>i.</b><h3>You decide, it does the legwork</h3><p>No message is sent without your approval. No application is ever submitted by the extension.</p></div>
+          <div class="principle reveal"><b>ii.</b><h3>One next step per job</h3><p>Every job has exactly one thing to do next, and the button that does it.</p></div>
+          <div class="principle reveal"><b>iii.</b><h3>Specific beats volume</h3><p>Fewer, better asks, at a human pace. It's what gets replies, and what keeps your LinkedIn account safe.</p></div>
+          <div class="principle reveal"><b>iv.</b><h3>Stopping is a choice</h3><p>“Not for me”, “Contact nobody” and “Skip” are first-class. Nothing is dropped by accident.</p></div>
+          <div class="principle reveal"><b>v.</b><h3>Never blocks moving on</h3><p>A finished search is an inbox you work through in any order, not a gate.</p></div>
+          <div class="principle reveal"><b>vi.</b><h3>Local first, your accounts</h3><p>Your CV and jobs stay in your browser. It uses your own LinkedIn and AI sign-ins and never asks for a password.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="compare" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Why this, not the alternatives</span>
+          <h2>Others solve one link. We keep <em>the whole chain</em>.</h2>
+        </div>
+        <div class="compare reveal">
+          <div class="scroll-x">
+            <table>
+              <thead><tr><th></th><th>Finds &amp; ranks jobs</th><th>Finds the right people</th><th>Specific, approved asks</th><th>Fills applications</th><th>Keeps the context</th></tr></thead>
+              <tbody>
+                <tr><td>Spreadsheets &amp; notes</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td>Manual, stale in two weeks</td></tr>
+                <tr><td>Job boards &amp; alerts</td><td>Lists, no fit reasoning</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
+                <tr><td>Mass-messaging tools</td><td class="n">—</td><td>By volume</td><td>Vague, and risky for your account</td><td class="n">—</td><td class="n">—</td></tr>
+                <tr><td>Autofill tools</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="y">✓</td><td class="n">—</td></tr>
+                <tr class="us"><td>Referral Scout</td><td class="y">✓ with the reason</td><td class="y">✓ grouped &amp; ticked</td><td class="y">✓ you approve each</td><td class="y">✓ you submit</td><td class="y">✓ one page per job</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="two">
+          <div class="card reveal">
+            <h3>How we measure success</h3>
+            <ul>
+              <li><b>Replies never acted on</b><em>target: zero</em></li>
+              <li><b>Time from job found to a specific ask</b><em>minutes, not days</em></li>
+              <li><b>Acceptance and reply rate of asks</b><em>up vs generic notes</em></li>
+              <li><b>Accepted connections that get a follow-up</b><em>near 100%</em></li>
+              <li><b>LinkedIn warnings or restrictions</b><em>target: zero</em></li>
+            </ul>
+          </div>
+          <div class="card reveal">
+            <h3>What comes next</h3>
+            <ul>
+              <li><b>Follow-up timing</b><span>A nudge, and a draft that isn't pushy</span></li>
+              <li><b>A context card for referrers</b><span>Role, link, why you: easy to forward</span></li>
+              <li><b>Interview &amp; deadline reminders</b><span>On the job's own page</span></li>
+              <li><b>Chrome Web Store listing</b><span>Alongside Edge Add-ons</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="install" id="install">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Get started</span>
+          <h2>Free, and ready in <em>ten minutes</em>.</h2>
+          <p class="lead">Install it, open the side panel next to LinkedIn, and follow the short setup. You'll see your first ranked jobs in the same sitting.</p>
+        </div>
+        <div class="options">
+          <div class="opt reveal">
+            <h3>Microsoft Edge</h3>
+            <p>Install from the Edge Add-ons store. Updates arrive on their own.</p>
+            <a class="btn primary" href="https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc">Get it for Edge</a>
+          </div>
+          <div class="opt reveal">
+            <h3>Google Chrome</h3>
+            <p>Download version 0.73.11 and load it in Chrome (or Edge).</p>
+            <a class="btn primary" href="/download/referral-scout-v0.73.11-chrome-edge.zip" download>Download for Chrome · 1 MB</a>
+            <ol>
+              <li>Unzip the file into a folder you'll keep.</li>
+              <li>Open <code>chrome://extensions</code> and turn on <b>Developer mode</b>.</li>
+              <li>Click <b>Load unpacked</b> and choose that folder. Pin Referral Scout and open its side panel.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="privacy" style="padding-bottom: 80px">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">Privacy</span>
+          <h2>Your job search stays <em>yours</em>.</h2>
+        </div>
+        <div class="privacy reveal">
+          <div><h3>Stored in your browser</h3><p>Your CV, profile, jobs, people and messages are kept locally, not on our servers.</p></div>
+          <div><h3>Your own sign-ins</h3><p>It works in the LinkedIn and AI tabs you're already signed in to. No passwords collected.</p></div>
+          <div><h3>Nothing sent without you</h3><p>Every invitation and message waits for your approval. Applications wait for your Submit.</p></div>
+          <div><h3>Paced like a person</h3><p>Few, careful searches and one invitation at a time; it stops the moment LinkedIn shows a check.</p></div>
+        </div>
+        <p class="fine" style="margin-top: 28px">Any automation on LinkedIn carries some risk to your account; Referral Scout asks you to accept that once, before anything is sent. Read the full <a href="/privacy">privacy policy</a>.</p>
+      </div>
+    </section>
+
+    <footer>
+      <div class="wrap">
+        <span>© 2026 Referral Scout · An independent project, not affiliated with LinkedIn, OpenAI, Google or Anthropic.</span>
+        <span><a href="/privacy">Privacy</a> · <a href="https://github.com/arpitsingh6055/Referral-Scout/blob/job-search-automation-v2/docs/product-walkthrough.md">Product brief</a> · <a href="https://github.com/arpitsingh6055/Referral-Scout">GitHub</a></span>
+      </div>
+    </footer>
+
+    <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Screenshot"><img alt="" /><figcaption></figcaption></div>
+
+    <script>
+      // The walkthrough: one source of truth for the scrolling steps (desktop) and the inline screenshots (mobile).
+      const W = '/assets/walkthrough/';
+      const STEPS = [
+        { t: 'Set up once, in a few minutes', p: ['A short guided setup: your privacy choices, your own LinkedIn profile read from your signed-in session, your CV, extra job sites, and what you are looking for. Only three steps are required.', 'The side panel shows the same checklist, so you can finish without leaving LinkedIn.'], a: 'No more re-typing your details', shots: [{ s: '01-setup.png', k: 'wide', u: 'Referral Scout · Set up' }] },
+        { t: 'Open the panel: what needs you, right now', p: ['Home answers one question: what should I do now? The whole search at a glance, then a short Needs you list: a referral that agreed, a note to approve, an application ready to send. Each with the button that does it.'], a: 'Answers: “depending on memory to manage pending interactions”', shots: [{ s: '03-panel-home.png' }, { s: '00-panel-home-dark.png' }] },
+        { t: 'Every job, ranked by fit, with the reason', p: ['Jobs from LinkedIn and the job sites you chose, each scored against your CV and profile. For each one: apply now, ask for a referral first, or Not for me.', 'Done picking? Set the rest aside in one tap. The list never turns into a backlog.'], a: 'Answers: “finding relevant opportunities takes time”', shots: [{ s: '04-panel-jobs.png' }] },
+        { t: 'One page per job: why it fits, and what\u2019s next', p: ['Open a job and it has its own page: where it stands, the next step, why it matches you, and the full job description the search already read.'], a: 'Answers: “no connection between job, person, conversation and next action”', shots: [{ s: '05-job-detail.png' }, { s: '06-job-description.png' }] },
+        { t: 'Find the people whose referral counts', p: ['Ask for a referral and it searches the company carefully, a few searches at a time, well inside LinkedIn\u2019s limits. People are grouped the way you think about them: recruiters, the hiring team, people you already know, alumni.', 'The strongest are ticked for you. Nothing is sent until you press Contact, and Contact nobody is always there.'], a: 'Answers: “finding relevant employees is time-consuming”', shots: [{ s: '07-referral-next-step.png' }, { s: '08-pick-referrers.png' }] },
+        { t: 'Approve a specific ask, not a vague one', p: ['Every invitation is drafted for this person and this role, under LinkedIn\u2019s 200-character limit, and shown to you in full. Edit it, approve it, or skip. Invitations go out one at a time; nothing is ever sent twice.'], a: 'Answers: “personalised outreach takes time” and “vague asks get skipped”', shots: [{ s: '09-approve-note.png' }] },
+        { t: 'The conversation stays on the job', p: ['Acceptances are checked on their own and the job moves forward. When a reply arrives, the reply helper in the LinkedIn chat shows which job you discussed. When someone agrees to refer you, the next step becomes Apply now, with a reminder to tell them once you have.'], a: 'Answers: “delayed replies lead to lost context” and “missed follow-ups”', shots: [{ s: '10-your-referral.png' }] },
+        { t: 'Apply in minutes. You press Submit.', p: ['On any application page: Fill this application. It fills the form from your CV and saved answers, page by page, asks you in the panel about anything only you know, and highlights every field it filled. Then it stops. You review and submit.', 'Right: a live Zoho Recruit form (test data), three education entries filled with their dates.'], a: 'Answers: “re-entering the same details for every application”', shots: [{ s: '11-apply-panel.png' }, { s: '12b-form-filled.png' }] },
+        { t: 'The full picture, on a big screen', p: ['The dashboard shows the same jobs with more room: what needs you, the selected job\u2019s progress and people, why each job ranks where it does, and one record per person, so nobody is approached twice as a stranger.'], a: 'Answers: “candidates and referrers face information gaps”', shots: [{ s: '13-dashboard-home.png', k: 'wide', u: 'Referral Scout · Home' }] },
+        { t: 'See everything it did, and stay in control', p: ['Activity is a plain record of every action taken for you. Settings shows which AI it uses (your own ChatGPT, Gemini or Claude), how hard it may work in the background, and your privacy choices.'], a: 'Trust, built in', shots: [{ s: '16-settings.png', k: 'wide', u: 'Referral Scout · Settings' }] },
+      ];
+
+      const stepsEl = document.getElementById('steps');
+      const stage = document.getElementById('stage');
+      const img = (s, eager) => `<img src="${W}${s}" alt="" loading="${eager ? 'eager' : 'lazy'}" />`;
+      const visual = (st, eager) => {
+        const wide = st.shots.find(x => x.k === 'wide');
+        if (wide) return `<div class="browser" data-full="${wide.s}"><div class="bar"><i></i><i></i><i></i><span>${wide.u}</span></div>${img(wide.s, eager)}</div>`;
+        const panels = st.shots.map(x => `<div class="shot panel" data-full="${x.s}">${img(x.s, eager)}</div>`).join('');
+        return st.shots.length > 1 ? `<div class="pair">${panels}</div>` : panels;
+      };
+      STEPS.forEach((st, i) => {
+        const el = document.createElement('article');
+        el.className = 'ws';
+        el.dataset.i = i;
+        el.innerHTML = `<div class="num">Step ${i + 1}</div><h3>${st.t}</h3>${st.p.map(x => `<p>${x}</p>`).join('')}<span class="answers">${st.a}</span><div class="inline">${visual(st, false)}</div>`;
+        stepsEl.append(el);
+        const fig = document.createElement('figure');
+        fig.innerHTML = visual(st, i === 0);
+        stage.append(fig);
+      });
+      const figs = [...stage.children];
+      const steps = [...stepsEl.children];
+      const show = i => {
+        steps.forEach((s, k) => s.classList.toggle('on', k === i));
+        figs.forEach((f, k) => f.classList.toggle('on', k === i));
+      };
+      show(0);
+      const io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && show(Number(e.target.dataset.i))), { rootMargin: '-45% 0px -45% 0px' });
+      steps.forEach(s => io.observe(s));
+
+      // Lightbox for any screenshot.
+      const lb = document.getElementById('lb');
+      document.addEventListener('click', e => {
+        const t = e.target.closest('[data-full]');
+        if (t) {
+          lb.querySelector('img').src = W + t.dataset.full;
+          lb.querySelector('figcaption').textContent = 'Referral Scout 0.73.11 · press Esc or click to close';
+          lb.classList.add('open');
+        } else if (e.target.closest('#lb')) lb.classList.remove('open');
+      });
+      addEventListener('keydown', e => e.key === 'Escape' && lb.classList.remove('open'));
+
+      // Journey map toggle.
+      const map = document.getElementById('map');
+      document.querySelectorAll('[data-map]').forEach(b =>
+        b.addEventListener('click', () => {
+          document.querySelectorAll('[data-map]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+          map.classList.toggle('fixed', b.dataset.map === 'fixed');
+        }),
+      );
+
+      // Reveal on scroll, and the nav's border.
+      const rv = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && (e.target.classList.add('in'), rv.unobserve(e.target))), { rootMargin: '0px 0px -8% 0px' });
+      document.querySelectorAll('.reveal').forEach(el => rv.observe(el));
+      const nav = document.getElementById('nav');
+      addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
+    </script>
   </body>
 </html>

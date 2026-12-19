@@ -6,21 +6,11 @@ Referral Scout is a browser extension for Chrome and Edge. It searches LinkedIn 
 
 ## Install
 
-**Windows** — open PowerShell (not as administrator) and paste:
+- **Edge:** install from the [Edge Add-ons store](https://microsoftedge.microsoft.com/addons/detail/referral-scout-jobs-and-/lhfibhgokebhefdagadklckepkbbljhc).
+- **Chrome:** download `/download/referral-scout-v0.73.11-chrome-edge.zip` from the website, unzip it, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder.
 
-```powershell
-powershell -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/arpitsingh6055/Referral-Scout/job-search-pipeline/install/install-windows.ps1 | iex"
-```
-
-**macOS** — open Terminal and paste:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/arpitsingh6055/Referral-Scout/job-search-pipeline/install/install-mac.sh | bash
-```
-
-Then, on the extensions page that opens: turn on **Developer mode**, click **Load unpacked** and paste the folder path the installer copied for you. Or download the zip from [Releases](https://github.com/arpitsingh6055/Referral-Scout/releases) and load it the same way.
-
-- The extension's code and full documentation are on the [`job-search-pipeline`](https://github.com/arpitsingh6055/Referral-Scout/tree/job-search-pipeline) branch.
+- The extension's code and full documentation are on the [`job-search-automation-v2`](https://github.com/arpitsingh6055/Referral-Scout/tree/job-search-automation-v2) branch.
+- Product brief and walkthrough: [docs/product-walkthrough.md](https://github.com/arpitsingh6055/Referral-Scout/blob/job-search-automation-v2/docs/product-walkthrough.md)
 - Privacy policy: https://referral-scout.vercel.app/privacy
 
 Referral Scout is an independent project, not affiliated with LinkedIn or OpenAI.
@@ -35,7 +25,8 @@ no connection string, no IP allowlist.
 
 - `api/ping.js`  — the extension POSTs `{ uid, name, id }`; stored as `users/<id>.json` (one file per person).
 - `api/stats.js` — lists those files for the live count and reads each for the table.
-- `index.html`   — the public landing page.
+- `index.html`   — the public landing page: the problem, who has it, a 10-step product walkthrough with real 0.73.11 screenshots (`assets/walkthrough/`), and install.
+- `download/`     — the Chrome/Edge zip offered by the landing page's Chrome download button.
 - `dashboard.html` — the private dashboard at `/dashboard`; shows the count, each person's name + LinkedIn link, and first-seen date.
 
 Each person is one blob keyed by their LinkedIn id, so re-pinging never double-counts and
