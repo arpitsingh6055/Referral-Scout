@@ -334,6 +334,68 @@
       .brow i { text-align: center; color: var(--ink-3); font-style: normal; }
       .bhead { display: grid; grid-template-columns: 1fr 40px 1fr; gap: 12px; font-size: 12.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); padding: 0 4px; }
       @media (max-width: 760px) { .brow, .bhead { grid-template-columns: 1fr; } .brow i, .bhead span:nth-child(2) { display: none; } .bhead { display: none; } .brow { margin-bottom: 10px; } }
+      /* evidence + concepts + test cards */
+      .ev { display: grid; grid-template-columns: 1.15fr 1fr; gap: 16px; margin-top: 40px; }
+      .ev-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px 26px; box-shadow: var(--shadow); }
+      .ev-card h3 { margin: 0 0 18px; font-size: 17px; }
+      .ev-card p { margin: 6px 0 0; color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
+      .ev-stats { display: grid; gap: 16px; }
+      .ev-stats .ev-card { padding: 18px 24px; }
+      .big { font: 400 46px/1 var(--serif); color: var(--brand); letter-spacing: -0.01em; }
+      .big span { font-size: 22px; color: var(--ink-3); }
+      .dots { display: grid; grid-template-columns: repeat(9, 1fr); gap: 10px; max-width: 420px; }
+      .dots i, .legend i { display: block; aspect-ratio: 1; border-radius: 50%; }
+      .k0 { background: var(--rose); } .k1 { background: var(--amber); } .k2 { background: var(--brand-2); } .k3 { background: var(--green); }
+      .legend { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 10px; font-size: 14.5px; color: var(--ink-2); }
+      .legend li { display: grid; grid-template-columns: 14px 26px 1fr; align-items: center; gap: 8px; }
+      .legend i { width: 14px; }
+      .legend b { color: var(--ink); font-size: 17px; }
+      .insight { margin-top: 18px; background: var(--night); color: #efeefa; border-radius: var(--radius); padding: 30px 34px; }
+      .insight > span { font-size: 12.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--brand-2); }
+      .insight p { font-size: 20px; line-height: 1.5; margin: 10px 0 14px; color: #d9d7ea; }
+      .insight p b { color: #fff; }
+      .insight p em { font-family: var(--serif); font-size: 23px; color: #fff; }
+      .insight small { display: block; color: #9b98b3; font-size: 13.5px; line-height: 1.55; border-top: 1px solid #2b2840; padding-top: 12px; }
+      .concepts { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 36px; }
+      .concept { background: var(--paper); border: 1px solid var(--line); border-radius: 22px; padding: 26px; display: flex; flex-direction: column; gap: 4px; }
+      .concept.chosen { border: 2px solid var(--brand); box-shadow: var(--shadow-lg); position: relative; }
+      .concept.chosen::after { content: 'Chosen'; position: absolute; top: -13px; right: 22px; background: var(--brand); color: #fff; font: 700 12px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; padding: 6px 12px; border-radius: 999px; }
+      .concept header small, .concept footer small, .tc small { display: block; font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 4px; }
+      .concept header h3 { margin: 2px 0 6px; font-size: 22px; }
+      .concept header p { margin: 0 0 12px; color: var(--ink-2); font-size: 15px; }
+      .lens { border-top: 1px solid var(--line); padding: 14px 0 10px; }
+      .lens .lh { display: flex; justify-content: space-between; align-items: center; }
+      .lens p { margin: 6px 0 0; font-size: 14.5px; color: var(--ink-2); line-height: 1.5; }
+      .meter { display: inline-flex; gap: 4px; }
+      .meter i { width: 26px; height: 8px; border-radius: 4px; background: var(--line); }
+      .meter.m1 i:nth-child(-n + 1), .meter.m2 i:nth-child(-n + 2), .meter.m3 i:nth-child(-n + 3) { background: var(--brand); }
+      .concept:not(.chosen) .meter i:nth-child(-n + 3) { }
+      .concept footer { margin-top: auto; background: var(--bg); border-radius: 12px; padding: 14px 16px; font-size: 15px; color: var(--ink); }
+      .note { color: var(--ink-3); font-size: 13.5px; margin-top: 16px; }
+      .amap { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 36px; align-items: stretch; }
+      .amap-grid { position: relative; min-height: 340px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); background-image: linear-gradient(var(--line), var(--line)), linear-gradient(var(--line), var(--line)); background-size: 1px 100%, 100% 1px; background-position: 50% 0, 0 50%; background-repeat: no-repeat; }
+      .amap-grid::before { content: ''; position: absolute; left: 0; top: 0; width: 50%; height: 50%; background: var(--rose-soft); border-top-left-radius: var(--radius); opacity: 0.7; }
+      .ax { position: absolute; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+      .ax-y { left: -2px; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); transform-origin: center; left: 14px; white-space: nowrap; } .ax-x { right: 14px; bottom: 10px; }
+      .qd { position: absolute; font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+      .qd1 { left: 14px; top: 12px; color: var(--rose); } .qd2 { right: 14px; top: 12px; color: var(--ink-3); }
+      .pt { position: absolute; transform: translate(-50%, 0); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; color: #fff; box-shadow: var(--shadow); z-index: 1; }
+      .pt.d, .id.d { background: var(--brand); } .pt.f, .id.f { background: var(--rose); } .pt.v, .id.v { background: var(--green); }
+      .sprint { background: var(--brand-soft); border-radius: var(--radius); padding: 26px 28px; }
+      .sprint h3 { margin: 0 0 8px; font-size: 19px; }
+      .sprint p { margin: 0 0 12px; color: var(--ink-2); font-size: 15.5px; line-height: 1.55; }
+      .sprint ol { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 15px; display: grid; gap: 8px; }
+      .tc { display: grid; grid-template-columns: 56px 1.1fr 1fr 1fr 1fr; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+      .tc > div { padding: 18px 18px; border-left: 1px solid var(--line); font-size: 14.5px; color: var(--ink-2); line-height: 1.5; }
+      .tc > div:nth-of-type(1) { color: var(--ink); font-weight: 600; }
+      .tc .pass { background: var(--green-soft); color: #0b5e41; font-weight: 600; }
+      .tc .pass small { color: var(--green); }
+      .id { display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; }
+      .known { background: var(--night); color: #d9d7ea; border-radius: 16px; padding: 22px 26px; }
+      .known h4 { margin: 0 0 10px; color: #fff; font-size: 15px; }
+      .known ul { margin: 0; padding-left: 18px; display: grid; gap: 8px; font-size: 14.5px; line-height: 1.55; }
+      .known b { color: #fff; } .known a { color: var(--brand-2); }
+      @media (max-width: 900px) { .ev, .concepts, .amap { grid-template-columns: 1fr; } .tc { grid-template-columns: 1fr; } .tc > div { border-left: 0; border-top: 1px solid var(--line); } .id { padding: 10px; justify-content: start; } .concept.chosen { margin-top: 10px; } }
       /* critical questions */
       .tabs { display: inline-flex; gap: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-top: 30px; flex-wrap: wrap; }
       .tabs button { border: 0; background: transparent; font: 600 14.5px var(--sans); padding: 10px 20px; border-radius: 999px; color: var(--ink-2); cursor: pointer; }
@@ -381,7 +443,7 @@
           <a href="#people">Who it's for</a>
           <a href="#walkthrough">Walkthrough</a>
           <a href="#benefits">Benefits</a>
-          <a href="#questions">Prototyping</a>
+          <a href="#concepts">Prototyping</a>
           <a class="btn primary small" href="#install">Get the extension</a>
         </div>
       </div>
@@ -626,7 +688,7 @@
         <div class="principles">
           <div class="principle reveal"><b>i.</b><h3>You decide, it does the legwork</h3><p>No message is sent without your approval. No application is ever submitted by the extension.</p></div>
           <div class="principle reveal"><b>ii.</b><h3>One next step per job</h3><p>Every job has exactly one thing to do next, and the button that does it.</p></div>
-          <div class="principle reveal"><b>iii.</b><h3>Specific beats volume</h3><p>Fewer, better asks, at a human pace. It's what gets replies, and what keeps your LinkedIn account safe.</p></div>
+          <div class="principle reveal"><b>iii.</b><h3>Specific beats volume</h3><p>Fewer, better asks, each one approved by you. It's what gets replies, and what keeps your LinkedIn account safer.</p></div>
           <div class="principle reveal"><b>iv.</b><h3>Stopping is a choice</h3><p>“Not for me”, “Contact nobody” and “Skip” are first-class. Nothing is dropped by accident.</p></div>
           <div class="principle reveal"><b>v.</b><h3>Never blocks moving on</h3><p>A finished search is an inbox you work through in any order, not a gate.</p></div>
           <div class="principle reveal"><b>vi.</b><h3>Local first, your accounts</h3><p>Your CV and jobs stay in your browser. It uses your own LinkedIn and AI sign-ins and never asks for a password.</p></div>
@@ -634,36 +696,131 @@
       </div>
     </section>
 
+    <section id="concepts" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">What 18 conversations told us, counted</span>
+          <h2>Half never write anything down. The other half do, <em>and it still breaks.</em></h2>
+          <p class="lead">We coded every interview, with MBA students and working professionals, for how they keep track today, whether they lost an opportunity, and how long replies took.</p>
+        </div>
+        <div class="ev reveal">
+          <div class="ev-card ev-people">
+            <h3>How they keep track today</h3>
+            <div class="dots" aria-label="9 nothing outside LinkedIn, 3 loose notes, 5 spreadsheet, 1 home-made tracker">
+              <i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k0"></i><i class="k1"></i><i class="k1"></i><i class="k1"></i><i class="k2"></i><i class="k2"></i><i class="k2"></i><i class="k2"></i><i class="k2"></i><i class="k3"></i>
+            </div>
+            <ul class="legend">
+              <li><i class="k0"></i><b>9</b> nothing outside LinkedIn: inbox, notifications, memory</li>
+              <li><i class="k1"></i><b>3</b> loose notes on a phone or in a diary</li>
+              <li><i class="k2"></i><b>5</b> a spreadsheet, filled in by hand</li>
+              <li><i class="k3"></i><b>1</b> a home-made tracker fed by their own script, rebuilt every 1–2 weeks</li>
+            </ul>
+          </div>
+          <div class="ev-stats">
+            <div class="ev-card"><b class="big">15<span>/18</span></b><p>described losing a person, a reply or a whole opportunity: a missed interview, an internship lost to six weeks of unread messages.</p></div>
+            <div class="ev-card"><b class="big">1–3<span> wks</span></b><p>is how long a reply often takes. The longest were 15 to 20 days, long after the context is gone.</p></div>
+            <div class="ev-card"><b class="big">1<span> in 200</span></b><p>messages led to a positive reply, by one candidate's own count of generic outreach.</p></div>
+          </div>
+        </div>
+        <div class="insight reveal">
+          <span>The insight that decides it</span>
+          <p>The problem isn't a missing place to write things down. Typing updates in by hand is the step that gets skipped, so <b>any fix that depends on it fails the first busy week.</b> One candidate asked for one view of the week with a reminder of what's due, explicitly <em>instead of “a separate Excel sheet or another app.”</em></p>
+          <small>Counter-evidence we take seriously: one professional felt referrals work less well in today's market; one student's field runs on portfolios and professors, not LinkedIn; several prefer one or two well-chosen people to many.</small>
+        </div>
+
+        <div class="reveal" style="margin-top: 72px">
+          <span class="eyebrow">Two concepts, one decision</span>
+          <h2>A better spreadsheet is <em>still a spreadsheet.</em></h2>
+          <p class="lead">We took two concepts into evaluation. Both answer the same question. Rated on what our research shows, only one goes after the root cause.</p>
+        </div>
+        <div class="concepts reveal">
+          <article class="concept">
+            <header><small>Concept A · alternative</small><h3>A standalone career app</h3><p>A web or mobile app that collects jobs, contacts and follow-ups in one tracker with a calendar.</p></header>
+            <div class="lens"><div class="lh"><b>Desirability</b><span class="meter m1"><i></i><i></i><i></i></span></div><p>Solves storage, but asks for the behaviour people already fail at: switching apps and typing updates in.</p></div>
+            <div class="lens"><div class="lh"><b>Feasibility</b><span class="meter m3"><i></i><i></i><i></i></span></div><p>Easy to build, with no dependence on any platform.</p></div>
+            <div class="lens"><div class="lh"><b>Viability</b><span class="meter m1"><i></i><i></i><i></i></span></div><p>Crowded: established trackers already sell at $29–40 a month to US job seekers.</p></div>
+            <footer><small>Riskiest assumption</small>People will keep a second app up to date by hand.</footer>
+          </article>
+          <article class="concept chosen">
+            <header><small>Concept B · chosen</small><h3>Referral Scout, inside the browser</h3><p>A side panel where the search already happens. The record builds itself as you act.</p></header>
+            <div class="lens"><div class="lh"><b>Desirability</b><span class="meter m3"><i></i><i></i><i></i></span></div><p>Removes the typing. The job, the person, the note and the next step are saved because they happened.</p></div>
+            <div class="lens"><div class="lh"><b>Feasibility</b><span class="meter m2"><i></i><i></i><i></i></span></div><p>Built and working (v0.73.11), but it depends on LinkedIn's pages and rules. That's the biggest risk.</p></div>
+            <div class="lens"><div class="lh"><b>Viability</b><span class="meter m2"><i></i><i></i><i></i></span></div><p>A narrow wedge: referrals for students in India. Costs almost nothing per user. Who pays is still unproven.</p></div>
+            <footer><small>Riskiest assumption</small>People will let a tool draft and track their outreach, and trust it.</footer>
+          </article>
+        </div>
+        <p class="note reveal">Ratings are our judgement from the evidence above, not measurements. Concept B's weaker scores are exactly what we prototype first.</p>
+      </div>
+    </section>
+
     <section id="questions" style="padding-top: 0">
       <div class="wrap">
         <div class="reveal">
           <span class="eyebrow">What we will test through prototyping</span>
-          <h2>The <em>critical questions</em> still open.</h2>
-          <p class="lead">It works today; that doesn't make the concept proven. Here is what we are testing, how, and what would tell us we're right.</p>
-          <div class="tabs" role="tablist">
-            <button role="tab" aria-selected="true" data-q="d">Desirability · do people want it?</button>
-            <button role="tab" aria-selected="false" data-q="f">Feasibility · can we build it reliably?</button>
-            <button role="tab" aria-selected="false" data-q="v">Viability · can it last?</button>
+          <h2>The assumptions that could <em>kill it</em>, tested first.</h2>
+          <p class="lead">For each lens we picked what matters most and what we have least evidence for. Each is a test card, with the pass mark set before we test.</p>
+        </div>
+        <div class="amap reveal">
+          <div class="amap-grid" role="img" aria-label="Assumption map: importance against evidence we already have">
+            <span class="ax ax-y">Matters more →</span><span class="ax ax-x">Evidence we already have →</span>
+            <span class="qd qd1">Test first</span><span class="qd qd2">Watch</span>
+            <b class="pt f" style="left:18%;top:10%">F1</b>
+            <b class="pt d" style="left:44%;top:16%">D1</b>
+            <b class="pt v" style="left:12%;top:28%">V1</b>
+            <b class="pt d" style="left:24%;top:38%">D3</b>
+            <b class="pt d" style="left:36%;top:52%">D2</b>
+            <b class="pt v" style="left:14%;top:62%">V3</b>
+            <b class="pt f" style="left:58%;top:58%">F2</b>
+            <b class="pt v" style="left:30%;top:74%">V2</b>
+            <b class="pt f" style="left:74%;top:66%">F3</b>
+          </div>
+          <div class="sprint">
+            <h3>The prototype</h3>
+            <p>A <b>7 to 10 day job-search sprint</b> with 8 to 10 first-year MBA students across several roles. Half keep their current method for the first five days, then switch, so <b>everyone is compared with themselves.</b></p>
+            <ol>
+              <li><b>Day 1:</b> F1 runs from the start. If accounts aren't safe, nothing else matters.</li>
+              <li><b>Days 1–10:</b> D1, D2, D3 and F2, F3 run inside the sprint.</li>
+              <li><b>After:</b> V1 and V2, only once D1 holds. If D1 fails, Concept A's simplicity wins.</li>
+            </ol>
           </div>
         </div>
+        <div class="tabs reveal" role="tablist">
+          <button role="tab" aria-selected="true" data-q="d">Desirability · will they use it?</button>
+          <button role="tab" aria-selected="false" data-q="f">Feasibility · without hurting them?</button>
+          <button role="tab" aria-selected="false" data-q="v">Viability · can it last?</button>
+        </div>
         <div class="qpanel on" data-qp="d">
-          <div class="q"><div>Will job seekers trust a tool to draft asks in their name?</div><div><small>How we test</small>Watch first-time users approve, edit or reject drafted notes</div><div><small>Signal</small><span class="ok">Most notes approved with light edits</span></div></div>
-          <div class="q"><div>Will they give up their own spreadsheet for it?</div><div><small>How we test</small>A live 7 to 10 day, multi-role job-search sprint</div><div><small>Signal</small><span class="ok">Spreadsheet abandoned by day 3</span></div></div>
-          <div class="q"><div>Do specific asks really beat generic ones?</div><div><small>How we test</small>A/B test of referral message prompts</div><div><small>Signal</small><span class="ok">Higher acceptance and reply rates</span></div></div>
-          <div class="q"><div>Do referrers find these asks easier to say yes to?</div><div><small>How we test</small>Show sample asks to employees and alumni</div><div><small>Signal</small><span class="ok">They could forward it without a question back</span></div></div>
+          <div class="tc"><span class="id d">D1</span><div><small>We believe</small>People will stop keeping their own record once the tool keeps it for them.</div><div><small>We test it by</small>Current method for five days, Referral Scout for five.</div><div><small>We measure</small>Manual entries made; replies whose job they can name within 10 seconds; follow-ups missed.</div><div class="pass"><small>We're right if</small>No manual tracking after day 3, and missed follow-ups at least halve.</div></div>
+          <div class="tc"><span class="id d">D2</span><div><small>We believe</small>Specific asks get answered more than vague ones. Silence isn't apathy.</div><div><small>We test it by</small>A/B test: a role-specific invitation vs a generic one, same senders, same week.</div><div><small>We measure</small>Acceptance rate and reply rate.</div><div class="pass"><small>We're right if</small>The specific note gets at least 1.5× the replies.</div></div>
+          <div class="tc"><span class="id d">D3</span><div><small>We believe</small>Seekers will trust a draft sent in their name, if they approve it first.</div><div><small>We test it by</small>Think-aloud sessions as first-time users meet the approval step.</div><div><small>We measure</small>Drafts sent as written, lightly edited, rewritten or skipped; comfort out of 5.</div><div class="pass"><small>We're right if</small>Most drafts go out with light edits; average comfort is 4 or more.</div></div>
         </div>
         <div class="qpanel" data-qp="f">
-          <div class="q"><div>Can it work within LinkedIn's limits without risking accounts?</div><div><small>How we test</small>Long-running real use with strict pacing and stop-on-check</div><div><small>Signal</small><span class="ok">Zero warnings or restrictions</span></div></div>
-          <div class="q"><div>Is the fit ranking accurate enough to trust?</div><div><small>How we test</small>Compare its top ten with the candidate's own ranking</div><div><small>Signal</small><span class="ok">Strong overlap; they agree with “why it fits”</span></div></div>
-          <div class="q"><div>Can autofill handle the variety of real forms?</div><div><small>How we test</small>Measured runs on live Greenhouse, Lever, Ashby, Workable and Zoho forms</div><div><small>Signal</small><span class="ok">Nearly every field right; unsure ones asked</span></div></div>
-          <div class="q"><div>Can it stay local-first on the user's own AI account?</div><div><small>How we test</small>Full journey on ChatGPT, Gemini and Claude sign-ins, no server</div><div><small>Signal</small><span class="ok">Same results, no data off the device</span></div></div>
+          <div class="tc"><span class="id f">F1</span><div><small>We believe</small>It can deliver its value without putting the user's LinkedIn account at risk.</div><div><small>We test it by</small>The sprint, with conservative daily and weekly invitation limits switched on for everyone.</div><div><small>We measure</small>LinkedIn warnings, limits hit, restrictions.</div><div class="pass"><small>We're right if</small>Zero warnings and zero restrictions across every account.</div></div>
+          <div class="tc"><span class="id f">F2</span><div><small>We believe</small>A specific ask can reach every contact, even from a free account.</div><div><small>We test it by</small>Log invitations sent without a note; send the ask as a message once the connection is accepted.</div><div><small>We measure</small>Share of contacts who get a job-specific ask by any route.</div><div class="pass"><small>We're right if</small>At least 90% receive one.</div></div>
+          <div class="tc"><span class="id f">F3</span><div><small>We believe</small>Its records are accurate enough to replace a spreadsheet.</div><div><small>We test it by</small>Auditing every job, person and conversation it recorded against what really happened.</div><div><small>We measure</small>Correct links between job, person and conversation; form fields filled correctly.</div><div class="pass"><small>We're right if</small>At least 95% of links correct, and no field guessed.</div></div>
+          <div class="known">
+            <h4>What we already know</h4>
+            <ul>
+              <li><b>LinkedIn doesn't allow extensions that automate activity or scrape,</b> and says accounts using them may be restricted. This is the biggest risk to the concept. <a href="https://www.linkedin.com/help/linkedin/answer/a1341387" target="_blank" rel="noopener">LinkedIn Help</a></li>
+              <li><b>Free accounts can add a note to only a few invitations a month.</b> LinkedIn's help pages say five in one place and three in another. Hence F2. <a href="https://www.linkedin.com/help/billing/answer/a550555" target="_blank" rel="noopener">LinkedIn Help</a></li>
+              <li><b>Our own audit found a gap:</b> daily and weekly invitation limits are off by default today. F1 turns them on, and they need to be on by default before launch.</li>
+            </ul>
+          </div>
         </div>
         <div class="qpanel" data-qp="v">
-          <div class="q"><div>Who pays: students, campuses or career services?</div><div><small>How we test</small>Placement-cell interviews; a free vs premium pilot</div><div><small>Signal</small><span class="ok">A campus or a share of students would pay</span></div></div>
-          <div class="q"><div>Can it stay free for students?</div><div><small>How we test</small>Track running cost per active user</div><div><small>Signal</small><span class="ok">Near-zero: the user's own AI does the heavy work</span></div></div>
-          <div class="q"><div>How exposed are we to platform changes?</div><div><small>How we test</small>Track breakages and fix time across site updates</div><div><small>Signal</small><span class="ok">Fixed in days; more sources, less dependence</span></div></div>
-          <div class="q"><div>How does it spread?</div><div><small>How we test</small>Campus ambassadors; Edge and Chrome store listings</div><div><small>Signal</small><span class="ok">Word of mouth inside a batch</span></div></div>
+          <div class="tc"><span class="id v">V1</span><div><small>We believe</small>Placement cells will pay for this, even if students won't.</div><div><small>We test it by</small>A demo and a pilot offer to placement cells and career services.</div><div><small>We measure</small>Pilots agreed, and what they'd pay for: a batch-wide view, with students' consent.</div><div class="pass"><small>We're right if</small>At least two campuses agree to a pilot.</div></div>
+          <div class="tc"><span class="id v">V2</span><div><small>We believe</small>Enough students will pay for more.</div><div><small>We test it by</small>A “Pro” button leading to a price page, plus four standard price-sensitivity questions.</div><div><small>We measure</small>Click-through; the price band students call too cheap and too expensive.</div><div class="pass"><small>We're right if</small>At least 5% of weekly users click, and a workable price band appears.</div></div>
+          <div class="tc"><span class="id v">V3</span><div><small>We believe</small>It can survive a change in LinkedIn's rules.</div><div><small>We test it by</small>Counting which useful actions in the sprint don't depend on LinkedIn: other job sites, autofill, the job record.</div><div><small>We measure</small>Share of useful actions that aren't LinkedIn automation.</div><div class="pass"><small>We're right if</small>At least half, so the product still stands if outreach automation goes.</div></div>
+          <div class="known">
+            <h4>What we already know</h4>
+            <ul>
+              <li><b>Almost no running cost per user.</b> AI runs on the user's own ChatGPT, Gemini or Claude sign-in, and data stays in their browser. That also means AI-written messages are a poor thing to charge for.</li>
+              <li><b>Comparable tools charge US prices:</b> Teal+ is listed at $29 a month, Huntr Pro at $40. That's unlikely to work for students in India, hence V1 tests the campus as the buyer.</li>
+              <li><b>Distribution:</b> live on Edge Add-ons; not yet on the Chrome Web Store, so Chrome users install from a download.</li>
+            </ul>
+          </div>
         </div>
+        <p class="note">Pass marks are targets set before testing, not results. Competitor prices are as listed in December 2026; check the vendors' own pages before quoting them.</p>
       </div>
     </section>
 
@@ -756,7 +913,7 @@
           <div><h3>Stored in your browser</h3><p>Your CV, profile, jobs, people and messages are kept locally, not on our servers.</p></div>
           <div><h3>Your own sign-ins</h3><p>It works in the LinkedIn and AI tabs you're already signed in to. No passwords collected.</p></div>
           <div><h3>Nothing sent without you</h3><p>Every invitation and message waits for your approval. Applications wait for your Submit.</p></div>
-          <div><h3>Paced like a person</h3><p>Few, careful searches and one invitation at a time; it stops the moment LinkedIn shows a check.</p></div>
+          <div><h3>Stops when LinkedIn says so</h3><p>One invitation at a time, only the ones you approved. It stops the moment LinkedIn shows a limit or a check.</p></div>
         </div>
         <p class="fine" style="margin-top: 28px">Any automation on LinkedIn carries some risk to your account; Referral Scout asks you to accept that once, before anything is sent. Read the full <a href="/privacy">privacy policy</a>.</p>
       </div>
@@ -781,7 +938,7 @@
         { ph: 'Find jobs', t: 'Watch it search and rank', p: ['It runs in the background while you keep browsing. A live tracker shows every step: planning the titles, searching each one, then reading every full job description and ranking it against your CV.', 'In a hurry? Choose now with what is ranked so far.'], a: 'Answers: \u201cfinding relevant opportunities takes time\u201d', shots: [{ s: 'w04-searching.png' }] },
         { ph: 'Find jobs', t: 'Choose your jobs', p: ['Jobs lists what it found, best fit first. For each one: Apply now, Ask for a referral first, or Not for me. Done picking? Set the rest aside in one tap, so the list never becomes a backlog.'], a: 'Stopping is a choice, not forgetting', shots: [{ s: 'w05-choose-jobs.png' }] },
         { ph: 'Find jobs', t: 'Open a job: why it fits, what\u2019s next', p: ['Each job has its own page: where it stands, the next step, why it matches you, and the full job description the search already read.'], a: 'Answers: \u201cno connection between job, person, conversation and next action\u201d', shots: [{ s: 'w06-job-page.png' }, { s: 'w07-job-description.png' }] },
-        { ph: 'Get referred', t: 'Find the people whose referral counts', p: ['Ask for a referral and it searches the company carefully, a few searches at a time, well inside LinkedIn\u2019s limits. People are grouped the way you think about them: recruiters, the hiring team, people you already know, alumni.', 'The strongest are ticked for you. Nothing is sent until you press Contact.'], a: 'Answers: \u201cfinding relevant employees is time-consuming\u201d', shots: [{ s: 'w08-referral-next-step.png' }, { s: 'w09-pick-people.png' }] },
+        { ph: 'Get referred', t: 'Find the people whose referral counts', p: ['Ask for a referral and it finds people at the company and groups them. People are grouped the way you think about them: recruiters, the hiring team, people you already know, alumni.', 'The strongest are ticked for you. Nothing is sent until you press Contact.'], a: 'Answers: \u201cfinding relevant employees is time-consuming\u201d', shots: [{ s: 'w08-referral-next-step.png' }, { s: 'w09-pick-people.png' }] },
         { ph: 'Get referred', t: 'Approve a specific ask, not a vague one', p: ['Every invitation is drafted for this person and this role, under LinkedIn\u2019s 200-character limit, and shown to you in full. Edit it, approve it, or skip. Invitations go out one at a time; nothing is ever sent twice.'], a: 'Answers: \u201cpersonalised outreach takes time\u201d', shots: [{ s: 'w10-approve-note.png' }] },
         { ph: 'Get referred', t: 'Keep the conversation on the job', p: ['Acceptances are checked on their own and the job moves forward. When a reply arrives, the reply helper in the LinkedIn chat shows which job you discussed. When someone agrees to refer you, the next step becomes Apply now, with a reminder to tell them once you have.'], a: 'Answers: \u201cdelayed replies lead to lost context\u201d', shots: [{ s: 'w11-referral-agreed.png' }] },
         { ph: 'Apply', t: 'Fill the application. You press Submit.', p: ['Apply now opens the application in a new tab, and the panel offers Fill this application. It fills the form from your CV and saved answers, page by page, asks you about anything only you know, and highlights every field it filled. Then it stops; you review and submit.', 'Right: a live Zoho Recruit form (test data), three education entries filled with their dates.'], a: 'Nothing is ever submitted for you', shots: [{ s: 'w12-apply-panel.png' }, { s: 'w13-form-filled.png' }] },
