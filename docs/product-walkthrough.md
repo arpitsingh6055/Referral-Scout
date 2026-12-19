@@ -207,75 +207,99 @@ Referral Scout is designed to keep the hope and remove the rest.
 
 ## 9. Product walkthrough
 
-A first-year MBA student is looking for a product management internship. Here is their week with Referral Scout.
+A first-year MBA student is looking for a product management internship. This is their journey through Referral
+Scout, in the order they meet each screen.
 
-### Step 1. Set up in a few minutes
+| Phase | Steps |
+| --- | --- |
+| **Set up** (once, about ten minutes) | 1. Open the side panel → 2. Finish setup in the dashboard |
+| **Find jobs** | 3. Start a job search → 4. Watch it search and rank → 5. Choose your jobs → 6. Open a job |
+| **Get referred** | 7. Find the right people → 8. Approve the ask → 9. Keep the conversation on the job |
+| **Apply** | 10. Fill the application; you submit |
+| **Stay on top of it** | 11. Home: what needs you → 12. The dashboard, for the full picture |
 
-The dashboard walks through a short setup: privacy choices, reading your own LinkedIn profile from your signed-in
+### Set up
+
+#### Step 1. Open the side panel
+
+Referral Scout lives in the browser's side panel, next to LinkedIn. The first time you open it, it shows a short
+setup checklist and one button: **Open setup dashboard**.
+
+<img src="walkthrough/w01-panel-setup.png" alt="First run: the setup checklist in the side panel" width="360" />
+
+#### Step 2. Finish setup in the dashboard
+
+The dashboard walks you through it: your privacy choices, reading your own LinkedIn profile from your signed-in
 session, adding your CV, choosing extra job sites, and setting the search goal (roles, location, work type). Only
-three steps are required. Nothing is asked twice.
+three steps are required. Then you go back to the side panel.
 
-![Setup in the dashboard](walkthrough/01-setup.png)
+![Setup in the dashboard](walkthrough/w02-dashboard-setup.png)
 
-The side panel shows the same checklist, so you can finish setup without leaving LinkedIn.
+*Pain point answered: "Re-entering the same details for every application." Your CV is read once.*
 
-<img src="walkthrough/02-panel-setup.png" alt="Setup checklist in the side panel" width="360" />
+### Find jobs
 
-### Step 2. Open the side panel: your jobs, and what needs you
+#### Step 3. Start a job search
 
-The side panel's **Home** answers one question: what should I do now? The numbers across the top are the whole
-search at a glance. Below them, **Needs you** lists only the things that need a decision, each with the button that
-does it.
+Back in the side panel, **Home** shows the job search card: the role and location you are looking for, the sites to
+search on (LinkedIn plus Google Jobs, Internshala, Naukri and more), and one button: **Find jobs and referrals**.
 
-<img src="walkthrough/03-panel-home.png" alt="Side panel home" width="360" /> &nbsp; <img src="walkthrough/00-panel-home-dark.png" alt="Side panel home in dark mode" width="360" />
+<img src="walkthrough/w03-start-search.png" alt="Starting a job search from the side panel" width="360" />
 
-*Pain point answered: "Dependence on memory to manage pending interactions."*
+#### Step 4. Watch it search and rank
 
-### Step 3. Every job, ranked by how well it fits you
+The search runs in the background, so you can keep using your browser or close the panel. A live tracker shows each
+step: planning the job titles, searching each one, then reading every job's full description and ranking it
+against your CV ("7 of 18"). If you are in a hurry, **Choose now with what is ranked so far**.
 
-**Jobs** lists everything the search found, grouped by what to do next, with a fit score on each. Each job offers
-the same three choices: apply now, ask for a referral first, or set it aside with **Not for me**. When you are done
-picking, **Set aside undecided** clears the rest in one go, so the list never becomes a backlog.
-
-<img src="walkthrough/04-panel-jobs.png" alt="Jobs list with fit scores" width="360" />
+<img src="walkthrough/w04-searching.png" alt="A job search in progress" width="360" />
 
 *Pain point answered: "Finding relevant opportunities is time-consuming."*
 
-### Step 4. One page per job, with the reason it fits
+#### Step 5. Choose your jobs
 
-Open a job and it has its own page: where it stands (referral, then apply), the **next step**, **why it matches
-you**, and the full **job description**, which the search already read, so opening it costs nothing.
+When the search finishes, **Jobs** lists what it found, best fit first, each with a fit score. For every job you
+choose: **Apply now**, **Ask for a referral** first, or **Not for me**. When you are done picking,
+**Set aside undecided** clears the rest in one go, so the list never becomes a backlog.
 
-<img src="walkthrough/05-job-detail.png" alt="A job's page" width="360" /> &nbsp; <img src="walkthrough/06-job-description.png" alt="The job description on the job's page" width="360" />
+<img src="walkthrough/w05-choose-jobs.png" alt="Choosing jobs from the ranked list" width="360" />
+
+#### Step 6. Open a job: why it fits, and what's next
+
+Each job has its own page: where it stands (referral, then apply), the **next step**, **why it matches you**, and the
+full **job description**, already read by the search, so opening it costs nothing.
+
+<img src="walkthrough/w06-job-page.png" alt="A job's page" width="360" /> &nbsp; <img src="walkthrough/w07-job-description.png" alt="The job description on the job's page" width="360" />
 
 *Pain point answered: "No continuous connection between job, person, conversation and next action."*
 
-### Step 5. Find the people whose referral counts
+### Get referred
+
+#### Step 7. Find the people whose referral counts
 
 Press **Ask for a referral** and Referral Scout looks for people at that company, a few careful searches at a time
 so it stays well inside LinkedIn's limits. When it is done, the job's next step becomes **Pick who to contact**.
 
-<img src="walkthrough/07-referral-next-step.png" alt="People found for a job" width="360" /> &nbsp; <img src="walkthrough/08-pick-referrers.png" alt="Picking who to contact" width="360" />
-
 People are grouped the way a candidate thinks about them: recruiters and HR, the hiring team and senior people,
-people you already know there, and others who work there. Alumni and existing connections are marked. The
-strongest are ticked for you. Nothing is sent until you press **Contact**, and **Contact nobody** is always one tap away.
+people you already know there, and others who work there. Alumni and existing connections are marked. The strongest
+are ticked for you. Nothing is sent until you press **Contact**, and **Contact nobody** is always one tap away.
+
+<img src="walkthrough/w08-referral-next-step.png" alt="People found for a job" width="360" /> &nbsp; <img src="walkthrough/w09-pick-people.png" alt="Picking who to contact" width="360" />
 
 *Pain point answered: "Finding relevant employees is time-consuming."*
 
-### Step 6. Approve a specific ask, not a vague one
+#### Step 8. Approve a specific ask, not a vague one
 
 Every invitation note is drafted for this person and this role, kept under LinkedIn's 200-character limit, and
-shown to you in full. You can edit it, approve it, or skip the person.
+shown to you in full. Edit it, approve it, or skip the person. Invitations go out one at a time, at a human pace. If
+LinkedIn ever stops responding mid-send, the extension checks the chat or profile before trying again, so nothing
+is ever sent twice.
 
-<img src="walkthrough/09-approve-note.png" alt="Approving an invitation note" width="360" />
-
-Invitations go out one at a time, at a human pace. If LinkedIn ever stops responding mid-send, the extension checks
-the chat or profile before trying again, so nothing is ever sent twice.
+<img src="walkthrough/w10-approve-note.png" alt="Approving an invitation note" width="360" />
 
 *Pain points answered: "Personalised outreach takes time." "Recipients skip vague asks."*
 
-### Step 7. The conversation stays on the job
+#### Step 9. Keep the conversation on the job
 
 Acceptances are checked every couple of hours, and the job moves forward on its own. When a reply arrives, open the
 chat on LinkedIn: Referral Scout's reply helper shows which job you discussed with this person and suggests a reply
@@ -283,50 +307,55 @@ you can insert with one click. Mark what happened (**They replied**, **Will refe
 updates. When someone agrees to refer you, the next step becomes **Apply now**, and the page reminds you to tell them
 once you have applied.
 
-<img src="walkthrough/10-your-referral.png" alt="A referral on the job's page" width="360" />
+<img src="walkthrough/w11-referral-agreed.png" alt="A referral on the job's page" width="360" />
 
 *Pain points answered: "Delayed replies lead to lost context." "Follow-ups are missed or avoided."*
 
-### Step 8. Apply in minutes; you press Submit
+### Apply
 
-On any application page, the panel offers **Fill this application**. Referral Scout fills the form from your CV,
-profile and saved answers, follows multi-page forms page by page, and asks you in the panel about anything only
-you can answer. Every field it filled is highlighted so you can check it. It stops at the final review. You press
-Submit.
+#### Step 10. Fill the application; you press Submit
 
-<img src="walkthrough/11-apply-panel.png" alt="Fill this application" width="360" /> &nbsp; <img src="walkthrough/12b-form-filled.png" alt="A real application form filled by Referral Scout" width="360" />
+Press **Apply now** and the application opens in a new tab. The panel offers **Fill this application**: Referral
+Scout fills the form from your CV, profile and saved answers, follows multi-page forms page by page, and asks you in
+the panel about anything only you can answer. Every field it filled is highlighted so you can check it. It stops at
+the final review. You press Submit.
 
-The form on the right is a live Zoho Recruit application (filled with test data): three education entries,
-each with its dates, filled and highlighted for review.
+<img src="walkthrough/w12-apply-panel.png" alt="Fill this application" width="360" /> &nbsp; <img src="walkthrough/w13-form-filled.png" alt="A real application form filled by Referral Scout" width="360" />
 
-*Pain point answered: "Tailoring and re-entering details for every application."*
+The form on the right is a live Zoho Recruit application (filled with test data): three education entries, each
+with its dates, filled and highlighted for review.
 
-### Step 9. The full picture in the dashboard
+### Stay on top of it
 
-The dashboard shows the same jobs on a bigger screen. **Home** lists what needs you and the selected job's progress
-and people. **Jobs** explains why each job is ranked where it is, separates jobs you cannot hold from weak matches,
-and lets you export the list.
+#### Step 11. Home: what needs you, every time you open the panel
 
-![Dashboard home](walkthrough/13-dashboard-home.png)
+From now on, **Home** answers one question: what should I do now? The numbers across the top are the whole search
+at a glance. **Needs you** lists only the things that need a decision (a referral that agreed, a note to approve,
+an application ready to send), each with the button that does it. **Activity** is a plain record of everything the
+extension did for you. It works in light and dark mode.
 
-![Dashboard jobs](walkthrough/12-dashboard-jobs.png)
+<img src="walkthrough/w14-home-needs-you.png" alt="Side panel home" width="300" /> &nbsp; <img src="walkthrough/w15-home-dark.png" alt="Side panel home in dark mode" width="300" /> &nbsp; <img src="walkthrough/w16-activity.png" alt="Activity" width="300" />
 
-**People** keeps one record per person, however many companies or jobs they turn up for, so nobody is approached
-twice as if they were a stranger. Anyone marked **Never contact** stays that way, everywhere.
+*Pain point answered: "Dependence on memory to manage pending interactions."*
 
-![Dashboard people](walkthrough/14-dashboard-people.png)
+#### Step 12. The dashboard, for the full picture
+
+The **Dashboard** button in the side panel opens the same jobs on a bigger screen. **Home** lists what needs you and
+the selected job's progress and people. **Jobs** explains why each job ranks where it does, separates jobs you
+cannot hold from weak matches, and lets you export the list. **People** keeps one record per person, however many
+companies or jobs they turn up for, so nobody is approached twice as a stranger. **Settings** shows which AI it uses
+(your own ChatGPT, Gemini or Claude sign-in, or an API key), how hard it may work in the background, and your
+LinkedIn and privacy choices.
+
+![Dashboard home](walkthrough/w17-dashboard-home.png)
+
+![Dashboard jobs](walkthrough/w18-dashboard-jobs.png)
+
+![Dashboard people](walkthrough/w19-dashboard-people.png)
+
+![Settings](walkthrough/w20-settings.png)
 
 *Pain point answered: "Candidates and referrers face different information and accountability gaps."*
-
-### Step 10. Know what happened, and stay in control
-
-**Activity** is a plain record of everything the extension did for you. **Settings** shows which AI it uses (your
-own ChatGPT, Gemini or Claude sign-in, or an API key if you prefer), how hard it may work in the background, and
-your LinkedIn and privacy choices.
-
-<img src="walkthrough/15-activity.png" alt="Activity" width="360" />
-
-![Settings](walkthrough/16-settings.png)
 
 ## 10. Design principles
 
@@ -429,7 +458,7 @@ outreach, and a job search that runs on context instead of memory.
 | 0:00 – 1:00 | **The concept** | [1. The concept](#1-the-concept), one screenshot of the side panel |
 | 1:00 – 3:30 | **What we learned**: insights, target users, the broken journey | [2](#2-the-problem), [3](#3-who-has-it-our-target-users), [4](#4-what-we-heard-key-insights), [5](#5-where-the-journey-breaks) |
 | 3:30 – 4:30 | **Benefits**: functional and emotional | [8. Functional and emotional benefits](#8-functional-and-emotional-benefits) |
-| 4:30 – 6:30 | **Demo**: the walkthrough, steps 2 to 8 | [9. Product walkthrough](#9-product-walkthrough) |
+| 4:30 – 6:30 | **Demo**: the walkthrough, steps 3 to 10 | [9. Product walkthrough](#9-product-walkthrough) |
 | 6:30 – 7:30 | **Critical questions** we test through prototyping | [12. Desirability, feasibility, viability](#12-critical-questions-we-will-explore-through-prototyping) |
 | 7:30 – 8:00 | **Conclusion** | [15. Conclusion](#15-conclusion) |
 

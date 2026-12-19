@@ -19,11 +19,11 @@ and your next step in one place, right beside LinkedIn.
 </div>
 
 <p align="center">
-  <img src="docs/walkthrough/03-panel-home.png" alt="Side panel home: what needs you" width="250" />
+  <img src="docs/walkthrough/w03-start-search.png" alt="Start a job search from the side panel" width="250" />
   &nbsp;
-  <img src="docs/walkthrough/05-job-detail.png" alt="One page per job, with its next step" width="250" />
+  <img src="docs/walkthrough/w05-choose-jobs.png" alt="Choose jobs, ranked by fit" width="250" />
   &nbsp;
-  <img src="docs/walkthrough/08-pick-referrers.png" alt="Pick who to ask for a referral" width="250" />
+  <img src="docs/walkthrough/w09-pick-people.png" alt="Pick who to ask for a referral" width="250" />
 </p>
 
 ---
