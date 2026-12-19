@@ -61,8 +61,17 @@
       .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; color: var(--ink); }
       .brand img { width: 30px; height: 30px; border-radius: 8px; }
       .brand:hover { text-decoration: none; }
-      .links { display: flex; align-items: center; gap: 28px; }
+      .links { display: flex; align-items: center; gap: 6px; }
+      .brand, .links a { white-space: nowrap; }
+      .links .btn { margin-left: 10px; }
+      @media (max-width: 1180px) { .links a:not(.btn) { padding: 6px 8px; font-size: 14px; } }
+      @media (max-width: 520px) { .nav .brand { font-size: 0; gap: 0; } .links .btn { padding: 9px 12px; font-size: 13px; margin-left: 0; } }
       .links a { color: var(--ink-2); font-size: 14.5px; font-weight: 500; }
+      .links a:not(.btn) { padding: 6px 12px; border-radius: 999px; transition: background 0.2s, color 0.2s; }
+      .links a.on { color: var(--brand); background: var(--brand-soft); font-weight: 650; }
+      .nav-progress { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--brand); transition: width 0.1s linear; }
+      .nav .here { display: none; font-size: 13px; font-weight: 650; color: var(--brand); background: var(--brand-soft); padding: 5px 11px; border-radius: 999px; margin-left: 10px; }
+      @media (max-width: 900px) { .nav .here:not(:empty) { display: inline-block; } }
       .links a:hover { color: var(--ink); text-decoration: none; }
       .btn { display: inline-flex; align-items: center; gap: 8px; padding: 13px 22px; border-radius: 12px; font-weight: 650; font-size: 15px; border: 1px solid transparent; transition: transform 0.15s, box-shadow 0.15s, background 0.15s; cursor: pointer; }
       .btn:hover { text-decoration: none; transform: translateY(-1px); }
@@ -491,7 +500,7 @@
   <body>
     <nav class="nav" id="nav">
       <div class="wrap">
-        <a class="brand" href="#top"><img src="/assets/icon.png" alt="" />Referral Scout</a>
+        <a class="brand" href="#top"><img src="/assets/icon.png" alt="" />Referral Scout</a><span class="here" id="here"></span>
         <div class="links">
           <a href="#top">Concept</a>
           <a href="#problem">Insights</a>
@@ -504,6 +513,7 @@
           <a class="btn primary small" href="#install">Get the extension</a>
         </div>
       </div>
+      <div class="nav-progress" id="navProgress"></div>
     </nav>
 
     <header class="hero" id="top">
@@ -1023,6 +1033,28 @@
       document.querySelectorAll('.reveal').forEach(el => rv.observe(el));
       const nav = document.getElementById('nav');
       addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 8), { passive: true });
+    </script>
+    <script>
+      (() => {
+        const links = [...document.querySelectorAll('.links a:not(.btn)')];
+        const items = links.map(a => ({ a, el: a.getAttribute('href') === '#top' ? document.body : document.querySelector(a.getAttribute('href')) })).filter(x => x.el);
+        const nav = document.getElementById('nav'), bar = document.getElementById('navProgress'), here = document.getElementById('here');
+        let ticking = false;
+        function update() {
+          ticking = false;
+          const line = window.scrollY + nav.offsetHeight + window.innerHeight * 0.3;
+          let cur = items[0];
+          for (const it of items) { const top = it.el === document.body ? 0 : it.el.getBoundingClientRect().top + window.scrollY; if (top <= line) cur = it; }
+          if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) cur = items[items.length - 1];
+          for (const it of items) it.a.classList.toggle('on', it === cur);
+          here.textContent = cur.a.textContent;
+          const max = document.documentElement.scrollHeight - window.innerHeight;
+          bar.style.width = (max > 0 ? (window.scrollY / max) * 100 : 0) + '%';
+        }
+        addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+        addEventListener('resize', update);
+        update();
+      })();
     </script>
   </body>
 </html>
