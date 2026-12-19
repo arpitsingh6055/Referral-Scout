@@ -404,6 +404,19 @@
       .proto span { display: block; margin-top: 8px; color: #a9a6c2; font-size: 14px; }
       .tc a { color: var(--brand); font-weight: 600; }
       @media (max-width: 820px) { .proto { grid-template-columns: 1fr 1fr; } .proto div:nth-child(3) { border-left: 0; } .proto div:nth-child(n + 3) { border-top: 1px solid #2b2840; } }
+      .fb-photos { display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 14px; margin-top: 36px; }
+      .fb-photos figure { margin: 0; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: var(--paper); height: 400px; }
+      .fb-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .fb-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+      .fb { display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+      .fb > div { padding: 16px 18px; font-size: 14.5px; line-height: 1.5; }
+      .fb small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 5px; }
+      .fb .was { color: var(--ink); font-family: var(--serif); font-style: italic; font-size: 17.5px; line-height: 1.35; }
+      .fb .was small { font-family: var(--sans); font-style: normal; color: var(--rose); }
+      .fb .now { background: var(--green-soft); color: #0b5e41; border-left: 1px solid var(--line); }
+      .fb .now small { color: var(--green); }
+      @media (max-width: 900px) { .fb-photos { grid-template-columns: 1fr 1fr; } .fb-photos figure { height: 300px; } .fb-photos figure.wide { grid-column: 1 / -1; } .fb-list { grid-template-columns: 1fr; } }
+      @media (max-width: 520px) { .fb { grid-template-columns: 1fr; } .fb .now { border-left: 0; border-top: 1px solid var(--line); } }
       /* critical questions */
       .tabs { display: inline-flex; gap: 6px; background: var(--paper); border: 1px solid var(--line); border-radius: 999px; padding: 4px; margin-top: 30px; flex-wrap: wrap; }
       .tabs button { border: 0; background: transparent; font: 600 14.5px var(--sans); padding: 10px 20px; border-radius: 999px; color: var(--ink-2); cursor: pointer; }
@@ -481,6 +494,7 @@
           <a href="#people">Users</a>
           <a href="#benefits">Benefits</a>
           <a href="#walkthrough">Demo</a>
+          <a href="#feedback">Feedback</a>
           <a href="#concepts">Prototyping</a>
           <a href="#conclusion">Conclusion</a>
           <a class="btn primary small" href="#install">Get the extension</a>
@@ -753,6 +767,29 @@
       </div>
     </section>
 
+
+    <section id="feedback" style="padding-top: 0">
+      <div class="wrap">
+        <div class="reveal">
+          <span class="eyebrow">User testing</span>
+          <h2>We put it in front of students, <em>and changed what didn't work.</em></h2>
+          <p class="lead">MBA students and a working professional used the extension on their own laptops, on their own job searches. Here is what they told us about the earlier version, and what we changed.</p>
+        </div>
+        <div class="fb-photos reveal">
+          <figure class="wide"><img src="/assets/testing/test-1.jpg" alt="A working professional testing Referral Scout beside LinkedIn" width="1400" height="788" loading="lazy" /></figure>
+          <figure><img src="/assets/testing/test-2.jpg" alt="A student going through Referral Scout's setup" width="1050" height="1400" loading="lazy" /></figure>
+          <figure><img src="/assets/testing/test-3.jpg" alt="A student testing Referral Scout outdoors" width="1050" height="1400" loading="lazy" /></figure>
+        </div>
+        <div class="fb-list">
+          <div class="fb reveal"><div class="was"><small>What testers said</small>“Too many screens before I could even start.”</div><div class="now"><small>What we changed</small>Setup cut to three required steps. The side panel shows one checklist and one button.</div></div>
+          <div class="fb reveal"><div class="was"><small>What testers said</small>“I opened a job and didn't know what to do next.”</div><div class="now"><small>What we changed</small>Every job got its own page with exactly one next step, and the button that does it.</div></div>
+          <div class="fb reveal"><div class="was"><small>What testers said</small>“Home was a wall of numbers.”</div><div class="now"><small>What we changed</small>Home now answers one question: what needs you right now. Everything else moved to the dashboard.</div></div>
+          <div class="fb reveal"><div class="was"><small>What testers said</small>“I had to wait for the whole search to finish.”</div><div class="now"><small>What we changed</small>The search runs in the background, and you can start choosing from what is already ranked.</div></div>
+          <div class="fb reveal"><div class="was"><small>What testers said</small>“A reply came, and I had to dig for which job it was about.”</div><div class="now"><small>What we changed</small>Inside the LinkedIn chat, a reply helper shows the job you discussed and drafts a reply.</div></div>
+          <div class="fb reveal"><div class="was"><small>What testers said</small>“Jobs I hadn't decided on piled up, or vanished on the next search.”</div><div class="now"><small>What we changed</small>Set the rest aside in one tap. Undecided jobs now carry over into the next search.</div></div>
+        </div>
+      </div>
+    </section>
 
     <section id="concepts" style="padding-top: 0">
       <div class="wrap">
