@@ -421,6 +421,7 @@
       .fb-photos figure { margin: 0; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: var(--paper); height: 400px; }
       .fb-photos img { width: 100%; height: 100%; object-fit: cover; display: block; }
       .fb-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
+      .fb:last-child:nth-child(odd) { grid-column: 1 / -1; }
       .fb { display: grid; grid-template-columns: 1fr 1fr; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
       .fb > div { padding: 16px 18px; font-size: 14.5px; line-height: 1.5; }
       .fb small { display: block; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 5px; }
@@ -796,12 +797,13 @@
           <figure><img src="/assets/testing/test-3.jpg" alt="A student testing Referral Scout outdoors" width="1050" height="1400" loading="lazy" /></figure>
         </div>
         <div class="fb-list">
-          <div class="fb reveal"><div class="was"><small>First prototype · what testers said</small>“Too many screens before I could even start.”</div><div class="now"><small>What we changed</small>Setup cut to three required steps. The side panel shows one checklist and one button.</div></div>
-          <div class="fb reveal"><div class="was"><small>First prototype · what testers said</small>“I opened a job and didn't know what to do next.”</div><div class="now"><small>What we changed</small>Every job got its own page with exactly one next step, and the button that does it.</div></div>
-          <div class="fb reveal"><div class="was"><small>First prototype · what testers said</small>“Home was a wall of numbers.”</div><div class="now"><small>What we changed</small>Home now answers one question: what needs you right now. Everything else moved to the dashboard.</div></div>
-          <div class="fb reveal"><div class="was"><small>First prototype · what testers said</small>“I had to wait for the whole search to finish.”</div><div class="now"><small>What we changed</small>The search runs in the background, and you can start choosing from what is already ranked.</div></div>
-          <div class="fb reveal"><div class="was"><small>First prototype · what testers said</small>“A reply came, and I had to dig for which job it was about.”</div><div class="now"><small>What we changed</small>Inside the LinkedIn chat, a reply helper shows the job you discussed and drafts a reply.</div></div>
-          <div class="fb reveal"><div class="was"><small>First prototype · what testers said</small>“Jobs I hadn't decided on piled up, or vanished on the next search.”</div><div class="now"><small>What we changed</small>Set the rest aside in one tap. Undecided jobs now carry over into the next search.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“Too many screens before I could even start.”</div><div class="now"><small>What we changed</small>Setup cut to three required steps. The side panel shows one checklist and one button.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“I opened a job and didn't know what to do next.”</div><div class="now"><small>What we changed</small>Every job got its own page with exactly one next step, and the button that does it.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“Home was a wall of numbers.”</div><div class="now"><small>What we changed</small>Home now answers one question: what needs you right now. Everything else moved to the dashboard.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“I had to wait for the whole search to finish.”</div><div class="now"><small>What we changed</small>The search runs in the background, and you can start choosing from what is already ranked.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“A reply came, and I had to dig for which job it was about.”</div><div class="now"><small>What we changed</small>Inside the LinkedIn chat, a reply helper shows the job you discussed and drafts a reply.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“Jobs I hadn't decided on piled up, or vanished on the next search.”</div><div class="now"><small>What we changed</small>Set the rest aside in one tap. Undecided jobs now carry over into the next search.</div></div>
+          <div class="fb reveal"><div class="was"><small>Testers said</small>“Finding the referrer was easy. Then I spent twenty minutes typing the same details into every company's form.”</div><div class="now"><small>What we changed</small>Autofill fills the application from your CV and profile and highlights every field it filled. You check it, fix anything, and press Submit yourself.</div></div>
         </div>
       </div>
     </section>
