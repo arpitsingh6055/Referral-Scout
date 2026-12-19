@@ -533,6 +533,133 @@
       .dotpanel > * { position: relative; }
       @media (max-width: 700px) { .dotpanel { padding: 32px 18px; border-radius: 22px; } }
       @media (prefers-reduced-motion: reduce) { .mq-track { animation: none; } }
+
+      /* ===== deep pass: one design language for every section ===== */
+      section[id], header[id], div[id].install { scroll-margin-top: 84px; }
+      /* eyebrow becomes a pill, like the hero announcement */
+      .eyebrow { padding: 6px 13px 6px 11px; border-radius: 999px; background: #fff; border: 1px solid var(--line); box-shadow: 0 4px 14px -10px rgba(30, 24, 80, 0.35); font-size: 11.5px; letter-spacing: 0.12em; margin-bottom: 18px; }
+      .eyebrow::before { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); box-shadow: 0 0 0 4px var(--brand-soft); }
+      h2 { text-wrap: balance; }
+      .lead { text-wrap: pretty; }
+      /* shared card behaviour */
+      .pain, .persona, .link, .voice, .card, .tc, .opt, .fb, .flow > div, .privacy > div, .stat, .lat, .conc { transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s, border-color 0.25s; }
+      @media (hover: hover) {
+        .pain:hover, .persona:hover, .link:hover, .voice:hover, .opt:hover, .flow > div:hover, .privacy > div:hover { transform: translateY(-4px); box-shadow: 0 2px 4px rgba(21, 19, 31, 0.04), 0 22px 44px -18px rgba(40, 30, 110, 0.28); border-color: #d9d4fb; }
+        .fb:hover, .tc:hover { box-shadow: 0 18px 40px -20px rgba(40, 30, 110, 0.3); }
+      }
+      /* icon tiles */
+      .ico svg, .av svg, .lic svg, .fic svg, .pic svg { width: 21px; height: 21px; }
+      .pain .ico { width: 44px; height: 44px; border-radius: 13px; background: linear-gradient(145deg, #f1efff, #e4e0ff); color: var(--brand); box-shadow: inset 0 0 0 1px rgba(91, 76, 240, 0.12); }
+      .persona .av { color: var(--ink); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.04); }
+      .persona .av svg { width: 22px; height: 22px; }
+      .persona:nth-child(1) .av { color: var(--brand); }
+      .persona:nth-child(2) .av { color: var(--green); }
+      .persona:nth-child(3) .av { color: var(--amber); }
+      .persona:nth-child(4) .av { color: var(--rose); }
+      .persona.other { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.7) 0 10px, rgba(248, 246, 255, 0.7) 10px 20px); }
+      /* chain: one continuous line running through the four links */
+      .chain { isolation: isolate; }
+      .chain::before { content: ''; position: absolute; left: 6%; right: 6%; top: 58px; height: 2px; z-index: -1; background: linear-gradient(90deg, var(--brand) 0 50%, transparent 50%) 0 0 / 16px 2px repeat-x; opacity: 0.45; animation: dash 1.2s linear infinite; }
+      @keyframes dash { to { background-position: 16px 0; } }
+      .link:not(:last-child)::after { display: none; }
+      .link .lic { position: absolute; top: 24px; right: 22px; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+      .link .break { display: inline-flex; align-items: center; gap: 7px; border-top: 0; margin-top: 16px; padding: 6px 11px; border-radius: 999px; background: var(--rose-soft); font-size: 12.5px; }
+      .link .break::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--rose); flex: none; }
+      /* product flow: a rail with icons */
+      .flow { position: relative; }
+      .flow > div { padding-top: 20px; }
+      .flow .fic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; background: #f4f3f8; color: var(--ink-2); margin-bottom: 12px; }
+      .flow .fic svg { width: 18px; height: 18px; }
+      .flow > div.you .fic { background: var(--brand); color: #fff; box-shadow: 0 8px 18px -8px rgba(91, 76, 240, 0.7); }
+      .flow > div.you { background: linear-gradient(180deg, #f3f1ff, #ebe7ff); }
+      /* voices: quote mark and softer card */
+      .voice { overflow: hidden; }
+      .voice::before { content: '“'; position: absolute; right: 18px; top: -18px; font: 400 140px/1 var(--serif); color: var(--brand); opacity: 0.08; pointer-events: none; }
+      /* benefits: the arrow becomes a live connector */
+      .brow i { position: relative; height: 2px; background: linear-gradient(90deg, var(--line-2), var(--brand)); border-radius: 2px; color: transparent; overflow: visible; }
+      .brow i::after { content: ''; position: absolute; right: -2px; top: -4px; border: 5px solid transparent; border-left: 7px solid var(--brand); border-right: 0; }
+      .brow > div { box-shadow: 0 1px 2px rgba(21, 19, 31, 0.03); }
+      .brow > div.emo { background: linear-gradient(90deg, #f1efff, #f7f5ff); border: 1px solid #e4e0fd; }
+      @media (hover: hover) { .brow:hover > div { border-color: #d9d4fb; } .brow:hover > div.emo { background: linear-gradient(90deg, #ebe7ff, #f3f1ff); } }
+      /* compare table */
+      .compare { box-shadow: var(--shadow); }
+      .compare .nx { display: inline-block; width: 14px; height: 2px; border-radius: 2px; background: #dcd9e6; vertical-align: middle; }
+      .compare .okw { display: inline-flex; align-items: flex-start; gap: 8px; }
+      .compare .okw .ok { margin: 1px 0 0; flex: none; }
+      .compare .ok { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--green-soft); color: var(--green); font-size: 12px; font-weight: 800; margin-right: 7px; vertical-align: -4px; }
+      .compare tr.us td { background: linear-gradient(180deg, #f1efff, #ebe7ff); font-weight: 650; }
+      .compare tr.us td:first-child { position: relative; }
+      .compare tr.us td:first-child::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--brand); }
+      .compare tbody tr:not(.us):hover td { background: #fcfbfe; }
+      /* privacy: real cards with icons */
+      .privacy > div { border: 1px solid var(--line); border-top: 1px solid var(--line); background: var(--paper); border-radius: var(--radius); padding: 24px; box-shadow: var(--shadow); }
+      .privacy .pic { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: var(--green-soft); color: var(--green); margin-bottom: 16px; }
+      /* AEIOU and Look/Ask/Try letters as badges */
+      .card { box-shadow: var(--shadow); }
+      /* critical-question cards: soften the id rail */
+      .tc .id { background: linear-gradient(180deg, var(--brand), #7a6cff); }
+      /* stats: numbers that count up get tabular figures */
+      .stat b, .bignum, .proto b { font-variant-numeric: tabular-nums; }
+      /* staggered reveals */
+      .reveal { transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0ms); }
+      /* section dividers: a faint gradient rule between plain sections */
+      section + section:not(.problem):not(#questions):not(#feedback)::before { content: ''; display: block; max-width: 1120px; height: 1px; margin: -112px auto 111px; background: linear-gradient(90deg, transparent, var(--line), transparent); }
+      @media (prefers-reduced-motion: reduce) { .chain::before { animation: none; } }
+      /* ===== motion: each animation explains something, none loops for decoration except the chain ===== */
+      /* headline accent draws a soft marker underline when its section arrives */
+      h2 em { background: linear-gradient(transparent 72%, rgba(122, 108, 255, 0.18) 72%) no-repeat 0 0 / 0% 100%; transition: background-size 0.9s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
+      .seen h2 em { background-size: 100% 100%; }
+      /* evidence dots fill in one by one, so the 9/3/5/1 split is read, not glanced */
+      .dots i { transform: scale(0); transition: transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); transition-delay: calc(var(--i, 0) * 45ms + 150ms); }
+      .seen .dots i { transform: scale(1); }
+      /* concept meters fill like a rating being given */
+      .meter i { position: relative; overflow: hidden; background: var(--line) !important; }
+      .meter i::after { content: ''; position: absolute; inset: 0; background: var(--brand); transform: scaleX(0); transform-origin: left; transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: calc(var(--i, 0) * 120ms + 200ms); }
+      .meter.m1 i:nth-child(-n + 1)::after, .meter.m2 i:nth-child(-n + 2)::after, .meter.m3 i:nth-child(-n + 3)::after { --on: 1; }
+      .seen .meter.m1 i:nth-child(-n + 1)::after, .seen .meter.m2 i:nth-child(-n + 2)::after, .seen .meter.m3 i:nth-child(-n + 3)::after { transform: scaleX(1); }
+      /* benefits: the connector draws from function to feeling */
+      .brow i { transform: scaleX(0); transform-origin: left; transition: transform 0.6s 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+      .brow.in i { transform: scaleX(1); }
+      .brow .emo { transition: opacity 0.5s 0.7s, transform 0.5s 0.7s; }
+      @media (min-width: 761px) { .brow:not(.in) .emo { opacity: 0; transform: translateX(-10px); } }
+      /* compare rows arrive in order; ours lands last */
+      .compare tbody tr { opacity: 0; transform: translateY(8px); transition: opacity 0.45s, transform 0.45s; transition-delay: calc(var(--i, 0) * 90ms + 150ms); }
+      .seen .compare tbody tr { opacity: 1; transform: none; }
+      /* cards light up under the cursor */
+      .pain, .persona, .link, .opt, .privacy > div, .fb, .voice, .flow > div, .card { --mx: 50%; --my: 50%; }
+      .pain::after, .persona::after, .link::before, .opt::after, .privacy > div::after, .flow > div::after, .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 0.3s; background: radial-gradient(320px circle at var(--mx) var(--my), rgba(122, 108, 255, 0.10), transparent 60%); }
+      .pain, .persona, .opt, .privacy > div, .flow > div, .card { position: relative; }
+      @media (hover: hover) { .pain:hover::after, .persona:hover::after, .link:hover::before, .opt:hover::after, .privacy > div:hover::after, .flow > div:hover::after, .card:hover::after { opacity: 1; } }
+      /* icon tiles respond to the card they sit in */
+      .ico, .av, .lic, .fic, .pic { transition: transform 0.35s cubic-bezier(0.3, 1.6, 0.5, 1); }
+      @media (hover: hover) { .pain:hover .ico, .persona:hover .av, .link:hover .lic, .flow > div:hover .fic, .privacy > div:hover .pic { transform: translateY(-2px) rotate(-6deg) scale(1.08); } }
+      /* primary buttons catch the light */
+      .btn.primary { position: relative; overflow: hidden; }
+      .btn.primary::after { content: ''; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent); transform: skewX(-18deg); transition: left 0.6s; }
+      @media (hover: hover) { .btn.primary:hover::after { left: 120%; } }
+      .btn:active { transform: translateY(1px) scale(0.98); }
+      /* chain icons arrive one link after another */
+      .link .lic { transform: scale(0.6); opacity: 0; transition: transform 0.5s cubic-bezier(0.3, 1.6, 0.5, 1), opacity 0.4s; transition-delay: calc(var(--i, 0) * 160ms + 300ms); }
+      .seen .link .lic { transform: none; opacity: 1; }
+      /* critical-question rails grow in */
+      .tc .id { transform-origin: top; transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1); }
+      @media (min-width: 901px) { .tc:not(.in-row) .id { transform: scaleY(0.2); } }
+      /* conclusion: the answer gets highlighted as you read it */
+      .concl p.big span { background: linear-gradient(transparent 62%, rgba(122, 108, 255, 0.2) 62%) no-repeat 0 0 / 0% 100%; transition: background-size 1.1s 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+      .seen .concl p.big span, .concl.seen p.big span { background-size: 100% 100%; }
+      .concl .three div { transition: transform 0.25s, box-shadow 0.25s; }
+      @media (hover: hover) { .concl .three div:hover { transform: translateY(-3px); box-shadow: var(--shadow); } }
+      /* feedback rows: the fix slides in after the complaint */
+      .fb .now { transition: transform 0.55s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.55s 0.25s; }
+      .fb:not(.in) .now { transform: translateX(14px); opacity: 0; }
+      /* photos settle in */
+      .fb-photos img { transition: transform 0.8s cubic-bezier(0.2, 0.7, 0.2, 1); }
+      @media (hover: hover) { .fb-photos figure:hover img { transform: scale(1.04); } }
+      @media (prefers-reduced-motion: reduce) {
+        h2 em, .concl p.big span { background-size: 100% 100% !important; transition: none; }
+        .dots i, .compare tbody tr, .link .lic, .brow i, .brow .emo, .fb .now, .tc .id { transform: none !important; opacity: 1 !important; transition: none !important; }
+        .meter i::after { transition: none; }
+      }
     </style>
   </head>
   <body>
@@ -596,10 +723,10 @@
           <p class="lead">LinkedIn keeps each of these separate. Nothing connects the job to the person, the person to the conversation, or the conversation to what you should do next. So people hold the chain in their heads, and it snaps.</p>
         </div>
         <div class="chain">
-          <div class="link reveal"><div class="n">1</div><h3>The job</h3><p>Dozens of openings a day, with no sense of which ones really fit you.</p><div class="break">Breaks: too many, no reason why</div></div>
-          <div class="link reveal"><div class="n">2</div><h3>The person</h3><p>Who at this company could refer you: a recruiter, the hiring manager, an alum?</p><div class="break">Breaks: slow to find, capped by limits</div></div>
-          <div class="link reveal"><div class="n">3</div><h3>The conversation</h3><p>A note, an acceptance, a reply that arrives a week later about a role you've half forgotten.</p><div class="break">Breaks: context lost in the wait</div></div>
-          <div class="link reveal"><div class="n">4</div><h3>The next action</h3><p>Follow up, thank them, apply, tell them you applied. Each one easy to forget.</p><div class="break">Breaks: no prompt, so it's skipped</div></div>
+          <div class="link reveal"><div class="n">1</div><span class="lic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="7" width="19" height="13.5" rx="2.5"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2.5 13h19"/></svg></span><h3>The job</h3><p>Dozens of openings a day, with no sense of which ones really fit you.</p><div class="break">Breaks: too many, no reason why</div></div>
+          <div class="link reveal"><div class="n">2</div><span class="lic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><h3>The person</h3><p>Who at this company could refer you: a recruiter, the hiring manager, an alum?</p><div class="break">Breaks: slow to find, capped by limits</div></div>
+          <div class="link reveal"><div class="n">3</div><span class="lic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><h3>The conversation</h3><p>A note, an acceptance, a reply that arrives a week later about a role you've half forgotten.</p><div class="break">Breaks: context lost in the wait</div></div>
+          <div class="link reveal"><div class="n">4</div><span class="lic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m12 16 4-4-4-4M8 12h8"/></svg></span><h3>The next action</h3><p>Follow up, thank them, apply, tell them you applied. Each one easy to forget.</p><div class="break">Breaks: no prompt, so it's skipped</div></div>
         </div>
       </div>
     </section>
@@ -612,11 +739,11 @@
           <p class="lead">We spoke with students hunting for internships and professionals looking for their next role. Five pains came up again and again.</p>
         </div>
         <div class="pains">
-          <div class="pain reveal"><div class="ico">⌕</div><h3>Finding the right person takes too long</h3><p>Scrolling company pages and mutuals for someone whose referral would actually count, job after job.</p></div>
-          <div class="pain reveal"><div class="ico">▦</div><h3>Tracking is manual</h3><p>Jobs, contacts and conversations live in Excel, notes, or just memory. Trackers get rebuilt every couple of weeks.</p></div>
-          <div class="pain reveal"><div class="ico">◷</div><h3>Late replies lose the context</h3><p>A reply lands 4 to 20 days later. Which role was it? What did I say? People reconstruct it, or let it drop.</p></div>
-          <div class="pain reveal"><div class="ico">↻</div><h3>Follow-ups are missed, or avoided</h3><p>An accepted request gives no prompt. And people hesitate: how do I follow up without sounding pushy?</p></div>
-          <div class="pain reveal"><div class="ico">✎</div><h3>Personal notes take time</h3><p>Writing a specific message for every person is slow, and LinkedIn limits how many you can send.</p></div>
+          <div class="pain reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg></div><h3>Finding the right person takes too long</h3><p>Scrolling company pages and mutuals for someone whose referral would actually count, job after job.</p></div>
+          <div class="pain reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></div><h3>Tracking is manual</h3><p>Jobs, contacts and conversations live in Excel, notes, or just memory. Trackers get rebuilt every couple of weeks.</p></div>
+          <div class="pain reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2"/></svg></div><h3>Late replies lose the context</h3><p>A reply lands 4 to 20 days later. Which role was it? What did I say? People reconstruct it, or let it drop.</p></div>
+          <div class="pain reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.4-6.4L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.4 6.4L3 16"/><path d="M8 16H3v5"/></svg></div><h3>Follow-ups are missed, or avoided</h3><p>An accepted request gives no prompt. And people hesitate: how do I follow up without sounding pushy?</p></div>
+          <div class="pain reveal"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></div><h3>Personal notes take time</h3><p>Writing a specific message for every person is slow, and LinkedIn limits how many you can send.</p></div>
           <div class="pain wide reveal"><p><b>The cost is invisible but real.</b> One student we spoke to was shortlisted for an internship, then missed the interview because the message was buried in notifications. Nobody lost that role for lack of ability.</p></div>
         </div>
         <div class="under reveal">
@@ -716,10 +843,10 @@
           <h2>Three kinds of seeker, and the person <em>on the other side</em>.</h2>
         </div>
         <div class="personas">
-          <div class="persona reveal"><div class="av" style="background: var(--brand-soft)">⚡</div><h3>The active seeker</h3><div class="q">“I apply every day.”</div><p>5 to 15 applications a day, a referral ask for most. Volume isn't the problem; keeping track of it is.</p></div>
-          <div class="persona reveal"><div class="av" style="background: var(--green-soft)">▦</div><h3>The organised seeker</h3><div class="q">“I built my own tracker.”</div><p>Weekly trackers, follow-up cycles, even scripts. They've proved the need, and they pay for it in hours.</p></div>
-          <div class="persona reveal"><div class="av" style="background: var(--amber-soft)">☁</div><h3>The informal seeker</h3><div class="q">“I just use notifications.”</div><p>Newer to LinkedIn, no fixed process, messages HR directly. Most likely to drop a thread without noticing.</p></div>
-          <div class="persona other reveal"><div class="av" style="background: var(--rose-soft)">↩</div><h3>The referrer</h3><div class="q">“What exactly do you want?”</div><p>An employee, alum or recruiter who would help, if the ask were specific: which role, why you, what to forward.</p></div>
+          <div class="persona reveal"><div class="av" style="background: var(--brand-soft)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>The active seeker</h3><div class="q">“I apply every day.”</div><p>5 to 15 applications a day, a referral ask for most. Volume isn't the problem; keeping track of it is.</p></div>
+          <div class="persona reveal"><div class="av" style="background: var(--green-soft)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M3 9h18M3 15h18M9 3v18"/></svg></div><h3>The organised seeker</h3><div class="q">“I built my own tracker.”</div><p>Weekly trackers, follow-up cycles, even scripts. They've proved the need, and they pay for it in hours.</p></div>
+          <div class="persona reveal"><div class="av" style="background: var(--amber-soft)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></div><h3>The informal seeker</h3><div class="q">“I just use notifications.”</div><p>Newer to LinkedIn, no fixed process, messages HR directly. Most likely to drop a thread without noticing.</p></div>
+          <div class="persona other reveal"><div class="av" style="background: var(--rose-soft)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg></div><h3>The referrer</h3><div class="q">“What exactly do you want?”</div><p>An employee, alum or recruiter who would help, if the ask were specific: which role, why you, what to forward.</p></div>
         </div>
       </div>
     </section>
@@ -777,12 +904,12 @@
           <p class="lead">Referral Scout is a free extension for Chrome and Edge. Each job you find gets a stage and exactly one next step, and carries its people and conversations with it. The extension does the legwork; you make every decision that matters.</p>
         </div>
         <div class="flow">
-          <div class="reveal"><i>IT DOES</i><b>Find</b><span>LinkedIn plus Google Jobs, Naukri, Indeed, Internshala, Unstop and more.</span></div>
-          <div class="reveal"><i>IT DOES</i><b>Rank</b><span>Reads each full description against your CV; a fit score and why.</span></div>
-          <div class="reveal"><i>IT DOES</i><b>Find people</b><span>Recruiters, hiring team, alumni and people you know.</span></div>
-          <div class="you reveal"><i>YOU DECIDE</i><b>Ask</b><span>A specific note per person. Nothing goes out until you approve.</span></div>
-          <div class="you reveal"><i>YOU SUBMIT</i><b>Apply</b><span>Forms filled from your CV and answers. You press Submit.</span></div>
-          <div class="reveal"><i>IT DOES</i><b>Track</b><span>Every job's stage, people, replies and next step in one place.</span></div>
+          <div class="reveal"><span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><path d="m20.5 20.5-4.2-4.2"/></svg></span><i>IT DOES</i><b>Find</b><span>LinkedIn plus Google Jobs, Naukri, Indeed, Internshala, Unstop and more.</span></div>
+          <div class="reveal"><span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></svg></span><i>IT DOES</i><b>Rank</b><span>Reads each full description against your CV; a fit score and why.</span></div>
+          <div class="reveal"><span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span><i>IT DOES</i><b>Find people</b><span>Recruiters, hiring team, alumni and people you know.</span></div>
+          <div class="you reveal"><span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg></span><i>YOU DECIDE</i><b>Ask</b><span>A specific note per person. Nothing goes out until you approve.</span></div>
+          <div class="you reveal"><span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg></span><i>YOU SUBMIT</i><b>Apply</b><span>Forms filled from your CV and answers. You press Submit.</span></div>
+          <div class="reveal"><span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r=".6"/><circle cx="3.5" cy="12" r=".6"/><circle cx="3.5" cy="18" r=".6"/></svg></span><i>IT DOES</i><b>Track</b><span>Every job's stage, people, replies and next step in one place.</span></div>
         </div>
       </div>
     </section>
@@ -922,11 +1049,11 @@
             <table>
               <thead><tr><th></th><th>Finds &amp; ranks jobs</th><th>Finds the right people</th><th>Specific, approved asks</th><th>Fills applications</th><th>Keeps the context</th></tr></thead>
               <tbody>
-                <tr><td>Spreadsheets &amp; notes</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td>Manual; updates get skipped</td></tr>
-                <tr><td>Job boards &amp; alerts</td><td>Lists, no fit reasoning</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="n">—</td></tr>
-                <tr><td>Mass-messaging tools</td><td class="n">—</td><td>By volume</td><td>Vague, and risky for your account</td><td class="n">—</td><td class="n">—</td></tr>
-                <tr><td>Autofill tools</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td class="y">✓</td><td class="n">—</td></tr>
-                <tr class="us"><td>Referral Scout</td><td class="y">✓ with the reason</td><td class="y">✓ grouped &amp; ticked</td><td class="y">✓ you approve each</td><td class="y">✓ you submit</td><td class="y">✓ one page per job</td></tr>
+                <tr><td>Spreadsheets &amp; notes</td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td>Manual; updates get skipped</td></tr>
+                <tr><td>Job boards &amp; alerts</td><td>Lists, no fit reasoning</td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td></tr>
+                <tr><td>Mass-messaging tools</td><td class="n"><span class="nx" aria-label="no"></span></td><td>By volume</td><td>Vague, and risky for your account</td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td></tr>
+                <tr><td>Autofill tools</td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td class="n"><span class="nx" aria-label="no"></span></td><td class="y"><span class="ok">✓</span></td><td class="n"><span class="nx" aria-label="no"></span></td></tr>
+                <tr class="us"><td>Referral Scout</td><td class="y"><span class="okw"><span class="ok">✓</span><span>with the reason</span></span></td><td class="y"><span class="okw"><span class="ok">✓</span><span>grouped &amp; ticked</span></span></td><td class="y"><span class="okw"><span class="ok">✓</span><span>you approve each</span></span></td><td class="y"><span class="okw"><span class="ok">✓</span><span>you submit</span></span></td><td class="y"><span class="okw"><span class="ok">✓</span><span>one page per job</span></span></td></tr>
               </tbody>
             </table>
           </div>
@@ -978,10 +1105,10 @@
           <h2>Your job search stays <em>yours</em>.</h2>
         </div>
         <div class="privacy reveal">
-          <div><h3>Stored in your browser</h3><p>Your CV, profile, jobs, people and messages are kept locally, not on our servers.</p></div>
-          <div><h3>Your own sign-ins</h3><p>It works in the LinkedIn and AI tabs you're already signed in to. No passwords collected.</p></div>
-          <div><h3>Nothing sent without you</h3><p>By default, every invitation and message waits for your approval. Applications always wait for your Submit.</p></div>
-          <div><h3>Stops when LinkedIn says so</h3><p>One invitation at a time, only the ones you approved. It stops the moment LinkedIn shows a limit or a check.</p></div>
+          <div><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="11" width="17" height="10.5" rx="2.5"/><path d="M7.5 11V7.5a4.5 4.5 0 0 1 9 0V11"/></svg></span><h3>Stored in your browser</h3><p>Your CV, profile, jobs, people and messages are kept locally, not on our servers.</p></div>
+          <div><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/></svg></span><h3>Your own sign-ins</h3><p>It works in the LinkedIn and AI tabs you're already signed in to. No passwords collected.</p></div>
+          <div><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.5 2.7 2.7L16.5 9"/></svg></span><h3>Nothing sent without you</h3><p>By default, every invitation and message waits for your approval. Applications always wait for your Submit.</p></div>
+          <div><span class="pic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="M9 12h6"/></svg></span><h3>Stops when LinkedIn says so</h3><p>One invitation at a time, only the ones you approved. It stops the moment LinkedIn shows a limit or a check.</p></div>
         </div>
         <p class="fine" style="margin-top: 28px">Any automation on LinkedIn carries some risk to your account; Referral Scout asks you to accept that once, before anything is sent. Read the full <a href="/privacy">privacy policy</a>.</p>
       </div>
@@ -1116,5 +1243,61 @@
         }, 2600);
       })();
     </script>
+    <script>
+      (() => {
+        /* stagger cards that reveal together */
+        document.querySelectorAll('.reveal').forEach(el => {
+          const sibs = [...el.parentElement.children].filter(c => c.classList.contains('reveal'));
+          if (sibs.length > 1) el.style.setProperty('--d', Math.min(sibs.indexOf(el), 6) * 70 + 'ms');
+        });
+        /* count numbers up when they come into view */
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const els = [...document.querySelectorAll('.stat b, .bignum, .proto b')];
+        const run = el => {
+          const node = [...el.childNodes].find(n => n.nodeType === 3 && /\d/.test(n.textContent));
+          if (!node) return;
+          const full = node.textContent, m = full.match(/\d+/);
+          if (!m) return;
+          const target = +m[0], t0 = performance.now(), dur = 1100;
+          const tick = now => {
+            const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+            node.textContent = full.replace(m[0], String(Math.round(target * e)));
+            if (k < 1) requestAnimationFrame(tick); else node.textContent = full;
+          };
+          requestAnimationFrame(tick);
+        };
+        const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); run(e.target); } }), { threshold: 0.6 });
+        els.forEach(el => io.observe(el));
+      })();
+    </script>
+    <script>
+      (() => {
+        /* sections announce themselves once, for section-level motion */
+        const secs = document.querySelectorAll('section, header.hero, .install, .concl');
+        const so = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('seen'); so.unobserve(e.target); } }), { threshold: 0, rootMargin: '0px 0px -30% 0px' });
+        secs.forEach(x => so.observe(x));
+        document.querySelectorAll('.dots i').forEach((d, i) => d.style.setProperty('--i', i));
+        document.querySelectorAll('.meter').forEach(m => [...m.children].forEach((d, i) => d.style.setProperty('--i', i)));
+        document.querySelectorAll('.compare tbody tr').forEach((r, i) => r.style.setProperty('--i', i));
+        document.querySelectorAll('.chain .link').forEach((l, i) => l.style.setProperty('--i', i));
+        /* question cards: rail grows when the row is on screen */
+        const ro = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in-row'); ro.unobserve(e.target); } }), { threshold: 0.4 });
+        document.querySelectorAll('.tc').forEach(t => ro.observe(t));
+        /* feedback rows count as revealed rows too */
+        const fo = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); fo.unobserve(e.target); } }), { threshold: 0.2 });
+        document.querySelectorAll('.fb, .brow').forEach(t => fo.observe(t));
+        /* cursor light on cards */
+        if (matchMedia('(hover: hover)').matches) {
+          document.addEventListener('pointermove', e => {
+            const c = e.target.closest && e.target.closest('.pain, .persona, .link, .opt, .privacy > div, .flow > div, .card');
+            if (!c) return;
+            const r = c.getBoundingClientRect();
+            c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
+            c.style.setProperty('--my', (e.clientY - r.top) + 'px');
+          }, { passive: true });
+        }
+      })();
+    </script>
+
   </body>
 </html>
