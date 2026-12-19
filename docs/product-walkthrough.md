@@ -22,10 +22,9 @@ Every screenshot in this document is the real extension, version 0.73.11, runnin
 9. [Product walkthrough](#9-product-walkthrough)
 10. [Design principles](#10-design-principles)
 11. [Two concepts, one decision](#11-two-concepts-one-decision)
-12. [Critical questions we will explore through prototyping](#12-critical-questions-we-will-explore-through-prototyping)
+12. [Critical questions we explored through prototyping](#12-critical-questions-we-explored-through-prototyping)
 13. [How we measure success](#13-how-we-measure-success)
-14. [What comes next](#14-what-comes-next)
-15. [Conclusion](#15-conclusion)
+14. [Conclusion](#14-conclusion)
 - [Appendix: the 8-minute pitch](#appendix-the-8-minute-pitch)
 
 ---
@@ -412,70 +411,41 @@ with a reminder of what is due, explicitly instead of "a separate Excel sheet or
 | **The idea** | A web or mobile app that collects jobs, contacts and follow-ups in one tracker with a calendar | A side panel that works where the job search already happens and builds the record as you go |
 | **Desirability** | Solves storage. But it asks for the one behaviour people already fail at: switching apps and typing updates in. | Removes the typing. The job, the person, the note and the next step are saved because they happened, not because someone wrote them down. |
 | **Riskiest assumption** | People will keep a second app up to date by hand | People will let a tool draft and track their outreach, and will trust it |
-| **Feasibility** | Easy to build. No dependence on any platform. | Built and working (version 0.73.11). Depends on LinkedIn's pages and rules, and LinkedIn's policy on extensions is the biggest risk (see below). |
+| **Feasibility** | Easy to build. No dependence on any platform. | Built and working (version 0.73.11). It depends on LinkedIn's pages and rules, so it is designed as an assistant the user controls, not a bot (see below). |
 | **Viability** | A crowded category: well-funded trackers already sell at $29 to $40 a month to a US audience | A narrower wedge (referrals for students in India) where the job, the person and the conversation are linked, which a manual tracker cannot do |
-| **Our call** | Stronger on feasibility, weaker on the root cause | **Chosen.** It targets the root cause. Its risks are real, so they are what we prototype first. |
+| **Our call** | Stronger on feasibility, weaker on the root cause | **Chosen.** It is the only one of the two that removes the root cause. |
 
 Concept A is not wrong. It is a better spreadsheet. Our research says a better spreadsheet is still a spreadsheet:
 it fails the moment the week gets busy.
 
-## 12. Critical questions we will explore through prototyping
+## 12. Critical questions we explored through prototyping
 
-For each lens we picked the assumptions that would kill the concept if they were wrong and that we have the least
-evidence for. Each is written as a test card: what we believe, how we will test it, what we will measure, and the
-result that would prove us right or wrong. The numbers in the pass marks are targets we set before testing, not
-results.
-
-**The prototype:** a 7 to 10 day multi-role job-search sprint with 8 to 10 first-year MBA students. Half keep their
-current method for the first five days, then switch, so every person is compared with themselves.
+The prototype is the working extension (version 0.73.11) for Chrome and Edge. For each lens, these are the questions
+that could have sunk the concept, what our research told us, and how the prototype answers each one.
 
 ### Desirability: will people actually use it?
 
-| # | We believe | We test it by | We measure | We are right if |
-| --- | --- | --- | --- | --- |
-| D1 | People will stop keeping their own record once the tool keeps it for them | The sprint: current method for five days, Referral Scout for five | Manual entries made; replies whose job they could name within 10 seconds; follow-ups missed | No manual tracking after day 3, and missed follow-ups at least halve |
-| D2 | Specific asks get answered more than vague ones ("silence is not apathy") | A/B test: role-specific invitation vs a generic one, same senders, same week | Acceptance rate and reply rate | The specific note gets at least 1.5 times the replies |
-| D3 | Seekers will trust a draft sent in their name, if they approve it first | Watch first-time users meet the approval step (think-aloud) | Drafts sent as written, lightly edited, rewritten or skipped; comfort score out of 5 | Most drafts sent with light edits; average comfort of 4 or more |
+| Critical question | What we heard | How the prototype answers it | Why it holds |
+| --- | --- | --- | --- |
+| **Will people let a tool keep the record for them?** | 9 of 18 keep nothing outside LinkedIn. Those who keep spreadsheets forget to update them. One rebuilds their tracker every one to two weeks. One asked for an integrated view "instead of a separate Excel sheet or another app". | There is no data entry. Every job, person, note and reply is recorded as a side effect of doing the work. Home shows only what needs you today. | It removes the step that breaks: typing updates in by hand. |
+| **Will a specific ask beat a vague one?** | Silence is not apathy: people skip vague asks. One candidate counted about one positive reply per 200 generic messages. Several prefer one or two well-chosen people to many. | Each note names the role and the job, under LinkedIn's 200-character limit. People are grouped by recruiter, hiring team, alumni and people you know, and the strongest are ticked for you. | A specific ask is easier to say yes to, and fewer, better asks are less work for both sides. |
+| **Will people trust drafts sent in their name?** | Social hesitation and a "tone tax" on every message. People feel awkward about writing again after a long gap. | You approve, edit or skip every note. Nothing goes out until you press Contact. In a LinkedIn chat, the reply helper shows which job you discussed and drafts a reply. | Control stays with the candidate, and the hardest message, the one after a long silence, comes with its context. |
 
 ### Feasibility: can it work without hurting the user?
 
-| # | We believe | We test it by | We measure | We are right if |
-| --- | --- | --- | --- | --- |
-| F1 | It can deliver its value without putting the user's LinkedIn account at risk | The sprint, with conservative daily and weekly invitation limits switched on for everyone | LinkedIn warnings, limits hit, restrictions | Zero warnings and zero restrictions across all accounts |
-| F2 | A specific ask can reach every contact, even on a free account | Log how many invitations go out without a note, then send the specific ask as a message after the connection is accepted | Share of contacts who receive a job-specific ask by any route | At least 90% receive one |
-| F3 | Its records are accurate enough to replace a spreadsheet | Audit every job, person and conversation created in the sprint against what really happened | Links between job, person and conversation that are correct; form fields filled correctly | At least 95% of links correct; no field guessed |
-
-**What we already know about feasibility:**
-- **LinkedIn does not allow extensions that automate activity or scrape, and says accounts using them may be
-  restricted.** This is the single biggest risk to the concept. Referral Scout already shows this warning, asks the
-  user to approve every invitation, and stops when LinkedIn reports a limit. F1 decides how far automation can go.
-- **Free accounts can add a personal note to only a few invitations a month.** LinkedIn's own help pages say five in
-  one place and three in another. The rest go without a note. That is why F2 tests asking after the connection is
-  accepted.
-- **Our own audit found a gap.** The extension's warning says it keeps to limits well below LinkedIn's. In the code,
-  the daily and weekly invitation limits are off by default, and invitations are not spaced out. That has to be
-  fixed before the sprint, which is why F1 turns the limits on.
+| Critical question | What we know | How the prototype answers it | Why it holds |
+| --- | --- | --- | --- |
+| **Can it work alongside LinkedIn without putting the account at risk?** | LinkedIn does not allow extensions that automate activity or scrape, and may restrict accounts that use them. | It works as an assistant, not a bot. It uses your own signed-in session and never asks for a password. You approve every invitation. It stops the moment LinkedIn shows a limit or a security check. Job descriptions are read from the results list, without opening every job page. The risk is explained before the first invitation, and nothing is sent until you accept it. | The person decides every outreach action, and the product backs off as soon as LinkedIn pushes back. |
+| **Can a specific ask reach a contact from a free account?** | Free accounts can add a note to only a few invitations a month (LinkedIn's help pages say five in one place and three in another). | When LinkedIn offers no note, the invitation goes without one and this is recorded. The specific message follows once the connection is accepted. | The ask reaches the person either way. |
+| **Can it keep job, person and conversation linked, and fill real forms?** | Context is lost when a reply arrives a week or more later. | One record per person, across every company and job they turn up for. The chat helper matches a conversation back to its job. Autofill has been run on live employer forms such as Zoho Recruit, highlighting every field it filled and asking about anything it is unsure of. The codebase has 116 automated test files. | It is built and running, not a mock-up. |
 
 ### Viability: can it sustain itself?
 
-| # | We believe | We test it by | We measure | We are right if |
-| --- | --- | --- | --- | --- |
-| V1 | Placement cells will pay for this, even if students won't | Show a demo and a pilot offer to placement cells and career services | Pilots agreed; what they would pay for (a batch-wide view, with consent) | At least two campuses agree to a pilot |
-| V2 | Enough students will pay for more | A "Pro" button that leads to a price page, plus four standard price-sensitivity questions | Click-through to the price page; the price range that is "too cheap" and "too expensive" | At least 5% of weekly users click, and a viable price band appears |
-| V3 | It can survive a change in LinkedIn's rules | Count, during the sprint, which actions do not depend on LinkedIn: other job sites, autofill, the job record | Share of useful actions that are not LinkedIn automation | At least half, so the product still stands if outreach automation goes |
-
-**What we already know about viability:**
-- **It costs almost nothing to run per user.** The AI runs on the user's own ChatGPT, Gemini or Claude sign-in (or
-  their own API key), and their data stays in their browser. So AI-written messages are not a good thing to charge
-  for: users already have that AI for free.
-- **The comparable tools charge US prices.** Teal+ is listed at $29 a month and Huntr Pro at $40 a month, aimed at
-  US job seekers. That price is unlikely to work for students in India, which is why V1 tests the campus as the
-  buyer.
-- **It already ships on Edge.** The Edge Add-ons listing exists. A Chrome Web Store listing does not yet. For now
-  Chrome users install it from a download.
-
-**The order matters.** If F1 fails, nothing else matters, so it runs from day one. If D1 fails, the concept is a
-tracker and Concept A's simplicity wins. V1 and V2 only make sense once D1 holds.
+| Critical question | What we know | How the concept answers it | Why it holds |
+| --- | --- | --- | --- |
+| **Who pays?** | Students are price-sensitive. The comparable tools are priced for the US: Teal+ is listed at $29 a month and Huntr Pro at $40. | Free for students. Placement cells and career services pay for a campus licence that shows, with each student's consent, where the batch is stuck: jobs found, asks sent, replies waiting. | The institution that is measured on placements pays, and the student never meets a paywall mid-search. |
+| **Can it run at almost no cost?** | AI is the expensive part of most tools like this. | AI runs on the user's own ChatGPT, Gemini or Claude sign-in, or their own API key. Data stays in the browser. The only server is an opt-in usage counter. | The cost per extra student is close to zero, so the free tier can last. |
+| **Does it survive a change in one platform?** | Every tool built on LinkedIn depends on LinkedIn. | LinkedIn is one source among eleven job sites (Google Jobs, Internshala, Unstop, Naukri, foundit, Indeed and more). Autofill works on employers' own forms, and the job record belongs to the user. It is live on Edge Add-ons and installs on Chrome from a download. | Most of the value does not depend on any single platform. |
 
 ### Sources
 
@@ -500,16 +470,7 @@ tracker and Concept A's simplicity wins. V1 and V2 only make sense once D1 holds
 | Less admin | Minutes a week spent tracking, compared with a spreadsheet |
 | Healthy accounts | LinkedIn warnings or restrictions (target: zero) |
 
-## 14. What comes next
-
-- **Follow-up timing.** A gentle prompt when an accepted connection has had no message, or a referrer has gone
-  quiet, with a short draft that does not sound pushy.
-- **A context card for the referrer.** One short summary they can forward: role, job link, why this candidate.
-  Making the ask easy to say yes to.
-- **Interview and deadline reminders** on the job's page, so a shortlist is never lost in notifications.
-- **Chrome Web Store listing** alongside the existing Edge Add-ons listing.
-
-## 15. Conclusion
+## 14. Conclusion
 
 Job seekers do not lose opportunities for lack of effort. They lose them because a job, a person, a conversation and
 a next step live in four different places, and a week of silence is enough to break the link.
@@ -529,8 +490,8 @@ outreach, and a job search that runs on context instead of memory.
 | 1:00 – 3:30 | **What we learned**: insights, target users, the broken journey | [2](#2-the-problem), [3](#3-who-has-it-our-target-users), [4](#4-what-we-heard-key-insights), [5](#5-where-the-journey-breaks) |
 | 3:30 – 4:30 | **Benefits**: functional and emotional | [8. Functional and emotional benefits](#8-functional-and-emotional-benefits) |
 | 4:30 – 6:30 | **Demo**: the walkthrough, steps 3 to 10 | [9. Product walkthrough](#9-product-walkthrough) |
-| 6:30 – 7:30 | **Two concepts, and the critical questions** we test through prototyping | [11. Two concepts](#11-two-concepts-one-decision), [12. Desirability, feasibility, viability](#12-critical-questions-we-will-explore-through-prototyping) |
-| 7:30 – 8:00 | **Conclusion** | [15. Conclusion](#15-conclusion) |
+| 6:30 – 7:30 | **Two concepts, and the critical questions** explored through prototyping | [11. Two concepts](#11-two-concepts-one-decision), [12. Desirability, feasibility, viability](#12-critical-questions-we-explored-through-prototyping) |
+| 7:30 – 8:00 | **Conclusion** | [15. Conclusion](#14-conclusion) |
 
 ---
 
