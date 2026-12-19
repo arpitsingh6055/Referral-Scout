@@ -11,21 +11,35 @@ Every screenshot in this document is the real extension, version 0.73.11, runnin
 
 **Contents**
 
-1. [The problem](#1-the-problem)
-2. [Who has it](#2-who-has-it)
-3. [What we heard](#3-what-we-heard)
-4. [Where the journey breaks](#4-where-the-journey-breaks)
-5. [The question we set out to answer](#5-the-question-we-set-out-to-answer)
-6. [What we built](#6-what-we-built)
-7. [Product walkthrough](#7-product-walkthrough)
-8. [Design principles](#8-design-principles)
-9. [Why this, and not the alternatives](#9-why-this-and-not-the-alternatives)
-10. [How we measure success](#10-how-we-measure-success)
-11. [What comes next](#11-what-comes-next)
+1. [The concept](#1-the-concept)
+2. [The problem](#2-the-problem)
+3. [Who has it (our target users)](#3-who-has-it-our-target-users)
+4. [What we heard (key insights)](#4-what-we-heard-key-insights)
+5. [Where the journey breaks](#5-where-the-journey-breaks)
+6. [The question we set out to answer](#6-the-question-we-set-out-to-answer)
+7. [What we built](#7-what-we-built)
+8. [Functional and emotional benefits](#8-functional-and-emotional-benefits)
+9. [Product walkthrough](#9-product-walkthrough)
+10. [Design principles](#10-design-principles)
+11. [Why this, and not the alternatives](#11-why-this-and-not-the-alternatives)
+12. [Critical questions we will explore through prototyping](#12-critical-questions-we-will-explore-through-prototyping)
+13. [How we measure success](#13-how-we-measure-success)
+14. [What comes next](#14-what-comes-next)
+15. [Conclusion](#15-conclusion)
+- [Appendix: the 8-minute pitch](#appendix-the-8-minute-pitch)
 
 ---
 
-## 1. The problem
+## 1. The concept
+
+**Referral Scout is a job-search companion that lives in the browser's side panel, next to LinkedIn.** It turns a
+scattered job search into one connected journey per job: it finds and ranks jobs against your CV, finds the people
+whose referral counts, drafts a specific ask for you to approve, fills the application for you to submit, and keeps
+every conversation and next step attached to the job it belongs to.
+
+In one line: **job, person, conversation and next action, kept together, so nothing is lost to memory.**
+
+## 2. The problem
 
 For students and early-career professionals, LinkedIn is where the job search happens. It is where they find
 openings, look up who works at a company, find alumni, ask for referrals and wait for replies. But LinkedIn holds
@@ -34,18 +48,26 @@ conversation** you had with them, to **what you should do next**.
 
 So candidates hold that connection themselves, and it breaks in predictable places:
 
-| What candidates tell us | What is really going on |
-| --- | --- |
-| Finding the right employee to ask takes a long time. | There is no link from a job to the people whose word counts there. |
-| Tracking jobs, contacts and conversations is manual. | The job search depends on memory, Excel and notes. |
-| Replies arrive 4 to 20 days later, and by then the context is gone. | Delay turns into uncertainty: which role was this, what did I say? |
-| Follow-ups get missed, or skipped because they feel pushy. | An accepted connection gives no prompt for what to do next. |
-| A personal message for every person takes too long. | People fall back to vague, copy-paste asks, which get ignored. |
+**Explicit pains: what candidates say**
+
+1. Finding relevant employees to ask is time-consuming.
+2. Tracking jobs, contacts and conversations is manual.
+3. Delayed replies lead to lost context.
+4. Follow-ups are missed, or avoided.
+5. Personalised outreach takes time.
+
+**Implicit pains: what is really going on underneath**
+
+1. There is no continuous connection between **job → person → conversation → next action**.
+2. Candidates depend on memory to manage pending interactions.
+3. Delays create uncertainty, and context quietly disappears.
+4. Candidates and referrers face different information, and neither is accountable for the next step.
+5. Poor coordination turns relevant opportunities into missed opportunities.
 
 The result is the worst kind of failure: **relevant opportunities lost to poor coordination**, not to a lack of
 skill or effort.
 
-## 2. Who has it
+## 3. Who has it (our target users)
 
 We see three kinds of job seekers, and one person on the other side of every ask.
 
@@ -63,20 +85,39 @@ reach out to HR without a fixed process, and are the most likely to drop a threa
 They skip vague requests, because a vague request asks them to do the work of figuring out which role, why this
 person, and what to say.
 
-## 3. What we heard
+## 4. What we heard (key insights)
 
-We spoke with MBA students looking for internships and with working professionals looking for their next role.
-A few moments stood out:
+We studied the problem in three ways: **looking** at how people actually run their search, **asking** them about
+it, and **trying** the workflows ourselves.
+
+| Look: what we observed | Ask: what we learned | Try: what we ran |
+| --- | --- | --- |
+| Delayed replies (4 to 20 days) cause missed opportunities | Job-search habits and their challenges | Tracking several companies and roles for a week |
+| Accepted connections get no follow-up | Confusion about which CV to send, and trouble following up | Comparing generic and role-specific messages |
+| Candidates rely on external trackers | LinkedIn's limits, and requests that are unclear to the recipient | Testing a weekly tracker against tracking in the inbox |
+| Academic commitments create delays | Social hesitation: the "tone tax" of asking | |
+
+And we mapped the whole space around the search:
+
+| | What we found |
+| --- | --- |
+| **Activities** | Primary: search jobs and identify referrers. Secondary: tailor CVs, track applications, follow up. Peripheral: update the profile, check notifications. |
+| **Environment** | LinkedIn (jobs, profiles, invitations, messages), plus Excel, phone notes, email and job portals, squeezed around campus routines and work schedules. |
+| **Interactions** | Planned: targeted outreach and follow-ups. Spontaneous: feed-based discovery, replies and notifications. |
+| **Objects** | Job links, job descriptions, CVs, outreach messages, Excel trackers and notes. The puzzling part: connecting a specific job to a contact and a conversation. |
+| **Users** | Active seekers, organised seekers, informal seekers, and on the other side, job providers: HRs and managers. |
+
+What people told us:
 
 - A student applying to five or six internships a day kept no tracker at all and relied on LinkedIn notifications.
-  He was shortlisted for one, **then missed the interview** because the thread was buried.
+  They were shortlisted for one, **then missed the interview** because the thread was buried.
 - An engineer applies to 10 to 15 jobs every weekend and **rebuilds a personal tracker every two weeks**, because
   anything older than that becomes noise.
 - A student messaging recruiters said replies usually take **more than a week**, and often lead to an
   auto-reply and then nothing.
 - Another hit **LinkedIn's messaging limit** and said the real cost was having to write every message from scratch.
 
-And four things people feel, again and again:
+And what they think, feel, see and do:
 
 | Think | Feel |
 | --- | --- |
@@ -85,6 +126,12 @@ And four things people feel, again and again:
 | "Which role did I discuss with whom?" | Hesitant about following up. |
 | | Disappointed by opportunities that slipped away. |
 
+| See | Do |
+| --- | --- |
+| Job postings, company updates and job descriptions. | Search for jobs, companies and relevant employees. |
+| Employee profiles, alumni and mutual connections. | Check profiles, eligibility and mutual connections. |
+| Peers landing internships and campus placements. | Send connection requests, messages and CVs; track it all in Excel, notes or memory. |
+
 Two of our early assumptions did not survive these conversations, and both shaped the product:
 
 1. **Not every drop-off is friction.** Some people stop a thread for good reasons. The product should make
@@ -92,7 +139,7 @@ Two of our early assumptions did not survive these conversations, and both shape
 2. **Silence is not apathy.** Referrers skip vague asks. So the product should make every ask specific: this role,
    this person, this reason.
 
-## 4. Where the journey breaks
+## 5. Where the journey breaks
 
 Mapped end to end, the referral journey has ten steps in three phases. Each break is where Referral Scout steps in.
 
@@ -109,15 +156,15 @@ Mapped end to end, the referral journey has ten steps in three phases. Each brea
 | | 9. Reply arrives 4 to 20 days later | "Which role was this again?" | The reply helper in the chat shows the job you discussed, and drafts a reply |
 | | 10. Rebuilds the context, or drops the thread | Opportunity lost | Nothing to rebuild: the job's page already holds it |
 
-## 5. The question we set out to answer
+## 6. The question we set out to answer
 
-> **How might we connect candidates, their networks and the opportunities in front of them, so that every step of
-> a job search carries its context forward?**
+> **How might we connect candidates, networks and opportunities to enable context-driven career progression,
+> so that every step of a job search carries its context forward?**
 
 The answer has to be deep enough to handle real conversations over weeks, broad enough to work across companies,
 job sites and AI tools, and dynamic enough to tell the candidate what to do next at any moment.
 
-## 6. What we built
+## 7. What we built
 
 **Referral Scout** is a free browser extension for Chrome and Edge. It sits in the browser's side panel next to
 LinkedIn and turns a job search into a set of **job journeys**: one per job, each with a stage and one clear next step.
@@ -141,7 +188,24 @@ Find  →  Understand the fit  →  Find the right people  →  Ask (you approve
 It runs on what the candidate already has: their own LinkedIn sign-in, and their own ChatGPT, Gemini or Claude
 account for the AI parts. There is no new account to create, and the data stays in their browser.
 
-## 7. Product walkthrough
+## 8. Functional and emotional benefits
+
+| Functional benefit (what it does for you) | Emotional benefit (how it makes you feel) |
+| --- | --- |
+| Jobs ranked by fit, each with the reason it matches | **Confidence** that time goes to roles worth it, not to scrolling |
+| The right people at a company found and grouped in minutes | **Less dread** about cold outreach: you know who to ask and why |
+| A short, specific note drafted for each person and role | **Ease** in asking, without the "tone tax" of writing every message |
+| Every reply, acceptance and next step kept on the job | **Relief** from holding it all in your head; nothing to reconstruct |
+| One clear next step per job, and a short **Needs you** list | **Calm and momentum**: you always know what to do next |
+| A follow-up prompt when it is time, with the context in front of you | **Courage** to follow up without feeling pushy |
+| Applications filled from your CV; you only check and submit | **Control**: nothing is sent or submitted without you |
+| Fewer, better asks at a human pace | **Pride** in asking well, and **trust** that your account is safe |
+
+The emotional side matters as much as the functional one. The people we spoke to felt *hopeful* when someone
+offered a referral, *frustrated* by silence, *hesitant* about follow-ups and *disappointed* by missed chances.
+Referral Scout is designed to keep the hope and remove the rest.
+
+## 9. Product walkthrough
 
 A first-year MBA student is looking for a product management internship. Here is their week with Referral Scout.
 
@@ -264,7 +328,7 @@ your LinkedIn and privacy choices.
 
 ![Settings](walkthrough/16-settings.png)
 
-## 8. Design principles
+## 10. Design principles
 
 1. **The candidate decides; the product does the legwork.** Nothing is sent without approval. No application is
    ever submitted by the extension.
@@ -279,7 +343,7 @@ your LinkedIn and privacy choices.
 7. **Work where people already are.** LinkedIn, the job sites they already use, and the AI account they already
    have.
 
-## 9. Why this, and not the alternatives
+## 11. Why this, and not the alternatives
 
 | Alternative | What it does well | Where it falls short |
 | --- | --- | --- |
@@ -289,7 +353,44 @@ your LinkedIn and privacy choices.
 | Application autofill tools | Faster forms | Only the last step; no referrals, no tracking |
 | **Referral Scout** | **The whole chain, job to person to conversation to next step, in one place** | Needs Chrome or Edge on a computer |
 
-## 10. How we measure success
+## 12. Critical questions we will explore through prototyping
+
+The product works today, but a working product is not a proven concept. These are the questions we are testing,
+how we test each one, and what would tell us we are right.
+
+### Desirability: do people want this?
+
+| Question | How we test it | Signal we are right |
+| --- | --- | --- |
+| Will job seekers trust a tool to draft asks in their name? | Watch first-time users approve, edit or reject drafted notes | Most notes approved with light edits, not rewritten |
+| Will they give up their own spreadsheet or notes for it? | A live 7 to 10 day, multi-role job-search sprint with students | They stop updating the spreadsheet by day 3 |
+| Do specific asks really get more replies than generic ones? | A/B test of referral message prompts: role-specific vs generic | Higher acceptance and reply rate for specific notes |
+| Does "one next step per job" feel helpful or restrictive? | Think-aloud sessions on the Home and Jobs screens | People act on the next step without hunting for options |
+| Do referrers find these asks easier to say yes to? | Show sample asks to employees and alumni; ask what they would do | They can forward the ask without asking a question back |
+
+### Feasibility: can we build it reliably?
+
+| Question | How we test it | Signal we are right |
+| --- | --- | --- |
+| Can it work on LinkedIn's pages, within LinkedIn's limits, without risking accounts? | Long-running use on real accounts with strict pacing and stop-on-check | Zero warnings or restrictions across the sprint |
+| Is the fit ranking accurate enough to trust? | Compare its top ten with the candidate's own ranking of the same jobs | Strong overlap; candidates agree with the "why it fits" line |
+| Can autofill handle the variety of real application forms? | Measured fill runs on live forms (Greenhouse, Lever, Ashby, Workable, Zoho Recruit) | Nearly every field filled correctly; unsure fields asked, never guessed |
+| Can it stay local-first, on the user's own AI account? | Run the full journey with ChatGPT, Gemini and Claude sign-ins, no server | Same results with no data stored off the device |
+
+### Viability: can it last?
+
+| Question | How we test it | Signal we are right |
+| --- | --- | --- |
+| Who pays, if anyone: students, campuses, or career services? | Interviews with placement cells and a free vs premium pilot | A campus or a share of students willing to pay for more |
+| Is the running cost low enough to stay free for students? | Track cost per active user (the user's own AI account does the heavy work) | Near-zero cost per user |
+| How exposed are we to platform rules and changes? | Track breakages and fix time across LinkedIn and job-site updates | Fixed within days; more job sites reduce dependence on one |
+| How does it spread? | Campus ambassadors and store listings on Edge and Chrome | Word of mouth inside a batch; weekly active use through a season |
+
+These map directly onto how people already work around the problem today: personal trackers, weekly reviews, and
+trial and error with message wording. Each prototype test replicates one of those natural workarounds and asks
+whether Referral Scout does it better.
+
+## 13. How we measure success
 
 | Goal | Metric |
 | --- | --- |
@@ -300,7 +401,7 @@ your LinkedIn and privacy choices.
 | Less admin | Minutes a week spent tracking, compared with a spreadsheet |
 | Healthy accounts | LinkedIn warnings or restrictions (target: zero) |
 
-## 11. What comes next
+## 14. What comes next
 
 - **Follow-up timing.** A gentle prompt when an accepted connection has had no message, or a referrer has gone
   quiet, with a short draft that does not sound pushy.
@@ -308,6 +409,29 @@ your LinkedIn and privacy choices.
   Making the ask easy to say yes to.
 - **Interview and deadline reminders** on the job's page, so a shortlist is never lost in notifications.
 - **Chrome Web Store listing** alongside the existing Edge Add-ons listing.
+
+## 15. Conclusion
+
+Job seekers do not lose opportunities for lack of effort. They lose them because a job, a person, a conversation and
+a next step live in four different places, and a week of silence is enough to break the link.
+
+**Referral Scout solves this by keeping the chain together.** It helps candidates find the roles that fit, reach the
+people whose word counts with a specific ask, apply without re-typing their life story, and always know the next
+step, while every decision stays theirs. For our users, that means fewer missed opportunities, more confident
+outreach, and a job search that runs on context instead of memory.
+
+---
+
+## Appendix: the 8-minute pitch
+
+| Minutes | Section | Use from this document |
+| --- | --- | --- |
+| 0:00 – 1:00 | **The concept** | [1. The concept](#1-the-concept), one screenshot of the side panel |
+| 1:00 – 3:30 | **What we learned**: insights, target users, the broken journey | [2](#2-the-problem), [3](#3-who-has-it-our-target-users), [4](#4-what-we-heard-key-insights), [5](#5-where-the-journey-breaks) |
+| 3:30 – 4:30 | **Benefits**: functional and emotional | [8. Functional and emotional benefits](#8-functional-and-emotional-benefits) |
+| 4:30 – 6:30 | **Demo**: the walkthrough, steps 2 to 8 | [9. Product walkthrough](#9-product-walkthrough) |
+| 6:30 – 7:30 | **Critical questions** we test through prototyping | [12. Desirability, feasibility, viability](#12-critical-questions-we-will-explore-through-prototyping) |
+| 7:30 – 8:00 | **Conclusion** | [15. Conclusion](#15-conclusion) |
 
 ---
 
