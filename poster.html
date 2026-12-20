@@ -4,172 +4,117 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Referral Scout · Poster</title>
-    <meta name="description" content="Referral Scout: never lose a referral in your job search. A free extension for Chrome and Edge." />
+    <meta name="description" content="Referral Scout: never lose a referral again. Free for Chrome and Edge." />
     <link rel="icon" href="/assets/icon-128.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
     <style>
       :root {
-        --bg: #fbfaf7; --ink: #15131f; --ink-2: #4a4658; --ink-3: #7b778a; --line: #e8e5ee;
-        --brand: #5b4cf0; --brand-2: #7a6cff; --brand-soft: #efedff; --green: #0f8a5f; --green-soft: #e3f5ec;
-        --amber: #b7791f; --amber-soft: #fdf3e1; --rose: #c2415d; --rose-soft: #fde8ec;
+        --ink: #17132b; --ink-2: #4a4560; --ink-3: #807a93; --line: #e9e4dc;
+        --violet: #4f3fe6; --violet-d: #2f22a8; --violet-soft: #efedff; --sun: #ffd23f; --cream: #fbf6ec;
+        --green: #0f8a5f; --green-soft: #e3f5ec; --amber: #b7791f; --amber-soft: #fdf3e1; --rose: #d0415f; --rose-soft: #fde8ec;
         --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif; --serif: 'Instrument Serif', Georgia, serif;
       }
       * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #e9e6f1; font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #e7e3ee; font-family: var(--sans); color: var(--ink); -webkit-font-smoothing: antialiased; }
       .fit { position: fixed; inset: 0 0 58px 0; }
-      /* The poster is one fixed canvas (A-series landscape, 1 : 1.414), scaled to fit any screen without scrolling. */
-      .poster { width: 1600px; height: 1132px; flex: none; position: relative; overflow: hidden; background: var(--bg); border-radius: 6px; box-shadow: 0 30px 80px -30px rgba(40, 30, 110, 0.45); position: absolute; left: 50%; top: 50%; transform-origin: center; display: grid; grid-template-rows: auto 1fr auto; }
-      .poster::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(900px 520px at 54% 8%, rgba(122, 108, 255, 0.16), transparent 65%), radial-gradient(600px 400px at 100% 100%, rgba(15, 138, 95, 0.07), transparent 70%); }
-      .poster::after { content: ''; position: absolute; inset: 0; pointer-events: none; background-image: radial-gradient(rgba(91, 76, 240, 0.12) 1px, transparent 1px); background-size: 22px 22px; mask-image: linear-gradient(180deg, #000, transparent 38%); }
-      .poster > * { position: relative; z-index: 1; }
-      .poster > .hint { display: none; }
-      .em { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--brand); letter-spacing: 0; }
-      .k { font-size: 12px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--brand); display: flex; align-items: center; gap: 10px; }
-      .k::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, #d9d4fb, transparent); }
-      .card { background: #fff; border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 2px rgba(21, 19, 31, 0.04), 0 14px 32px -18px rgba(21, 19, 31, 0.22); }
+      .poster { width: 1600px; height: 1132px; position: absolute; left: 50%; top: 50%; transform-origin: center; overflow: hidden; background: var(--cream); border-radius: 6px; box-shadow: 0 30px 80px -30px rgba(40, 30, 110, 0.45); display: grid; grid-template-rows: 640px 1fr; }
 
-      /* Header */
-      header { display: grid; grid-template-columns: 1fr auto; gap: 40px; padding: 26px 56px 12px; align-items: center; }
-      .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 19px; margin-bottom: 10px; }
-      .lg { width: 38px; height: 38px; border-radius: 11px; background: linear-gradient(135deg, #3b6cf0, #5b4cf0); color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 15px; box-shadow: 0 8px 18px -8px rgba(91, 76, 240, 0.8); }
-      .brand .tag { font-size: 12.5px; font-weight: 650; color: var(--ink-2); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; margin-left: 6px; }
-      h1 { margin: 0; font-size: 56px; line-height: 0.98; letter-spacing: -0.045em; font-weight: 850; }
-      h1 .em { font-size: 1.1em; }
-      .sub { margin: 10px 0 0; font-size: 16.5px; line-height: 1.45; color: var(--ink-2); max-width: 980px; }
-      .sub b { color: var(--ink); }
-      .cta { display: flex; gap: 18px; align-items: center; padding: 16px 18px 16px 16px; }
-      .qr { width: 116px; height: 116px; padding: 10px; background: #fff; border-radius: 14px; border: 1px solid var(--line); }
+      /* ---------- Top: the brand message ---------- */
+      .hero { position: relative; display: grid; grid-template-columns: 900px 1fr; background: var(--violet); color: #fff; overflow: hidden; }
+      .hero::before { content: ''; position: absolute; inset: 0; background: radial-gradient(700px 520px at 18% 0%, rgba(255, 255, 255, 0.14), transparent 60%), radial-gradient(600px 600px at 100% 100%, rgba(23, 19, 43, 0.35), transparent 60%); }
+      .hero::after { content: ''; position: absolute; right: -170px; top: -170px; width: 720px; height: 720px; border-radius: 50%; border: 2px dashed rgba(255, 255, 255, 0.16); }
+      .hero > * { position: relative; z-index: 1; }
+      .copy { padding: 46px 0 0 64px; display: flex; flex-direction: column; }
+      .brand { display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 24px; letter-spacing: -0.01em; }
+      .lg { width: 46px; height: 46px; border-radius: 13px; background: #fff; color: var(--violet); display: grid; place-items: center; font-weight: 900; font-size: 18px; }
+      h1 { margin: 28px 0 0; font-size: 116px; line-height: 0.9; letter-spacing: -0.055em; font-weight: 900; }
+      h1 .hl { position: relative; display: inline-block; font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -0.01em; color: var(--sun); font-size: 1.12em; padding-right: 8px; }
+      
+      .lede { margin: 24px 0 0; font-size: 25px; line-height: 1.38; font-weight: 500; color: #e7e3ff; max-width: 760px; }
+      .lede b { color: #fff; font-weight: 750; }
+      .cta { margin-top: auto; margin-bottom: 40px; display: flex; align-items: center; gap: 22px; }
+      .qr { width: 134px; height: 134px; background: #fff; border-radius: 18px; padding: 12px; flex: none; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.5); }
       .qr svg { width: 100%; height: 100%; display: block; }
-      .cta .t1 { font-size: 12px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--green); }
-      .cta .t2 { font-size: 25px; font-weight: 850; letter-spacing: -0.02em; margin: 6px 0 4px; line-height: 1.1; }
-      .cta .t3 { font-size: 14px; color: var(--ink-2); line-height: 1.45; }
-      .cta .url { display: inline-block; margin-top: 10px; font-weight: 700; font-size: 14.5px; color: var(--brand); background: var(--brand-soft); border-radius: 999px; padding: 6px 12px; }
+      .cta .s1 { font-size: 30px; font-weight: 850; letter-spacing: -0.02em; line-height: 1.05; }
+      .cta .s2 { margin-top: 8px; font-size: 18px; color: #d9d4ff; line-height: 1.4; }
+      .cta .s3 { display: inline-block; margin-top: 12px; font-size: 17px; font-weight: 700; color: var(--ink); background: var(--sun); border-radius: 999px; padding: 7px 16px; }
 
-      /* Body */
-      main { display: grid; grid-template-columns: 410px 1fr 410px; gap: 24px; padding: 6px 56px 0; min-height: 0; overflow: hidden; }
-      .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+      .visual { position: relative; }
+      .phone { position: absolute; left: 110px; top: 44px; width: 372px; border-radius: 34px; background: #fff; color: var(--ink); padding: 0; overflow: hidden; transform: rotate(4deg); box-shadow: 0 50px 90px -30px rgba(10, 6, 40, 0.7), 0 0 0 10px rgba(255, 255, 255, 0.18); }
+      .ph-top { display: flex; align-items: center; gap: 9px; padding: 15px 18px; border-bottom: 1px solid #f0eef5; font-weight: 800; font-size: 15px; }
+      .ph-top .lg { width: 28px; height: 28px; border-radius: 8px; font-size: 11px; background: var(--violet); color: #fff; }
+      .ph-body { padding: 16px 18px 18px; background: #fbfaff; display: flex; flex-direction: column; gap: 11px; }
+      .ph-title { font-size: 22px; font-weight: 850; letter-spacing: -0.02em; line-height: 1.15; }
+      .ph-sub { font-size: 14px; color: var(--ink-3); margin-top: 3px; }
+      .box { background: #fff; border: 1px solid #ece9f4; border-radius: 14px; padding: 12px 14px; }
+      .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--ink-3); text-align: center; }
+      .steps i { display: block; height: 6px; border-radius: 4px; background: #eceaf2; margin-bottom: 6px; }
+      .steps .on { color: var(--violet); } .steps .on i { background: var(--violet); }
+      .match { display: flex; align-items: center; gap: 12px; }
+      .ring { width: 54px; height: 54px; border-radius: 50%; background: conic-gradient(var(--green) 88%, #eceaf2 0); display: grid; place-items: center; flex: none; }
+      .ring span { width: 42px; height: 42px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-weight: 900; color: var(--green); font-size: 15px; }
+      .match b { font-size: 15px; display: block; }
+      .match small { font-size: 13px; color: var(--ink-3); }
+      .person { display: flex; align-items: center; gap: 10px; }
+      .av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 800; flex: none; background: var(--amber-soft); color: var(--amber); }
+      .person b { font-size: 15px; display: block; }
+      .person small { font-size: 13px; color: var(--ink-3); }
+      .next { background: #f6f4ff; border-color: #d6cffc; }
+      .next .lbl { font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: var(--violet); }
+      .next b { display: block; font-size: 15px; margin-top: 3px; }
+      .btn { margin-top: 10px; background: var(--violet); color: #fff; font-weight: 750; font-size: 15px; border-radius: 11px; padding: 11px; text-align: center; }
+      .sticker { position: absolute; background: #fff; color: var(--ink); border-radius: 18px; padding: 14px 18px; display: flex; align-items: center; gap: 12px; box-shadow: 0 24px 50px -20px rgba(10, 6, 40, 0.6); z-index: 2; }
+      .sticker b { font-size: 18px; display: block; letter-spacing: -0.01em; }
+      .sticker small { font-size: 14px; color: var(--ink-3); }
+      .sticker .ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; font-weight: 900; font-size: 18px; }
+      .st1 { left: 6px; top: 512px; transform: rotate(-4deg); }
+      .st2 { right: 30px; top: 12px; transform: rotate(5deg); }
+      .quip { position: absolute; right: 44px; bottom: 40px; width: 300px; transform: rotate(-3deg); background: var(--sun); color: var(--ink); border-radius: 20px; padding: 18px 20px; font-size: 21px; font-weight: 800; line-height: 1.22; letter-spacing: -0.015em; box-shadow: 0 24px 50px -20px rgba(10, 6, 40, 0.6); z-index: 2; }
+      .quip span { font-family: var(--serif); font-style: italic; font-weight: 400; font-size: 1.15em; }
 
-      /* Problem column */
-      .big { padding: 18px 20px; display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; background: linear-gradient(135deg, #1d1838, #2b2160); color: #fff; border: 0; }
-      .big b { font-size: 64px; font-weight: 900; letter-spacing: -0.05em; line-height: 0.9; }
-      .big b small { font-size: 30px; opacity: 0.6; font-weight: 800; }
-      .big p { margin: 0; font-size: 15px; line-height: 1.45; color: #dcd8f3; }
-      .big p strong { color: #fff; }
-      .chain { padding: 14px 16px 12px; }
-      .chain h3 { margin: 0 0 10px; font-size: 17px; letter-spacing: -0.01em; }
-      .link { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 7px 0; position: relative; }
-      .link + .link::before { content: ''; position: absolute; left: 14.5px; top: -9px; height: 12px; border-left: 2px dashed #d3cdf9; }
-      .link i { width: 30px; height: 30px; border-radius: 9px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; font-style: normal; font-weight: 800; font-size: 13px; }
-      .link b { font-size: 14.5px; display: block; }
-      .link span { font-size: 12.5px; color: var(--ink-3); }
-      .link em { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--rose); background: var(--rose-soft); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
-      .stats3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-      .stats3 > div { padding: 12px 12px 11px; }
-      .stats3 b { display: block; font-size: 27px; font-weight: 850; letter-spacing: -0.03em; color: var(--brand); line-height: 1; }
-      .stats3 span { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.35; margin-top: 6px; }
-      .insight { padding: 14px 16px; background: #fffdf6; border-color: #f1e3c4; }
-      .insight .k { color: var(--amber); } .insight .k::after { background: linear-gradient(90deg, #f1e3c4, transparent); }
-      .insight p { margin: 8px 0 0; font-size: 15px; line-height: 1.45; color: var(--ink); }
-      .insight p .em { color: var(--amber); font-size: 1.15em; }
+      /* ---------- Bottom: the thinking behind it ---------- */
+      .below { padding: 30px 64px 0; display: grid; grid-template-rows: auto 1fr auto; gap: 20px; }
+      .cols { display: grid; grid-template-columns: 1.02fr 1fr 1.12fr 1.06fr; gap: 0; }
+      .col { padding: 0 30px; }
+      .col:first-child { padding-left: 0; }
+      .col:last-child { padding-right: 0; }
+      .col + .col { border-left: 1.5px solid var(--line); }
+      .n { font-family: var(--serif); font-style: italic; font-size: 26px; color: var(--violet); line-height: 1; }
+      h2 { margin: 6px 0 14px; font-size: 26px; font-weight: 850; letter-spacing: -0.025em; line-height: 1.1; }
+      .big { display: flex; align-items: baseline; gap: 10px; }
+      .big b { font-size: 64px; font-weight: 900; letter-spacing: -0.05em; line-height: 0.9; color: var(--violet); }
+      .big span { font-size: 18px; font-weight: 750; color: var(--ink); line-height: 1.25; max-width: 190px; }
+      .col p { margin: 10px 0 0; font-size: 16.5px; line-height: 1.45; color: var(--ink-2); }
+      .col p b { color: var(--ink); }
+      .who { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+      .who li { display: grid; grid-template-columns: 12px 1fr; gap: 12px; font-size: 16px; line-height: 1.4; color: var(--ink-2); }
+      .who li::before { content: ''; width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; background: var(--c, var(--violet)); }
+      .who b { color: var(--ink); }
+      .gets { display: flex; flex-direction: column; gap: 9px; }
+      .gets > div { display: grid; grid-template-columns: 1fr 22px 104px; align-items: center; gap: 6px; font-size: 15.5px; line-height: 1.3; color: var(--ink-2); }
+      .gets svg { width: 20px; height: 20px; color: #b7aefb; }
+      .gets .gh { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin-bottom: -2px; }
+      .gets em { font-style: normal; font-weight: 800; color: var(--green); font-size: 15.5px; }
+      .works { display: flex; flex-direction: column; gap: 12px; }
+      .works > div { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+      .works i { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-style: normal; }
+      .works i svg { width: 18px; height: 18px; }
+      .works b { display: block; font-size: 16.5px; }
+      .works span { display: block; font-size: 15px; line-height: 1.4; color: var(--ink-2); margin-top: 1px; }
+      .close { margin: 0 -64px; padding: 18px 64px 22px; background: var(--ink); color: #fff; display: grid; grid-template-columns: 1fr auto; gap: 40px; align-items: center; }
+      .close p { margin: 0; font-size: 20px; line-height: 1.4; color: #cfcbe0; }
+      .close p b { color: #fff; }
+      .close p .em { font-family: var(--serif); font-style: italic; color: var(--sun); font-size: 1.15em; }
+      .close .url { font-size: 18px; font-weight: 800; color: var(--ink); background: var(--sun); border-radius: 999px; padding: 10px 20px; white-space: nowrap; }
 
-      /* Product column */
-      .mid { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
-      .hmw { padding: 14px 20px 16px; background: linear-gradient(135deg, #f6f4ff, #fff); border-color: #ddd7fd; }
-      .hmw p { margin: 6px 0 0; font-size: 22px; line-height: 1.3; letter-spacing: -0.015em; font-weight: 500; }
-      .hmw p b { font-weight: 750; }
-      .prod { display: grid; grid-template-columns: 318px 1fr; gap: 16px; min-height: 0; align-items: start; }
-      .showcase { position: relative; display: grid; place-items: center; min-height: 0; }
-      .showcase::before { content: ''; position: absolute; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(122, 108, 255, 0.22), transparent 68%); }
-      .dev { position: relative; width: 310px; margin: 6px 0 0 4px; border-radius: 26px; background: #fff; border: 1px solid #e7e4f0; box-shadow: 0 2px 4px rgba(21, 19, 31, 0.04), 0 40px 80px -30px rgba(40, 30, 110, 0.5), 0 0 0 8px rgba(255, 255, 255, 0.75); overflow: hidden; font-size: 12px; }
-      .dev-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid #f0eef5; }
-      .dev-top .lg { width: 24px; height: 24px; border-radius: 7px; font-size: 10px; box-shadow: none; }
-      .dev-top b { font-size: 13.5px; }
-      .dev-top .pl { margin-left: auto; font-size: 11px; font-weight: 650; color: var(--brand); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
-      .dev-body { padding: 11px 12px; background: #fbfaff; display: flex; flex-direction: column; gap: 9px; }
-      .dev-nav { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid #f0eef5; padding: 8px 0 10px; font-size: 10.5px; font-weight: 600; color: var(--ink-3); text-align: center; }
-      .dev-nav .on { color: var(--brand); }
-      .sc { background: #fff; border: 1px solid #ece9f4; border-radius: 13px; padding: 10px 12px; }
-      .row { display: flex; align-items: center; gap: 9px; }
-      .muted { color: var(--ink-3); font-size: 11px; }
-      .ttl { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
-      .stage4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; font-size: 9.5px; font-weight: 650; color: var(--ink-3); text-align: center; }
-      .stage4 i { display: block; height: 5px; border-radius: 4px; background: #eceaf2; margin-bottom: 4px; }
-      .stage4 .on { color: var(--brand); } .stage4 .on i { background: var(--brand); }
-      .ring { width: 44px; height: 44px; border-radius: 50%; background: conic-gradient(var(--green) 88%, #eceaf2 0); display: grid; place-items: center; flex: none; }
-      .ring span { width: 34px; height: 34px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 850; color: var(--green); }
-      .why { display: flex; gap: 7px; align-items: flex-start; font-size: 11px; color: var(--ink-2); padding: 2.5px 0; }
-      .tick { width: 14px; height: 14px; border-radius: 50%; background: var(--green); flex: none; position: relative; margin-top: 1px; }
-      .tick::after { content: ''; position: absolute; left: 4.5px; top: 2px; width: 3px; height: 6.5px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
-      .next { border-color: #cfc8fb; background: #f6f4ff; }
-      .btn { display: flex; justify-content: center; font-size: 12px; font-weight: 700; color: #fff; background: var(--brand); border-radius: 9px; padding: 8px; box-shadow: 0 6px 14px -6px rgba(91, 76, 240, 0.7); margin-top: 7px; }
-      .person { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-      .av { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 750; flex: none; }
-      .person b { font-size: 11.5px; display: block; }
-      .chk { margin-left: auto; width: 15px; height: 15px; border-radius: 4px; background: var(--brand); position: relative; }
-      .chk::after { content: ''; position: absolute; left: 5px; top: 2px; width: 3px; height: 7px; border: solid #fff; border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); }
-      .tg { font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-      .tg.g { background: var(--green-soft); color: var(--green); } .tg.a { background: var(--amber-soft); color: var(--amber); } .tg.b { background: var(--brand-soft); color: var(--brand); }
-      .float { position: absolute; display: flex; align-items: center; gap: 10px; padding: 11px 14px; font-size: 13px; z-index: 2; }
-      .float b { display: block; font-size: 14px; }
-      .float span { color: var(--ink-3); font-size: 12px; }
-      .float .ic { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-weight: 850; flex: none; }
-      .f1 { left: 8px; top: 64px; } .f2 { right: 0; top: 200px; } .f3 { left: 18px; bottom: 74px; } .f4 { right: 14px; bottom: 16px; }
-      .feat { display: grid; grid-template-columns: 1fr; gap: 8px; }
-      .feat > div { padding: 9px 12px 10px; }
-      .feat .h { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
-      .feat .ico { width: 28px; height: 28px; border-radius: 8px; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex: none; }
-      .feat .ico svg { width: 16px; height: 16px; }
-      .feat b { font-size: 15px; }
-      .feat .who { margin-left: auto; font-size: 9.5px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
-      .feat .you .who { color: var(--green); }
-      .feat .you .ico { background: var(--green-soft); color: var(--green); }
-      .feat p { margin: 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
-
-      /* Right column */
-      .users { padding: 14px 16px; }
-      .users .u { display: grid; grid-template-columns: 32px 1fr; gap: 10px; align-items: center; padding: 5px 0; }
-      .users .u + .u { border-top: 1px dashed var(--line); }
-      .users .u i { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-style: normal; font-size: 16px; }
-      .users .u b { font-size: 14px; }
-      .users .u span { display: block; font-size: 12px; color: var(--ink-2); line-height: 1.35; }
-      .ben { padding: 14px 16px; }
-      .ben .b { display: grid; grid-template-columns: 1fr 20px 140px; align-items: center; gap: 6px; padding: 5px 0; font-size: 12.5px; line-height: 1.3; }
-      .ben .b + .b { border-top: 1px dashed var(--line); }
-      .ben .b span { color: var(--ink-2); }
-      .ben .b svg { width: 18px; height: 18px; color: #b9b0fa; }
-      .ben .b em { font-style: normal; font-weight: 750; color: var(--green); }
-      .ben .hd { display: grid; grid-template-columns: 1fr 20px 140px; gap: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin: 8px 0 2px; }
-      .iter { padding: 14px 16px; }
-      .iter .ch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 0; font-size: 12px; line-height: 1.35; }
-      .iter .ch + .ch { border-top: 1px dashed var(--line); }
-      .iter .was { color: var(--ink-3); font-style: italic; }
-      .iter .now { color: var(--ink); font-weight: 600; padding-left: 10px; border-left: 2px solid var(--green); }
-      .card .k { margin-bottom: 6px; }
-
-      /* Footer: the three lenses and the proof */
-      footer { padding: 14px 56px 28px; display: grid; grid-template-columns: 1fr auto; gap: 26px; align-items: stretch; }
-      .dvf { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; padding: 0; overflow: hidden; }
-      .dvf > div { padding: 12px 16px; display: grid; grid-template-columns: 38px 1fr; gap: 12px; align-items: start; }
-      .dvf > div + div { border-left: 1px solid var(--line); }
-      .dvf .L { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-family: var(--serif); font-style: italic; font-size: 24px; }
-      .dvf h4 { margin: 0 0 3px; font-size: 14.5px; }
-      .dvf h4 small { font-weight: 600; color: var(--ink-3); font-size: 12px; }
-      .dvf p { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); }
-      .proof { display: grid; grid-template-columns: repeat(4, auto); gap: 0; padding: 0; align-items: stretch; background: linear-gradient(135deg, #5b4cf0, #7a6cff); border: 0; color: #fff; }
-      .proof > div { padding: 16px 16px 12px; display: flex; flex-direction: column; justify-content: flex-start; }
-      .proof > div + div { border-left: 1px solid rgba(255, 255, 255, 0.2); }
-      .proof b { font-size: 30px; font-weight: 850; letter-spacing: -0.03em; line-height: 1; }
-      .proof span { font-size: 11.5px; line-height: 1.3; opacity: 0.88; margin-top: 5px; max-width: 110px; }
-
-      /* Toolbar outside the poster */
       .bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 12px; display: flex; gap: 8px; z-index: 5; white-space: nowrap; }
-      .bar a, .bar button { font: 600 13px var(--sans); color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; cursor: pointer; text-decoration: none; box-shadow: 0 6px 16px -8px rgba(21, 19, 31, 0.3); }
-      .bar a:hover, .bar button:hover { color: var(--brand); border-color: #cfc8fb; }
+      .bar a, .bar button { font: 600 13px var(--sans); color: var(--ink); background: #fff; border: 1px solid #ddd8e6; border-radius: 999px; padding: 8px 14px; cursor: pointer; text-decoration: none; box-shadow: 0 6px 16px -8px rgba(21, 19, 31, 0.3); }
+      .bar a:hover, .bar button:hover { color: var(--violet); border-color: #cfc8fb; }
       @page { size: 420mm 297mm; margin: 0; }
       @media print {
-        html, body { background: #fbfaf7; overflow: visible; height: auto; }
+        html, body { background: var(--cream); overflow: visible; height: auto; }
         .fit { position: static; display: block; }
         .poster { position: relative; left: 0; top: 0; transform: none !important; box-shadow: none; border-radius: 0; zoom: 0.985; break-inside: avoid; }
         .bar { display: none; }
@@ -180,119 +125,84 @@
   <body>
     <div class="fit">
       <article class="poster" id="poster">
-        <header>
-          <div>
-            <div class="brand"><span class="lg">RS</span>Referral Scout<span class="tag">A free extension for Chrome &amp; Edge</span></div>
-            <h1>Never lose a <span class="em">referral</span><br />in your job search.</h1>
-            <p class="sub">A job search is a chain: <b>a job, the right person there, a conversation, and the next step.</b> Referral Scout keeps the whole chain on one page per job, in a side panel beside LinkedIn, so no opportunity slips because a reply took a week.</p>
-          </div>
-          <div class="card cta">
-            <div class="qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><path stroke="#15131f" d="M0 0.5h7m3 0h2m3 0h5m2 0h7M0 1.5h1m5 0h1m2 0h1m2 0h1m4 0h1m4 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h2m4 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m1 0h1m3 0h1m3 0h2m2 0h1m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h2m2 0h4m3 0h2m1 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m1 0h2m2 0h6m2 0h1m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7.5h1m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1M0 8.5h1m1 0h5m2 0h3m2 0h2m1 0h1m2 0h1m1 0h5M0 9.5h2m1 0h2m2 0h2m1 0h3m2 0h2m1 0h3m1 0h3m3 0h1M1 10.5h4m1 0h2m1 0h1m2 0h1m7 0h2m1 0h2M2 11.5h2m3 0h1m2 0h1m1 0h1m1 0h1m1 0h1m2 0h7m1 0h1M0 12.5h1m1 0h2m1 0h4m2 0h1m5 0h1m1 0h1m5 0h2M2 13.5h2m3 0h2m3 0h4m3 0h2m1 0h3m3 0h1M1 14.5h2m1 0h1m1 0h1m3 0h2m1 0h3m1 0h2m1 0h2m3 0h2M0 15.5h1m1 0h4m1 0h4m1 0h2m1 0h1m2 0h2m1 0h4m2 0h1M0 16.5h4m2 0h1m3 0h3m1 0h4m7 0h2M0 17.5h1m1 0h1m4 0h3m2 0h1m3 0h1m1 0h7m1 0h1m1 0h1M0 18.5h1m2 0h4m1 0h1m3 0h1m2 0h1m1 0h2m1 0h2m1 0h2m1 0h1M0 19.5h1m1 0h4m1 0h4m3 0h2m3 0h1m3 0h2m2 0h1M0 20.5h1m4 0h3m7 0h3m2 0h5m1 0h3M8 21.5h1m4 0h2m1 0h1m1 0h3m3 0h5M0 22.5h7m2 0h2m1 0h5m2 0h2m1 0h1m1 0h3M0 23.5h1m5 0h1m1 0h3m1 0h2m1 0h1m3 0h2m3 0h1M0 24.5h1m1 0h3m1 0h1m1 0h1m2 0h2m1 0h2m1 0h1m2 0h5m1 0h2M0 25.5h1m1 0h3m1 0h1m1 0h5m3 0h4m5 0h4M0 26.5h1m1 0h3m1 0h1m1 0h1m2 0h3m1 0h1m3 0h9M0 27.5h1m5 0h1m2 0h2m2 0h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1M0 28.5h7m1 0h1m1 0h3m4 0h2m2 0h1m2 0h3"/></svg>
+        <section class="hero">
+          <div class="copy">
+            <div class="brand"><span class="lg">RS</span>Referral Scout</div>
+            <h1>Never lose a<br /><span class="hl">referral</span> again.</h1>
+            <p class="lede">Find the right jobs, find who can refer you, and follow up at the right moment. <b>All from one panel beside LinkedIn.</b></p>
+            <div class="cta">
+              <div class="qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 29 29" shape-rendering="crispEdges"><path stroke="#15131f" d="M0 0.5h7m3 0h2m3 0h5m2 0h7M0 1.5h1m5 0h1m2 0h1m2 0h1m4 0h1m4 0h1m5 0h1M0 2.5h1m1 0h3m1 0h1m1 0h2m4 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1M0 3.5h1m1 0h3m1 0h1m1 0h1m3 0h1m3 0h2m2 0h1m1 0h1m1 0h3m1 0h1M0 4.5h1m1 0h3m1 0h1m1 0h2m2 0h4m3 0h2m1 0h1m1 0h3m1 0h1M0 5.5h1m5 0h1m1 0h2m2 0h6m2 0h1m1 0h1m5 0h1M0 6.5h7m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h7M8 7.5h1m1 0h1m1 0h2m1 0h1m2 0h1m1 0h1M0 8.5h1m1 0h5m2 0h3m2 0h2m1 0h1m2 0h1m1 0h5M0 9.5h2m1 0h2m2 0h2m1 0h3m2 0h2m1 0h3m1 0h3m3 0h1M1 10.5h4m1 0h2m1 0h1m2 0h1m7 0h2m1 0h2M2 11.5h2m3 0h1m2 0h1m1 0h1m1 0h1m1 0h1m2 0h7m1 0h1M0 12.5h1m1 0h2m1 0h4m2 0h1m5 0h1m1 0h1m5 0h2M2 13.5h2m3 0h2m3 0h4m3 0h2m1 0h3m3 0h1M1 14.5h2m1 0h1m1 0h1m3 0h2m1 0h3m1 0h2m1 0h2m3 0h2M0 15.5h1m1 0h4m1 0h4m1 0h2m1 0h1m2 0h2m1 0h4m2 0h1M0 16.5h4m2 0h1m3 0h3m1 0h4m7 0h2M0 17.5h1m1 0h1m4 0h3m2 0h1m3 0h1m1 0h7m1 0h1m1 0h1M0 18.5h1m2 0h4m1 0h1m3 0h1m2 0h1m1 0h2m1 0h2m1 0h2m1 0h1M0 19.5h1m1 0h4m1 0h4m3 0h2m3 0h1m3 0h2m2 0h1M0 20.5h1m4 0h3m7 0h3m2 0h5m1 0h3M8 21.5h1m4 0h2m1 0h1m1 0h3m3 0h5M0 22.5h7m2 0h2m1 0h5m2 0h2m1 0h1m1 0h3M0 23.5h1m5 0h1m1 0h3m1 0h2m1 0h1m3 0h2m3 0h1M0 24.5h1m1 0h3m1 0h1m1 0h1m2 0h2m1 0h2m1 0h1m2 0h5m1 0h2M0 25.5h1m1 0h3m1 0h1m1 0h5m3 0h4m5 0h4M0 26.5h1m1 0h3m1 0h1m1 0h1m2 0h3m1 0h1m3 0h9M0 27.5h1m5 0h1m2 0h2m2 0h2m1 0h1m1 0h1m1 0h1m1 0h1m2 0h1m1 0h1M0 28.5h7m1 0h1m1 0h3m4 0h2m2 0h1m2 0h3"/></svg>
 </div>
-            <div>
-              <div class="t1">● Live and free</div>
-              <div class="t2">Scan to install</div>
-              <div class="t3">Ready in ten minutes.<br />Works in Chrome and Edge.</div>
-              <span class="url">referral-scout.vercel.app</span>
-            </div>
-          </div>
-        </header>
-
-        <main>
-          <section class="col">
-            <div class="k">The problem</div>
-            <div class="card big"><b>15<small>/18</small></b><p>people we spoke to <strong>lost a contact, a reply or a whole opportunity</strong>: a missed interview, an internship lost to six weeks of unread messages.</p></div>
-            <div class="card chain">
-              <h3>Four links. LinkedIn keeps each one separate.</h3>
-              <div class="link"><i>1</i><div><b>The job</b><span>Dozens a day, no sense of fit</span></div><em>too many</em></div>
-              <div class="link"><i>2</i><div><b>The person</b><span>Recruiter, hiring team, an alum?</span></div><em>slow to find</em></div>
-              <div class="link"><i>3</i><div><b>The conversation</b><span>A reply that arrives a week later</span></div><em>context lost</em></div>
-              <div class="link"><i>4</i><div><b>The next action</b><span>Follow up, apply, tell them</span></div><em>forgotten</em></div>
-            </div>
-            <div class="stats3">
-              <div class="card"><b>9/18</b><span>keep no record outside LinkedIn</span></div>
-              <div class="card"><b>1–3 wk</b><span>for a typical referral reply</span></div>
-              <div class="card"><b>1 in 200</b><span>generic messages got a yes, by one count</span></div>
-            </div>
-            <div class="card insight">
-              <div class="k">The insight</div>
-              <p>The missing piece isn't a place to write things down. <span class="em">Typing updates in by hand</span> is the step that gets skipped, so any fix that depends on it fails in the first busy week.</p>
-            </div>
-          </section>
-
-          <section class="mid">
-            <div class="card hmw"><div class="k">How might we</div><p>connect <b>candidates</b>, <b>referrers</b> and <b>opportunities</b> to enable <span class="em">context-driven</span> career progression?</p></div>
-            <div class="k">The answer: one job journey per job</div>
-            <div class="prod">
-              <div class="showcase">
-              <div class="dev">
-                <div class="dev-top"><span class="lg">RS</span><b>Referral Scout</b><span class="pl">Dashboard</span></div>
-                <div class="dev-body">
-                  <div><div class="muted">← Jobs</div><div class="ttl" style="margin-top:3px">Product Management Intern</div><div class="muted">Razorpay · Bengaluru (Hybrid)</div></div>
-                  <div class="sc"><div class="stage4"><div class="on"><i></i>Found</div><div class="on"><i></i>Referral</div><div class="on"><i></i>Apply</div><div><i></i>Applied</div></div></div>
-                  <div class="sc">
-                    <div class="row" style="margin-bottom:5px"><div class="ring"><span>88</span></div><div><b style="font-size:13px">Why it fits you</b><div class="muted">Read from the full job description</div></div></div>
-                    <div class="why"><span class="tick"></span>Fintech product work: your summer internship</div>
-                  </div>
-                  <div class="sc">
-                    <div class="muted" style="font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:9.5px;margin-bottom:3px">People at Razorpay</div>
-                    <div class="person"><span class="av" style="background:var(--amber-soft);color:var(--amber)">PS</span><div><b>Priya Sharma</b><span class="muted">Alum · Product Manager</span></div><span class="tg g" style="margin-left:auto">Agreed to refer</span></div>
-                    <div class="person"><span class="av" style="background:var(--brand-soft);color:var(--brand)">RM</span><div><b>Rahul Menon</b><span class="muted">Hiring team · Product Lead</span></div><span class="chk"></span></div>
-                  </div>
-                  <div class="sc next"><div style="font-size:9.5px;font-weight:800;letter-spacing:.1em;color:var(--brand)">NEXT STEP</div><b style="font-size:12.5px">Apply now, then tell Priya you have</b><span class="btn">Apply now</span></div>
-                </div>
-                <div class="dev-nav"><span>Home</span><span class="on">Jobs</span><span>People</span><span>Activity</span></div>
-              </div>
-              </div>
-              <div class="feat">
-                <div class="card"><div class="h"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span><b>Find</b><span class="who">It does</span></div><p>LinkedIn plus Google Jobs, Naukri, Internshala and 7 more, in one search.</p></div>
-                <div class="card"><div class="h"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg></span><b>Rank</b><span class="who">It does</span></div><p>Reads each full description against your CV: a fit score and why.</p></div>
-                <div class="card"><div class="h"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><b>Find people</b><span class="who">It does</span></div><p>Recruiters, hiring team, alumni and people you know, grouped.</p></div>
-                <div class="card you"><div class="h"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><b>Ask</b><span class="who">You decide</span></div><p>A specific note per person and role. Nothing goes out until you approve.</p></div>
-                <div class="card you"><div class="h"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span><b>Apply</b><span class="who">You submit</span></div><p>Forms filled from your CV and answers, every field highlighted.</p></div>
-                <div class="card"><div class="h"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/></svg></span><b>Track</b><span class="who">It does</span></div><p>Every job's stage, people, replies and next step, with no typing.</p></div>
+              <div>
+                <div class="s1">Scan to add it, free.</div>
+                <div class="s2">Works in Google Chrome and Microsoft Edge.<br />Ready in ten minutes.</div>
+                <span class="s3">referral-scout.vercel.app</span>
               </div>
             </div>
-          </section>
-          <section class="col">
-            <div class="card users">
-              <div class="k">Who it's for</div>
-              <div class="u"><i style="background:var(--brand-soft);color:var(--brand)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></i><div><b>The active seeker</b><span>5 to 15 applications a day. Keeping track is the problem.</span></div></div>
-              <div class="u"><i style="background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M12 3v18"/></svg></i><div><b>The organised seeker</b><span>Built their own tracker, and rebuilds it every two weeks.</span></div></div>
-              <div class="u"><i style="background:var(--amber-soft);color:var(--amber)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></i><div><b>The informal seeker</b><span>Relies on notifications; drops threads without noticing.</span></div></div>
-              <div class="u"><i style="background:var(--rose-soft);color:var(--rose)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m16 11 2 2 4-4"/></svg></i><div><b>The referrer</b><span>Will help, if the ask names the role and the reason.</span></div></div>
+          </div>
+          <div class="visual">
+            <div class="phone">
+              <div class="ph-top"><span class="lg">RS</span>Referral Scout</div>
+              <div class="ph-body">
+                <div><div class="ph-title">Product Management Intern</div><div class="ph-sub">Razorpay · Bengaluru</div></div>
+                <div class="box"><div class="steps"><div class="on"><i></i>Found</div><div class="on"><i></i>Referral</div><div class="on"><i></i>Apply</div><div><i></i>Applied</div></div></div>
+                <div class="box match"><div class="ring"><span>88%</span></div><div><b>A strong match for you</b><small>Your summer project fits what they ask for</small></div></div>
+                <div class="box person"><span class="av">PS</span><div><b>Priya Sharma</b><small>Product Manager · your college senior</small></div></div>
+                <div class="box next"><div class="lbl">YOUR NEXT STEP</div><b>Apply now, then tell Priya</b><div class="btn">Apply now</div></div>
+              </div>
             </div>
-            <div class="card ben">
-              <div class="k">Benefits</div>
-              <div class="hd"><span>What it does</span><span></span><span>How it feels</span></div>
-              <div class="b"><span>Jobs ranked by fit, each with the reason</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>Confident</em></div>
-              <div class="b"><span>The right people found in minutes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>Unafraid of cold outreach</em></div>
-              <div class="b"><span>A specific note for each person</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>At ease, no “tone tax”</em></div>
-              <div class="b"><span>Every reply kept on its job</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>Relieved</em></div>
-              <div class="b"><span>Nothing sent or submitted without you</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>In control</em></div>
-            </div>
-            <div class="card iter">
-              <div class="k">Tested, then rebuilt</div>
-              <div class="ch"><span class="was">“Too many screens before I could start.”</span><span class="now">Three required setup steps</span></div>
-              <div class="ch"><span class="was">“A reply came; which job was it about?”</span><span class="now">The chat shows the job you discussed</span></div>
-              <div class="ch"><span class="was">“Twenty minutes typing into every form.”</span><span class="now">Autofill; you press Submit</span></div>
-            </div>
-          </section>
-        </main>
+            <div class="sticker st1"><span class="ic" style="background:var(--green-soft);color:var(--green)">✓</span><div><b>Priya will refer you</b><small>Two weeks later, still on track</small></div></div>
+            <div class="sticker st2"><span class="ic" style="background:var(--violet-soft);color:var(--violet)">11</span><div><b>11 job sites, one search</b><small>LinkedIn, Naukri, Internshala…</small></div></div>
+            <div class="quip">“Sorry for the late reply” <span>shouldn’t cost you the job.</span></div>
+          </div>
+        </section>
 
-        <footer>
-          <div class="card dvf">
-            <div><span class="L" style="background:var(--rose-soft);color:var(--rose)">D</span><div><h4>Desirable <small>· will they use it?</small></h4><p>No data entry. The record builds itself as you work, so the step people skip is gone.</p></div></div>
-            <div><span class="L" style="background:var(--brand-soft);color:var(--brand)">F</span><div><h4>Feasible <small>· can it work safely?</small></h4><p>Built and running on your own sign-ins. You approve every invitation; it stops at LinkedIn's limits.</p></div></div>
-            <div><span class="L" style="background:var(--green-soft);color:var(--green)">V</span><div><h4>Viable <small>· can it last?</small></h4><p>Free for students; placement cells pay. AI runs on your own ChatGPT, Gemini or Claude.</p></div></div>
+        <section class="below">
+          <div class="cols">
+            <div class="col">
+              <div class="n">01</div>
+              <h2>What we heard</h2>
+              <div class="big"><b>15</b><span>of the 18 job seekers we spoke to</span></div>
+              <p>lost track of a contact, a reply or an opening. <b>Replies often take one to three weeks</b>, and by then nobody remembers which job it was about.</p>
+            </div>
+            <div class="col">
+              <div class="n">02</div>
+              <h2>Who it is for</h2>
+              <ul class="who">
+                <li><span><b>Students and young professionals</b> who find jobs through referrals.</span></li>
+                <li style="--c:var(--green)"><span><b>Daily appliers</b> who lose count of requests.</span></li>
+                <li style="--c:var(--amber)"><span><b>Spreadsheet keepers</b> tired of updating by hand.</span></li>
+                <li style="--c:var(--rose)"><span><b>Employees who refer</b>, and help when the ask is clear.</span></li>
+              </ul>
+            </div>
+            <div class="col">
+              <div class="n">03</div>
+              <h2>What you get</h2>
+              <div class="gets">
+                <div class="gh"><span>It gives you</span><span></span><span>You feel</span></div>
+                <div><span>Jobs that suit you, and why</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>Confident</em></div>
+                <div><span>The right people to ask</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>Unafraid</em></div>
+                <div><span>A short, personal note to send</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>At ease</em></div>
+                <div><span>Every reply kept with its job</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>Relieved</em></div>
+                <div><span>Nothing sent without your yes</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg><em>In control</em></div>
+              </div>
+            </div>
+            <div class="col">
+              <div class="n">04</div>
+              <h2>Why it will work</h2>
+              <div class="works">
+                <div><i style="background:var(--rose-soft);color:var(--rose)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg></i><div><b>People want it</b><span>There is nothing to type. The record keeps itself as you search and reach out.</span></div></div>
+                <div><i style="background:var(--violet-soft);color:var(--violet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg></i><div><b>It works today</b><span>Built, tested by job seekers, and free to install.</span></div></div>
+                <div><i style="background:var(--green-soft);color:var(--green)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/></svg></i><div><b>It can last</b><span>Free for students. College placement teams pay for it.</span></div></div>
+              </div>
+            </div>
           </div>
-          <div class="card proof">
-            <div><b>18</b><span>conversations behind every design choice</span></div>
-            <div><b>11</b><span>job sites in one search</span></div>
-            <div><b>0</b><span>fields typed by hand to track a job</span></div>
-            <div><b>116</b><span>automated test files</span></div>
+          <div></div>
+          <div class="close">
+            <p>Referrals are rarely lost for lack of effort. They are lost when <b>the job, the person and the conversation</b> sit in different places. <span class="em">Referral Scout keeps them together.</span></p>
+            <span class="url">Free for Chrome and Edge</span>
           </div>
-        </footer>
+        </section>
       </article>
     </div>
     <div class="bar"><a href="/">Full site</a><a href="/poster.png" download="referral-scout-poster.png">Download PNG</a><a href="/poster.pdf" download="referral-scout-poster-A3.pdf">Download PDF · A3</a><button type="button" onclick="print()">Print · A3</button></div>
