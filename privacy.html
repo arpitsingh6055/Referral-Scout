@@ -14,9 +14,22 @@
   .box { background: #f5f7fb; border: 1px solid #dde3ec; border-radius: 10px; padding: 14px 18px; }
   ul { padding-left: 1.2em; }
   li { margin: 6px 0; }
+  .home { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 20px; color: inherit; font-weight: 700; text-decoration: none; }
+  .home img { width: 28px; height: 28px; border-radius: 8px; }
+  .home:active { opacity: 0.6; }
+  @media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    .home { view-transition-name: brand; }
+    @keyframes pageOut { to { opacity: 0; } }
+    @keyframes pageIn { from { opacity: 0; transform: translateY(14px); } }
+    ::view-transition-old(root) { animation: pageOut 0.16s ease-in both; }
+    ::view-transition-new(root) { animation: pageIn 0.32s 0.08s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+    ::view-transition-group(brand) { animation-duration: 0.36s; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); }
+  }
 </style>
 </head>
 <body>
+<a class="home" href="/"><img src="/assets/icon.png" alt="">Referral Scout</a>
 <h1>Referral Scout — Privacy Policy</h1>
 <p class="updated">Last updated: 22 November 2026</p>
 

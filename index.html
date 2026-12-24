@@ -93,13 +93,12 @@
       .phone { position: absolute; width: 330px; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow-lg); border: 1px solid var(--line); background: #fff; }
       .phone.a { left: 8%; top: 0; z-index: 2; }
       .phone.b { right: 0; top: 90px; width: 300px; transform: rotate(3deg); z-index: 1; opacity: 0.97; }
-      .chip { position: absolute; z-index: 3; display: flex; align-items: center; gap: 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; box-shadow: var(--shadow); font-size: 13.5px; font-weight: 600; animation: float 6s ease-in-out infinite; }
+      .chip { position: absolute; z-index: 3; display: flex; align-items: center; gap: 10px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; box-shadow: var(--shadow); font-size: 13.5px; font-weight: 600; }
       .chip small { display: block; font-weight: 500; color: var(--ink-3); font-size: 12px; }
       .chip .dot { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 14px; font-weight: 800; }
       .chip.c1 { left: -4%; top: 120px; }
-      .chip.c2 { right: 4%; bottom: 120px; animation-delay: -2s; }
-      .chip.c3 { left: 2%; bottom: 40px; animation-delay: -4s; }
-      @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+      .chip.c2 { right: 4%; bottom: 120px; }
+      .chip.c3 { left: 2%; bottom: 40px; }
       @media (max-width: 980px) {
         .hero-grid { grid-template-columns: 1fr; }
         .hero-visual { height: 560px; max-width: 520px; margin: 0 auto; width: 100%; }
@@ -459,7 +458,6 @@
         html { scroll-behavior: auto; }
         .reveal, .stage figure, .ws { transition: none; }
         .reveal { opacity: 1; transform: none; }
-        .chip { animation: none; }
       }
 
       /* light everywhere: no dark blocks */
@@ -781,6 +779,74 @@
         .brw .toast { left: 12px !important; right: 12px !important; width: auto !important; top: auto !important; bottom: 12px !important; }
       }
       @media (prefers-reduced-motion: reduce) { .stp.is-on .dot, .dots3 i, .typing::after { animation: none; } }
+      /* ===== interactions: feedback on taps, hover, page transitions, scroll depth ===== */
+      :root { --ease: cubic-bezier(0.2, 0.7, 0.2, 1); }
+      /* the selected option slides between choices (JS measures it; without JS the button's own fill stays) */
+      .toggle, .tabs { position: relative; }
+      .thumb::before { content: ''; position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); transform: translate(var(--x), var(--y)); border-radius: 999px; background: var(--ink); }
+      .thumb.ready::before { transition: transform 0.32s var(--ease), width 0.32s var(--ease), height 0.32s var(--ease); }
+      .tabs.thumb::before { background: var(--brand); }
+      .thumb button { position: relative; transition: color 0.2s, transform 0.15s; }
+      .toggle.thumb button[aria-pressed='true'], .tabs.thumb button[aria-selected='true'] { background: transparent; }
+      /* what changed comes in with a short stagger; .now and .fix restart when they become visible */
+      @keyframes swap { from { opacity: 0; transform: translateY(6px); } }
+      .step .now, .step .fix { animation: swap 0.35s var(--ease) backwards; animation-delay: calc(var(--n, 0) * 35ms); }
+      .step .k { transition: background 0.3s, color 0.3s; transition-delay: calc(var(--n, 0) * 35ms); }
+      .qpanel.on { animation: swap 0.35s var(--ease); }
+      /* press */
+      .toggle button:active, .tabs button:active, .announce:active { transform: scale(0.96); }
+      .scn .realbtn { touch-action: manipulation; }
+      .scn .realbtn:active { background: var(--brand-soft); color: var(--brand); }
+      :is(.btn, .toggle button, .tabs button, .copy, .announce, .realbtn):focus-visible { outline: 3px solid rgba(91, 76, 240, 0.45); outline-offset: 2px; }
+      /* download: the arrow turns into a tick, and the next step is pointed out */
+      #dl { justify-content: center; }
+      #dl svg { flex: none; }
+      #dl .arr { transition: transform 0.25s var(--ease), opacity 0.2s; }
+      #dl .tick { stroke: var(--green); stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; transition: stroke-dashoffset 0.3s 0.15s, opacity 0.1s 0.15s; }
+      #dl.done .arr { transform: translateY(6px); opacity: 0; }
+      #dl.done .tick { stroke-dashoffset: 0; opacity: 1; }
+      .opt ol li { border-radius: 6px; transition: background 0.4s, box-shadow 0.4s; }
+      .opt ol li.next { background: var(--brand-soft); box-shadow: 0 0 0 5px var(--brand-soft); }
+      /* chrome:// addresses cannot be links, so a tap copies them */
+      .copy { position: relative; border: 0; padding: 0; background: none; font: inherit; color: inherit; cursor: copy; }
+      .copy code { transition: background 0.2s, color 0.2s; }
+      .copy.done code { background: var(--green-soft); color: var(--green); }
+      .copy::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); padding: 4px 9px; border-radius: 8px; background: var(--ink); color: #fff; font: 600 12px/1.4 var(--sans); white-space: nowrap; opacity: 0; transform: translate(-50%, 4px); transition: opacity 0.18s, transform 0.18s var(--ease); pointer-events: none; }
+      .copy.done::after { opacity: 1; transform: translate(-50%, 0); }
+      /* hover, only where there is a pointer */
+      .phone { transition: transform 0.45s var(--ease); }
+      .announce b { display: inline-block; transition: transform 0.2s var(--ease); }
+      .fine a, footer a { text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 2px; transition: text-decoration-color 0.2s, text-underline-offset 0.2s; }
+      @media (hover: hover) {
+        .hero-visual:hover .phone.a { transform: rotate(-1.5deg) translateX(-8px); }
+        .hero-visual:hover .phone.b { transform: rotate(5deg) translateX(12px); }
+        .announce:hover b { transform: translateX(4px); }
+        .copy:hover code { background: var(--brand-soft); color: var(--brand); }
+        .fine a:hover, footer a:hover { text-decoration-color: currentColor; text-underline-offset: 4px; }
+      }
+      /* scroll depth: JS sets --py on the few layers that move */
+      .phone, .chip { translate: 0 var(--py, 0px); }
+      .fb-photos.depth img { height: calc(100% + 48px); margin-top: -24px; translate: 0 var(--py, 0px); }
+      /* page transitions: between pages, and from a demo screen to its full screenshot */
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition { navigation: auto; }
+        .nav .brand { view-transition-name: brand; }
+        @keyframes pageOut { to { opacity: 0; } }
+        @keyframes pageIn { from { opacity: 0; transform: translateY(14px); } }
+        ::view-transition-old(root) { animation: pageOut 0.16s ease-in both; }
+        ::view-transition-new(root) { animation: pageIn 0.32s 0.08s var(--ease) both; }
+        ::view-transition-group(brand), ::view-transition-group(shot) { animation-duration: 0.36s; animation-timing-function: var(--ease); }
+        html.zooming .nav .brand { view-transition-name: none; }
+        html.zooming::view-transition-old(root), html.zooming::view-transition-new(root) { animation: none; }
+        html.zooming::view-transition-old(root) { display: none; }
+        .lb.open { animation: pageIn2 0.2s; }
+        @keyframes pageIn2 { from { opacity: 0; } }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .thumb.ready::before, .thumb button, .step .k, .phone, .announce b, #dl .arr, #dl .tick, .copy::after, .opt ol li { transition: none; }
+        .step .now, .step .fix, .qpanel.on { animation: none; }
+        .hero-visual:hover .phone.a { transform: none; } .hero-visual:hover .phone.b { transform: rotate(3deg); }
+      }
     </style>
   </head>
   <body>
@@ -1208,10 +1274,10 @@
             <span class="opt-tag">Alternative</span>
             <h3>Or install it directly</h3>
             <p>If you prefer, download the file and add it yourself in three steps.</p>
-            <a class="btn ghost" href="/download/referral-scout.zip" download>Download the extension · 1 MB</a>
+            <a class="btn ghost" id="dl" href="/download/referral-scout.zip" download><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="arr" d="M12 4v11m-4.5-4.5L12 15l4.5-4.5"/><path class="tick" pathLength="1" d="m7 10.5 3.5 3.5L17 7"/><path d="M5 20h14"/></svg><span>Download the extension · 1 MB</span></a>
             <ol>
               <li>Unzip the file into a folder you'll keep.</li>
-              <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>) and turn on <b>Developer mode</b>.</li>
+              <li>Open <button type="button" class="copy" data-copy="chrome://extensions"><code>chrome://extensions</code></button> (or <button type="button" class="copy" data-copy="edge://extensions"><code>edge://extensions</code></button>) and turn on <b>Developer mode</b>.</li>
               <li>Click <b>Load unpacked</b>, choose the folder, then pin Referral Scout.</li>
             </ol>
           </div>
@@ -1242,7 +1308,7 @@
       </div>
     </footer>
 
-    <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Screenshot"><img alt="" /><figcaption></figcaption></div>
+    <div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Screenshot" tabindex="-1"><img alt="" /><figcaption></figcaption></div>
 
     <script>
       // The walkthrough: one source of truth for the scrolling steps (desktop) and the inline screenshots (mobile).
@@ -1436,15 +1502,38 @@
 
       // Lightbox for any screenshot.
       const lb = document.getElementById('lb');
+      let from = null, zoom = null;
+      // Grow the screenshot out of the demo screen it belongs to, and shrink it back on close.
+      const morph = (a, b, change) => {
+        if (!document.startViewTransition || reduced || !a) return change();
+        zoom?.skipTransition();
+        const root = document.documentElement;
+        root.classList.add('zooming');
+        a.style.viewTransitionName = 'shot';
+        const vt = (zoom = document.startViewTransition(() => { a.style.viewTransitionName = ''; change(); b.style.viewTransitionName = 'shot'; }));
+        vt.ready.catch(() => {});
+        vt.finished.finally(() => { b.style.viewTransitionName = ''; if (zoom === vt) { zoom = null; root.classList.remove('zooming'); } });
+      };
+      const lbImg = lb.querySelector('img');
+      const openShot = async t => {
+        from = t;
+        lbImg.src = W + t.dataset.full;
+        lb.querySelector('figcaption').textContent = 'Referral Scout · tap anywhere to close';
+        await Promise.race([lbImg.decode().catch(() => {}), new Promise(r => setTimeout(r, 500))]);
+        if (from !== t) return;
+        morph(t.closest('.scn'), lbImg, () => { lb.classList.add('open'); lb.focus({ preventScroll: true }); });
+      };
+      const closeShot = () => {
+        if (!lb.classList.contains('open')) return;
+        const t = from; from = null;
+        morph(lbImg, t.closest('.scn'), () => { lb.classList.remove('open'); t.focus({ preventScroll: true }); });
+      };
       document.addEventListener('click', e => {
         const t = e.target.closest('[data-full]');
-        if (t) {
-          lb.querySelector('img').src = W + t.dataset.full;
-          lb.querySelector('figcaption').textContent = 'Referral Scout · press Esc or click to close';
-          lb.classList.add('open');
-        } else if (e.target.closest('#lb')) lb.classList.remove('open');
+        if (t) openShot(t);
+        else if (e.target.closest('#lb')) closeShot();
       });
-      addEventListener('keydown', e => e.key === 'Escape' && lb.classList.remove('open'));
+      addEventListener('keydown', e => e.key === 'Escape' && closeShot());
 
       // Journey map toggle.
       const map = document.getElementById('map');
@@ -1563,5 +1652,96 @@
       })();
     </script>
 
+    <script>
+      (() => {
+        /* iOS only shows :active styles on a page that listens for touches */
+        document.addEventListener('touchstart', () => {}, { passive: true });
+        document.querySelectorAll('.step').forEach((x, i) => x.style.setProperty('--n', i));
+
+        /* sliding selection for the journey switch and the question tabs */
+        document.querySelectorAll('.toggle, .tabs').forEach(box => {
+          const place = () => {
+            const b = box.querySelector("[aria-pressed='true'], [aria-selected='true']");
+            if (!b) return;
+            for (const [k, v] of [['--x', b.offsetLeft], ['--y', b.offsetTop], ['--w', b.offsetWidth], ['--h', b.offsetHeight]]) box.style.setProperty(k, v + 'px');
+          };
+          place();
+          box.classList.add('thumb');
+          requestAnimationFrame(() => requestAnimationFrame(() => box.classList.add('ready')));
+          box.addEventListener('click', place);
+          new ResizeObserver(place).observe(box);
+        });
+
+        /* tap an address to copy it */
+        document.querySelectorAll('.copy').forEach(b => {
+          let timer;
+          b.setAttribute('aria-label', 'Copy ' + b.dataset.copy);
+          b.addEventListener('click', async () => {
+            let tip = 'Copied';
+            try { await navigator.clipboard.writeText(b.dataset.copy); }
+            catch { tip = 'Selected, now copy it'; getSelection().selectAllChildren(b.firstElementChild); }
+            b.dataset.tip = tip;
+            say(tip);
+            b.classList.add('done');
+            clearTimeout(timer);
+            timer = setTimeout(() => b.classList.remove('done'), 1600);
+          });
+        });
+
+        /* download: confirm the tap and point at the first step */
+        const dl = document.getElementById('dl'), label = dl.querySelector('span'), text = label.textContent;
+        const next = dl.parentElement.querySelector('ol li');
+        let back;
+        dl.addEventListener('click', () => {
+          dl.style.minWidth = dl.offsetWidth + 'px'; dl.style.minHeight = dl.offsetHeight + 'px';
+          dl.classList.add('done'); next.classList.add('next');
+          label.textContent = 'Check your downloads';
+          say('Check your downloads');
+          clearTimeout(back);
+          back = setTimeout(() => { dl.classList.remove('done'); next.classList.remove('next'); label.textContent = text; }, 4000);
+        });
+
+        /* one polite announcer for screen readers */
+        const live = document.createElement('div');
+        live.setAttribute('role', 'status');
+        live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
+        document.body.append(live);
+        function say(t) { live.textContent = t; }
+
+        /* scroll depth: hero layers part slightly, tester photos drift inside their frames */
+        const still = matchMedia('(prefers-reduced-motion: reduce)'), small = matchMedia('(max-width: 700px)');
+        const hero = document.querySelector('.hero-visual'), photos = document.querySelector('.fb-photos');
+        const layers = [['.phone.a', 0.05], ['.phone.b', -0.05], ['.c1', -0.1], ['.c2', -0.07], ['.c3', -0.14]].map(([q, k]) => [hero.querySelector(q), k]);
+        const figs = [...photos.children].map(f => [f, f.firstElementChild]);
+        const near = new Set();
+        let queued = false;
+        const draw = () => {
+          queued = false;
+          const off = still.matches, vh = innerHeight;
+          photos.classList.toggle('depth', !off);
+          if (off) { [...layers, ...figs.map(f => [f[1]])].forEach(([el]) => el.style.removeProperty('--py')); return; }
+          if (near.has(hero)) {
+            /* starts at zero wherever the visual first sits, so nothing jumps on load */
+            const top = hero.getBoundingClientRect().top + scrollY;
+            const d = Math.max(0, Math.min(900, scrollY - Math.max(0, top - vh * 0.6)));
+            layers.forEach(([el, k]) => el.style.setProperty('--py', (d * k * (small.matches ? 0.6 : 1)).toFixed(1) + 'px'));
+          }
+          if (near.has(photos)) {
+            const rects = figs.map(([f]) => f.getBoundingClientRect());
+            figs.forEach(([, img], i) => {
+              const r = rects[i], p = (r.top + r.height / 2 - vh / 2) / ((vh + r.height) / 2);
+              img.style.setProperty('--py', (Math.max(-1, Math.min(1, p)) * -22).toFixed(1) + 'px');
+            });
+          }
+        };
+        const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
+        const seen = new IntersectionObserver(es => { es.forEach(e => near[e.isIntersecting ? 'add' : 'delete'](e.target)); ask(); }, { rootMargin: '120px 0px' });
+        seen.observe(hero); seen.observe(photos);
+        addEventListener('scroll', () => near.size && ask(), { passive: true });
+        addEventListener('resize', ask);
+        still.addEventListener('change', ask);
+        ask();
+      })();
+    </script>
   </body>
 </html>
