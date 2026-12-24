@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.76.0: Motion that shows what just happened
+
+- **Jobs move to where they went.** Mark a job as applied and its row glides down to Applied, the numbers at the top change, and its route line draws on. Set one aside and the rest close the gap.
+- **Screens slide in from the side you are heading to**, and the mark in the menu slides to your new place.
+- **Sections fold open smoothly**, crossing something out is one stroke of the pen, and buttons answer a press.
+- Nothing moves while you are only reading, and nothing moves at all if your computer is set to show less motion.
+- **Fixed:** the job details on the dashboard jumped back to the top whenever the page refreshed.
+
 ## 0.75.0: See everything that was read from your CV, and cross out what is wrong
 
 - **Setup shows the list itself.** The CV step used to say "ready to check" with two buttons. It now lists every role, degree, project and skill that was found, in the same place, as one short line per section that opens when you press it.
