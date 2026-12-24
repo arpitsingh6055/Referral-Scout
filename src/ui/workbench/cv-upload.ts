@@ -18,7 +18,7 @@ function emitCvProgress(active: boolean, percent = 0, label = ''): void {
       percent,
       label,
       detail: 'Reading document structure locally on this device',
-      targetRoute: 'profile',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
       etaSeconds: percent >= 80 ? 1 : 4,
     });
@@ -58,10 +58,10 @@ export async function uploadCvForWorkbench(file: File): Promise<string> {
       ...(pages ? { pages } : {}),
       ...(attachment ? { file: attachment } : {}),
     });
-    emitCvProgress(true, 100, 'CV ready, opening the review');
+    emitCvProgress(true, 100, 'CV saved');
     return attachment
-      ? `Saved ${file.name}. Next: start Guided AI Review to organize your profile.`
-      : `Saved text from ${file.name} (file over 8 MB). Next: start Guided AI Review to organize your profile.`;
+      ? `Saved ${file.name}. Next: have it read with AI.`
+      : `Saved text from ${file.name} (file over 8 MB). Next: have it read with AI.`;
   } finally {
     emitCvProgress(false, 0, '');
   }

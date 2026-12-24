@@ -27,7 +27,8 @@ import {
   withActionFeedback,
 } from '../dom';
 import { uploadCvForWorkbench } from '../cv-upload';
-import { guidedReviewWorkspace } from '../components/guided-review';
+import { cvStage, guidedReviewWorkspace } from '../components/guided-review';
+import { openReview } from './review';
 import type { Ctx } from '../shell';
 import {
   isProfileApproved,
@@ -340,8 +341,11 @@ export function profile(ctx: Ctx): HTMLElement {
     ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
     ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
     ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
+    onCheck: () => openReview(ctx, 'profile'),
   });
-  if (reviewBlock) page.append(reviewBlock);
+  // Waiting for the person, it goes first; otherwise it follows the LinkedIn card it was read from.
+  if (reviewBlock && cvStage(ctx) === 'ready') page.prepend(reviewBlock);
+  else if (reviewBlock) page.append(reviewBlock);
 
   /* identity */
   const prefilledName = !p.identity.fullName && !!w.linkedinProfileName;
@@ -360,7 +364,7 @@ export function profile(ctx: Ctx): HTMLElement {
   const portfolioLinks = input((p.identity.portfolioLinks ?? []).join(', '), { placeholder: 'https://github.com/…, https://…' });
 
   const identityCard = card('Identity and contact', {
-    sub: 'Core fields every job application needs first.',
+    sub: 'Only your full name and email are required.',
     body: [
       div('form-grid', [
         field('Full name', fullName, prefilledName ? { help: 'Taken from LinkedIn. Press Save to confirm.' } : {}),
@@ -672,8 +676,8 @@ export function profile(ctx: Ctx): HTMLElement {
               'p',
               '',
               w.aiProfileDraft
-                ? 'ChatGPT has prepared a draft. Go through it near the top of this page.'
-                : 'Your CV is saved. Run the review above again when you add a newer one.',
+                ? 'Your details are ready to check, near the top of this page.'
+                : 'When you add a newer CV, have it read again near the top of this page.',
             ),
           ])
         : null,
@@ -700,42 +704,18 @@ export function profile(ctx: Ctx): HTMLElement {
   return page;
 }
 
-export const profileHeader = (ctx: Ctx): { title: string; sub: string; status?: HTMLElement; actions: HTMLElement[] } => {
-  const reviewStatus = ctx.workspace?.reviewMeta?.status;
-  /*
-   * The approval flag and the structured AI review are two different records. Replacing a CV or re-reading the
-   * LinkedIn profile throws the review away but leaves the flag saying "approved", so this screen used to promise
-   * a profile was "ready for matching and autofill" when the evidence behind it had been replaced. Where the two
-   * disagree, the evidence wins and the screen says so.
-   */
-  const stale = ctx.workspace?.aiReviewStale === true;
-  const missing = ctx.workspace?.aiReviewMissing === true;
-  const outOfDate = (stale || missing) && isProfileApproved(reviewStatus);
-  const actions: HTMLElement[] = [];
-  if (outOfDate)
-    actions.push(button('Re-run AI review', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' })));
-  if (isProfilePendingReview(reviewStatus)) {
-    actions.push(button('Approve profile', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'finalizeProfile' })));
-  } else if (isProfileApproved(reviewStatus) && !outOfDate) {
-    actions.push(button('Review again', 'btn', () => ctx.run({ kind: 'workspace', action: 'reopenProfileReview' })));
-  }
-  actions.push(button('Saved answers', 'btn', () => ctx.go('answers')));
-
+export const profileHeader = (ctx: Ctx): { title: string; sub: string; actions: HTMLElement[] } => {
+  const status = ctx.workspace?.reviewMeta?.status;
   return {
     title: 'Profile and answers',
-    sub: outOfDate
-      ? 'Your CV or LinkedIn profile changed after this review. Applications are reading your CV directly, which is correct but slower. Re-run the review to go back to the quick path.'
-      : isProfilePendingReview(reviewStatus)
-        ? 'Check the details below, then approve your profile.'
-        : isProfileApproved(reviewStatus)
-          ? 'Approved. You can change any of it later.'
+    // Checking, and reading a newer CV, have one button each, on the card below.
+    sub:
+      ctx.workspace?.aiProfileDraft || isProfilePendingReview(status)
+        ? 'Your details are waiting for you to check them.'
+        : isProfileApproved(status)
+          ? 'Confirmed. You can change any of it.'
           : 'What Referral Scout knows about you.',
-    ...(outOfDate
-      ? { status: pill('Review out of date', 'amber') }
-      : isProfilePendingReview(reviewStatus)
-        ? { status: pill('Not approved yet', 'amber') }
-        : {}),
-    actions,
+    actions: [button('Saved answers', 'btn', () => ctx.go('answers'))],
   };
 };
 

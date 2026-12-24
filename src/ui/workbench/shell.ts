@@ -25,7 +25,6 @@ import {
   text,
 } from './dom';
 import { computeHudState, createFloatingHud, type HudState } from './components/floating-hud';
-import { getReviewProgressSnapshot, resetReviewSession } from './components/guided-review';
 import {
   clearProgressTask,
   getCachedActiveMission,
@@ -49,6 +48,7 @@ import { setup, setupHeader } from './screens/setup';
 import { jobs, jobsHeader } from './screens/jobs';
 import { people, peopleHeader } from './screens/people';
 import { profile, profileHeader } from './screens/profile';
+import { resetReviewSession, review, reviewHeader, reviewOrigin } from './screens/review';
 import { answers, answersHeader } from './screens/answers';
 import { settings, settingsHeader } from './screens/settings';
 import { welcome, welcomeHeader } from './screens/welcome';
@@ -90,6 +90,7 @@ export type Route =
   | 'answers'
   | 'setup'
   | 'settings'
+  | 'review'
   | 'welcome';
 
 export interface Ctx {
@@ -97,7 +98,8 @@ export interface Ctx {
   workspace: WorkspaceView | null;
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  run: (request: Request) => Promise<void>;
+  /** Resolves to false when it did not go through; the reason is already on screen. */
+  run: (request: Request) => Promise<boolean | void>;
   runNetwork: (request: NetworkRequest) => Promise<void>;
   openExternal: (url: string) => void;
   inform: (message: string) => void;
@@ -113,7 +115,7 @@ export interface Ctx {
   persistedTasks?: Partial<Record<ProcessId, ProgressTask>>;
 }
 
-const EXTRA_ROUTES: Route[] = ['welcome', 'referrals', 'activity', 'answers', 'setup'];
+const EXTRA_ROUTES: Route[] = ['welcome', 'review', 'referrals', 'activity', 'answers', 'setup'];
 
 const NAV: { route: Route; label: string; icon: string; section: 'Workspace' | 'Candidate' | 'System' }[] = [
   { route: 'overview', label: 'Home', icon: 'home', section: 'Workspace' },
@@ -305,13 +307,14 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
       { 'data-allow-during-action': true },
     );
     b.prepend(icon(item.icon, 17));
-    if (current === item.route) b.setAttribute('aria-current', 'page');
+    const place = current !== 'review' ? current : ctx.view.campaign ? 'profile' : 'welcome';
+    if (place === item.route) b.setAttribute('aria-current', 'page');
     if (item.route === 'needs-you' && ctx.view.inboxCounts.open)
       b.append(el('span', { class: 'nav-badge' }, [String(ctx.view.inboxCounts.open)]));
     if (item.route === 'profile' && isProfilePendingReview(ctx.workspace?.reviewMeta?.status))
-      b.append(el('span', { class: 'nav-badge nav-badge-draft' }, ['Review']));
+      b.append(el('span', { class: 'nav-badge nav-badge-draft' }, ['Check']));
     else if (item.route === 'profile' && isProfileApproved(ctx.workspace?.reviewMeta?.status))
-      b.append(el('span', { class: 'nav-badge nav-badge-ready', 'aria-label': 'Approved profile' }, ['✓']));
+      b.append(el('span', { class: 'nav-badge nav-badge-ready', 'aria-label': 'Confirmed' }, ['✓']));
     nav.append(b);
   }
 
@@ -468,6 +471,8 @@ function screenFor(ctx: Ctx): { header: Header; body: HTMLElement } {
       return { header: answersHeader(ctx), body: answers(ctx) };
     case 'settings':
       return { header: settingsHeader(), body: settings(ctx) };
+    case 'review':
+      return { header: reviewHeader(ctx), body: review(ctx) };
     case 'welcome':
       return { header: welcomeHeader(), body: welcome(ctx) };
     default: {
@@ -525,8 +530,9 @@ function actionProgress(action: string): string {
     saveApi: 'Saving your API key…',
     clearApi: 'Removing your API key…',
     deleteCv: 'Deleting your CV from this device…',
-    processProfileWithChatGPT: 'Asking ChatGPT to reconcile your CV and LinkedIn evidence… Nothing is being added to your profile yet.',
-    approveAiProfileDraft: 'Adding the approved ChatGPT suggestions to Profile and answers…',
+    processProfileWithChatGPT: 'Asking ChatGPT to read your CV and LinkedIn… Nothing goes into your profile until you confirm.',
+    saveReviewDraft: 'Saving your change…',
+    confirmProfileReview: 'Saving your confirmed details…',
     start: 'Starting the application queue…',
     control: 'Updating application queue state…',
     enqueue: 'Adding job to the application queue…',
@@ -604,8 +610,9 @@ function render(force = false): void {
       const isPriorityClear = request.kind === 'workspace' && request.action === 'clear';
       if (busyAction && !isPriorityClear) {
         floatingToasts.show('info', 'Another task is still finishing.');
-        return;
+        return false;
       }
+      let worked = true;
       busyAction = `${request.kind}:${request.action}`;
       busyMessage = actionProgress(request.action);
       busyStartedAt = Date.now();
@@ -635,6 +642,7 @@ function render(force = false): void {
         if (request.action === 'processProfileWithChatGPT') aiError = '';
         error = '';
       } catch (e) {
+        worked = false;
         error = e instanceof Error ? e.message : 'Something went wrong.';
         if (request.action === 'processProfileWithChatGPT') aiError = error;
       } finally {
@@ -643,6 +651,7 @@ function render(force = false): void {
         busyStartedAt = 0;
       }
       render(true);
+      return worked;
     },
     runNetwork: async request => {
       const isLightweightPref = request.action === 'consent' || request.action === 'revokeConsent';
@@ -790,7 +799,6 @@ function render(force = false): void {
       persistedTasks,
       mission: cachedMission,
       ...(cvProgress.active ? { cvProgress } : {}),
-      reviewProgress: getReviewProgressSnapshot(shop),
     });
     const navigateHud = (target: HudState): void => {
       if (target.command === 'summonLinkedIn') {
@@ -813,7 +821,7 @@ function render(force = false): void {
       if (target.mode === 'error' && target.retryTaskId) {
         void clearProgressTask(target.retryTaskId);
         if (target.retryTaskId === 'cv_ai_review') {
-          if (current !== 'profile') ctx.go('profile');
+          if (!['review', 'welcome', 'profile'].includes(current)) ctx.go('review');
           void ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' });
           return;
         }
@@ -851,8 +859,10 @@ function render(force = false): void {
         focusSelector();
       }
     };
-    // Setup shows its own route with the same next step on it, so the bar only appears there for running work.
-    floatingHud.update(current === 'welcome' && hudState?.mode !== 'processing' ? null : hudState, navigateHud);
+    // Setup shows its own route with the same next step on it, so the bar only appears there for running work. The
+    // review, and the card on the Profile page that opens it, already say what the bar would.
+    const said = current === 'welcome' || current === 'review' || (current === 'profile' && hudState?.targetRoute === 'review');
+    floatingHud.update(said && hudState?.mode !== 'processing' ? null : hudState, navigateHud);
   };
 
   const { header, body } = screenFor(ctx);
@@ -877,7 +887,12 @@ function render(force = false): void {
     );
 
   const crumbItems: (Node | string)[] = [];
-  if (state.campaign) {
+  if (current === 'review') {
+    const from = reviewOrigin(ctx);
+    const up = el('button', { class: 'crumb-link', type: 'button' }, [from === 'welcome' ? 'Setup' : 'Profile and answers']);
+    up.addEventListener('click', () => ctx.go(from));
+    crumbItems.push(up, icon('chevronRight', 13), text('span', 'crumb-current', header.title));
+  } else if (state.campaign) {
     const campBtn = el('button', { class: 'crumb-link', type: 'button' }, [state.campaign.name]);
     campBtn.addEventListener('click', () => ctx.go('overview'));
     crumbItems.push(campBtn, icon('chevronRight', 13), text('span', 'crumb-current', header.title));
@@ -887,7 +902,8 @@ function render(force = false): void {
 
   const homing = returnToWhereYouBelong(cachedMission, current);
   const jobSearchRunningAway = shop?.jobSearch?.status === 'finding' && current !== 'jobs';
-  const showMissionBar = homing.action !== 'none' || jobSearchRunningAway;
+  // Nothing pulls the person out of the CV check half way: its own bar says how to go on or leave.
+  const showMissionBar = current !== 'review' && (homing.action !== 'none' || jobSearchRunningAway);
   const missionBar = showMissionBar
     ? el('div', { class: 'mission-bar', role: 'region', 'aria-label': 'Work in progress' }, [
         div('mission-bar-copy', [
@@ -1047,7 +1063,7 @@ export async function mount(): Promise<void> {
           deferred = { view: a, workspace: b };
           return;
         }
-        if (state?.campaign && !a.campaign && !['welcome', 'profile', 'setup', 'settings'].includes(current)) resetToWelcome();
+        if (state?.campaign && !a.campaign && !['welcome', 'review', 'profile', 'setup', 'settings'].includes(current)) resetToWelcome();
         state = a;
         shop = b;
         if (busyAction === 'generic') return;

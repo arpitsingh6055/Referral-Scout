@@ -1,132 +1,14 @@
 /**
- * GuidedReviewWorkspace (Problem 1: Zero-Confusion Post-CV Upload -> AI Review Flow).
- *
- * Replaces raw AI JSON summary dumps with:
- * 1. Seamless 3-Step Live Bridge during CV reading or ChatGPT processing (with Error + Retry handling).
- * 2. Foolproof Step-by-Step Review Wizard with plain-English guidance, one unmistakable primary CTA
- *    per view, visual Before (red strikethrough) -> After (green addition) diff cards, and 1-click apply.
+ * Where the CV stands, as one short card: being read, ready to check, or confirmed. Setup and the Profile page both show
+ * it. Checking the details happens on a screen of its own (screens/review), so this card never holds a form.
  */
 
-import { button, card, div, el, icon, input, pill, text } from '../dom';
+import { button, card, div, el, icon, pill, text } from '../dom';
 import type { Ctx } from '../shell';
 import type { WorkspaceView } from '../api';
-import type { AiProfileDraft } from '../../../shared/profile-draft';
-import type { EducationRecord, EmploymentRecord, ProjectRecord, StructuredMissingPrompt } from '../../../shared/domain/profile';
-import { isProfileApproved } from '../../../shared/domain/profile';
-import { formatLocation, sanitizeMissingInformation } from '../../../shared/normalizeChatGptProfile';
+import { isProfileApproved, isProfilePendingReview } from '../../../shared/domain/profile';
+import { newIndexes } from '../../../shared/review-items';
 import { getCachedProgressTasks } from '../../../shared/progress-store';
-import { currentResetGeneration, shouldAbortStaleWrite } from '../../../storage/database';
-import type { ReviewProgressSnapshot } from './floating-hud';
-
-interface ReviewSession {
-  step: 1 | 2 | 3;
-  resolvedConflicts: Set<number>;
-  skippedConflicts: Set<number>;
-  skippedRoles: Set<number>;
-  skippedEdu: Set<number>;
-  missingPrompts: StructuredMissingPrompt[];
-  mergeNotes: string[];
-  dismissedPrompts: Set<string>;
-  expandedSections: Set<string>;
-  inlineEditKey: string | null;
-  inlineIdentityField: string | null;
-  inlineSavedField: string | null;
-  justApproved: boolean;
-  lastDraftStamp: string;
-}
-
-const session: ReviewSession = {
-  step: 1,
-  resolvedConflicts: new Set(),
-  skippedConflicts: new Set(),
-  skippedRoles: new Set(),
-  skippedEdu: new Set(),
-  missingPrompts: [],
-  mergeNotes: [],
-  dismissedPrompts: new Set(),
-  expandedSections: new Set(['employment', 'skills']),
-  inlineEditKey: null,
-  inlineIdentityField: null,
-  inlineSavedField: null,
-  justApproved: false,
-  lastDraftStamp: '',
-};
-
-const emitReviewChanged = (): void => {
-  window.dispatchEvent(new CustomEvent('referral-scout-review-change'));
-};
-
-export function resetReviewSession(): void {
-  clearIdentitySaveTimer();
-  session.step = 1;
-  session.resolvedConflicts.clear();
-  session.skippedConflicts.clear();
-  session.skippedRoles.clear();
-  session.skippedEdu.clear();
-  session.missingPrompts = [];
-  session.mergeNotes = [];
-  session.dismissedPrompts.clear();
-  session.expandedSections = new Set(['employment', 'skills']);
-  session.inlineEditKey = null;
-  session.inlineIdentityField = null;
-  session.inlineSavedField = null;
-  session.justApproved = false;
-  session.lastDraftStamp = '';
-}
-
-export function getReviewProgressSnapshot(w: WorkspaceView | null): ReviewProgressSnapshot | null {
-  if (!w) return null;
-  if (w.aiProfileDraft) {
-    const totalConflicts = w.aiProfileDraft.conflicts.length;
-    const handled = session.resolvedConflicts.size + session.skippedConflicts.size;
-    return {
-      step: session.step === 3 ? 2 : session.step,
-      totalSteps: 3,
-      remainingItems: Math.max(0, totalConflicts - handled) + 1,
-      justApproved: false,
-    };
-  }
-  if (session.justApproved) {
-    return { step: 3, totalSteps: 3, remainingItems: 0, justApproved: true };
-  }
-  return null;
-}
-
-function draftGapInfo(draft: AiProfileDraft): {
-  structuredMissing: StructuredMissingPrompt[];
-  mergeNotes: string[];
-} {
-  const rich = draft as WorkspaceView['aiProfileDraft'];
-  if (rich && Array.isArray(rich.structuredMissing) && Array.isArray(rich.mergeNotes)) {
-    return { structuredMissing: rich.structuredMissing, mergeNotes: rich.mergeNotes };
-  }
-  const clean = sanitizeMissingInformation(draft.missingInformation, {
-    identity: draft.identity,
-    employment: draft.employment,
-    education: draft.education,
-    projects: draft.projects,
-  });
-  return { structuredMissing: clean.structuredMissing, mergeNotes: clean.mergeNotes };
-}
-
-function syncDraftSession(draft: AiProfileDraft | undefined): void {
-  if (!draft) return;
-  const stamp = `${draft.identity.fullName}:${draft.education.length}:${draft.employment.length}:${draft.conflicts.length}:${draft.skills.length}`;
-  if (stamp !== session.lastDraftStamp) {
-    session.lastDraftStamp = stamp;
-    // Skip Step 1 whenever sources agree instead of trapping users on optional missing fields.
-    session.step = draft.conflicts.length > 0 ? 1 : 2;
-    session.resolvedConflicts.clear();
-    session.skippedConflicts.clear();
-    session.skippedRoles.clear();
-    session.skippedEdu.clear();
-    const info = draftGapInfo(draft);
-    session.missingPrompts = info.structuredMissing;
-    session.mergeNotes = info.mergeNotes;
-    session.dismissedPrompts.clear();
-    session.justApproved = false;
-  }
-}
 
 /* ---------- 3-step live bridge ---------- */
 function liveBridgeStage(message: string, phase: 'cv' | 'ai'): number {
@@ -178,7 +60,7 @@ function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
   const stages = [
     { n: 1, title: 'Reading your CV and LinkedIn', detail: 'Roles, dates, degrees and skills, on this device' },
     { n: 2, title: 'Comparing the two', detail: 'Finding differences and clearer wording' },
-    { n: 3, title: 'Preparing your guided review plan', detail: 'Organizing side-by-side Before / After changes' },
+    { n: 3, title: 'Getting it ready to check', detail: 'Marking anything that is missing' },
   ];
 
   return div('guided-bridge', [
@@ -186,7 +68,7 @@ function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
       div('guided-spinner', [icon('clock', 16)]),
       div('', [
         text('div', 'guided-bridge-title', phase === 'cv' ? 'Reading your CV…' : 'Preparing your review…'),
-        text('p', 'guided-bridge-sub', message || 'Nothing is changed in your profile until you confirm.'),
+        text('p', 'guided-bridge-sub', message || 'Nothing goes into your profile until you confirm.'),
       ]),
     ]),
     bufferBar(phase),
@@ -207,1084 +89,147 @@ function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
   ]);
 }
 
-/* ---------- Before -> After diff cards ---------- */
-function diffBox(beforeLabel: string, beforeText: string, afterLabel: string, afterText: string, reason?: string): HTMLElement {
-  return div('diff-pair', [
-    div('diff-side is-before', [
-      text('span', 'diff-tag', beforeLabel),
-      el('del', { class: 'diff-strike', title: beforeText }, [beforeText || 'Not stated']),
-    ]),
-    div('diff-arrow', [icon('chevronRight', 15)]),
-    div('diff-side is-after', [
-      text('span', 'diff-tag', afterLabel),
-      el('ins', { class: 'diff-add', title: afterText }, [afterText || 'Not stated']),
-    ]),
-    reason ? text('p', 'diff-reason', reason) : null,
-  ]);
-}
+/* ---------- where the CV stands ---------- */
+export type CvStage = 'reading' | 'running' | 'none' | 'failed' | 'unread' | 'ready' | 'outdated' | 'confirmed';
 
-let identitySaveTimer: number | null = null;
-
-function clearIdentitySaveTimer(): void {
-  if (identitySaveTimer !== null) {
-    clearTimeout(identitySaveTimer);
-    identitySaveTimer = null;
-  }
-}
-
-function buildIdentityPayload(base: WorkspaceView['profile']['identity'], patch: Partial<WorkspaceView['profile']['identity']>) {
-  return {
-    fullName: base.fullName ?? '',
-    email: base.email ?? '',
-    phone: base.phone ?? '',
-    city: base.city ?? '',
-    state: base.state ?? '',
-    country: base.country ?? '',
-    address: base.address ?? '',
-    postalCode: base.postalCode ?? '',
-    profileUrl: base.profileUrl ?? '',
-    portfolioLinks: base.portfolioLinks ?? [],
-    ...patch,
-  };
-}
-
-function snapshotCard(
-  data: {
-    fullName?: string;
-    email?: string;
-    phone?: string;
-    location?: string;
-    profileUrl?: string;
-    rolesCount: number;
-    eduCount: number;
-    projectsCount?: number;
-    skillsCount: number;
-  },
-  mode: 'preview' | 'draft' | 'finalized',
-  editable?: { ctx: Ctx; identity: WorkspaceView['profile']['identity'] },
-): HTMLElement {
-  const fields: {
-    key?: 'fullName' | 'email' | 'phone' | 'city' | 'profileUrl';
-    label: string;
-    val: string;
-    raw?: string;
-  }[] = [
-    { key: 'fullName', label: 'Full name', val: data.fullName || 'Not extracted', raw: data.fullName ?? '' },
-    { key: 'email', label: 'Email', val: data.email || 'Not extracted', raw: data.email ?? '' },
-    { key: 'phone', label: 'Phone', val: data.phone || 'Not extracted', raw: data.phone ?? '' },
-    {
-      key: 'city',
-      label: 'Location',
-      val: data.location || 'Not extracted',
-      raw: editable?.identity.city || data.location || '',
-    },
-    { key: 'profileUrl', label: 'LinkedIn URL', val: data.profileUrl || 'Not extracted', raw: data.profileUrl ?? '' },
-    {
-      label: 'Sections ready to inspect',
-      val: `${data.rolesCount} experience · ${data.eduCount} education · ${data.projectsCount ?? 0} projects · ${data.skillsCount} skills`,
-    },
-  ];
-  const saved = mode !== 'preview';
-  return div(`snapshot-card${saved ? ' is-saved' : ''}`, [
-    div('diff-card-head', [
-      text('span', 'diff-field', saved ? 'Name and contact' : 'Name and contact, not saved yet'),
-      mode === 'finalized'
-        ? pill('Approved', 'green')
-        : mode === 'draft'
-          ? pill(editable ? 'Select a field to edit it' : 'Saved', 'green')
-          : pill('Ready to save draft', 'neutral'),
-    ]),
-    div(
-      'snapshot-grid',
-      fields.map(({ key, label, val, raw }) => {
-        const labelNode = el('span', { class: 'snapshot-label' }, [
-          label,
-          key && session.inlineSavedField === key ? text('span', 'snapshot-saved-tag', 'Saved') : null,
-        ]);
-
-        if (editable && mode === 'draft' && key) {
-          if (session.inlineIdentityField === key) {
-            const fieldKey = key;
-            const initialVal = raw ?? '';
-            const fieldInput = input(initialVal, {
-              class: 'input snapshot-inline-input',
-              placeholder: label,
-              'data-inline-input': fieldKey,
-            });
-            const commit = async (closeAfter: boolean): Promise<void> => {
-              clearIdentitySaveTimer();
-              const capturedGen = currentResetGeneration();
-              const trimmed = fieldInput.value.trim();
-              if (closeAfter && session.inlineIdentityField === fieldKey) {
-                session.inlineIdentityField = null;
-              }
-              if (trimmed === initialVal.trim() || shouldAbortStaleWrite(capturedGen)) {
-                if (closeAfter) editable.ctx.redraw();
-                return;
-              }
-              await editable.ctx.run({
-                kind: 'workspace',
-                action: 'identity',
-                identity: buildIdentityPayload(editable.identity, { [fieldKey]: trimmed }),
-              });
-              if (shouldAbortStaleWrite(capturedGen)) return;
-              session.inlineSavedField = fieldKey;
-              editable.ctx.redraw();
-            };
-            fieldInput.addEventListener('input', () => {
-              clearIdentitySaveTimer();
-              const capturedGen = currentResetGeneration();
-              identitySaveTimer = window.setTimeout(() => {
-                if (!shouldAbortStaleWrite(capturedGen)) void commit(false);
-              }, 350);
-            });
-            fieldInput.addEventListener('keydown', e => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void commit(true);
-              } else if (e.key === 'Escape') {
-                clearIdentitySaveTimer();
-                session.inlineIdentityField = null;
-                editable.ctx.redraw();
-              }
-            });
-            fieldInput.addEventListener('blur', () => {
-              void commit(true);
-            });
-            queueMicrotask(() => fieldInput.focus());
-            return div('snapshot-cell', [labelNode, fieldInput]);
-          }
-
-          const openInline = (): void => {
-            session.inlineIdentityField = key;
-            session.inlineSavedField = null;
-            editable.ctx.redraw();
-          };
-          const valueNode = el(
-            'div',
-            {
-              class: `snapshot-val is-editable${val === 'Not extracted' ? ' is-muted' : ''}`,
-              role: 'button',
-              tabindex: '0',
-              'data-inline-field': key,
-              title: `${val} (Click to edit inline)`,
-            },
-            [val],
-          );
-          valueNode.addEventListener('click', openInline);
-          valueNode.addEventListener('keydown', e => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              openInline();
-            }
-          });
-          return div('snapshot-cell', [labelNode, valueNode]);
-        }
-
-        return div('snapshot-cell', [
-          labelNode,
-          Object.assign(text('div', `snapshot-val${val === 'Not extracted' ? ' is-muted' : ''}`, val), { title: val }),
-        ]);
-      }),
-    ),
-  ]);
-}
-
-function renderRoleQuickEdit(role: Partial<EmploymentRecord>, ctx: Ctx): HTMLElement {
-  const employer = input(role.employer ?? '', { placeholder: 'Employer' });
-  const title = input(role.title ?? '', { placeholder: 'Role title' });
-  const startDate = input(role.startDate ?? '', { placeholder: 'YYYY-MM' });
-  const endDate = input(role.endDate ?? '', { placeholder: 'YYYY-MM or Present' });
-  const achievements = input((role.achievements ?? []).join(' · '), { placeholder: 'Key measurable outcomes (separated by ·)' });
-
-  return div('review-inline-editor', [
-    div('form-grid', [employer, title, startDate, endDate]),
-    achievements,
-    div('inline', [
-      button('Save role', 'btn btn-sm btn-primary', async () => {
-        if (!employer.value.trim() || !title.value.trim()) {
-          ctx.fail('Enter both employer and role title.');
-          return;
-        }
-        await ctx.run({
-          kind: 'workspace',
-          action: 'employment',
-          record: {
-            ...(role.id ? { id: role.id } : {}),
-            employer: employer.value.trim(),
-            title: title.value.trim(),
-            ...(role.location ? { location: role.location } : {}),
-            startDate: startDate.value.trim(),
-            endDate: endDate.value.trim(),
-            current: role.current ?? /present/i.test(endDate.value),
-            achievements: achievements.value
-              .split('·')
-              .map(v => v.trim())
-              .filter(Boolean),
-            technologies: role.technologies ?? [],
-            responsibilities: role.responsibilities ?? [],
-          },
-        });
-        session.inlineEditKey = null;
-        ctx.redraw();
-      }),
-      button('Cancel', 'btn btn-sm btn-ghost', () => {
-        session.inlineEditKey = null;
-        ctx.redraw();
-      }),
-    ]),
-  ]);
-}
-
-function renderEduQuickEdit(edu: Partial<EducationRecord>, ctx: Ctx): HTMLElement {
-  const institution = input(edu.institution ?? '', { placeholder: 'Institution' });
-  const qualification = input(edu.qualification ?? edu.level ?? '', { placeholder: 'Degree / Qualification' });
-  const endDate = input(edu.endDate ?? '', { placeholder: 'End YYYY-MM' });
-  const grade = input(edu.grade ?? '', { placeholder: 'Grade / CGPA' });
-
-  return div('review-inline-editor', [
-    div('form-grid', [institution, qualification, endDate, grade]),
-    div('inline', [
-      button('Save degree', 'btn btn-sm btn-primary', async () => {
-        if (!institution.value.trim() || !qualification.value.trim()) {
-          ctx.fail('Enter both institution and qualification.');
-          return;
-        }
-        await ctx.run({
-          kind: 'workspace',
-          action: 'education',
-          record: {
-            ...(edu.id ? { id: edu.id } : {}),
-            level: edu.level || qualification.value.trim(),
-            institution: institution.value.trim(),
-            qualification: qualification.value.trim(),
-            ...(edu.field ? { field: edu.field } : {}),
-            ...(edu.startDate ? { startDate: edu.startDate } : {}),
-            endDate: endDate.value.trim(),
-            grade: grade.value.trim(),
-            ...(edu.gradeScale ? { gradeScale: edu.gradeScale } : {}),
-          },
-        });
-        session.inlineEditKey = null;
-        ctx.redraw();
-      }),
-      button('Cancel', 'btn btn-sm btn-ghost', () => {
-        session.inlineEditKey = null;
-        ctx.redraw();
-      }),
-    ]),
-  ]);
-}
-
-function renderProjQuickEdit(proj: Partial<ProjectRecord>, ctx: Ctx): HTMLElement {
-  const name = input(proj.name ?? '', { placeholder: 'Project title' });
-  const summary = input(proj.summary ?? '', { placeholder: 'Outcome or technical stack' });
-  return div('review-inline-editor', [
-    div('form-grid', [name, summary]),
-    div('inline', [
-      button('Save project', 'btn btn-sm btn-primary', async () => {
-        if (!name.value.trim()) {
-          ctx.fail('Enter a project name.');
-          return;
-        }
-        await ctx.run({
-          kind: 'workspace',
-          action: 'project',
-          record: {
-            ...(proj.id ? { id: proj.id } : {}),
-            name: name.value.trim(),
-            summary: summary.value.trim(),
-            skills: proj.skills ?? [],
-            outcomes: proj.outcomes ?? [],
-            links: proj.links ?? [],
-          },
-        });
-        session.inlineEditKey = null;
-        ctx.redraw();
-      }),
-      button('Cancel', 'btn btn-sm btn-ghost', () => {
-        session.inlineEditKey = null;
-        ctx.redraw();
-      }),
-    ]),
-  ]);
-}
-
-function accordionSection(
-  key: 'employment' | 'education' | 'projects' | 'skills',
-  summaryLabel: string,
-  bodyNodes: (HTMLElement | null)[],
-): HTMLElement {
-  const detailsEl = el(
-    'details',
-    {
-      class: 'review-details review-section-accordion',
-      'data-review-accordion': key,
-      ...(session.expandedSections.has(key) ? { open: true } : {}),
-    },
-    [el('summary', {}, [summaryLabel]), div('stack-xs review-section-body', bodyNodes)],
-  );
-  detailsEl.addEventListener('toggle', () => {
-    if (detailsEl.open) session.expandedSections.add(key);
-    else session.expandedSections.delete(key);
-  });
-  return detailsEl;
-}
-
-function renderExpandableProfileSections(w: WorkspaceView, ctx: Ctx): HTMLElement {
-  const p = w.profile;
-
-  /* 1. Work Experience */
-  const empBody: (HTMLElement | null)[] = p.employment.length
-    ? p.employment.map(role =>
-        session.inlineEditKey === `emp:${role.id}`
-          ? renderRoleQuickEdit(role, ctx)
-          : div('review-item-row', [
-              div('review-item-copy', [
-                text('div', 'cell-strong', `${role.title}, ${role.employer}`),
-                text(
-                  'div',
-                  'cell-muted',
-                  [
-                    [role.startDate || 'Date ?', role.current ? 'Present' : role.endDate || 'Date ?'].join(' – '),
-                    role.achievements[0] || role.responsibilities[0] || '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                ),
-              ]),
-              div('inline', [
-                button('Edit', 'btn btn-sm btn-ghost', () => {
-                  session.expandedSections.add('employment');
-                  session.inlineEditKey = `emp:${role.id}`;
-                  ctx.redraw();
-                }),
-                button('Remove', 'btn btn-sm btn-ghost', () =>
-                  ctx.run({ kind: 'workspace', action: 'removeRecord', list: 'employment', id: role.id }),
-                ),
-              ]),
-            ]),
-      )
-    : [text('p', 'cell-muted', 'No roles extracted yet.')];
-  if (session.inlineEditKey === 'emp:new') empBody.push(renderRoleQuickEdit({}, ctx));
-  empBody.push(
-    div('inline', [
-      button('+ Add Role', 'btn btn-sm', () => {
-        session.expandedSections.add('employment');
-        session.inlineEditKey = 'emp:new';
-        ctx.redraw();
-      }),
-    ]),
-  );
-
-  /* 2. Education */
-  const eduBody: (HTMLElement | null)[] = p.education.length
-    ? p.education.map(edu =>
-        session.inlineEditKey === `edu:${edu.id}`
-          ? renderEduQuickEdit(edu, ctx)
-          : div('review-item-row', [
-              div('review-item-copy', [
-                text('div', 'cell-strong', `${edu.qualification || edu.level}, ${edu.institution}`),
-                text(
-                  'div',
-                  'cell-muted',
-                  [[edu.startDate, edu.endDate].filter(Boolean).join(' – '), edu.grade ? `Grade: ${edu.grade}` : '']
-                    .filter(Boolean)
-                    .join(' · ') || 'Dates and grade are optional',
-                ),
-              ]),
-              div('inline', [
-                button('Edit', 'btn btn-sm btn-ghost', () => {
-                  session.expandedSections.add('education');
-                  session.inlineEditKey = `edu:${edu.id}`;
-                  ctx.redraw();
-                }),
-                button('Remove', 'btn btn-sm btn-ghost', () =>
-                  ctx.run({ kind: 'workspace', action: 'removeRecord', list: 'education', id: edu.id }),
-                ),
-              ]),
-            ]),
-      )
-    : [text('p', 'cell-muted', 'No education records extracted yet.')];
-  if (session.inlineEditKey === 'edu:new') eduBody.push(renderEduQuickEdit({}, ctx));
-  eduBody.push(
-    div('inline', [
-      button('+ Add Degree', 'btn btn-sm', () => {
-        session.expandedSections.add('education');
-        session.inlineEditKey = 'edu:new';
-        ctx.redraw();
-      }),
-    ]),
-  );
-
-  /* 3. Projects */
-  const projBody: (HTMLElement | null)[] = p.projects.length
-    ? p.projects.map(proj =>
-        session.inlineEditKey === `proj:${proj.id}`
-          ? renderProjQuickEdit(proj, ctx)
-          : div('review-item-row', [
-              div('review-item-copy', [
-                text('div', 'cell-strong', proj.name),
-                proj.summary ? text('div', 'cell-muted', proj.summary) : null,
-              ]),
-              div('inline', [
-                button('Edit', 'btn btn-sm btn-ghost', () => {
-                  session.expandedSections.add('projects');
-                  session.inlineEditKey = `proj:${proj.id}`;
-                  ctx.redraw();
-                }),
-                button('Remove', 'btn btn-sm btn-ghost', () =>
-                  ctx.run({ kind: 'workspace', action: 'removeRecord', list: 'projects', id: proj.id }),
-                ),
-              ]),
-            ]),
-      )
-    : [text('p', 'cell-muted', 'No projects extracted.')];
-  if (session.inlineEditKey === 'proj:new') projBody.push(renderProjQuickEdit({}, ctx));
-  projBody.push(
-    div('inline', [
-      button('+ Add Project', 'btn btn-sm', () => {
-        session.expandedSections.add('projects');
-        session.inlineEditKey = 'proj:new';
-        ctx.redraw();
-      }),
-    ]),
-  );
-
-  /* 4. Skills (removable chips + inline add) */
-  const newSkillInput = input('', { placeholder: 'Add a skill (e.g. Python, SQL)…', 'aria-label': 'Add extracted skill' });
-  const addSkill = async (): Promise<void> => {
-    const clean = newSkillInput.value.trim();
-    if (!clean) return;
-    const nextSkills = [...new Set([...p.skills.map(s => s.skill), clean])];
-    await ctx.run({ kind: 'workspace', action: 'skills', skills: nextSkills });
-    newSkillInput.value = '';
-  };
-  const skillChips = div(
-    'chips',
-    p.skills.map(s =>
-      el('span', { class: 'skill-chip' }, [
-        s.skill,
-        el(
-          'button',
-          {
-            type: 'button',
-            class: 'skill-chip-remove',
-            'aria-label': `Remove ${s.skill}`,
-            title: `Remove ${s.skill}`,
-          },
-          ['×'],
-        ),
-      ]),
-    ),
-  );
-  // Wire remove buttons reliably.
-  p.skills.forEach((s, i) => {
-    const btn = skillChips.children[i]?.querySelector('button');
-    btn?.addEventListener('click', () => {
-      void ctx.run({ kind: 'workspace', action: 'removeRecord', list: 'skills', id: s.id });
-    });
-  });
-
-  const skillsBody: HTMLElement[] = [
-    p.skills.length ? skillChips : text('p', 'cell-muted', 'No skills extracted yet.'),
-    div('inline', [newSkillInput, button('+ Add Skill', 'btn btn-sm', addSkill)]),
-  ];
-
-  return div('stack-xs', [
-    accordionSection('employment', `Experience (${p.employment.length})`, empBody),
-    accordionSection('education', `Education (${p.education.length})`, eduBody),
-    accordionSection('projects', `Projects (${p.projects.length})`, projBody),
-    accordionSection('skills', `Skills (${p.skills.length})`, skillsBody),
-  ]);
-}
-
-function renderCleanPromptsAndMergeNotes(
-  prompts: readonly StructuredMissingPrompt[],
-  mergeNotes: readonly string[],
-  ctx: Ctx,
-): HTMLElement | null {
-  const active = prompts.filter(p => !session.dismissedPrompts.has(p.id)).slice(0, 4);
-  if (!active.length && !mergeNotes.length) return null;
-
-  const box = div('stack-xs', [
-    mergeNotes.length
-      ? div('note note-green', [icon('check', 15), text('span', '', `CV and LinkedIn combined · ${mergeNotes.slice(0, 2).join(' · ')}`)])
-      : null,
-  ]);
-
-  if (active.length) {
-    const promptRows = div(
-      'quick-fill-list',
-      active.map(item => {
-        const inp = input('', { placeholder: item.inputPlaceholder, 'aria-label': item.shortLabel });
-        const dismiss = async (): Promise<void> => {
-          session.dismissedPrompts.add(item.id);
-          await ctx.run({ kind: 'workspace', action: 'dismissReviewPrompt', promptId: item.id });
-        };
-        return div('quick-fill-row', [
-          div('', [text('div', 'rule-name', item.shortLabel), text('span', 'field-help', item.helperQuestion)]),
-          item.suggestedAction === 'inline-fact' && item.factKey
-            ? div('inline', [
-                inp,
-                button('Save', 'btn btn-sm btn-primary', async () => {
-                  const val = inp.value.trim();
-                  if (!val) return;
-                  await ctx.run({ kind: 'workspace', action: 'saveFact', key: item.factKey!, value: val });
-                  await dismiss();
-                }),
-                button('Skip', 'btn btn-sm btn-ghost', dismiss),
-              ])
-            : div('inline', [
-                button(`Open ${item.targetSection}`, 'btn btn-sm', () => {
-                  if (item.targetSection === 'employment' || item.targetSection === 'education' || item.targetSection === 'projects') {
-                    session.expandedSections.add(item.targetSection);
-                    const first =
-                      item.targetSection === 'employment'
-                        ? ctx.workspace?.profile.employment.find(
-                            r => !item.targetHint || r.employer.toLowerCase().includes(item.targetHint.toLowerCase()),
-                          )
-                        : item.targetSection === 'education'
-                          ? ctx.workspace?.profile.education.find(
-                              e => !item.targetHint || e.institution.toLowerCase().includes(item.targetHint.toLowerCase()),
-                            )
-                          : ctx.workspace?.profile.projects.find(
-                              p => !item.targetHint || p.name.toLowerCase().includes(item.targetHint.toLowerCase()),
-                            );
-                    if (first) {
-                      session.inlineEditKey =
-                        item.targetSection === 'employment'
-                          ? `emp:${first.id}`
-                          : item.targetSection === 'education'
-                            ? `edu:${first.id}`
-                            : `proj:${first.id}`;
-                    }
-                    ctx.redraw();
-                  } else {
-                    void dismiss();
-                  }
-                }),
-                button('Skip', 'btn btn-sm btn-ghost', dismiss),
-              ]),
-        ]);
-      }),
-    );
-    box.append(
-      el('details', { class: 'review-details', open: true }, [
-        el('summary', {}, [`Optional questions (${active.length})`]),
-        div('quick-fill-box', [promptRows]),
-      ]),
-    );
-  }
-
-  return box;
-}
-
-function stepHeader(activeStep: 1 | 2 | 3): HTMLElement {
-  const labels: [1 | 2 | 3, string][] = [
-    [1, '1. Resolve differences'],
-    [2, '2. Apply improvements'],
-    [3, '3. Ready'],
-  ];
-  return div('wizard-steps', [
-    ...labels.map(([num, label]) => {
-      const state = num < activeStep ? 'done' : num === activeStep ? 'active' : 'pending';
-      return div(`wizard-step is-${state}`, [
-        div('wizard-step-dot', [state === 'done' ? icon('check', 13) : String(num)]),
-        text('span', 'wizard-step-label', label),
-      ]);
-    }),
-  ]);
-}
-
-/* ---------- main workspace component ---------- */
 export interface GuidedReviewOptions {
-  /** Compact variant used inside Welcome setup alongside search campaign setup. */
+  /** Setup draws this inside its own CV card; the Profile page gets a card. */
   variant?: 'profile' | 'welcome';
   cvInputId?: string;
   cvLiveMessage?: string;
   aiError?: string;
   busyMessage?: string;
-  onApprovedNext?: () => void;
+  /** Opens the screen where the details are checked. */
+  onCheck?: () => void;
+  /** Setup only: carry on with the next step and leave the CV for later. */
+  onSkip?: () => void;
 }
+
+export function cvStage(ctx: Ctx, options: Pick<GuidedReviewOptions, 'cvLiveMessage' | 'aiError'> = {}): CvStage {
+  const w = ctx.workspace!;
+  if (options.cvLiveMessage) return 'reading';
+  const elsewhere = getCachedProgressTasks().cv_ai_review?.status === 'running' && !w.aiProfileDraft && !options.aiError;
+  if (ctx.busyAction === 'workspace:processProfileWithChatGPT' || elsewhere) return 'running';
+  if (w.aiProfileDraft || isProfilePendingReview(w.reviewMeta?.status)) return 'ready';
+  if (!w.cv.hasText) return 'none';
+  if (options.aiError) return 'failed';
+  if (!w.cv.imported) return 'unread';
+  return isProfileApproved(w.reviewMeta?.status) && w.aiReviewMissing ? 'outdated' : 'confirmed';
+}
+
+/** "3 roles, 2 degrees, 1 project and 12 skills": everything the profile has or will have after confirming. */
+export function contentsLine(w: WorkspaceView): string {
+  const { profile: p, aiProfileDraft: d } = w;
+  const saved = new Set(p.skills.map(s => s.skill.toLowerCase()));
+  const count = (list: 'employment' | 'education' | 'projects'): number => p[list].length + (d ? newIndexes(p, d, list).length : 0);
+  const parts = (
+    [
+      [count('employment'), 'role'],
+      [count('education'), 'degree'],
+      [count('projects'), 'project'],
+      [p.skills.length + (d?.skills.filter(s => !saved.has(s.toLowerCase())).length ?? 0), 'skill'],
+    ] as const
+  )
+    .filter(([n]) => n)
+    .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
+}
+
+/** The required details that neither the CV nor the profile has. Nothing else has to be filled in. */
+export function missingRequired(w: WorkspaceView): ('fullName' | 'email')[] {
+  return (['fullName', 'email'] as const).filter(key => !w.profile.identity[key]?.trim() && !w.aiProfileDraft?.identity[key].trim());
+}
+
+export const readCvWithAi = (ctx: Ctx, label: string, className: string): HTMLElement =>
+  button(label, className, () => void ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' }), {
+    disabled: !!ctx.busyAction,
+  });
 
 export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {}): HTMLElement | null {
   const w = ctx.workspace;
   if (!w) return null;
+  const stage = cvStage(ctx, options);
+  const task = getCachedProgressTasks().cv_ai_review;
+  if (stage !== 'reading') delete bridgeStarted.cv;
+  if (stage !== 'running') delete bridgeStarted.ai;
+  // A review already under way in another tab started when it did, not when this tab drew it.
+  else if (task?.status === 'running' && typeof task.startedAt === 'number') bridgeStarted.ai ??= task.startedAt;
 
   const wrapper = el('section', { class: 'guided-review-host', 'data-hud-target': 'cv-review' });
-
-  /* Seamless Live Status Bridge during CV parsing OR ChatGPT analysis */
-  if (!options.cvLiveMessage) delete bridgeStarted.cv;
-  if (options.cvLiveMessage) {
+  const show = (title: string, sub: string, body: (Node | null)[], link?: HTMLElement): HTMLElement => {
     wrapper.append(
-      card('Reading your CV', {
-        sub: 'This takes a few seconds.',
-        body: [renderLiveBridge('cv', options.cvLiveMessage)],
-      }),
+      options.variant === 'welcome'
+        ? div('cv-stage', [
+            div('cv-stage-head', [div('', [text('h3', 'cv-stage-title', title), text('p', 'card-sub', sub)]), link ?? null]),
+            ...body,
+          ])
+        : card(title, { sub, link, body }),
     );
     return wrapper;
-  }
-
-  const persistedAi = getCachedProgressTasks().cv_ai_review;
-  const aiRunningCrossTab = persistedAi?.status === 'running' && !w.aiProfileDraft && !options.aiError;
-  if (ctx.busyAction === 'workspace:processProfileWithChatGPT' || aiRunningCrossTab) {
-    // A review already under way in another tab started when it did, not when this tab drew it.
-    if (persistedAi?.status === 'running' && typeof persistedAi.startedAt === 'number') bridgeStarted.ai ??= persistedAi.startedAt;
-    wrapper.append(
-      card('Your review is being prepared', {
-        sub: 'ChatGPT is comparing your CV with LinkedIn. Nothing is saved until you confirm.',
-        link: button('Open ChatGPT tab', 'btn btn-sm', () => ctx.openExternal('https://chatgpt.com/')),
-        body: [
-          renderLiveBridge(
-            'ai',
-            options.busyMessage || persistedAi?.detail || persistedAi?.label || 'Analyzing your CV and LinkedIn details…',
-          ),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-  delete bridgeStarted.ai;
-
-  if (!w.cv.hasText) {
-    wrapper.append(
-      card('Add your CV', {
-        sub: 'A PDF or DOCX. It is compared with LinkedIn and used to fill your profile.',
-        link: pill('Optional', 'neutral'),
-        body: [
-          div('guided-hero-summary', [
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Stays in this browser')]),
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Every change shown before and after')]),
-          ]),
-          options.cvInputId
-            ? div('inline', [el('label', { class: 'btn btn-primary btn-lg', for: options.cvInputId }, ['Upload CV'])])
-            : div('note', [text('p', '', 'Use Upload CV under Documents, below.')]),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-
-  const draft = w.aiProfileDraft;
-  syncDraftSession(draft);
-
-  /* Error recovery if AI reconciliation timed out or returned malformed output */
-  if (options.aiError && !draft) {
-    wrapper.append(
-      card('AI Review Needed Another Try', {
-        sub: 'Nothing in your profile was changed. Check that ChatGPT is signed in and retry below.',
-        body: [
-          div('banner banner-error', [icon('alert', 18), el('span', { class: 'banner-copy' }, [options.aiError])]),
-          div('inline', [
-            button(
-              'Try the review again',
-              'btn btn-primary btn-lg',
-              () => {
-                session.justApproved = false;
-                return ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' });
-              },
-              { 'data-busy-label': 'Retrying analysis…' },
-            ),
-            button('Open ChatGPT', 'btn', () => ctx.openExternal('https://chatgpt.com/')),
-          ]),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-
-  /* Post-CV Upload -> Zero-confusion next action before AI draft exists */
-  if (!draft && !session.justApproved && !w.cv.imported) {
-    wrapper.append(
-      card(w.cvName ? `Review ${w.cvName}` : 'Review your CV', {
-        sub: 'Compares your CV with LinkedIn and shows every difference side by side.',
-        link: pill('Step 1 of 3', 'neutral'),
-        body: [
-          div('guided-hero-summary', [
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Nothing changes until you confirm')]),
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Every change shown before and after')]),
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Takes 20 to 45 seconds')]),
-          ]),
-          div('inline', [
-            button('Review with AI', 'btn btn-primary btn-lg', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' }), {
-              'data-busy-label': 'Preparing your review…',
-              'data-progress': 'Starting the review…',
-            }),
-            options.variant === 'welcome' ? button('Skip for now', 'btn btn-ghost', () => ctx.go('overview')) : null,
-          ]),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-
-  /* Step 3: Smart Review-by-Exception OR Approved Profile State */
-  if (!draft) {
-    const reviewStatus = w.reviewMeta?.status ?? (session.justApproved ? 'pending_review' : 'approved');
-    const isFinalized = isProfileApproved(reviewStatus) && !session.justApproved;
-    const isDraft = !isFinalized;
-    const activePrompts = (w.reviewMeta?.pendingPrompts ?? session.missingPrompts).filter(p => !session.dismissedPrompts.has(p.id));
-    const mergeNotes = w.reviewMeta?.mergeNotes ?? session.mergeNotes;
-
-    const advanceAfterApproval = (): void => {
-      if (options.onApprovedNext) {
-        options.onApprovedNext();
-      } else if (!ctx.view.campaign) {
-        ctx.go('welcome');
-      } else if (w.jobs.length) {
-        ctx.go('jobs');
-      }
-    };
-
-    const primaryCta = options.onApprovedNext
-      ? button('Set your search goal', 'btn btn-primary btn-lg', options.onApprovedNext)
-      : !ctx.view.campaign
-        ? button('Set your search goal', 'btn btn-primary btn-lg', () => ctx.go('welcome'))
-        : w.jobs.length
-          ? button('Look at the jobs', 'btn btn-primary btn-lg', () => ctx.go('jobs'))
-          : button('Find jobs', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }));
-
-    const cardTitle = session.justApproved ? 'Saved to your profile' : isDraft ? 'Check and approve' : 'Approved';
-
-    const cardSub = isDraft
-      ? 'Select any detail to change it. When it all looks right, approve your profile.'
-      : 'Your CV and LinkedIn profile are approved and synced across matching and autofill.';
-
-    wrapper.append(
-      card(cardTitle, {
-        sub: cardSub,
-        link: pill(
-          session.justApproved ? 'Saved' : isDraft ? 'Not approved yet' : 'Approved',
-          isDraft && !session.justApproved ? 'amber' : 'green',
-        ),
-        body: [
-          snapshotCard(
-            {
-              ...(w.profile.identity.fullName ? { fullName: w.profile.identity.fullName } : {}),
-              ...(w.profile.identity.email ? { email: w.profile.identity.email } : {}),
-              ...(w.profile.identity.phone ? { phone: w.profile.identity.phone } : {}),
-              location: formatLocation(w.profile.identity),
-              ...(w.profile.identity.profileUrl ? { profileUrl: w.profile.identity.profileUrl } : {}),
-              rolesCount: w.profile.employment.length,
-              eduCount: w.profile.education.length,
-              projectsCount: w.profile.projects.length,
-              skillsCount: w.profile.skills.length,
-            },
-            isFinalized ? 'finalized' : 'draft',
-            { ctx, identity: w.profile.identity },
-          ),
-          isDraft ? renderExpandableProfileSections(w, ctx) : null,
-          renderCleanPromptsAndMergeNotes(activePrompts, mergeNotes, ctx),
-          div('inline', [
-            isDraft
-              ? button('Approve profile', 'btn btn-primary btn-lg', async () => {
-                  await ctx.run({ kind: 'workspace', action: 'finalizeProfile' });
-                  session.justApproved = false;
-                  session.inlineIdentityField = null;
-                  emitReviewChanged();
-                  advanceAfterApproval();
-                })
-              : primaryCta,
-            isDraft
-              ? button('Save draft', 'btn', () => ctx.inform('Draft saved. Carry on any time from Profile and answers.'))
-              : button('Review again', 'btn', () => ctx.run({ kind: 'workspace', action: 'reopenProfileReview' })),
-            isDraft && options.onApprovedNext ? button('Set your search goal', 'btn', options.onApprovedNext) : null,
-            options.cvInputId ? el('label', { class: 'btn', for: options.cvInputId }, ['Replace CV']) : null,
-            button(
-              'Re-run AI Review',
-              'btn btn-ghost',
-              () => {
-                session.justApproved = false;
-                return ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' });
-              },
-              { 'data-busy-label': 'Re-analyzing…' },
-            ),
-          ]),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-
-  const approveDraftNow = async (): Promise<void> => {
-    const info = draftGapInfo(draft);
-    session.missingPrompts = info.structuredMissing;
-    session.mergeNotes = info.mergeNotes;
-    const skippedEmp = [...session.skippedRoles];
-    const skippedEdu = [...session.skippedEdu];
-    await ctx.run({
-      kind: 'workspace',
-      action: 'approveAiProfileDraft',
-      ...(skippedEmp.length ? { skippedEmploymentIndexes: skippedEmp } : {}),
-      ...(skippedEdu.length ? { skippedEducationIndexes: skippedEdu } : {}),
-    });
-    session.justApproved = true;
-    session.step = 3;
-    emitReviewChanged();
-    ctx.redraw();
   };
+  const skip = options.onSkip ? button('Skip for now', 'btn btn-ghost', options.onSkip) : null;
+  const check = (label: string, className: string): HTMLElement => button(label, className, options.onCheck ?? (() => ctx.go('review')));
 
-  /* Active Guided 3-Step Review when `draft` exists */
-  const p = w.profile;
-  const conflicts = draft.conflicts;
-  const step = session.step === 3 ? 2 : session.step;
-
-  if (options.variant === 'welcome') {
-    wrapper.append(
-      card('AI Review Ready (Under 30 seconds)', {
-        sub: `${conflicts.length ? `${conflicts.length} differences to glance over · ` : ''}${draft.employment.length} roles, ${draft.education.length} degrees and ${draft.skills.length} skills extracted.`,
-        link: pill('Ready to confirm', 'amber'),
-        body: [
-          stepHeader(1),
-          div('inline', [
-            button('Save all', 'btn btn-primary btn-lg', approveDraftNow, {
-              disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
-              'data-busy-label': 'Saving profile…',
-            }),
-            button('Check before saving', 'btn', () => {
-              ctx.go('profile');
-            }),
-            button('Re-analyze CV', 'btn btn-ghost', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' })),
-          ]),
-        ],
-      }),
-    );
-    return wrapper;
-  }
-
-  if (step === 1) {
-    const handledCount = session.resolvedConflicts.size + session.skippedConflicts.size;
-    const conflictCards = conflicts.length
-      ? conflicts.map((c, idx) => {
-          const accepted = session.resolvedConflicts.has(idx);
-          const skipped = session.skippedConflicts.has(idx);
-          return div(`diff-card${accepted ? ' is-accepted' : skipped ? ' is-skipped' : ''}`, [
-            div('diff-card-head', [
-              text('span', 'diff-field', c.field || 'Profile detail'),
-              accepted ? pill('Using CV value', 'green') : skipped ? pill('Skipped', 'grey') : pill('Review', 'amber'),
-            ]),
-            diffBox(
-              'Before · LinkedIn',
-              c.linkedinValue || 'Not stated on LinkedIn',
-              'After · Your CV (Priority)',
-              c.cvValue || 'Not stated in CV',
-              c.resolution,
-            ),
-            div('diff-card-actions', [
-              button(accepted ? 'Accepted CV value' : 'Use the CV value', accepted ? 'btn btn-sm' : 'btn btn-sm btn-primary', () => {
-                session.resolvedConflicts.add(idx);
-                session.skippedConflicts.delete(idx);
-                emitReviewChanged();
-                ctx.redraw();
-              }),
-              button(skipped ? 'Skipped' : 'Skip', 'btn btn-sm btn-ghost', () => {
-                session.skippedConflicts.add(idx);
-                session.resolvedConflicts.delete(idx);
-                emitReviewChanged();
-                ctx.redraw();
-              }),
-            ]),
+  switch (stage) {
+    case 'reading':
+      return show('Reading your CV', 'This takes a few seconds.', [renderLiveBridge('cv', options.cvLiveMessage!)]);
+    case 'running':
+      return show(
+        'Your CV is being read',
+        'You can carry on with the other steps. Nothing is saved until you confirm.',
+        [renderLiveBridge('ai', options.busyMessage || task?.detail || task?.label || 'Comparing your CV and LinkedIn…')],
+        button('Open ChatGPT tab', 'btn btn-sm', () => ctx.openExternal('https://chatgpt.com/')),
+      );
+    case 'none':
+      return options.variant === 'welcome'
+        ? null
+        : show('Add your CV', 'A PDF or DOCX. Your details are read from it, so you do not have to type them.', [
+            options.cvInputId
+              ? div('inline', [el('label', { class: 'btn btn-primary', for: options.cvInputId }, ['Upload CV'])])
+              : text('p', 'cell-muted', 'Use Upload CV under Documents, below.'),
           ]);
-        })
-      : [div('note note-green', [text('p', '', 'No differences found between your CV and LinkedIn profile.')])];
-
-    wrapper.append(
-      card('Confirm the differences', {
-        sub: conflicts.length
-          ? `${handledCount} of ${conflicts.length} reviewed. Your CV takes priority wherever LinkedIn differed.`
-          : 'Your CV and LinkedIn agree cleanly.',
-        link: pill('Step 1 of 3', 'neutral'),
-        body: [
-          stepHeader(1),
-          ...conflictCards,
-          div('wizard-foot', [
-            button(conflicts.length ? 'Confirm and continue' : 'Continue', 'btn btn-primary btn-lg', () => {
-              conflicts.forEach((_, idx) => {
-                if (!session.skippedConflicts.has(idx)) session.resolvedConflicts.add(idx);
-              });
-              session.step = 2;
-              emitReviewChanged();
-              ctx.redraw();
-            }),
-            button('Save all', 'btn', approveDraftNow, {
-              disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
-              'data-busy-label': 'Saving profile…',
-            }),
-            button('Skip step', 'btn btn-ghost', () => {
-              session.step = 2;
-              emitReviewChanged();
-              ctx.redraw();
-            }),
-          ]),
-        ],
-      }),
-    );
-    return wrapper;
+    case 'failed':
+      return show('Your CV could not be read this time', 'Nothing in your profile was changed. Check that ChatGPT is signed in.', [
+        div('banner banner-error', [icon('alert', 18), el('span', { class: 'banner-copy' }, [options.aiError!])]),
+        div('inline', [
+          readCvWithAi(ctx, 'Try again', 'btn btn-primary'),
+          button('Open ChatGPT', 'btn', () => ctx.openExternal('https://chatgpt.com/')),
+          skip,
+        ]),
+      ]);
+    case 'unread':
+      return show(
+        'Fill your profile from your CV',
+        'AI reads your CV, you check the result, and application forms are filled from it. Takes about a minute.',
+        [div('inline', [readCvWithAi(ctx, 'Read my CV with AI', 'btn btn-primary'), skip])],
+      );
+    case 'ready': {
+      const missing = missingRequired(w);
+      return show(
+        'Your details are ready to check',
+        [
+          `Found: ${contentsLine(w) || 'your contact details'}.`,
+          missing.length
+            ? `Missing: your ${missing.map(m => (m === 'email' ? 'email' : 'full name')).join(' and ')}.`
+            : 'Nothing is missing, so you only need to read it through.',
+        ].join(' '),
+        [div('inline', [check('Check my details', 'btn btn-primary'), skip])],
+        pill('Your turn', 'amber'),
+      );
+    }
+    case 'outdated':
+      return show(
+        'Your CV or LinkedIn is newer than your details',
+        'Your confirmed details still work. Read the new version to add what changed.',
+        [div('inline', [readCvWithAi(ctx, 'Read the new version', 'btn btn-primary'), check('See my details', 'btn'), skip])],
+        pill('New version', 'amber'),
+      );
+    case 'confirmed':
+      return show(
+        'Your details are confirmed',
+        `${[w.profile.identity.fullName, contentsLine(w)].filter(Boolean).join(': ')}. Used for matching jobs and filling forms.`,
+        [div('inline', [check('See or change my details', 'btn'), readCvWithAi(ctx, 'Read my CV again', 'btn btn-ghost')])],
+        pill('Confirmed', 'green'),
+      );
   }
-
-  /* Step 2: Scannable Must-Confirm Snapshot + Fast-Path CTA + Progressive Disclosure for Roles/Degrees */
-  const includedRolesCount = draft.employment.filter((_, i) => !session.skippedRoles.has(i)).length;
-  const includedEduCount = draft.education.filter((_, i) => !session.skippedEdu.has(i)).length;
-  const newProjCount = draft.projects.length;
-  const newSkillsCount = draft.skills.length;
-
-  const detailCards: HTMLElement[] = [
-    div('diff-summary-grid', [
-      div('diff-summary-cell', [
-        text('span', 'diff-tag', 'Before'),
-        text('div', 'diff-summary-val', `${p.employment.length} roles · ${p.education.length} degrees · ${p.skills.length} skills`),
-      ]),
-      div('diff-summary-cell is-after', [
-        text('span', 'diff-tag', 'After'),
-        text(
-          'div',
-          'diff-summary-val',
-          `+${includedRolesCount} roles · +${includedEduCount} degrees · +${newProjCount} projects · +${newSkillsCount} skills`,
-        ),
-      ]),
-    ]),
-  ];
-
-  draft.employment.forEach((role, idx) => {
-    const skipped = session.skippedRoles.has(idx);
-    detailCards.push(
-      div(`diff-card${skipped ? ' is-skipped' : ' is-accepted'}`, [
-        div('diff-card-head', [
-          text('span', 'diff-field', `${role.title}, ${role.employer}`),
-          div('inline', [
-            pill(`${role.startDate || 'Date ?'}–${role.current ? 'Present' : role.endDate || 'Date ?'}`, skipped ? 'grey' : 'green'),
-            button(skipped ? 'Include' : 'Skip', skipped ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost', () => {
-              if (skipped) session.skippedRoles.delete(idx);
-              else session.skippedRoles.add(idx);
-              emitReviewChanged();
-              ctx.redraw();
-            }),
-          ]),
-        ]),
-        role.achievements.length
-          ? diffBox(
-              'Original CV bullet',
-              role.responsibilities[0] || 'Experience bullet from CV',
-              'Highlighted Achievement',
-              role.achievements.slice(0, 2).join(' · '),
-            )
-          : text('p', 'field-help', role.responsibilities.slice(0, 2).join(' · ') || 'Role details captured from your CV.'),
-        role.technologies.length
-          ? div(
-              'chips',
-              role.technologies.map(t => pill(t, 'grey')),
-            )
-          : null,
-      ]),
-    );
-  });
-
-  draft.education.forEach((edu, idx) => {
-    const skipped = session.skippedEdu.has(idx);
-    detailCards.push(
-      div(`diff-card${skipped ? ' is-skipped' : ''}`, [
-        div('diff-card-head', [
-          text('span', 'diff-field', `${edu.qualification || edu.level}, ${edu.institution}`),
-          div('inline', [
-            pill([edu.startDate, edu.endDate].filter(Boolean).join('–') || 'Education', 'grey'),
-            button(skipped ? 'Include' : 'Skip', skipped ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost', () => {
-              if (skipped) session.skippedEdu.delete(idx);
-              else session.skippedEdu.add(idx);
-              emitReviewChanged();
-              ctx.redraw();
-            }),
-          ]),
-        ]),
-        edu.grade ? text('p', 'field-help', `Grade captured: ${edu.grade}${edu.gradeScale ? ` (${edu.gradeScale})` : ''}`) : null,
-      ]),
-    );
-  });
-
-  draft.projects.forEach(proj => {
-    detailCards.push(
-      div('diff-card is-accepted', [
-        div('diff-card-head', [text('span', 'diff-field', proj.name), pill('Project', 'neutral')]),
-        proj.summary ? text('p', 'field-help', proj.summary) : null,
-      ]),
-    );
-  });
-
-  if (draft.skills.length) {
-    detailCards.push(
-      div('stack-xs', [
-        text('div', 'field-label', `Skills extracted (${draft.skills.length})`),
-        div(
-          'chips',
-          draft.skills.map(s => pill(s, 'neutral')),
-        ),
-      ]),
-    );
-  }
-
-  const previewItems: HTMLElement[] = [
-    snapshotCard(
-      {
-        fullName: draft.identity.fullName || p.identity.fullName || '',
-        email: draft.identity.email || p.identity.email || '',
-        phone: draft.identity.phone || p.identity.phone || '',
-        location: formatLocation(draft.identity) || formatLocation(p.identity),
-        profileUrl: draft.identity.profileUrl || p.identity.profileUrl || '',
-        rolesCount: includedRolesCount,
-        eduCount: includedEduCount,
-        projectsCount: newProjCount,
-        skillsCount: newSkillsCount,
-      },
-      'preview',
-    ),
-    draft.narrative.strengths || draft.narrative.careerGoal
-      ? div('note', [
-          text('strong', '', 'AI Career Summary'),
-          draft.narrative.strengths ? text('p', 'field-help', draft.narrative.strengths) : null,
-          draft.narrative.careerGoal ? text('p', 'field-help', `Target direction: ${draft.narrative.careerGoal}`) : null,
-        ])
-      : el('div', { style: 'display:none' }),
-    el('details', { class: 'review-details' }, [
-      el('summary', {}, [
-        `Roles, degrees and skills (+${includedRolesCount} roles, +${includedEduCount} degrees, +${newSkillsCount} skills)`,
-      ]),
-      div('stack', detailCards),
-    ]),
-  ];
-
-  wrapper.append(
-    card('Accept the improvements', {
-      sub: 'Confirm your contact snapshot below to save everything into your profile and unlock job matching.',
-      link: pill('Step 2 of 3', 'neutral'),
-      body: [
-        stepHeader(2),
-        ...previewItems,
-        div('wizard-foot', [
-          button(
-            ctx.busyAction === 'workspace:approveAiProfileDraft' ? 'Applying changes…' : 'Save changes',
-            'btn btn-primary btn-lg',
-            approveDraftNow,
-            {
-              disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
-              'aria-busy': ctx.busyAction === 'workspace:approveAiProfileDraft',
-              'data-busy-label': 'Applying to profile…',
-              'data-progress': 'Saving to Profile and answers…',
-            },
-          ),
-          conflicts.length
-            ? button('← Back to differences', 'btn', () => {
-                session.step = 1;
-                emitReviewChanged();
-                ctx.redraw();
-              })
-            : null,
-          button('Re-analyze CV', 'btn btn-ghost', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' }), {
-            disabled: !!ctx.busyAction,
-          }),
-        ]),
-      ],
-    }),
-  );
-
-  return wrapper;
 }

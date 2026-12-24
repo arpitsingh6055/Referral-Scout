@@ -2040,30 +2040,6 @@ details .inline input[type='checkbox'] {
   display: block;
 }
 
-.guided-hero-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-  border-radius: var(--radius-md);
-  background: none;
-  border: 0;
-  padding: 0;
-}
-
-.guided-hero-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.guided-hero-item svg {
-  flex: none;
-  color: var(--text-muted);
-}
-
 .guided-bridge {
   display: grid;
   gap: var(--sp-4);
@@ -2166,194 +2142,6 @@ details .inline input[type='checkbox'] {
   margin: 2px 0 0;
   font-size: var(--text-xs);
   color: var(--text-muted);
-}
-
-.wizard-steps {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-2);
-}
-
-.wizard-step {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  border-radius: var(--radius-md);
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  border: 0;
-  background: none;
-  padding: 0;
-}
-
-.wizard-step.is-active {
-  border-color: var(--accent-primary);
-  background: none;
-  color: var(--text-primary);
-}
-
-.wizard-step.is-done {
-  border-color: color-mix(in srgb, var(--success) 32%, var(--border-subtle));
-  background: none;
-  color: var(--text-secondary);
-}
-
-.wizard-step-dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: var(--text-xs);
-  flex: none;
-  border: 1px solid var(--border-strong);
-  background: none;
-}
-
-.wizard-step.is-active .wizard-step-dot {
-  background: none;
-  border: 2px solid var(--turn);
-  color: var(--turn);
-}
-
-.wizard-step-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wizard-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.diff-summary-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-3);
-}
-
-.diff-summary-cell {
-  padding: var(--sp-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-subtle);
-}
-
-.diff-summary-cell.is-after {
-  background: var(--success-tint);
-  border-color: color-mix(in srgb, var(--success) 28%, transparent);
-}
-
-.diff-summary-val {
-  margin-top: 4px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
-.diff-card {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-}
-
-.diff-card.is-accepted {
-  border-color: color-mix(in srgb, var(--success) 35%, var(--border-subtle));
-}
-
-.diff-card.is-skipped {
-  opacity: 0.7;
-}
-
-.diff-card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-
-.diff-field {
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-primary);
-}
-
-.diff-pair {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr);
-  gap: var(--sp-2);
-  align-items: center;
-}
-
-.diff-arrow {
-  display: grid;
-  place-items: center;
-  color: var(--text-muted);
-}
-
-.diff-side {
-  min-width: 0;
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-sm);
-  display: grid;
-  gap: 4px;
-}
-
-.diff-side.is-before {
-  background: var(--destructive-tint);
-  border: 1px solid color-mix(in srgb, var(--destructive) 22%, transparent);
-}
-
-.diff-side.is-after {
-  background: var(--success-tint);
-  border: 1px solid color-mix(in srgb, var(--success) 26%, transparent);
-}
-
-.diff-tag {
-  font-size: var(--text-xs);
-  font-weight: 600;
-  color: var(--text-muted);
-}
-
-.diff-strike {
-  font-size: var(--text-xs);
-  color: var(--destructive);
-  text-decoration: line-through;
-  word-break: break-word;
-}
-
-.diff-add {
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--success);
-  text-decoration: none;
-  word-break: break-word;
-}
-
-.diff-reason {
-  grid-column: 1 / -1;
-  margin: 2px 0 0;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-.diff-card-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
 }
 
 /* ---------- persistent floating completion HUD ---------- */
@@ -2653,17 +2441,6 @@ details .inline input[type='checkbox'] {
   transition: outline-offset var(--dur) var(--ease-out);
 }
 
-@media (max-width: 760px) {
-  .wizard-steps,
-  .diff-summary-grid,
-  .diff-pair {
-    grid-template-columns: 1fr;
-  }
-  .diff-arrow {
-    display: none;
-  }
-}
-
 @media (max-width: 640px) {
   .floating-hud {
     position: static;
@@ -2782,120 +2559,10 @@ details .inline input[type='checkbox'] {
 }
 
 /* ---------- identity & career snapshot + quick-fill prompts ---------- */
-.snapshot-card {
-  display: grid;
-  gap: var(--sp-3);
-  padding: var(--sp-4);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: none;
-}
-
-.snapshot-card.is-saved {
-  border-color: var(--border-subtle);
-  background: none;
-}
-
-.snapshot-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--sp-3);
-}
-
-.snapshot-cell {
-  min-width: 0;
-}
-
-.snapshot-label {
-  display: block;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.snapshot-val {
-  margin-top: 2px;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  color: var(--text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.snapshot-val.is-muted {
-  font-weight: 400;
-  color: var(--text-muted);
-}
-
-.snapshot-val.is-editable {
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-  padding: 2px 4px;
-  margin-left: -4px;
-  transition: background var(--dur) var(--ease-out);
-}
-
-.snapshot-val.is-editable:hover {
-  text-decoration: underline dotted;
-  background: var(--bg-elevated);
-}
-
-.snapshot-inline-input {
-  margin-top: 2px;
-  width: 100%;
-  padding: 4px 8px;
-  font-size: var(--text-sm);
-}
-
-.snapshot-saved-tag {
-  margin-left: 8px;
-  font-size: var(--text-xs);
-  font-weight: 500;
-  color: var(--success);
-}
-
-.quick-fill-box {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
-}
-
-.quick-fill-list {
-  display: grid;
-  gap: var(--sp-2);
-}
 
 @media (max-width: 760px) {
-  .quick-fill-row,
   .smart-answer-input-row {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.quick-fill-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--sp-3);
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--border-subtle);
-}
-
-.quick-fill-row:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-@media (max-width: 760px) {
-  .snapshot-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .quick-fill-row {
-    grid-template-columns: 1fr;
   }
 }
 
@@ -2924,39 +2591,6 @@ details .inline input[type='checkbox'] {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-.review-section-body {
-  display: grid;
-  gap: var(--sp-2);
-}
-
-.review-item-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--sp-3);
-  padding: var(--sp-2) 0;
-  border-top: 1px solid var(--border-subtle);
-}
-
-.review-item-row:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.review-item-copy {
-  min-width: 0;
-  flex: 1;
-}
-
-.review-inline-editor {
-  display: grid;
-  gap: var(--sp-2);
-  padding: var(--sp-3);
-  border-radius: var(--radius-md);
-  border: 1px solid color-mix(in srgb, var(--accent-primary) 30%, var(--border-subtle));
-  background: var(--bg-subtle);
-}
-
 .skill-chip {
   display: inline-flex;
   align-items: center;
@@ -2977,13 +2611,15 @@ details .inline input[type='checkbox'] {
   color: inherit;
   font-size: var(--text-base);
   line-height: 1;
-  padding: 0 2px;
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px -8px -4px -4px;
+  padding: 0;
   cursor: pointer;
-  opacity: 0.72;
 }
 
 .skill-chip-remove:hover {
-  opacity: 1;
+  color: var(--destructive);
 }
 
 /* ---------- tiered Answer Bank: student preset banner, pills & smart rows ---------- */
@@ -4212,7 +3848,6 @@ input.switch:disabled {
 }
 .card > .inline + .inline,
 .card > .inline + .field-help,
-.card > .guided-hero-summary + .inline,
 .card > .form-grid + .inline {
   margin-top: var(--sp-4);
 }
@@ -4230,4 +3865,304 @@ input.switch:disabled {
 .form-grid + .note,
 .next-flow + .field-help {
   margin-top: var(--sp-4);
+}
+
+/* ---------- the CV card in setup: one state at a time ---------- */
+.cv-stage {
+  display: grid;
+  gap: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.cv-stage-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.cv-stage-title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+/* ---------- checking the details read from the CV ---------- */
+.rv-page,
+.page:has(> .rv-page) > .page-head {
+  max-width: 760px;
+}
+
+.rv-section .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.rv-needs {
+  display: grid;
+  gap: var(--sp-4);
+  padding: var(--sp-5) var(--sp-6);
+  border-radius: var(--radius-lg);
+  background: var(--turn-tint);
+}
+
+.rv-needs p,
+.rv-clear p {
+  margin: 0;
+}
+
+.rv-needs-head strong,
+.rv-clear strong {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.rv-clear {
+  display: flex;
+  gap: var(--sp-3);
+  color: var(--text-primary);
+}
+
+.rv-clear svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--success);
+}
+
+.rv-warning {
+  color: var(--turn);
+  font-size: var(--text-sm);
+}
+
+.rv-diff {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.rv-diff + .rv-diff {
+  margin-top: var(--sp-5);
+}
+
+.rv-diff legend {
+  padding: 0;
+  margin-bottom: var(--sp-2);
+}
+
+.rv-diff p {
+  margin: 0;
+}
+
+.rv-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.rv-choice {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.rv-choice:hover {
+  background: var(--bg-subtle);
+}
+
+.rv-choice.is-picked {
+  border-color: var(--accent-primary);
+  box-shadow: inset 0 0 0 1px var(--accent-primary);
+}
+
+.rv-choice:focus-within {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.rv-choice input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent-primary);
+}
+
+.rv-choice input:focus-visible {
+  outline: none;
+}
+
+.card.rv-sheet {
+  padding-block: 0;
+}
+
+.rv-section {
+  padding: var(--sp-5) 0;
+}
+
+.rv-section + .rv-section {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.rv-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  min-height: var(--ctrl-sm);
+  margin-bottom: var(--sp-2);
+}
+
+.rv-section-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+/* The quiet buttons line their words up with the edge of the sheet. */
+.rv-section .btn-ghost {
+  margin-right: calc(var(--sp-3) * -1);
+}
+
+.rv-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-2) 0;
+}
+
+.rv-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rv-facts {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.rv-fact {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: var(--sp-4);
+}
+
+.rv-fact dt {
+  color: var(--text-muted);
+}
+
+.rv-fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.rv-editor {
+  display: grid;
+  gap: var(--sp-4);
+  margin: var(--sp-2) 0;
+  padding: var(--sp-4);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.rv-wide {
+  grid-column: 1 / -1;
+}
+
+.rv-remove {
+  margin-left: auto;
+}
+
+.rv-add-skill {
+  display: flex;
+  gap: var(--sp-2);
+  max-width: 320px;
+  margin-top: var(--sp-3);
+}
+
+.rv-optional {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+
+.rv-optional .field {
+  flex: 1;
+}
+
+/* The way on and the way out stay in view however long the page is. */
+.rv-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-4) 0;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-canvas);
+}
+
+.rv-foot-note {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--text-sm);
+}
+
+.rv-foot-note:not(.rv-warning) {
+  color: var(--text-muted);
+}
+
+.rv-foot-actions {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+/* An open entry has its own Save and Cancel; the bar would sit on top of them. */
+.rv-page:has(.rv-editor) .rv-foot {
+  position: static;
+}
+
+.rv-held {
+  margin: var(--sp-3) 0 0;
+}
+
+.rv-editor {
+  scroll-margin: var(--sp-8) 0;
+}
+
+@media (max-width: 640px) {
+  .rv-choices,
+  .rv-fact {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rv-fact {
+    gap: 0;
+  }
+
+  .rv-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
+  }
+
+  .rv-foot-actions {
+    flex-direction: column-reverse;
+  }
+
+  .cv-stage-head {
+    flex-direction: column;
+  }
 }

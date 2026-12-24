@@ -442,7 +442,7 @@ export function selectPrimaryProgressTask(tasks: Partial<Record<ProcessId, Progr
 }
 
 /* ---------- End-to-End 6-Stage Macro Journey State Machine ---------- */
-export type JourneyRoute = 'welcome' | 'profile' | 'setup' | 'overview' | 'jobs' | 'needs-you' | 'applications' | 'referrals';
+export type JourneyRoute = 'welcome' | 'profile' | 'review' | 'setup' | 'overview' | 'jobs' | 'needs-you' | 'applications' | 'referrals';
 
 export interface JourneySnapshotInput {
   route: string;
@@ -513,8 +513,8 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
         conflicts > 0
           ? `${conflicts} difference${conflicts === 1 ? '' : 's'} between your CV and LinkedIn`
           : 'Nothing is saved to your profile until you confirm',
-      ctaLabel: input.route === 'profile' ? 'Confirm it below' : 'Review your CV details',
-      targetRoute: 'profile',
+      ctaLabel: 'Check my details',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
     };
   }
@@ -555,10 +555,10 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 38,
-      title: 'Your CV is saved, not reviewed yet',
+      title: 'Your CV is saved, not read yet',
       detail: 'Your CV becomes the answers used on application forms',
-      ctaLabel: 'Review with AI',
-      targetRoute: 'profile',
+      ctaLabel: 'Read my CV with AI',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
     };
   }
@@ -574,7 +574,7 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       title: 'One detail is missing',
       detail: `Application forms need your ${label}`,
       ctaLabel: `Add your ${label}`,
-      targetRoute: 'profile',
+      targetRoute: isProfilePendingReview(input.profileReviewStatus) ? 'review' : 'profile',
       targetSelector: '[data-hud-target="identity"]',
     };
   }
@@ -587,9 +587,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       mode: 'completion',
       percent: 54,
       title: 'Check the details read from your CV',
-      detail: 'Check your name, roles and skills, then approve your profile',
-      ctaLabel: 'Review and approve',
-      targetRoute: 'profile',
+      detail: 'Read it through, change what is wrong, then confirm',
+      ctaLabel: 'Check my details',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
     };
   }

@@ -13,6 +13,7 @@
 
 import { allFacts, changeProfile, getProfile, saveFacts } from '../shared/persistence/campaign-store';
 import { factsFromProfileSnapshot } from '../shared/domain/facts';
+import { projectKey, roleKey, studyKey } from '../shared/review-items';
 import { formatLocation, mergeCandidateIdentity, normalizeChatGptResponse } from '../shared/normalizeChatGptProfile';
 import type { CandidateProfile, EducationRecord, EmploymentRecord, ProfileReviewStatus, ProjectRecord } from '../shared/domain/profile';
 import { read, write } from '../storage/state';
@@ -121,16 +122,15 @@ export async function saveNormalizedProfileApproval(rawDraft: unknown, options: 
   const selectedEmp = draft.employment.filter((_, idx) => !skipEmp.has(idx));
 
   await changeProfile(p => {
-    const haveEducation = new Set(p.education.map(e => `${e.institution}|${e.qualification ?? e.level}`.toLowerCase()));
-    const haveEmployment = new Set(p.employment.map(e => `${e.employer}|${e.title}|${e.startDate ?? ''}`.toLowerCase()));
-    const haveProjects = new Set(p.projects.map(e => e.name.toLowerCase()));
+    const haveEducation = new Set(p.education.map(studyKey));
+    const haveEmployment = new Set(p.employment.map(roleKey));
+    const haveProjects = new Set(p.projects.map(projectKey));
     const haveSkills = new Set(p.skills.map(e => e.skill.toLowerCase()));
 
     const education: EducationRecord[] = selectedEdu.flatMap(e => {
       const level = e.level || e.qualification;
       if (!e.institution || !level) return [];
-      const key = `${e.institution}|${e.qualification || level}`.toLowerCase();
-      if (haveEducation.has(key)) return [];
+      if (haveEducation.has(studyKey(e))) return [];
       return [
         {
           id: makeId('edu'),
@@ -148,7 +148,7 @@ export async function saveNormalizedProfileApproval(rawDraft: unknown, options: 
     });
 
     const employment: EmploymentRecord[] = selectedEmp
-      .filter(e => e.employer && e.title && !haveEmployment.has(`${e.employer}|${e.title}|${e.startDate}`.toLowerCase()))
+      .filter(e => e.employer && e.title && !haveEmployment.has(roleKey(e)))
       .map(e => ({
         id: makeId('job'),
         employer: e.employer,
@@ -164,7 +164,7 @@ export async function saveNormalizedProfileApproval(rawDraft: unknown, options: 
       }));
 
     const projects: ProjectRecord[] = draft.projects
-      .filter(e => e.name && !haveProjects.has(e.name.toLowerCase()))
+      .filter(e => e.name && !haveProjects.has(projectKey(e)))
       .map(e => ({
         id: makeId('project'),
         name: e.name,

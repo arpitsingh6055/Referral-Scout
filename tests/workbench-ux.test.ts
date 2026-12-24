@@ -18,7 +18,8 @@ import { activity } from '../src/ui/workbench/screens/activity';
 import { setup } from '../src/ui/workbench/screens/setup';
 import { confirmModal, field, pageSkeleton, setFieldError } from '../src/ui/workbench/dom';
 import { computeHudState, createFloatingHud } from '../src/ui/workbench/components/floating-hud';
-import { guidedReviewWorkspace, resetReviewSession } from '../src/ui/workbench/components/guided-review';
+import { guidedReviewWorkspace } from '../src/ui/workbench/components/guided-review';
+import { resetReviewSession, review } from '../src/ui/workbench/screens/review';
 import {
   clearActiveMission,
   clearAllProgressTasks,
@@ -495,11 +496,14 @@ it('GuidedReviewWorkspace walks through live bridge, Before/After diffs, and 1-c
   ctx.workspace!.cvName = 'Arpit_CV.pdf';
 
   const pre = guidedReviewWorkspace(ctx)!;
-  expect(pre.textContent).toContain('Review with AI');
+  expect(pre.textContent).toContain('Read my CV with AI');
+  const readBtn = [...pre.querySelectorAll('button')].find(b => b.textContent === 'Read my CV with AI')!;
+  readBtn.click();
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'processProfileWithChatGPT' }));
 
   ctx.busyAction = 'workspace:processProfileWithChatGPT';
   const bridge = guidedReviewWorkspace(ctx, { busyMessage: 'ChatGPT is drafting your structured profile…' })!;
-  expect(bridge.textContent).toContain('Preparing your guided review plan');
+  expect(bridge.textContent).toContain('Preparing your review…');
   expect(bridge.querySelectorAll('.bridge-step').length).toBe(3);
 
   ctx.busyAction = '';
@@ -538,34 +542,56 @@ it('GuidedReviewWorkspace walks through live bridge, Before/After diffs, and 1-c
     missingInformation: [],
   };
 
-  document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.querySelector('del.diff-strike')?.textContent).toBe('Mumbai');
-  expect(document.body.querySelector('ins.diff-add')?.textContent).toBe('Delhi, India');
+  const onCheckReady = vi.fn();
+  document.body.replaceChildren(guidedReviewWorkspace(ctx, { onCheck: onCheckReady })!);
+  expect(document.body.textContent).toContain('Your details are ready to check');
+  expect(document.body.textContent).toContain('Your turn');
+  const checkReadyBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Check my details')!;
+  checkReadyBtn.click();
+  await vi.waitFor(() => expect(onCheckReady).toHaveBeenCalledTimes(1));
 
-  const acceptConflict = [...document.querySelectorAll('button')].find(b => b.textContent === 'Use the CV value')!;
-  acceptConflict.click();
-  await vi.waitFor(() => expect(ctx.redraw).toHaveBeenCalled());
+  document.body.replaceChildren(review(ctx));
+  const diffRadios = [...document.querySelectorAll<HTMLInputElement>('fieldset.rv-diff input[type="radio"][name="rv-diff-0"]')];
+  expect(diffRadios).toHaveLength(2);
+  expect(diffRadios[0]!.checked).toBe(true);
+  expect(diffRadios[1]!.checked).toBe(false);
+  expect(diffRadios[0]!.closest('label')?.textContent).toContain('Delhi, India');
+  expect(diffRadios[1]!.closest('label')?.textContent).toContain('Mumbai');
 
-  const nextStepBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Confirm and continue'))!;
-  nextStepBtn.click();
-  await new Promise(r => setTimeout(r, 10));
+  diffRadios[1]!.checked = true;
+  diffRadios[1]!.dispatchEvent(new Event('change', { bubbles: true }));
+  await vi.waitFor(() =>
+    expect(ctx.run).toHaveBeenCalledWith({
+      kind: 'workspace',
+      action: 'saveReviewDraft',
+      draft: expect.objectContaining({
+        identity: expect.objectContaining({ city: 'Mumbai', country: 'India' }),
+      }),
+    }),
+  );
 
-  document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Accept the improvements');
+  expect(document.body.textContent).toContain('Nothing is missing');
   expect(document.body.textContent).toContain('Arpit Singh');
   expect(document.body.textContent).toContain('a@b.com');
-  const applyBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Save changes'))!;
-  applyBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'approveAiProfileDraft' }));
+  const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+  confirmBtn.click();
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
+  await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith('profile'));
+  expect(ctx.inform).toHaveBeenCalledWith('Your details are confirmed.');
 
   delete ctx.workspace!.aiProfileDraft;
   ctx.workspace!.cv.imported = true;
   ctx.workspace!.profile.identity.fullName = 'Arpit Singh';
   ctx.workspace!.profile.identity.email = 'a@b.com';
-  document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Saved to your profile');
-  expect(document.body.textContent).toContain('Saved');
+  const onCheckConfirmed = vi.fn();
+  document.body.replaceChildren(guidedReviewWorkspace(ctx, { onCheck: onCheckConfirmed })!);
+  expect(document.body.textContent).toContain('Your details are confirmed');
+  expect(document.body.textContent).toContain('Confirmed');
   expect(document.body.textContent).toContain('Arpit Singh');
+  const seeDetailsBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'See or change my details')!;
+  seeDetailsBtn.click();
+  await vi.waitFor(() => expect(onCheckConfirmed).toHaveBeenCalledTimes(1));
+  expect(ctx.run).not.toHaveBeenCalledWith({ kind: 'workspace', action: 'reopenProfileReview' });
 });
 
 it('progress-store rehydrates chrome.storage.local and SidePanel HUD prioritizes active jobs', async () => {
@@ -802,14 +828,31 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
     skills: ['SQL'],
     narrative: { strengths: 'Product analytics', careerGoal: 'PM' },
     conflicts: [],
-    missingInformation: ['Current PIN code'],
+    missingInformation: ['Expected CTC'],
+    structuredMissing: [
+      {
+        id: 'gap:ctc',
+        rawText: 'Expected CTC',
+        shortLabel: 'Expected Compensation / Stipend',
+        helperQuestion: 'Add expected CTC or monthly stipend',
+        inputPlaceholder: 'e.g., 25000',
+        targetSection: 'facts',
+        factKey: 'expected_ctc',
+        suggestedAction: 'inline-fact',
+      },
+    ],
   };
   document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Accept the improvements');
+  expect(document.body.textContent).toContain('Your details are ready to check');
+  expect(document.body.textContent).toContain('Nothing is missing');
+
+  document.body.replaceChildren(review(ctx));
+  expect(document.body.textContent).toContain('Nothing is missing');
+  expect(document.querySelectorAll('.rv-diff')).toHaveLength(0);
   expect(document.querySelector('details.review-details')).toBeTruthy();
-  const fastBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Save changes'))!;
+  const fastBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Confirm my details'))!;
   fastBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'approveAiProfileDraft' }));
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
 });
 
 it('Answer Bank renders 3-tier layout, Student Smart-Fill preset, 1-click pill presets, and learned answers accordion', async () => {
@@ -1108,21 +1151,31 @@ it('resumable Draft review exposes expandable editable sections, filtered merge 
     busyMessage: '',
   });
   expect(draftHud?.title).toBe('Check the details read from your CV');
-  expect(draftHud?.ctaLabel).toBe('Review and approve');
+  expect(draftHud?.ctaLabel).toBe('Check my details');
+  expect(draftHud?.targetRoute).toBe('review');
 
-  // Review-by-Exception workspace shows inline click-to-edit, sections & Approve Profile & Continue CTA.
-  document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Not approved yet');
-  expect(document.body.textContent).toContain('CV and LinkedIn combined');
+  // Short card on Profile/Setup summarizes what is ready; full review screen exposes sections & Edit buttons.
+  const onCheckDraft = vi.fn();
+  document.body.replaceChildren(guidedReviewWorkspace(ctx, { onCheck: onCheckDraft })!);
+  expect(document.body.textContent).toContain('Your details are ready to check');
+  expect(document.body.textContent).toContain('1 role and 1 skill');
+  const checkDraftBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Check my details')!;
+  checkDraftBtn.click();
+  await vi.waitFor(() => expect(onCheckDraft).toHaveBeenCalledTimes(1));
+
+  document.body.replaceChildren(review(ctx));
+  expect(document.body.textContent).toContain('Nothing is missing');
   expect(document.body.textContent).toContain('Product Intern, TBX');
-  expect(document.querySelector('[data-review-accordion="employment"]')).toBeTruthy();
+  expect(document.querySelector('[data-review-section="employment"]')).toBeTruthy();
+  const contactSection = document.querySelector<HTMLElement>('[data-review-section="contact"]')!;
+  expect(contactSection).toBeTruthy();
 
-  // Inline click-to-edit saves edited identity cell cleanly.
-  const nameCell = document.querySelector<HTMLElement>('[data-inline-field="fullName"]')!;
-  expect(nameCell).toBeTruthy();
-  nameCell.click();
-  document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  const inlineInput = document.querySelector<HTMLInputElement>('[data-inline-input="fullName"]')!;
+  // Clicking Edit on contact section opens inline editor and saves edited identity cleanly.
+  const editContactBtn = [...contactSection.querySelectorAll('button')].find(b => b.textContent === 'Edit')!;
+  editContactBtn.click();
+  await vi.waitFor(() => expect(ctx.redraw).toHaveBeenCalled());
+  document.body.replaceChildren(review(ctx));
+  const inlineInput = document.querySelector<HTMLInputElement>('[data-key="review-contact-fullName"]')!;
   expect(inlineInput).toBeTruthy();
   inlineInput.value = 'Arpit Kumar Singh';
   inlineInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -1136,18 +1189,22 @@ it('resumable Draft review exposes expandable editable sections, filtered merge 
     ),
   );
 
-  const approveBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Approve profile')!;
-  approveBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'finalizeProfile' }));
+  document.body.replaceChildren(review(ctx));
+  const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+  confirmBtn.click();
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
 
-  // Approved state offers non-destructive Re-open Review button.
+  // Confirmed profile card offers "See or change my details" and never sends reopenProfileReview.
   ctx.workspace!.reviewMeta.status = 'approved';
   ctx.workspace!.reviewMeta.pendingPrompts = [];
-  document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Approved');
-  const reopenBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Review again')!;
-  reopenBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'reopenProfileReview' }));
+  const onCheckConfirmed = vi.fn();
+  document.body.replaceChildren(guidedReviewWorkspace(ctx, { onCheck: onCheckConfirmed })!);
+  expect(document.body.textContent).toContain('Your details are confirmed');
+  expect(document.body.textContent).toContain('Confirmed');
+  const seeBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'See or change my details')!;
+  seeBtn.click();
+  await vi.waitFor(() => expect(onCheckConfirmed).toHaveBeenCalledTimes(1));
+  expect(ctx.run).not.toHaveBeenCalledWith({ kind: 'workspace', action: 'reopenProfileReview' });
 });
 
 it('Cross-surface homing beacon & in-page Shadow DOM Re-Entry Pill sync Side Panel state and active route', async () => {

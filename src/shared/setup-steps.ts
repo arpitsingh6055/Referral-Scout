@@ -8,6 +8,8 @@ export interface SetupProgress {
   privacy: boolean;
   linkedin: boolean;
   cv: boolean;
+  /** The CV was read and what it said waits for the person to confirm. */
+  cvToCheck?: boolean;
   sites: number;
   goal: boolean;
 }
@@ -16,7 +18,13 @@ export function setupRoute(p: SetupProgress): Waypoint[] {
   const steps = [
     { label: 'Privacy and permissions', detail: 'Required', done: p.privacy, required: true, target: 'setup-consent' },
     { label: 'Connect LinkedIn', detail: 'Required', done: p.linkedin, required: true, target: 'setup-linkedin' },
-    { label: 'Add your CV', detail: p.cv ? 'Added' : 'Optional', done: p.cv, required: false, target: 'setup-cv' },
+    {
+      label: 'Add your CV',
+      detail: p.cvToCheck ? 'Details to check' : p.cv ? 'Added' : 'Optional',
+      done: p.cv,
+      required: false,
+      target: 'setup-cv',
+    },
     {
       label: 'More job sites',
       detail: p.sites ? `${p.sites} signed in` : 'Optional',

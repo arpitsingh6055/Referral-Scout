@@ -3,7 +3,8 @@ import { ago, button, card, div, el, field, icon, input, pill, setFieldError, te
 import { send, sendGmail, sendNetwork, sendWorkspace } from '../api';
 import { defaultSettings, OUTREACH_RISK_DISCLOSURE } from '../../../shared/network';
 import { uploadCvForWorkbench } from '../cv-upload';
-import { guidedReviewWorkspace } from '../components/guided-review';
+import { cvStage, guidedReviewWorkspace } from '../components/guided-review';
+import { openReview } from './review';
 import { jobSitesPanel } from '../components/job-sites-panel';
 import { drawRoute } from '../../route';
 import { setupLeft, setupRoute } from '../../../shared/setup-steps';
@@ -13,6 +14,28 @@ const cvAccept = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-offi
 
 /** A card to bring into view after the next re-renders, set when the consent card is saved. */
 let scrollAfterRender: { id: string; until: number } | undefined;
+let stopHolding: (() => void) | undefined;
+/** The job sites load a moment later and push the steps below them down, so the step is followed until then or a scroll. */
+function holdInView(id: string, until: number): void {
+  stopHolding?.();
+  if (typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }));
+  const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+  const stop = (): void => {
+    observer.disconnect();
+    clearTimeout(timer);
+    for (const name of events) removeEventListener(name, end);
+    stopHolding = undefined;
+  };
+  const end = (): void => {
+    scrollAfterRender = undefined;
+    stop();
+  };
+  const timer = setTimeout(stop, Math.max(0, until - Date.now()));
+  for (const name of events) addEventListener(name, end, { passive: true });
+  observer.observe(document.body);
+  stopHolding = stop;
+}
 /** Until when step 2 is outlined, after the person was sent back to it. */
 let flashLinkedin = 0;
 /** Opens setup at step 2 (LinkedIn), outlined, for a button elsewhere that needs the profile read first. */
@@ -20,6 +43,16 @@ export function showLinkedinStep(ctx: { go: (screen: 'welcome') => void }): void
   scrollAfterRender = { id: 'setup-linkedin', until: Date.now() + 2500 };
   flashLinkedin = Date.now() + 2500;
   ctx.go('welcome');
+}
+/** Opens setup at one of its steps; 'next' is what follows the CV: a required step still open before it, or the search goal. */
+export function showSetupStep(ctx: Pick<Ctx, 'go' | 'workspace'>, step: 'setup-cv' | 'next'): void {
+  const id = step === 'next' ? nextStep(ctx) : step;
+  scrollAfterRender = { id, until: Date.now() + 2500 };
+  ctx.go('welcome');
+}
+function nextStep(ctx: Pick<Ctx, 'workspace'>): string {
+  if (!ctx.workspace?.outreachRiskAckAt) return 'setup-consent';
+  return ctx.workspace.connections.linkedin ? 'setup-goal' : 'setup-linkedin';
 }
 /** Whether the consent card shows its full form even after the choices were saved. Survives re-renders. */
 let editingConsent = false;
@@ -75,10 +108,17 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   const sitesOn = Object.values(w.jobSites ?? {}).filter(x => x?.enabled && x.session === 'signed-in').length;
+  const live = {
+    ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
+    ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
+    ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
+  };
+  const stage = cvStage(ctx, live);
   const setup = {
     privacy: riskAccepted && privacyConfirmed,
     linkedin: linkedInReady,
     cv: cvReady,
+    cvToCheck: stage === 'ready',
     sites: sitesOn,
     goal: !!ctx.view.campaign,
   };
@@ -153,6 +193,7 @@ export function welcome(ctx: Ctx): HTMLElement {
     const id = scrollAfterRender.id;
     // After the shell has put the old scroll position back.
     requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView?.({ block: 'start' }));
+    holdInView(id, scrollAfterRender.until);
   } else scrollAfterRender = undefined;
 
   const cvFile = el('input', { type: 'file', accept: cvAccept, class: 'setup-file', 'aria-label': 'Choose CV file' });
@@ -173,30 +214,23 @@ export function welcome(ctx: Ctx): HTMLElement {
       });
   });
   const cvCard = card('Add your CV', {
-    sub: 'Stored in this browser. You check everything before it enters your profile.',
+    sub: 'Optional. Application forms are filled from it. The file stays in this browser.',
     body: [
       div('inline', [
-        pill(cvReady ? 'CV saved' : 'Optional for now', cvReady ? 'green' : 'grey'),
-        w.cvName ? text('span', 'cell-muted', w.cvName) : null,
-      ]),
-      div('inline', [
+        w.cvName || cvReady ? text('span', 'cell-strong', w.cvName ?? 'CV saved') : null,
         ctx.cvLiveMessage
           ? el('span', { class: 'btn', 'aria-disabled': 'true', 'aria-busy': 'true' }, ['Reading your CV…'])
-          : el('label', { class: cvReady ? 'btn' : 'btn btn-primary', for: 'welcome-cv-file' }, [cvReady ? 'Replace CV' : 'Upload CV']),
+          : el('label', { class: cvReady ? 'btn btn-sm' : 'btn btn-primary', for: 'welcome-cv-file' }, [
+              cvReady ? 'Replace CV' : 'Upload CV',
+            ]),
         cvFile,
       ]),
       guidedReviewWorkspace(ctx, {
         variant: 'welcome',
-        cvInputId: 'welcome-cv-file',
-        ...(ctx.cvLiveMessage ? { cvLiveMessage: ctx.cvLiveMessage } : {}),
-        ...(ctx.aiError ? { aiError: ctx.aiError } : {}),
-        ...(ctx.busyMessage ? { busyMessage: ctx.busyMessage } : {}),
-        onApprovedNext: () => {
-          target.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-          target.focus();
-        },
+        ...live,
+        onCheck: () => openReview(ctx, 'welcome'),
+        onSkip: () => showSetupStep(ctx, 'next'),
       }),
-      text('p', 'field-help', 'Whenever your CV and LinkedIn differ, your CV wins by default. Nothing is saved until you confirm.'),
     ],
   });
   cvCard.dataset.hudTarget = 'cv-upload';

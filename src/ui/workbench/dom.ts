@@ -36,7 +36,7 @@ export const text = (tag: keyof HTMLElementTagNameMap, className: string, conten
 let actionInFlight = 0;
 
 /** Creates a button matching the design-system height/variant tokens and duplicate-submit protection. */
-export function button(label: string, className: string, onClick: () => void | Promise<void>, attrs: Attrs = {}): HTMLButtonElement {
+export function button(label: string, className: string, onClick: () => void | Promise<unknown>, attrs: Attrs = {}): HTMLButtonElement {
   const allowDuringAction = attrs['data-allow-during-action'] === true;
   const b = el('button', { class: className, type: 'button', ...attrs });
   // Keep the label as its own text node so optional leading icons stay intact during busy updates.

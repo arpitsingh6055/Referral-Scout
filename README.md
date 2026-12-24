@@ -10,7 +10,7 @@ A free Chrome and Edge extension that keeps every job, the people who could refe
 and your next step in one place, right beside LinkedIn.
 
 [![Manifest V3](https://img.shields.io/badge/Manifest-V3-5b5bd6)](manifest.json)
-[![Version](https://img.shields.io/badge/Version-0.74.0-10b981)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-0.74.1-10b981)](CHANGELOG.md)
 [![Tests](https://img.shields.io/badge/Vitest-116%20test%20files-0ea5e9)](#verification--packaging)
 [![CSP Strict](https://img.shields.io/badge/Security-Local--First%20%7C%20Strict%20CSP-6366f1)](SECURITY.md)
 
@@ -115,7 +115,7 @@ flowchart TB
 
 ```text
 .
-├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.74.0)
+├── manifest.json                 # Chrome & Edge MV3 extension manifest (v0.74.1)
 ├── package.json                  # Dependencies, scripts (check, test, build, package)
 ├── install/                      # Unpacked installer scripts (macOS & Windows)
 ├── public/icons/                 # Extension icons (16, 32, 48, 128 PNG)

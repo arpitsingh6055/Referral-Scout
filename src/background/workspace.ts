@@ -67,7 +67,7 @@ import { emptyApplyProfile } from '../shared/apply';
 import { buildAddressRecord, hasAddress } from '../shared/address';
 import { read, write } from '../storage/state';
 import { CONSENT_AUTOTICK_PREF } from '../shared/setup-status';
-import type { AiProfileDraft } from '../shared/profile-draft';
+import { aiProfileDraftSchema, type AiProfileDraft } from '../shared/profile-draft';
 import { aiService, apiConfigFor, askAi, invalidateAiJob, recoverLatestAiReply, saveAiService } from './ai';
 import { syncAiSiteScripts } from './ai/site-scripts';
 import { AI_SITES, type AiService } from '../shared/ai-sites';
@@ -458,7 +458,11 @@ export async function workspaceView(): Promise<WorkspaceView> {
       const cooldownMinutes = cooldownActive ? Math.max(1, Math.round((b.cooldownUntil! - now) / 60000)) : 0;
       return {
         aiReviewStale: dossierStale(network ?? {}),
-        aiReviewMissing: !(network?.dossier ?? '').trim(),
+        // Confirming a review uses it up, so its absence alone is not a problem: only a CV or LinkedIn profile
+        // newer than that confirmation is.
+        aiReviewMissing:
+          !(network?.dossier ?? '').trim() &&
+          Math.max(network?.cv?.savedAt ?? 0, network?.profileCapturedAt ?? 0) > (me.review?.finalizedAt ?? 0),
         aiTier: b.tier,
         aiBudgetLine: budgetLine(b, now),
         aiUsage: {
@@ -586,10 +590,10 @@ export async function processProfileWithChatGPT(): Promise<void> {
       status: 'running',
       percent,
       label: message,
-      detail: 'Guided Before / After diff opens when ready',
+      detail: 'You check the result before it is used',
       etaSeconds,
       ctaLabel: 'Jump to step',
-      targetRoute: 'profile',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
       startedAt,
     });
@@ -646,12 +650,10 @@ export async function processProfileWithChatGPT(): Promise<void> {
       id: 'cv_ai_review',
       status: 'waiting',
       percent: 100,
-      label: 'Guided CV review ready',
-      detail: draft.conflicts.length
-        ? `${draft.conflicts.length} differences & ${draft.employment.length + draft.education.length} additions ready`
-        : '1 click to review and apply improvements',
-      ctaLabel: 'Review changes',
-      targetRoute: 'profile',
+      label: 'Your CV details are ready to check',
+      detail: 'Takes about a minute. Nothing is saved until you confirm.',
+      ctaLabel: 'Check my details',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
       startedAt,
     });
@@ -665,7 +667,7 @@ export async function processProfileWithChatGPT(): Promise<void> {
       detail: msg,
       error: msg,
       ctaLabel: 'Try again',
-      targetRoute: 'profile',
+      targetRoute: 'review',
       targetSelector: '[data-hud-target="cv-review"]',
       startedAt,
     });
@@ -766,6 +768,13 @@ export const workspaceRequest = z.discriminatedUnion('action', [
     skippedEducationIndexes: z.array(z.number().int().min(0).max(50)).max(50).optional(),
   }),
   z.object({ kind: z.literal('workspace'), action: z.literal('finalizeProfile') }),
+  z.object({ kind: z.literal('workspace'), action: z.literal('saveReviewDraft'), draft: aiProfileDraftSchema }),
+  z.object({
+    kind: z.literal('workspace'),
+    action: z.literal('confirmProfileReview'),
+    fullName: z.string().max(120).optional(),
+    email: z.string().max(200).optional(),
+  }),
   z.object({ kind: z.literal('workspace'), action: z.literal('reopenProfileReview') }),
   z.object({ kind: z.literal('workspace'), action: z.literal('dismissReviewPrompt'), promptId: z.string().max(80) }),
   z.object({ kind: z.literal('workspace'), action: z.literal('export') }),
@@ -789,6 +798,65 @@ async function upsert<K extends 'education' | 'employment' | 'projects'>(list: K
     else next.push({ ...made, provenance: unverified('user') });
     return { ...p, [list]: next } as CandidateProfile;
   });
+}
+
+async function syncFactsFromProfile(
+  profile?: CandidateProfile,
+  options: { identityConfirmed?: boolean; overwriteConfirmed?: boolean } = {},
+): Promise<void> {
+  const resolved = profile ?? (await getProfile());
+  const existingFacts = await allFacts().catch(() => []);
+  const toSave = factsFromProfileSnapshot(resolved, existingFacts, { now: Date.now(), ...options });
+  if (toSave.length) await saveFacts(toSave).catch(() => undefined);
+}
+
+/** Saves what the person typed about themselves everywhere it is read from: profile, application details, answers. */
+async function saveIdentity(identity: z.infer<typeof identitySchema>): Promise<void> {
+  const updatedProfile = await changeProfile(p => {
+    // Only the fields the form actually sent are written; an absent key must not blank a saved value.
+    const given = Object.fromEntries(Object.entries(identity).filter(([, v]) => v !== undefined));
+    return { ...p, identity: { ...p.identity, ...given, portfolioLinks: identity.portfolioLinks ?? p.identity.portfolioLinks } };
+  });
+  if (updatedProfile) {
+    const legacy = await applyProfile().catch(() => emptyApplyProfile());
+    const id = updatedProfile.identity;
+    const details = {
+      ...legacy.details,
+      ...(id.email?.trim() ? { email: id.email.trim() } : {}),
+      ...(id.phone?.trim() ? { phone: id.phone.trim() } : {}),
+      ...(id.city?.trim() ? { city: id.city.trim() } : {}),
+      ...(id.state?.trim() ? { state: id.state.trim() } : {}),
+      ...(id.address?.trim() ? { address: id.address.trim() } : {}),
+      ...(id.postalCode?.trim() ? { pincode: id.postalCode.trim() } : {}),
+      ...(id.country?.trim() ? { country: id.country.trim() } : {}),
+    };
+    const current = buildAddressRecord(details);
+    await write(PROFILE_KEY, {
+      ...legacy,
+      details,
+      ...(hasAddress(current) ? { addresses: { ...legacy.addresses, current } } : {}),
+    }).catch(() => undefined);
+    void syncProfileSnapshotToLocalStorage(updatedProfile).catch(() => undefined);
+    await syncFactsFromProfile(updatedProfile, { identityConfirmed: true, overwriteConfirmed: true });
+  }
+}
+
+/**
+ * The one confirm at the end of a CV review: saves what was read, then marks the profile as confirmed. Name and email
+ * are checked before anything is written, so a review that cannot be finished changes nothing.
+ */
+async function confirmProfileReview(typed: { fullName?: string | undefined; email?: string | undefined } = {}): Promise<void> {
+  const network = await getNetwork();
+  const profile = await getProfile();
+  const draft = network.dossier ? normalizeChatGptResponse(network.dossier) : undefined;
+  const has = (key: 'fullName' | 'email'): boolean =>
+    !!(typed[key]?.trim() || profile.identity[key]?.trim() || draft?.identity[key].trim());
+  if (!has('fullName')) throw new Error('Add your full name, then confirm.');
+  if (!has('email')) throw new Error('Add your email, then confirm.');
+  if (draft) await approveAiProfileDraft();
+  const given = Object.fromEntries(Object.entries(typed).filter(([, v]) => v?.trim()));
+  if (Object.keys(given).length) await saveIdentity(given);
+  await finalizeProfileReview();
 }
 
 export async function exportData(): Promise<string> {
@@ -825,47 +893,12 @@ export interface WorkspaceResult {
 }
 
 async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: string }> {
-  const syncFactsFromProfile = async (
-    profile?: CandidateProfile,
-    options: { identityConfirmed?: boolean; overwriteConfirmed?: boolean } = {},
-  ): Promise<void> => {
-    const resolved = profile ?? (await getProfile());
-    const existingFacts = await allFacts().catch(() => []);
-    const toSave = factsFromProfileSnapshot(resolved, existingFacts, { now: Date.now(), ...options });
-    if (toSave.length) await saveFacts(toSave).catch(() => undefined);
-  };
   let message = '';
   switch (req.action) {
     case 'view':
       break;
     case 'identity': {
-      const updatedProfile = await changeProfile(p => {
-        // Only the fields the form actually sent are written; an absent key must not blank a saved value.
-        const given = Object.fromEntries(Object.entries(req.identity).filter(([, v]) => v !== undefined));
-        return { ...p, identity: { ...p.identity, ...given, portfolioLinks: req.identity.portfolioLinks ?? p.identity.portfolioLinks } };
-      });
-      if (updatedProfile) {
-        const legacy = await applyProfile().catch(() => emptyApplyProfile());
-        const id = updatedProfile.identity;
-        const details = {
-          ...legacy.details,
-          ...(id.email?.trim() ? { email: id.email.trim() } : {}),
-          ...(id.phone?.trim() ? { phone: id.phone.trim() } : {}),
-          ...(id.city?.trim() ? { city: id.city.trim() } : {}),
-          ...(id.state?.trim() ? { state: id.state.trim() } : {}),
-          ...(id.address?.trim() ? { address: id.address.trim() } : {}),
-          ...(id.postalCode?.trim() ? { pincode: id.postalCode.trim() } : {}),
-          ...(id.country?.trim() ? { country: id.country.trim() } : {}),
-        };
-        const current = buildAddressRecord(details);
-        await write(PROFILE_KEY, {
-          ...legacy,
-          details,
-          ...(hasAddress(current) ? { addresses: { ...legacy.addresses, current } } : {}),
-        }).catch(() => undefined);
-        void syncProfileSnapshotToLocalStorage(updatedProfile).catch(() => undefined);
-        await syncFactsFromProfile(updatedProfile, { identityConfirmed: true, overwriteConfirmed: true });
-      }
+      await saveIdentity(req.identity);
       break;
     }
     case 'preferences':
@@ -1221,6 +1254,17 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
     case 'finalizeProfile': {
       await finalizeProfileReview();
       message = 'Profile and answers finalized and ready for applications.';
+      break;
+    }
+    case 'saveReviewDraft': {
+      const { dossier } = await getNetwork();
+      if (!dossier) throw new Error('This review was already confirmed or replaced. Your saved details are shown below.');
+      await updateNetwork(s => ({ ...s, dossier: JSON.stringify(req.draft) }));
+      break;
+    }
+    case 'confirmProfileReview': {
+      await confirmProfileReview({ fullName: req.fullName, email: req.email });
+      message = 'Your details are confirmed and saved.';
       break;
     }
     case 'reopenProfileReview': {

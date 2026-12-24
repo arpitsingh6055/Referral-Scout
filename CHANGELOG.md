@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.74.1: Checking your CV details, without getting lost
+
+- **Checking what was read from your CV is one screen now.** The top says what is missing, and only your name and email can be. Everything else is already filled in, with an Edit next to it. It used to open the whole Profile page, with 15 form fields and nothing saying which ones mattered.
+- **The way on and the way out are always in view.** "Confirm and continue setup" and "Skip for now" stay at the bottom, and both lead to your next setup step. "Skip for now" used to leave setup.
+- **One confirm.** Saving and approving were two separate steps with five differently named buttons.
+- **Choosing LinkedIn over your CV now works.** "Use the CV value" and "Skip" changed nothing: the CV's value was always saved.
+- **Fixed:** a profile you had just approved was called "Review out of date" straight away. It now says so only when your CV or LinkedIn is newer.
+- **Fixed:** looking at your details again no longer takes your approval away.
+
 ## 0.74.0: A new look, and one route for every job
 
 - **Each job is drawn as a route:** found, the person inside who can refer you, the company. It shows where you are and whether the referral was agreed.

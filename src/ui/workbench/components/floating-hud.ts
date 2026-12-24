@@ -22,16 +22,6 @@ import {
   type ProgressTask,
 } from '../../../shared/progress-store';
 
-export interface ReviewProgressSnapshot {
-  /** Current 1-based step inside GuidedReviewWorkspace (1..3). */
-  step: number;
-  totalSteps: number;
-  /** Number of conflicts + additions left for the user to confirm in the active review flow. */
-  remainingItems: number;
-  /** True right after the user clicks Apply to celebrate completion. */
-  justApproved: boolean;
-}
-
 export interface HudInput {
   route: Route;
   view: CampaignView;
@@ -39,7 +29,6 @@ export interface HudInput {
   busyAction: string;
   busyMessage: string;
   cvProgress?: { active: boolean; percent: number; label: string; startedAt: number };
-  reviewProgress?: ReviewProgressSnapshot | null;
   persistedTasks?: Partial<Record<ProcessId, ProgressTask>>;
   mission?: ActiveMissionState;
   busyStartedAt?: number;
@@ -92,7 +81,7 @@ function estimateProcessProgress(busyAction: string, busyMessage: string, elapse
     const pct = Math.min(92, 24 + Math.round(elapsedMs / 350));
     return { percent: pct, etaSeconds: Math.max(2, Math.round((100 - pct) * 0.2)) };
   }
-  if (busyAction === 'workspace:approveAiProfileDraft') {
+  if (busyAction === 'workspace:confirmProfileReview') {
     return { percent: 84, etaSeconds: 3 };
   }
   const pct = Math.min(90, 32 + Math.round(elapsedMs / 400));
@@ -101,7 +90,7 @@ function estimateProcessProgress(busyAction: string, busyMessage: string, elapse
 
 /** Pure, deterministic HUD state calculator suitable for unit tests and live UI rendering. */
 export function computeHudState(input: HudInput): HudState | null {
-  const { route, view, workspace: w, busyAction, busyMessage, cvProgress, reviewProgress, persistedTasks } = input;
+  const { route, view, workspace: w, busyAction, busyMessage, cvProgress, persistedTasks } = input;
   const now = input.now ?? Date.now();
 
   /* 0. Rehydrated Cross-Context Background Task from chrome.storage.session */
@@ -161,7 +150,7 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'processing',
       percent: pct,
       title: cvProgress.label || 'Reading CV file…',
-      detail: 'Your review opens next',
+      detail: 'Next, AI can fill your profile from it',
       etaText: `~${eta}s left`,
       ctaLabel: 'See progress',
       targetRoute: route,
@@ -176,7 +165,7 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'processing',
       percent,
       title: busyMessage || 'Working…',
-      detail: busyAction === 'workspace:processProfileWithChatGPT' ? 'Your review opens when this is ready' : 'Saved automatically',
+      detail: busyAction === 'workspace:processProfileWithChatGPT' ? 'You check the result before it is used' : 'Saved automatically',
       etaText: `~${etaSeconds}s left`,
       ctaLabel: 'Show me',
       targetRoute: route,
@@ -226,28 +215,6 @@ export function computeHudState(input: HudInput): HudState | null {
   }
 
   if (!w) return null;
-
-  /* 2. Active Guided AI Review Mode */
-  if (w.aiProfileDraft && (route === 'profile' || route === 'welcome')) {
-    const step = reviewProgress?.step ?? 1;
-    const total = reviewProgress?.totalSteps ?? 3;
-    const pct = step === 1 ? 35 : step === 2 ? 78 : 100;
-    const conflictsLeft = w.aiProfileDraft.conflicts.length;
-    return {
-      mode: 'completion',
-      percent: pct,
-      title: `CV review, step ${step} of ${total}`,
-      detail:
-        step === 1
-          ? conflictsLeft
-            ? `${conflictsLeft} difference${conflictsLeft === 1 ? '' : 's'} to settle`
-            : 'Check your name and summary'
-          : 'Confirm to save it to your profile',
-      ctaLabel: route === 'welcome' ? 'Open the review' : step === 1 ? 'See the differences' : 'Confirm and save',
-      targetRoute: 'profile',
-      targetSelector: '[data-hud-target="cv-review"]',
-    };
-  }
 
   /* 3. Multi-Tier End-to-End 6-Stage Journey & Blocker State Machine */
   const hasProfileRecords = w.cv.imported || w.profile.employment.length > 0 || w.profile.education.length > 0;
