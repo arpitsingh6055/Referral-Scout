@@ -58,8 +58,7 @@ export function savedCard(item: SavedItem, due: boolean): HTMLElement {
   card.append(badges);
   if (item.warning) {
     const warn = node('div', `⚠ Author rule: ${item.warning}`, 'reason');
-    warn.style.cssText =
-      'background:#fef3c7;border:1px solid #f59e0b;color:#92400e;border-radius:8px;padding:7px 9px;font-weight:600;margin:6px 0';
+    warn.style.cssText = 'background:var(--turn-tint);color:var(--text);border-radius:8px;padding:8px 12px;margin:8px 0';
     card.append(warn);
   }
   if (item.note) card.append(node('p', item.note, 'reason'));

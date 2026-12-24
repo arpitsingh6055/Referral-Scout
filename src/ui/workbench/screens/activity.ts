@@ -29,7 +29,7 @@ const LABELS: Record<string, string> = {
   bounce: 'Email bounced',
 };
 
-const TONE: Record<string, 'violet' | 'green' | 'amber' | 'red' | 'grey' | 'blue'> = {
+const TONE: Record<string, 'neutral' | 'green' | 'amber' | 'red' | 'grey' | 'blue'> = {
   submitted: 'green',
   'referral-submitted': 'green',
   'invitation-accepted': 'green',
@@ -68,11 +68,11 @@ export function activity(ctx: Ctx): HTMLElement {
 
   if (analytics) {
     page.append(
-      div('note note-violet', [
+      div('note', [
         text(
           'p',
           '',
-          `This week: ${plural(analytics.weeklyProgressedOpportunities, 'opportunity')} moved forward${analytics.activated ? '' : ' · Shortlist or apply to 1 role to get started.'}`,
+          `This week: ${plural(analytics.weeklyProgressedOpportunities, 'opportunity', 'opportunities')} moved forward${analytics.activated ? '' : ' · Shortlist or apply to 1 role to get started.'}`,
         ),
       ]),
     );
@@ -169,7 +169,7 @@ export function activity(ctx: Ctx): HTMLElement {
                 ]),
               ),
             )
-          : div('note note-violet', [
+          : div('note', [
               text(
                 'p',
                 '',
@@ -195,7 +195,7 @@ export function activity(ctx: Ctx): HTMLElement {
 }
 
 export const activityHeader = (ctx: Ctx): { title: string; sub: string; actions: HTMLElement[] } => ({
-  title: 'Outcomes & learning',
+  title: 'Activity',
   sub: 'Connect applications, replies and interviews so the product can learn what is working.',
   actions: [button('Refresh', 'btn', () => ctx.refresh())],
 });

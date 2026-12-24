@@ -12,19 +12,18 @@
 
 import {
   GROUPS,
-  MILESTONES,
   STAGE_LABEL,
   groupOf,
   journeys,
-  milestoneStates,
   readSelectedJob,
-  referralLine,
+  waypoints,
   writeSelectedJob,
   type GroupId,
   type JobJourney,
 } from '../../../shared/journey';
 import type { JourneyRequest, JourneyView } from '../../../background/journey-actions';
-import { ago, button, div, el, emptyState, icon, text } from '../dom';
+import { drawRoute } from '../../route';
+import { ago, button, div, el, emptyState, text } from '../dom';
 import type { Ctx } from '../shell';
 import { showLinkedinStep } from './welcome';
 
@@ -33,14 +32,13 @@ let filter: GroupId | 'all' = 'all';
 const TONE: Record<JobJourney['stage'], string> = {
   new: 'grey',
   saved: 'grey',
-  asking: 'violet',
+  asking: 'grey',
   talking: 'green',
   referred: 'green',
-  applying: 'violet',
-  applied: 'blue',
+  applying: 'amber',
+  applied: 'grey',
 };
-const chip = (j: JobJourney): HTMLElement =>
-  el('span', { class: TONE[j.stage] === 'violet' ? 'pill' : `pill pill-${TONE[j.stage]}` }, [STAGE_LABEL[j.stage]]);
+const chip = (j: JobJourney): HTMLElement => el('span', { class: `pill pill-${TONE[j.stage]}` }, [STAGE_LABEL[j.stage]]);
 
 async function journeyCall(ctx: Ctx, req: JourneyRequest, done: string): Promise<void> {
   const reply = (await chrome.runtime.sendMessage(req).catch(() => undefined)) as
@@ -82,7 +80,7 @@ function applyButton(ctx: Ctx, j: JobJourney, primary = true, label = 'Apply now
 function nextActions(ctx: Ctx, j: JobJourney, compact: boolean): HTMLElement {
   const row = div(compact ? 'jh-actions compact' : 'jh-actions');
   if (j.next.kind === 'approve') {
-    const review = el('button', { class: compact ? 'btn btn-sm btn-primary' : 'btn btn-primary', type: 'button' }, [j.next.label]);
+    const review = el('button', { class: compact ? 'btn btn-sm' : 'btn btn-primary', type: 'button' }, [j.next.label]);
     review.addEventListener('click', () => ctx.openPanel());
     row.append(review);
     if (!compact) row.append(applyButton(ctx, j, false));
@@ -95,7 +93,7 @@ function nextActions(ctx: Ctx, j: JobJourney, compact: boolean): HTMLElement {
           journeyCall(ctx, { kind: 'journey', action: 'outcome', ...jobOf(j), status: 'interviewing' }, 'Marked as interviewing.'),
         ),
         button('Offer', 'btn btn-sm', () =>
-          journeyCall(ctx, { kind: 'journey', action: 'outcome', ...jobOf(j), status: 'offer' }, 'Congratulations. Marked as an offer.'),
+          journeyCall(ctx, { kind: 'journey', action: 'outcome', ...jobOf(j), status: 'offer' }, 'Marked as an offer.'),
         ),
         button('Not applied yet', 'btn btn-sm btn-ghost', () =>
           journeyCall(ctx, { kind: 'journey', action: 'applied', ...jobOf(j), applied: false }, 'No longer marked as applied.'),
@@ -103,12 +101,13 @@ function nextActions(ctx: Ctx, j: JobJourney, compact: boolean): HTMLElement {
       );
     return row;
   }
+  // The selected job's panel holds the one filled button on this screen; the rows stay quiet.
   const apply = applyButton(ctx, j);
-  if (compact) apply.className = 'btn btn-sm btn-primary';
+  if (compact) apply.className = 'btn btn-sm';
   row.append(apply);
   if (!j.referral.asked)
     row.append(
-      button('Ask for a referral', compact ? 'btn btn-sm' : 'btn', () =>
+      button('Ask for a referral', compact ? 'btn btn-sm btn-ghost' : 'btn', () =>
         journeyCall(
           ctx,
           { kind: 'journey', action: 'askReferral', ...jobOf(j) },
@@ -125,6 +124,9 @@ function nextActions(ctx: Ctx, j: JobJourney, compact: boolean): HTMLElement {
   return row;
 }
 
+/** What is particular to this job. The general advice for an undecided job is the same on every one, so it is left to the panel. */
+const rowNote = (j: JobJourney): string => (j.stage === 'new' || j.stage === 'saved' ? (j.why ?? '') : j.next.why);
+
 function row(ctx: Ctx, j: JobJourney, selected: boolean): HTMLElement {
   const open = el(
     'button',
@@ -135,7 +137,7 @@ function row(ctx: Ctx, j: JobJourney, selected: boolean): HTMLElement {
         typeof j.fit === 'number' ? text('span', `jh-fit ${j.fit >= 75 ? 'high' : j.fit >= 55 ? 'mid' : ''}`, `${j.fit}% fit`) : null,
       ]),
       div('jh-row-meta', [chip(j), text('span', '', [j.company, j.location].filter(Boolean).join(' · '))]),
-      text('p', 'jh-row-why', j.next.why),
+      rowNote(j) ? text('p', 'jh-row-why', rowNote(j)) : null,
     ],
   );
   open.addEventListener('click', () => {
@@ -143,26 +145,6 @@ function row(ctx: Ctx, j: JobJourney, selected: boolean): HTMLElement {
     ctx.redraw();
   });
   return el('article', { class: selected ? 'jh-row is-selected' : 'jh-row', 'data-job': j.key }, [open, nextActions(ctx, j, true)]);
-}
-
-function track(j: JobJourney): HTMLElement {
-  const states = milestoneStates(j);
-  const lines = [
-    j.saved ? `Saved${j.savedAt ? ` ${ago(j.savedAt)}` : ''}` : states[0] === 'skipped' ? 'Not needed' : 'Not saved',
-    referralLine(j.referral),
-    j.appliedAt ? `Applied ${ago(j.appliedAt)}` : j.queued ? 'In your apply queue' : 'Not yet',
-  ];
-  return el(
-    'ol',
-    { class: 'jh-track', 'aria-label': 'Where you are with this job' },
-    MILESTONES.map((m, i) =>
-      el('li', { class: states[i]! }, [
-        el('i', {}, [states[i] === 'done' ? icon('check', 14) : String(i + 1)]),
-        text('b', '', m),
-        text('span', '', lines[i]!),
-      ]),
-    ),
-  );
 }
 
 const PERSON_STATE: Record<string, string> = {
@@ -187,7 +169,6 @@ function detail(ctx: Ctx, j: JobJourney | undefined): HTMLElement {
     (a, b) => Number(b.outcome === 'referred') - Number(a.outcome === 'referred') || Number(!!b.outcome) - Number(!!a.outcome),
   );
   return el('aside', { class: 'card jh-detail', 'aria-label': `Selected job: ${j.title} at ${j.company}` }, [
-    text('div', 'jh-eyebrow', 'Selected job'),
     text('h2', 'jh-detail-title', j.title),
     text('p', 'jh-detail-sub', [j.company, j.location].filter(Boolean).join(' · ')),
     div('jh-row-meta', [
@@ -195,9 +176,8 @@ function detail(ctx: Ctx, j: JobJourney | undefined): HTMLElement {
       typeof j.fit === 'number' ? text('span', 'jh-fit high', `${j.fit}% fit`) : null,
       j.easyApply ? el('span', { class: 'pill pill-grey' }, ['Easy Apply']) : null,
     ]),
-    track(j),
+    drawRoute(waypoints(j, ago), { label: 'Where you are with this job' }),
     el('section', { class: `jh-next jh-next-${j.next.kind}`, 'aria-live': 'polite' }, [
-      text('div', 'jh-eyebrow', 'Next step'),
       text('p', 'jh-next-why', j.next.why),
       nextActions(ctx, j, false),
     ]),
@@ -262,27 +242,27 @@ function detail(ctx: Ctx, j: JobJourney | undefined): HTMLElement {
 export function linkedInFirst(ctx: Ctx): HTMLElement {
   const busy = ctx.busyAction === 'network:import';
   const card = div('card jh-linkedin-first', [
-    text('div', 'jh-eyebrow', 'Step 1 · required'),
+    text('div', 'jh-eyebrow', 'Start here'),
     text('h2', 'jh-first-title', 'Read your LinkedIn profile'),
     text(
       'p',
       'jh-first-sub',
-      'Everything starts from your own profile: which jobs fit you, who can refer you, and what your messages say. Sign in to LinkedIn in this browser, then let Referral Scout read your profile. It takes about a minute.',
+      'Your profile decides which jobs fit you, who can refer you and what your messages say. It takes about a minute.',
     ),
     el('ol', { class: 'jh-first-steps' }, [
       el('li', {}, ['Open LinkedIn and sign in to your own account.']),
-      el('li', {}, ['Come back here and press “I’ve signed in — read my profile”.']),
+      el('li', {}, ['Come back here and press “Read my profile”.']),
     ]),
     div('inline', [
       button('Open LinkedIn to sign in', 'btn', () => ctx.openExternal('https://www.linkedin.com/login')),
       button(
-        busy ? 'Reading your profile…' : 'I’ve signed in — read my profile',
+        busy ? 'Reading your profile…' : 'Read my profile',
         'btn btn-primary',
         () => ctx.runNetwork({ kind: 'network', action: 'import' }),
         { disabled: busy, 'aria-busy': busy, 'data-busy-label': 'Reading your profile…' },
       ),
     ]),
-    text('p', 'field-help', 'Referral Scout never asks for or stores your password. Job search unlocks once your profile is read.'),
+    text('p', 'field-help', 'Referral Scout never asks for or stores your password.'),
   ]);
   card.id = 'setup-linkedin';
   return card;
@@ -348,13 +328,13 @@ export function journeyHome(ctx: Ctx, data: JourneyView | null): HTMLElement {
 
 export const journeyHomeHeader = (ctx: Ctx): { title: string; sub: string; actions: HTMLElement[] } => ({
   title: 'Home',
-  sub: 'Your jobs, where you stand with each, and the next step. Applying is always one click away.',
+  sub: 'Where you stand with each job, and what to do next.',
   actions: [
     !ctx.workspace?.connections?.linkedin
       ? // Not a dead button: it goes to the step where the profile is read.
-        button('Read your LinkedIn profile to find jobs →', 'btn', () => showLinkedinStep(ctx))
+        button('Read your LinkedIn profile first', 'btn', () => showLinkedinStep(ctx))
       : ctx.workspace?.jobSearch?.status === 'finding'
         ? button('Searching for jobs…', 'btn', () => ctx.go('jobs'), { disabled: true })
-        : button('Find more jobs', 'btn', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
+        : button('Find more jobs', 'btn btn-primary', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' })),
   ],
 });

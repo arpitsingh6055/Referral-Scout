@@ -241,7 +241,7 @@ export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {
         'btn sm primary',
       ),
     );
-    if (!s.active) actions.append(node('span', 'Outreach is paused — approving resumes it and sends this.', 'field-help'));
+    if (!s.active) actions.append(node('span', 'Outreach is paused. Approving resumes it and sends this.', 'field-help'));
   }
   if (p.state === 'found')
     actions.append(
@@ -289,7 +289,7 @@ export function personCard(s: NetworkState, p: NetworkContact): HTMLElement {
         )
           await act({ kind: 'network', action: 'removeContact', url: p.url }, `Record for ${p.name} deleted.`);
       },
-      'btn sm danger',
+      'btn sm ghost danger',
     ),
   );
   card.append(actions);

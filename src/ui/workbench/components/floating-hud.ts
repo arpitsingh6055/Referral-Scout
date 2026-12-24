@@ -115,9 +115,9 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'completion',
       tone: 'amber',
       percent: persisted.percent,
-      title: `Action Needed: ${persisted.label}`,
-      detail: persisted.detail ?? 'Background worker paused for verification or login.',
-      ctaLabel: persisted.ctaLabel ?? 'Inspect Tab →',
+      title: `Needs you: ${persisted.label}`,
+      detail: persisted.detail ?? 'Paused until you sign in or confirm in that tab.',
+      ctaLabel: persisted.ctaLabel ?? 'Open that tab',
       targetRoute: (persisted.targetRoute as Route) || route,
       ...(persisted.tabId !== undefined ? { inspectTabId: persisted.tabId } : {}),
       ...(persisted.tabUrl ? { inspectTabUrl: persisted.tabUrl } : {}),
@@ -127,10 +127,12 @@ export function computeHudState(input: HudInput): HudState | null {
     return {
       mode: 'processing',
       percent: persisted.percent,
-      title: persisted.backgroundTab ? `Working in background tab (${persisted.percent}%)…` : persisted.label,
-      detail: persisted.detail ?? 'Running silently in background · stays synced across tabs',
+      title: persisted.label,
+      detail:
+        persisted.detail ??
+        (persisted.backgroundTab ? 'Working in a background tab. You can carry on.' : 'You can carry on while this runs.'),
       ...(persisted.etaSeconds ? { etaText: `~${persisted.etaSeconds}s left` } : {}),
-      ctaLabel: persisted.tabId !== undefined ? 'Inspect Tab' : (persisted.ctaLabel ?? 'View step →'),
+      ctaLabel: persisted.tabId !== undefined ? 'Open that tab' : (persisted.ctaLabel ?? 'Open'),
       targetRoute: (persisted.targetRoute as Route) || route,
       ...(persisted.tabId !== undefined ? { inspectTabId: persisted.tabId } : {}),
       ...(persisted.tabUrl ? { inspectTabUrl: persisted.tabUrl } : {}),
@@ -142,8 +144,8 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'error',
       percent: Math.min(85, Math.max(15, persisted.percent || 50)),
       title: persisted.label,
-      detail: persisted.detail ?? 'Paused before finishing. Retry with 1 click.',
-      ctaLabel: persisted.ctaLabel ?? 'Retry →',
+      detail: persisted.detail ?? 'It stopped before finishing.',
+      ctaLabel: persisted.ctaLabel ?? 'Try again',
       targetRoute: (persisted.targetRoute as Route) || 'profile',
       ...(persisted.targetSelector ? { targetSelector: persisted.targetSelector } : {}),
       retryTaskId: persisted.id,
@@ -159,9 +161,9 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'processing',
       percent: pct,
       title: cvProgress.label || 'Reading CV file…',
-      detail: 'Preparing structured review next',
+      detail: 'Your review opens next',
       etaText: `~${eta}s left`,
-      ctaLabel: 'Viewing progress',
+      ctaLabel: 'See progress',
       targetRoute: route,
       targetSelector: '[data-hud-target="cv-review"]',
     };
@@ -174,12 +176,9 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'processing',
       percent,
       title: busyMessage || 'Working…',
-      detail:
-        busyAction === 'workspace:processProfileWithChatGPT'
-          ? 'Guided diff review opens automatically when ready'
-          : 'Stay on this tab — saves automatically',
+      detail: busyAction === 'workspace:processProfileWithChatGPT' ? 'Your review opens when this is ready' : 'Saved automatically',
       etaText: `~${etaSeconds}s left`,
-      ctaLabel: 'Jump to step',
+      ctaLabel: 'Show me',
       targetRoute: route,
       ...(busyAction === 'workspace:processProfileWithChatGPT' ? { targetSelector: '[data-hud-target="cv-review"]' } : {}),
     };
@@ -198,10 +197,10 @@ export function computeHudState(input: HudInput): HudState | null {
     return {
       mode: 'processing',
       percent: pct,
-      title: ranking ? `Scoring job ${ranking.done} of ${ranking.total}…` : `Found ${w.jobSearch.found} matching roles…`,
-      detail: awayFromJobs ? 'Active in Jobs tab — return anytime' : 'Matching listings against your CV & profile',
+      title: ranking ? `Ranking job ${ranking.done} of ${ranking.total}` : `Searching, ${w.jobSearch.found} found so far`,
+      detail: 'Compared with your CV and profile',
       ...(remaining ? { etaText: `~${Math.max(3, remaining * 2)}s left` } : {}),
-      ctaLabel: awayFromJobs ? 'Return to Active Step →' : 'View jobs',
+      ctaLabel: awayFromJobs ? 'Go to Jobs' : 'View jobs',
       targetRoute: 'jobs',
     };
   }
@@ -213,7 +212,7 @@ export function computeHudState(input: HudInput): HudState | null {
       mode: 'completion',
       percent: Math.max(15, Math.min(99, input.mission.percent || 50)),
       title: input.mission.stageLabel,
-      detail: `${input.mission.liveSummary}${!input.mission.isSidePanelOpen ? ' · Side Panel closed' : ''}`,
+      detail: input.mission.liveSummary,
       ctaLabel: homing.label,
       targetRoute: (homing.route as Route) || route,
       ...(homing.action === 'summon-linkedin'
@@ -237,14 +236,14 @@ export function computeHudState(input: HudInput): HudState | null {
     return {
       mode: 'completion',
       percent: pct,
-      title: `Stage 2 of 6 · CV Review (${step}/${total})`,
+      title: `CV review, step ${step} of ${total}`,
       detail:
         step === 1
           ? conflictsLeft
-            ? `${conflictsLeft} source difference${conflictsLeft === 1 ? '' : 's'} highlighted below`
-            : 'Confirm your AI-organized identity and summary in 1 click'
-          : 'Next: Confirm & save profile to unlock campaign search',
-      ctaLabel: route === 'welcome' ? 'Open Full Review →' : step === 1 ? 'Review Diffs ↓' : 'Confirm & Save →',
+            ? `${conflictsLeft} difference${conflictsLeft === 1 ? '' : 's'} to settle`
+            : 'Check your name and summary'
+          : 'Confirm to save it to your profile',
+      ctaLabel: route === 'welcome' ? 'Open the review' : step === 1 ? 'See the differences' : 'Confirm and save',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
     };
@@ -303,11 +302,11 @@ export interface FloatingHudController {
 const RING_RADIUS = 13;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function progressRing(percent: number, mode: HudState['mode']): SVGSVGElement {
+function progressRing(percent: number): SVGSVGElement {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 32 32');
-  svg.setAttribute('class', `hud-ring${mode === 'processing' ? ' is-spinning' : ''}`);
+  svg.setAttribute('class', 'hud-ring');
   svg.setAttribute('aria-hidden', 'true');
 
   const track = document.createElementNS(NS, 'circle');
@@ -364,7 +363,7 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
     element.className = `floating-hud is-${state.mode}${state.tone === 'amber' ? ' is-amber' : ''}${collapsed ? ' is-collapsed' : ''}`;
 
     if (collapsed) {
-      const chipLabel = state.mode === 'error' ? 'Paused · Retry' : `${state.percent}% · Next`;
+      const chipLabel = state.mode === 'error' ? 'Paused' : state.mode === 'processing' ? `${state.percent}%` : 'Next step';
       const existingChip = element.querySelector<HTMLButtonElement>('.hud-chip-expand');
       if (existingChip) {
         const ringFill = existingChip.querySelector<SVGCircleElement>('.hud-ring-fill');
@@ -382,7 +381,7 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
         collapsed = false;
         paint();
       });
-      expandBtn.prepend(progressRing(state.percent, state.mode));
+      if (state.mode === 'processing') expandBtn.prepend(progressRing(state.percent));
       expandBtn.setAttribute('aria-expanded', 'false');
       expandBtn.setAttribute('aria-label', `${state.title}. Expand progress tracker.`);
       element.replaceChildren(expandBtn);
@@ -390,26 +389,21 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
     }
 
     const existingBody = element.querySelector<HTMLElement>('.hud-inner');
-    if (existingBody && !element.querySelector('.hud-chip-expand')) {
+    // Running work and a next step are drawn differently, so switching between them redraws the bar.
+    const sameShape = !!existingBody?.querySelector('.hud-ring-wrap') === (state.mode === 'processing');
+    if (existingBody && sameShape && !element.querySelector('.hud-chip-expand')) {
       const pctEl = existingBody.querySelector<HTMLElement>('.hud-pct');
       if (pctEl) pctEl.textContent = `${state.percent}%`;
       const ringEl = existingBody.querySelector<SVGCircleElement>('.hud-ring-fill');
       if (ringEl) {
         ringEl.setAttribute('stroke-dashoffset', (RING_CIRCUMFERENCE * (1 - Math.max(0, Math.min(100, state.percent)) / 100)).toFixed(2));
       }
-      const ringSvg = existingBody.querySelector<SVGSVGElement>('.hud-ring');
-      if (ringSvg) ringSvg.setAttribute('class', `hud-ring${state.mode === 'processing' ? ' is-spinning' : ''}`);
       const titleEl = existingBody.querySelector<HTMLElement>('.hud-title');
       if (titleEl) titleEl.textContent = state.title;
       const detailEl = existingBody.querySelector<HTMLElement>('.hud-detail');
       if (detailEl) {
-        detailEl.className = state.mode === 'processing' ? 'hud-detail hud-ticker' : 'hud-detail';
         detailEl.textContent = state.detail;
       }
-      const track = element.querySelector<HTMLElement>('.hud-progress-track');
-      if (track) track.className = state.mode === 'processing' ? 'hud-progress-track is-running' : 'hud-progress-track';
-      const fill = element.querySelector<HTMLElement>('.hud-progress-fill');
-      if (fill) fill.style.width = `${state.percent}%`;
       const ctaEl = existingBody.querySelector<HTMLButtonElement>('.hud-actions .btn');
       if (ctaEl) {
         ctaEl.textContent = state.ctaLabel;
@@ -425,7 +419,7 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
         collapsed = true;
         paint();
       },
-      { 'aria-label': 'Minimize progress pill', 'aria-expanded': 'true', 'data-allow-during-action': true },
+      { 'aria-label': 'Minimize', 'aria-expanded': 'true', 'data-allow-during-action': true },
     );
     collapseBtn.replaceChildren(icon('chevronDown', 14));
 
@@ -443,24 +437,18 @@ export function createFloatingHud(host: HTMLElement): FloatingHudController {
 
     const isProcessing = state.mode === 'processing';
     const copy = div('hud-copy', [
-      div('hud-title-row', [
-        isProcessing ? el('span', { class: 'hud-radar', 'aria-hidden': 'true' }) : null,
-        text('span', 'hud-title', state.title),
-        state.etaText ? text('span', 'hud-eta', state.etaText) : null,
-      ]),
-      text('div', isProcessing ? 'hud-detail hud-ticker' : 'hud-detail', state.detail),
+      div('hud-title-row', [text('span', 'hud-title', state.title), state.etaText ? text('span', 'hud-eta', state.etaText) : null]),
+      text('div', 'hud-detail', state.detail),
     ]);
 
     const body = div('hud-inner', [
-      div('hud-ring-wrap', [progressRing(state.percent, state.mode), text('span', 'hud-pct', `${state.percent}%`)]),
+      // Only running work has a percentage. A next step has nothing to measure, so it never wears a made-up one.
+      isProcessing ? div('hud-ring-wrap', [progressRing(state.percent), text('span', 'hud-pct', `${state.percent}%`)]) : null,
       copy,
       div('hud-actions', [hasDirectAction ? ctaBtn : null, collapseBtn]),
     ]);
 
-    const bar = div(isProcessing ? 'hud-progress-track is-running' : 'hud-progress-track', [
-      el('span', { class: 'hud-progress-fill', style: `width:${state.percent}%` }),
-    ]);
-    element.replaceChildren(body, bar);
+    element.replaceChildren(body);
   };
 
   return {

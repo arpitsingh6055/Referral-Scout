@@ -521,51 +521,51 @@ const make = <K extends keyof HTMLElementTagNameMap>(tag: K, css: string, text =
 
 const card = make(
   'div',
-  `${FONT};display:none;width:308px;max-height:calc(100vh - 40px);overflow-y:auto;background:#fff;color:#111827;border:1px solid #d5dbe5;border-radius:16px;padding:13px 14px;box-shadow:0 10px 28px rgba(15,23,42,.18)`,
+  `${FONT};display:none;width:308px;max-height:calc(100vh - 40px);overflow-y:auto;background:#fff;color:#1b1b19;border:1px solid #e4e4e0;border-radius:12px;padding:13px 14px;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)`,
 );
 const head = make('div', 'display:flex;align-items:center;gap:7px;margin-bottom:8px;cursor:grab;user-select:none');
 head.title = 'Drag to move (double-click to reset position)';
 const badge = make(
   'span',
-  `${FONT};font-weight:800;font-size:10.5px;color:#fff;background:#0b57d0;border-radius:6px;padding:2px 6px;flex-shrink:0`,
+  `${FONT};font-weight:600;font-size:12px;color:#fff;background:#1b1b19;border-radius:6px;padding:2px 6px;flex-shrink:0`,
   'RS',
 );
-const title = make('span', `${FONT};font-weight:700;font-size:13.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
-const statusPill = make('span', `${FONT};font-size:10.5px;font-weight:700;border-radius:999px;padding:2px 7px;flex-shrink:0`);
+const title = make('span', `${FONT};font-weight:600;font-size:13px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
+const statusPill = make('span', `${FONT};font-size:12px;font-weight:600;border-radius:8px;padding:2px 7px;flex-shrink:0`);
 const fold = make(
   'button',
-  `${FONT};border:0;background:transparent;color:#64748b;cursor:pointer;font-size:16px;line-height:1;padding:0 3px`,
+  `${FONT};border:0;background:transparent;color:#66655f;cursor:pointer;font-size:16px;line-height:1;padding:0 3px`,
   '–',
 );
 
-const contextBox = make('div', `${FONT};background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;margin-bottom:8px`);
-const why = make('div', `${FONT};font-size:12px;color:#334155`);
-const jobLink = make('a', `${FONT};font-size:12px;color:#0b57d0;font-weight:600;text-decoration:none;display:none;margin-top:2px`);
-const history = make('div', `${FONT};color:#64748b;font-size:11.5px;margin-top:3px`);
+const contextBox = make('div', `${FONT};background:#fafaf8;border:1px solid #e4e4e0;border-radius:10px;padding:8px 10px;margin-bottom:8px`);
+const why = make('div', `${FONT};font-size:12px;color:#4a4944`);
+const jobLink = make('a', `${FONT};font-size:12px;color:#1b1b19;font-weight:600;text-decoration:none;display:none;margin-top:2px`);
+const history = make('div', `${FONT};color:#66655f;font-size:12px;margin-top:3px`);
 const badgeRow = make('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-top:5px');
-const cvBadge = make('span', `${FONT};display:inline-block;font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px`);
+const cvBadge = make('span', `${FONT};display:inline-block;font-size:12px;font-weight:600;border-radius:8px;padding:2px 8px`);
 badgeRow.append(cvBadge);
 
 const waitBanner = make(
   'div',
-  `${FONT};display:none;font-size:11.5px;font-weight:600;color:#92400e;background:#fffbeb;border:1px solid #fde68a;border-radius:9px;padding:6px 9px;margin-bottom:8px`,
+  `${FONT};display:none;font-size:12px;font-weight:600;color:#b04600;background:#fbeee4;border:1px solid #d3d2cc;border-radius:8px;padding:6px 9px;margin-bottom:8px`,
 );
 
-const goalLabel = make('div', `${FONT};font-size:11px;font-weight:700;color:#475569;margin-bottom:5px`, 'Reply intent');
+const goalLabel = make('div', `${FONT};font-size:12px;font-weight:600;color:#4a4944;margin-bottom:5px`, 'Reply intent');
 const chipRow = make('div', 'display:flex;flex-wrap:wrap;gap:5px;margin-bottom:8px');
 const chips = new Map<string, HTMLButtonElement>();
 
 const smartChipsLabel = make(
   'div',
-  `${FONT};display:none;font-size:11px;font-weight:700;color:#475569;margin-bottom:4px`,
+  `${FONT};display:none;font-size:12px;font-weight:600;color:#4a4944;margin-bottom:4px`,
   'Quick context (1-click)',
 );
 const smartChipRow = make('div', 'display:none;flex-wrap:wrap;gap:5px;margin-bottom:8px');
 
-const contextLabel = make('div', `${FONT};font-size:11px;font-weight:700;color:#475569;margin-bottom:4px`, 'Add custom note (optional)');
+const contextLabel = make('div', `${FONT};font-size:12px;font-weight:600;color:#4a4944;margin-bottom:4px`, 'Add custom note (optional)');
 const contextInput = make(
   'textarea',
-  `${FONT};width:100%;min-height:46px;max-height:100px;resize:vertical;border:1px solid #cbd5e1;border-radius:10px;padding:6px 9px;font-size:12px;color:#0f172a;background:#fff;outline:none;margin-bottom:8px`,
+  `${FONT};width:100%;min-height:46px;max-height:100px;resize:vertical;border:1px solid #d3d2cc;border-radius:10px;padding:6px 9px;font-size:12px;color:#1b1b19;background:#fff;outline:none;margin-bottom:8px`,
 );
 contextInput.placeholder = 'Optional details to include (Ctrl+Enter to draft)';
 contextInput.maxLength = PLATFORM_LIMITS.userContextMax;
@@ -581,24 +581,24 @@ for (const evt of ['keydown', 'keyup', 'keypress'] as const) {
 
 const cvRow = make(
   'label',
-  `${FONT};display:flex;align-items:center;gap:7px;font-size:12px;color:#334155;cursor:pointer;margin-bottom:9px;user-select:none`,
+  `${FONT};display:flex;align-items:center;gap:7px;font-size:12px;color:#4a4944;cursor:pointer;margin-bottom:9px;user-select:none`,
 );
 const cvCheck = document.createElement('input');
 cvCheck.type = 'checkbox';
-cvCheck.style.cssText = 'margin:0;accent-color:#0b57d0;cursor:pointer';
-const cvCheckText = make('span', `${FONT};font-size:12px;color:#334155`, 'Include CV in this reply');
+cvCheck.style.cssText = 'margin:0;accent-color:#1b1b19;cursor:pointer';
+const cvCheckText = make('span', `${FONT};font-size:12px;color:#4a4944`, 'Include CV in this reply');
 cvRow.append(cvCheck, cvCheckText);
 
 const pill = make(
   'button',
-  `${FONT};font-weight:700;font-size:13px;display:block;width:100%;border:0;border-radius:999px;background:#0b57d0;color:#fff;cursor:pointer;padding:9px 14px`,
+  `${FONT};font-weight:600;font-size:13px;display:block;width:100%;border:0;border-radius:8px;background:#1b1b19;color:#fff;cursor:pointer;padding:9px 14px`,
 );
 
 const tweakRow = make('div', 'display:none;gap:6px;margin-top:7px');
 const makeTweakBtn = (label: string): HTMLButtonElement => {
   const b = make(
     'button',
-    `${FONT};flex:1;font-size:11.5px;font-weight:600;border:1px solid #cbd5e1;border-radius:999px;background:#f8fafc;color:#334155;cursor:pointer;padding:5px 8px`,
+    `${FONT};flex:1;font-size:12px;font-weight:600;border:1px solid #d3d2cc;border-radius:8px;background:#fafaf8;color:#4a4944;cursor:pointer;padding:5px 8px`,
     label,
   );
   b.type = 'button';
@@ -610,18 +610,18 @@ tweakRow.append(shorterBtn, warmerBtn);
 
 const fallbackBtn = make(
   'button',
-  `${FONT};display:none;width:100%;margin-top:6px;font-size:12px;font-weight:600;border:1px solid #0b57d0;border-radius:999px;background:#eff6ff;color:#0b57d0;cursor:pointer;padding:6px 10px`,
+  `${FONT};display:none;width:100%;margin-top:6px;font-size:12px;font-weight:600;border:1px solid #1b1b19;border-radius:8px;background:#efefec;color:#1b1b19;cursor:pointer;padding:6px 10px`,
   'Use quick template instead',
 );
 fallbackBtn.type = 'button';
 
 const note = make(
   'div',
-  `${FONT};font-size:11.5px;color:#475569;margin-top:8px;display:none;background:#f1f5f9;border-radius:8px;padding:7px 9px`,
+  `${FONT};font-size:12px;color:#4a4944;margin-top:8px;display:none;background:#efefec;border-radius:8px;padding:7px 9px`,
 );
 const mini = make(
   'button',
-  `${FONT};font-weight:800;display:none;border:0;border-radius:999px;background:#0b57d0;color:#fff;cursor:pointer;padding:9px 14px;box-shadow:0 4px 14px rgba(0,0,0,.25)`,
+  `${FONT};font-weight:600;display:none;border:0;border-radius:8px;background:#1b1b19;color:#fff;cursor:pointer;padding:9px 14px;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)`,
   'RS · Draft',
 );
 jobLink.target = '_blank';
@@ -725,16 +725,16 @@ const paintChips = (): void => {
   for (const [label, btn] of chips) {
     const selected = label === currentGoal;
     const suggested = !selected && label === currentRecommended;
-    btn.style.background = selected ? '#0b57d0' : suggested ? '#eff6ff' : '#f1f5f9';
-    btn.style.color = selected ? '#fff' : suggested ? '#1e40af' : '#334155';
-    btn.style.borderColor = selected ? '#0b57d0' : suggested ? '#93c5fd' : '#cbd5e1';
+    btn.style.background = selected ? '#1b1b19' : suggested ? '#efefec' : '#efefec';
+    btn.style.color = selected ? '#fff' : suggested ? '#1b1b19' : '#4a4944';
+    btn.style.borderColor = selected ? '#1b1b19' : suggested ? '#8b8a83' : '#d3d2cc';
   }
 };
 
 for (const label of REPLY_INTENTS) {
   const btn = make(
     'button',
-    `${FONT};font-size:11px;font-weight:600;border:1px solid #cbd5e1;border-radius:999px;padding:4px 9px;cursor:pointer;background:#f1f5f9;color:#334155`,
+    `${FONT};font-size:12px;font-weight:600;border:1px solid #d3d2cc;border-radius:8px;padding:4px 9px;cursor:pointer;background:#efefec;color:#4a4944`,
     label,
   );
   btn.type = 'button';
@@ -758,15 +758,15 @@ const renderSmartChips = (list: string[]): void => {
   for (const text of list) {
     const btn = make(
       'button',
-      `${FONT};font-size:11px;font-weight:600;border:1px dashed #94a3b8;border-radius:999px;padding:3px 9px;cursor:pointer;background:#fff;color:#0f172a;text-align:left`,
+      `${FONT};font-size:12px;font-weight:600;border:1px solid #8b8a83;border-radius:8px;padding:3px 9px;cursor:pointer;background:#fff;color:#1b1b19;text-align:left`,
       `+ ${text}`,
     );
     btn.type = 'button';
     const syncStyle = () => {
       const included = contextInput.value.includes(text);
-      btn.style.background = included ? '#ecfdf5' : '#fff';
-      btn.style.borderColor = included ? '#10b981' : '#94a3b8';
-      btn.style.color = included ? '#065f46' : '#0f172a';
+      btn.style.background = included ? '#e8f3ec' : '#fff';
+      btn.style.borderColor = included ? '#1b6b45' : '#8b8a83';
+      btn.style.color = included ? '#1b6b45' : '#1b1b19';
     };
     syncStyle();
     btn.addEventListener('click', () => {
@@ -810,8 +810,8 @@ const primaryLabel = (key: string): string => (perThread.get(key)?.draftedOnce ?
 const say = (text: string, tone: 'info' | 'ok' | 'warn' = 'info'): void => {
   note.textContent = text;
   note.style.display = text ? 'block' : 'none';
-  note.style.background = tone === 'ok' ? '#ecfdf5' : tone === 'warn' ? '#fef2f2' : '#f1f5f9';
-  note.style.color = tone === 'ok' ? '#065f46' : tone === 'warn' ? '#991b1b' : '#475569';
+  note.style.background = tone === 'ok' ? '#e8f3ec' : tone === 'warn' ? '#fbecee' : '#efefec';
+  note.style.color = tone === 'ok' ? '#1b6b45' : tone === 'warn' ? '#b0213a' : '#4a4944';
 };
 const paint = (): void => {
   card.style.display = active && !folded ? 'block' : 'none';
@@ -883,8 +883,8 @@ async function look(): Promise<void> {
     const isOurs = !!reply.ours;
     title.textContent = isOurs ? first : `Chat with ${first}`;
     statusPill.textContent = isOurs ? 'Referral Scout' : 'LinkedIn Chat';
-    statusPill.style.background = isOurs ? '#dbeafe' : '#e2e8f0';
-    statusPill.style.color = isOurs ? '#1e40af' : '#334155';
+    statusPill.style.background = isOurs ? '#efefec' : '#e4e4e0';
+    statusPill.style.color = isOurs ? '#1b1b19' : '#4a4944';
 
     const topJob =
       job ?? (matchedJobs?.[0] ? { title: matchedJobs[0].title, company: matchedJobs[0].company, url: matchedJobs[0].url } : null);
@@ -907,8 +907,8 @@ async function look(): Promise<void> {
 
     currentCvShared = !!(analysis?.cvSharedInChat ?? cvSharedInThread);
     cvBadge.textContent = currentCvShared ? 'CV shared in this chat ✓' : 'CV not shared yet';
-    cvBadge.style.background = currentCvShared ? '#dcfce7' : '#fef3c7';
-    cvBadge.style.color = currentCvShared ? '#166534' : '#92400e';
+    cvBadge.style.background = currentCvShared ? '#e8f3ec' : '#fbeee4';
+    cvBadge.style.color = currentCvShared ? '#1b6b45' : '#b04600';
 
     // Hide CV toggle when CV is already shared in the thread; otherwise keep it visible and smart-defaulted.
     cvRow.style.display = currentCvShared ? 'none' : 'flex';

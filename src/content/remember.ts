@@ -44,32 +44,32 @@ root.adoptedStyleSheets = [placement];
 const ui = make('div', 'display:none');
 const box = make(
   'div',
-  `${FONT};display:none;margin-bottom:8px;width:290px;background:#fff;color:#1d2226;border:1px solid #d0d7de;border-radius:12px;padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.28)`,
+  `${FONT};display:none;margin-bottom:8px;width:290px;background:#fff;color:#1b1b19;border:1px solid #e4e4e0;border-radius:12px;padding:12px;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)`,
 );
-const who = make('div', `${FONT};font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
-const sub = make('div', `${FONT};color:#5e6b78;font-size:12px;margin:2px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
+const who = make('div', `${FONT};font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
+const sub = make('div', `${FONT};color:#66655f;font-size:12px;margin:2px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
 const field = make(
   'textarea',
-  `${FONT};display:block;width:100%;height:74px;resize:none;border:1px solid #b9c2cc;border-radius:8px;padding:8px;background:#fff;color:#1d2226`,
+  `${FONT};display:block;width:100%;height:74px;resize:none;border:1px solid #8b8a83;border-radius:8px;padding:8px;background:#fff;color:#1b1b19`,
 );
 field.maxLength = 300;
-const status = make('div', `${FONT};min-height:16px;margin-top:6px;font-size:12px;color:#b3261e`);
+const status = make('div', `${FONT};min-height:16px;margin-top:6px;font-size:12px;color:#b0213a`);
 const row = make('div', 'display:flex;justify-content:space-between;align-items:center;margin-top:6px');
-const forget = make('button', `${FONT};border:0;background:transparent;color:#b3261e;cursor:pointer;padding:6px 4px`, 'Forget');
+const forget = make('button', `${FONT};border:0;background:transparent;color:#b0213a;cursor:pointer;padding:6px 4px`, 'Forget');
 forget.type = 'button';
 const save = make(
   'button',
-  `${FONT};border:0;border-radius:999px;background:#0a66c2;color:#fff;cursor:pointer;padding:7px 16px;font-weight:600`,
+  `${FONT};border:0;border-radius:8px;background:#1b1b19;color:#fff;cursor:pointer;padding:7px 16px;font-weight:600`,
   'Save',
 );
 save.type = 'button';
 const pill = make(
   'button',
-  `${FONT};display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;background:#0a66c2;color:#fff;cursor:pointer;padding:10px 16px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.3)`,
+  `${FONT};display:inline-flex;align-items:center;gap:6px;border:0;border-radius:8px;background:#1b1b19;color:#fff;cursor:pointer;padding:10px 16px;font-weight:600;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)`,
 );
 pill.type = 'button';
 // Job pages only: two more buttons. The search runs in the extension's own window; these only ask for it.
-const PILL2 = `${FONT};display:block;border:1px solid #0a66c2;border-radius:999px;background:#fff;color:#0a66c2;cursor:pointer;padding:8px 14px;font-weight:600;margin-bottom:6px;box-shadow:0 4px 14px rgba(0,0,0,.2)`;
+const PILL2 = `${FONT};display:block;border:1px solid #1b1b19;border-radius:8px;background:#fff;color:#1b1b19;cursor:pointer;padding:8px 14px;font-weight:600;margin-bottom:6px;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)`;
 const jobRow = make('div', 'display:none');
 const referralButton = (mode: 'referral' | 'connections', label: string): HTMLButtonElement => {
   const b = make('button', PILL2, label);
@@ -98,7 +98,7 @@ const referralButton = (mode: 'referral' | 'connections', label: string): HTMLBu
       },
     })
       .then((reply: { message?: string } | undefined) => {
-        b.textContent = `${reply?.message ?? 'Started'} — Open side panel`;
+        b.textContent = `${reply?.message ?? 'Started'}. Open side panel`;
       })
       .catch(() => {
         b.textContent = 'Refresh this LinkedIn tab and try again.';
@@ -119,32 +119,32 @@ connectRow.append(connectBtn);
 
 const connectBox = make(
   'div',
-  `${FONT};display:none;margin-bottom:8px;width:300px;background:#fff;color:#1d2226;border:1px solid #d0d7de;border-radius:12px;padding:12px;box-shadow:0 8px 28px rgba(0,0,0,.28)`,
+  `${FONT};display:none;margin-bottom:8px;width:300px;background:#fff;color:#1b1b19;border:1px solid #e4e4e0;border-radius:12px;padding:12px;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)`,
 );
-const connectWho = make('div', `${FONT};font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
+const connectWho = make('div', `${FONT};font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`);
 const connectSub = make(
   'div',
-  `${FONT};color:#5e6b78;font-size:12px;margin:2px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`,
+  `${FONT};color:#66655f;font-size:12px;margin:2px 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap`,
 );
 const connectField = make(
   'textarea',
-  `${FONT};display:block;width:100%;height:84px;resize:none;border:1px solid #b9c2cc;border-radius:8px;padding:8px;background:#fff;color:#1d2226`,
+  `${FONT};display:block;width:100%;height:84px;resize:none;border:1px solid #8b8a83;border-radius:8px;padding:8px;background:#fff;color:#1b1b19`,
 );
 connectField.maxLength = 200;
 const connectMeta = make(
   'div',
-  `${FONT};display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:11px;color:#5e6b78`,
+  `${FONT};display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:12px;color:#66655f`,
 );
 const connectSource = make('span', '');
 const connectCount = make('span', '', '0 / 200');
 connectMeta.append(connectSource, connectCount);
-const connectStatus = make('div', `${FONT};min-height:16px;margin-top:4px;font-size:12px;color:#b3261e`);
+const connectStatus = make('div', `${FONT};min-height:16px;margin-top:4px;font-size:12px;color:#b0213a`);
 const connectActions = make('div', 'display:flex;justify-content:space-between;align-items:center;margin-top:6px');
-const connectCancel = make('button', `${FONT};border:0;background:transparent;color:#5e6b78;cursor:pointer;padding:6px 4px`, 'Cancel');
+const connectCancel = make('button', `${FONT};border:0;background:transparent;color:#66655f;cursor:pointer;padding:6px 4px`, 'Cancel');
 connectCancel.type = 'button';
 const connectSend = make(
   'button',
-  `${FONT};border:0;border-radius:999px;background:#0a66c2;color:#fff;cursor:pointer;padding:7px 16px;font-weight:600`,
+  `${FONT};border:0;border-radius:8px;background:#1b1b19;color:#fff;cursor:pointer;padding:7px 16px;font-weight:600`,
   'Send request',
 );
 connectSend.type = 'button';
@@ -178,7 +178,7 @@ function paint(): void {
   if (current.relation === 'pending') connectBtn.textContent = '✓ Request pending';
   else if (canConnect && connectBtn.textContent === '✓ Request pending') connectBtn.textContent = '✦ Connect with AI note';
   pill.textContent = saved ? '✓ Remembered · edit note' : `＋ Remember this ${noun}`;
-  pill.style.background = saved ? '#1a7f4b' : '#0a66c2';
+  pill.style.background = saved ? '#1b6b45' : '#1b1b19';
   who.textContent = current.title;
   sub.textContent = current.subtitle;
   connectWho.textContent = `Connect with ${current.title}`;
@@ -206,7 +206,7 @@ const openConnectBox = (open: boolean): void => {
 };
 const syncConnectCount = (): void => {
   connectCount.textContent = `${connectField.value.length} / 200`;
-  connectCount.style.color = connectField.value.length > 200 ? '#b3261e' : '#5e6b78';
+  connectCount.style.color = connectField.value.length > 200 ? '#b0213a' : '#66655f';
 };
 connectField.addEventListener('input', syncConnectCount);
 connectCancel.addEventListener('click', () => openConnectBox(false));

@@ -9,7 +9,7 @@ describe('the English rules the engine already relied on', () => {
     expect(buttonRole('Save and Continue')).toBe('next');
     expect(buttonRole('Review application')).toBe('next');
     expect(buttonRole('Verify & Continue')).toBe('next');
-    expect(buttonRole('Next →')).toBe('next');
+    expect(buttonRole('Next')).toBe('next');
     expect(buttonRole('Submit application')).toBe('submit');
     expect(buttonRole('Apply now')).toBe('submit');
     expect(buttonRole('Review and submit')).toBe('submit');

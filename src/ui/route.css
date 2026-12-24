@@ -1,0 +1,132 @@
+/*
+ * The route: the one drawn element of Referral Scout. A trail from the person, through someone inside, to the
+ * company. The part already walked is a solid line, the part ahead is dotted, and the orange mark is where you are.
+ */
+.route {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.route-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  column-gap: 12px;
+  padding-bottom: 16px;
+}
+
+.route-stop:last-child {
+  padding-bottom: 0;
+}
+
+.route-stop:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 20px;
+  bottom: 0;
+  border-left: 2px dotted var(--border-strong);
+}
+
+.route-stop.is-done:not(:last-child)::before {
+  border-left: 2px solid var(--text-primary);
+}
+
+.route-mark {
+  width: 12px;
+  height: 12px;
+  margin: 4px 2px 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+}
+
+.route-stop.is-done .route-mark {
+  background: var(--text-primary);
+  border-color: var(--text-primary);
+}
+
+.route-stop.is-now .route-mark {
+  border: 4px solid var(--turn);
+}
+
+.route-stop.is-agreed .route-mark {
+  background: var(--success);
+  border-color: var(--success);
+}
+
+.route-stop.is-skipped .route-mark {
+  height: 2px;
+  margin-top: 9px;
+  border: 0;
+  border-radius: 0;
+  background: var(--border-strong);
+}
+
+.route-label {
+  display: block;
+  font-size: var(--text-base);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--text-primary);
+}
+
+.route-stop.is-todo .route-label,
+.route-stop.is-skipped .route-label {
+  color: var(--text-muted);
+}
+
+.route-detail {
+  display: block;
+  font-size: var(--text-sm);
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+a.route-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+a.route-link:hover .route-label {
+  text-decoration: underline;
+}
+
+@media (min-width: 761px) {
+  /* Laid out along the page where there is room for it. */
+  .route.is-across {
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .route.is-across .route-stop {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+    align-content: start;
+    padding: 0 16px 0 0;
+  }
+
+  .route.is-across .route-mark {
+    margin: 0;
+  }
+
+  .route.is-across .route-stop.is-skipped .route-mark {
+    margin: 5px 0;
+  }
+
+  .route.is-across .route-stop:not(:last-child)::before {
+    left: 18px;
+    right: 6px;
+    top: 5px;
+    bottom: auto;
+    border-left: 0;
+    border-top: 2px dotted var(--border-strong);
+  }
+
+  .route.is-across .route-stop.is-done:not(:last-child)::before {
+    border-left: 0;
+    border-top: 2px solid var(--text-primary);
+  }
+}

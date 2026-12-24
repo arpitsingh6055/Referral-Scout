@@ -176,8 +176,8 @@ function bufferBar(phase: 'cv' | 'ai'): HTMLElement {
 function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
   const activeStage = liveBridgeStage(message, phase);
   const stages = [
-    { n: 1, title: 'Reading CV & LinkedIn structure', detail: 'Parsing roles, dates, degrees and skills locally' },
-    { n: 2, title: 'Scoring impact & comparing details', detail: 'Detecting stronger wording and source differences' },
+    { n: 1, title: 'Reading your CV and LinkedIn', detail: 'Roles, dates, degrees and skills, on this device' },
+    { n: 2, title: 'Comparing the two', detail: 'Finding differences and clearer wording' },
     { n: 3, title: 'Preparing your guided review plan', detail: 'Organizing side-by-side Before / After changes' },
   ];
 
@@ -185,7 +185,7 @@ function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
     div('guided-bridge-head', [
       div('guided-spinner', [icon('clock', 16)]),
       div('', [
-        text('div', 'guided-bridge-title', phase === 'cv' ? 'Reading your CV…' : 'Analyzing CV & preparing review…'),
+        text('div', 'guided-bridge-title', phase === 'cv' ? 'Reading your CV…' : 'Preparing your review…'),
         text('p', 'guided-bridge-sub', message || 'Nothing is changed in your profile until you confirm.'),
       ]),
     ]),
@@ -199,7 +199,7 @@ function renderLiveBridge(phase: 'cv' | 'ai', message: string): HTMLElement {
           div('bridge-copy', [text('div', 'bridge-step-title', s.title), text('p', 'bridge-step-detail', s.detail)]),
           pill(
             state === 'done' ? 'Done' : state === 'active' ? 'In progress' : 'Queued',
-            state === 'done' ? 'green' : state === 'active' ? 'violet' : 'grey',
+            state === 'done' ? 'green' : state === 'active' ? 'neutral' : 'grey',
           ),
         ]);
       }),
@@ -287,19 +287,19 @@ function snapshotCard(
   const saved = mode !== 'preview';
   return div(`snapshot-card${saved ? ' is-saved' : ''}`, [
     div('diff-card-head', [
-      text('span', 'diff-field', saved ? 'Identity & Contact Snapshot' : 'Identity & Contact Preview (Saves as Draft)'),
+      text('span', 'diff-field', saved ? 'Name and contact' : 'Name and contact, not saved yet'),
       mode === 'finalized'
-        ? pill('Approved & Verified ✓', 'green')
+        ? pill('Approved', 'green')
         : mode === 'draft'
-          ? pill(editable ? 'Click any field to edit ✓' : 'Saved to Profile ✓', 'green')
-          : pill('Ready to save draft', 'violet'),
+          ? pill(editable ? 'Select a field to edit it' : 'Saved', 'green')
+          : pill('Ready to save draft', 'neutral'),
     ]),
     div(
       'snapshot-grid',
       fields.map(({ key, label, val, raw }) => {
         const labelNode = el('span', { class: 'snapshot-label' }, [
           label,
-          key && session.inlineSavedField === key ? text('span', 'snapshot-saved-tag', 'Saved ✓') : null,
+          key && session.inlineSavedField === key ? text('span', 'snapshot-saved-tag', 'Saved') : null,
         ]);
 
         if (editable && mode === 'draft' && key) {
@@ -541,7 +541,7 @@ function renderExpandableProfileSections(w: WorkspaceView, ctx: Ctx): HTMLElemen
           ? renderRoleQuickEdit(role, ctx)
           : div('review-item-row', [
               div('review-item-copy', [
-                text('div', 'cell-strong', `${role.title} — ${role.employer}`),
+                text('div', 'cell-strong', `${role.title}, ${role.employer}`),
                 text(
                   'div',
                   'cell-muted',
@@ -584,13 +584,13 @@ function renderExpandableProfileSections(w: WorkspaceView, ctx: Ctx): HTMLElemen
           ? renderEduQuickEdit(edu, ctx)
           : div('review-item-row', [
               div('review-item-copy', [
-                text('div', 'cell-strong', `${edu.qualification || edu.level} — ${edu.institution}`),
+                text('div', 'cell-strong', `${edu.qualification || edu.level}, ${edu.institution}`),
                 text(
                   'div',
                   'cell-muted',
                   [[edu.startDate, edu.endDate].filter(Boolean).join(' – '), edu.grade ? `Grade: ${edu.grade}` : '']
                     .filter(Boolean)
-                    .join(' · ') || 'Dates & grade optional',
+                    .join(' · ') || 'Dates and grade are optional',
                 ),
               ]),
               div('inline', [
@@ -692,10 +692,10 @@ function renderExpandableProfileSections(w: WorkspaceView, ctx: Ctx): HTMLElemen
   ];
 
   return div('stack-xs', [
-    accordionSection('employment', `Experience Roles (${p.employment.length}) — inspect or edit`, empBody),
-    accordionSection('education', `Education (${p.education.length} degrees) — inspect or edit`, eduBody),
-    accordionSection('projects', `Projects (${p.projects.length}) — inspect or edit`, projBody),
-    accordionSection('skills', `Skills (${p.skills.length}) — add or remove`, skillsBody),
+    accordionSection('employment', `Experience (${p.employment.length})`, empBody),
+    accordionSection('education', `Education (${p.education.length})`, eduBody),
+    accordionSection('projects', `Projects (${p.projects.length})`, projBody),
+    accordionSection('skills', `Skills (${p.skills.length})`, skillsBody),
   ]);
 }
 
@@ -709,10 +709,7 @@ function renderCleanPromptsAndMergeNotes(
 
   const box = div('stack-xs', [
     mergeNotes.length
-      ? div('note note-green', [
-          icon('check', 15),
-          text('span', '', `Merged CV + LinkedIn cleanly ✓ · ${mergeNotes.slice(0, 2).join(' · ')}`),
-        ])
+      ? div('note note-green', [icon('check', 15), text('span', '', `CV and LinkedIn combined · ${mergeNotes.slice(0, 2).join(' · ')}`)])
       : null,
   ]);
 
@@ -739,7 +736,7 @@ function renderCleanPromptsAndMergeNotes(
                 button('Skip', 'btn btn-sm btn-ghost', dismiss),
               ])
             : div('inline', [
-                button(`Open ${item.targetSection} →`, 'btn btn-sm', () => {
+                button(`Open ${item.targetSection}`, 'btn btn-sm', () => {
                   if (item.targetSection === 'employment' || item.targetSection === 'education' || item.targetSection === 'projects') {
                     session.expandedSections.add(item.targetSection);
                     const first =
@@ -774,7 +771,7 @@ function renderCleanPromptsAndMergeNotes(
     );
     box.append(
       el('details', { class: 'review-details', open: true }, [
-        el('summary', {}, [`Optional clarifications (${active.length}) — fill now or skip anytime`]),
+        el('summary', {}, [`Optional questions (${active.length})`]),
         div('quick-fill-box', [promptRows]),
       ]),
     );
@@ -821,8 +818,8 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
   if (!options.cvLiveMessage) delete bridgeStarted.cv;
   if (options.cvLiveMessage) {
     wrapper.append(
-      card('Step 1 of 3: Preparing Your CV', {
-        sub: 'Extracting text and formatting from your document.',
+      card('Reading your CV', {
+        sub: 'This takes a few seconds.',
         body: [renderLiveBridge('cv', options.cvLiveMessage)],
       }),
     );
@@ -835,8 +832,8 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
     // A review already under way in another tab started when it did, not when this tab drew it.
     if (persistedAi?.status === 'running' && typeof persistedAi.startedAt === 'number') bridgeStarted.ai ??= persistedAi.startedAt;
     wrapper.append(
-      card('AI Review in Progress', {
-        sub: 'ChatGPT is comparing your CV with LinkedIn and organizing changes safely.',
+      card('Your review is being prepared', {
+        sub: 'ChatGPT is comparing your CV with LinkedIn. Nothing is saved until you confirm.',
         link: button('Open ChatGPT tab', 'btn btn-sm', () => ctx.openExternal('https://chatgpt.com/')),
         body: [
           renderLiveBridge(
@@ -852,17 +849,17 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
 
   if (!w.cv.hasText) {
     wrapper.append(
-      card('Step 2: Upload Your CV for Guided Setup', {
-        sub: 'Add a PDF or DOCX CV and AI will highlight improvements, fix discrepancies, and fill your profile in 1 click.',
-        link: pill('Optional · Recommended', 'violet'),
+      card('Add your CV', {
+        sub: 'A PDF or DOCX. It is compared with LinkedIn and used to fill your profile.',
+        link: pill('Optional', 'neutral'),
         body: [
           div('guided-hero-summary', [
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Stored strictly on this device in your browser')]),
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Instant side-by-side Before / After diff review')]),
+            div('guided-hero-item', [icon('check', 15), text('span', '', 'Stays in this browser')]),
+            div('guided-hero-item', [icon('check', 15), text('span', '', 'Every change shown before and after')]),
           ]),
           options.cvInputId
-            ? div('inline', [el('label', { class: 'btn btn-primary btn-lg', for: options.cvInputId }, ['Upload PDF or DOCX CV →'])])
-            : div('note note-violet', [text('p', '', 'Choose Upload CV in the Documents section below to begin guided review.')]),
+            ? div('inline', [el('label', { class: 'btn btn-primary btn-lg', for: options.cvInputId }, ['Upload CV'])])
+            : div('note', [text('p', '', 'Use Upload CV under Documents, below.')]),
         ],
       }),
     );
@@ -881,7 +878,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
           div('banner banner-error', [icon('alert', 18), el('span', { class: 'banner-copy' }, [options.aiError])]),
           div('inline', [
             button(
-              'Retry AI Review →',
+              'Try the review again',
               'btn btn-primary btn-lg',
               () => {
                 session.justApproved = false;
@@ -900,25 +897,20 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
   /* Post-CV Upload -> Zero-confusion next action before AI draft exists */
   if (!draft && !session.justApproved && !w.cv.imported) {
     wrapper.append(
-      card(`CV Ready${w.cvName ? `: ${w.cvName}` : ''}`, {
-        sub: 'Next step: run a 1-click AI check to compare your CV with LinkedIn and prepare side-by-side improvements.',
-        link: pill('Step 1 of 3', 'violet'),
+      card(w.cvName ? `Review ${w.cvName}` : 'Review your CV', {
+        sub: 'Compares your CV with LinkedIn and shows every difference side by side.',
+        link: pill('Step 1 of 3', 'neutral'),
         body: [
           div('guided-hero-summary', [
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Nothing is auto-overwritten without your click')]),
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Exact Before / After changes highlighted')]),
-            div('guided-hero-item', [icon('check', 15), text('span', '', 'Takes ~20–45s via your ChatGPT session')]),
+            div('guided-hero-item', [icon('check', 15), text('span', '', 'Nothing changes until you confirm')]),
+            div('guided-hero-item', [icon('check', 15), text('span', '', 'Every change shown before and after')]),
+            div('guided-hero-item', [icon('check', 15), text('span', '', 'Takes 20 to 45 seconds')]),
           ]),
           div('inline', [
-            button(
-              'Start Guided AI Review →',
-              'btn btn-primary btn-lg',
-              () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' }),
-              {
-                'data-busy-label': 'Preparing AI Review…',
-                'data-progress': 'Starting guided AI analysis of your CV & LinkedIn…',
-              },
-            ),
+            button('Review with AI', 'btn btn-primary btn-lg', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' }), {
+              'data-busy-label': 'Preparing your review…',
+              'data-progress': 'Starting the review…',
+            }),
             options.variant === 'welcome' ? button('Skip for now', 'btn btn-ghost', () => ctx.go('overview')) : null,
           ]),
         ],
@@ -946,28 +938,24 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
     };
 
     const primaryCta = options.onApprovedNext
-      ? button('Next: Set Target Role →', 'btn btn-primary btn-lg', options.onApprovedNext)
+      ? button('Set your search goal', 'btn btn-primary btn-lg', options.onApprovedNext)
       : !ctx.view.campaign
-        ? button('Next: Set Target Role →', 'btn btn-primary btn-lg', () => ctx.go('welcome'))
+        ? button('Set your search goal', 'btn btn-primary btn-lg', () => ctx.go('welcome'))
         : w.jobs.length
-          ? button('Next: Review Top Jobs →', 'btn btn-primary btn-lg', () => ctx.go('jobs'))
-          : button('Next: Find Jobs →', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }));
+          ? button('Look at the jobs', 'btn btn-primary btn-lg', () => ctx.go('jobs'))
+          : button('Find jobs', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }));
 
-    const cardTitle = session.justApproved
-      ? 'Step 3 of 3: Saved to Your Profile ✓'
-      : isDraft
-        ? 'Pending Review — Verify & Approve'
-        : 'Approved & Ready ✓';
+    const cardTitle = session.justApproved ? 'Saved to your profile' : isDraft ? 'Check and approve' : 'Approved';
 
     const cardSub = isDraft
-      ? 'Click any detail below to edit inline (auto-saves), expand roles/skills if needed, then click Approve Profile & Continue →.'
+      ? 'Select any detail to change it. When it all looks right, approve your profile.'
       : 'Your CV and LinkedIn profile are approved and synced across matching and autofill.';
 
     wrapper.append(
       card(cardTitle, {
         sub: cardSub,
         link: pill(
-          session.justApproved ? 'Saved to Profile ✓' : isDraft ? 'Pending Review' : 'Approved & Ready ✓',
+          session.justApproved ? 'Saved' : isDraft ? 'Not approved yet' : 'Approved',
           isDraft && !session.justApproved ? 'amber' : 'green',
         ),
         body: [
@@ -990,7 +978,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
           renderCleanPromptsAndMergeNotes(activePrompts, mergeNotes, ctx),
           div('inline', [
             isDraft
-              ? button('Approve Profile & Continue →', 'btn btn-primary btn-lg', async () => {
+              ? button('Approve profile', 'btn btn-primary btn-lg', async () => {
                   await ctx.run({ kind: 'workspace', action: 'finalizeProfile' });
                   session.justApproved = false;
                   session.inlineIdentityField = null;
@@ -999,9 +987,9 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
                 })
               : primaryCta,
             isDraft
-              ? button('Save Draft', 'btn', () => ctx.inform('Draft saved — resume review anytime from Profile or the bottom bar.'))
-              : button('Re-open Review', 'btn', () => ctx.run({ kind: 'workspace', action: 'reopenProfileReview' })),
-            isDraft && options.onApprovedNext ? button('Next: Set Target Role →', 'btn', options.onApprovedNext) : null,
+              ? button('Save draft', 'btn', () => ctx.inform('Draft saved. Carry on any time from Profile and answers.'))
+              : button('Review again', 'btn', () => ctx.run({ kind: 'workspace', action: 'reopenProfileReview' })),
+            isDraft && options.onApprovedNext ? button('Set your search goal', 'btn', options.onApprovedNext) : null,
             options.cvInputId ? el('label', { class: 'btn', for: options.cvInputId }, ['Replace CV']) : null,
             button(
               'Re-run AI Review',
@@ -1050,11 +1038,11 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
         body: [
           stepHeader(1),
           div('inline', [
-            button('Looks Good — Save All →', 'btn btn-primary btn-lg', approveDraftNow, {
+            button('Save all', 'btn btn-primary btn-lg', approveDraftNow, {
               disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
               'data-busy-label': 'Saving profile…',
             }),
-            button('Inspect Before Saving', 'btn', () => {
+            button('Check before saving', 'btn', () => {
               ctx.go('profile');
             }),
             button('Re-analyze CV', 'btn btn-ghost', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' })),
@@ -1084,7 +1072,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
               c.resolution,
             ),
             div('diff-card-actions', [
-              button(accepted ? 'Accepted CV value' : 'Accept CV Change', accepted ? 'btn btn-sm' : 'btn btn-sm btn-primary', () => {
+              button(accepted ? 'Accepted CV value' : 'Use the CV value', accepted ? 'btn btn-sm' : 'btn btn-sm btn-primary', () => {
                 session.resolvedConflicts.add(idx);
                 session.skippedConflicts.delete(idx);
                 emitReviewChanged();
@@ -1102,16 +1090,16 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
       : [div('note note-green', [text('p', '', 'No differences found between your CV and LinkedIn profile.')])];
 
     wrapper.append(
-      card('Step 1 of 3: Confirm Differences (Before → After)', {
+      card('Confirm the differences', {
         sub: conflicts.length
           ? `${handledCount} of ${conflicts.length} reviewed. Your CV takes priority wherever LinkedIn differed.`
           : 'Your CV and LinkedIn agree cleanly.',
-        link: pill('Step 1 of 3', 'violet'),
+        link: pill('Step 1 of 3', 'neutral'),
         body: [
           stepHeader(1),
           ...conflictCards,
           div('wizard-foot', [
-            button(conflicts.length ? 'Confirm & Review Improvements →' : 'Continue to Improvements →', 'btn btn-primary btn-lg', () => {
+            button(conflicts.length ? 'Confirm and continue' : 'Continue', 'btn btn-primary btn-lg', () => {
               conflicts.forEach((_, idx) => {
                 if (!session.skippedConflicts.has(idx)) session.resolvedConflicts.add(idx);
               });
@@ -1119,7 +1107,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
               emitReviewChanged();
               ctx.redraw();
             }),
-            button('Looks Good — Save All Now', 'btn', approveDraftNow, {
+            button('Save all', 'btn', approveDraftNow, {
               disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
               'data-busy-label': 'Saving profile…',
             }),
@@ -1144,11 +1132,11 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
   const detailCards: HTMLElement[] = [
     div('diff-summary-grid', [
       div('diff-summary-cell', [
-        text('span', 'diff-tag', 'Current Profile (Before)'),
+        text('span', 'diff-tag', 'Before'),
         text('div', 'diff-summary-val', `${p.employment.length} roles · ${p.education.length} degrees · ${p.skills.length} skills`),
       ]),
       div('diff-summary-cell is-after', [
-        text('span', 'diff-tag', 'Additions Ready (After)'),
+        text('span', 'diff-tag', 'After'),
         text(
           'div',
           'diff-summary-val',
@@ -1163,7 +1151,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
     detailCards.push(
       div(`diff-card${skipped ? ' is-skipped' : ' is-accepted'}`, [
         div('diff-card-head', [
-          text('span', 'diff-field', `${role.title} — ${role.employer}`),
+          text('span', 'diff-field', `${role.title}, ${role.employer}`),
           div('inline', [
             pill(`${role.startDate || 'Date ?'}–${role.current ? 'Present' : role.endDate || 'Date ?'}`, skipped ? 'grey' : 'green'),
             button(skipped ? 'Include' : 'Skip', skipped ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost', () => {
@@ -1197,7 +1185,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
     detailCards.push(
       div(`diff-card${skipped ? ' is-skipped' : ''}`, [
         div('diff-card-head', [
-          text('span', 'diff-field', `${edu.qualification || edu.level} — ${edu.institution}`),
+          text('span', 'diff-field', `${edu.qualification || edu.level}, ${edu.institution}`),
           div('inline', [
             pill([edu.startDate, edu.endDate].filter(Boolean).join('–') || 'Education', 'grey'),
             button(skipped ? 'Include' : 'Skip', skipped ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-ghost', () => {
@@ -1216,7 +1204,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
   draft.projects.forEach(proj => {
     detailCards.push(
       div('diff-card is-accepted', [
-        div('diff-card-head', [text('span', 'diff-field', proj.name), pill('Project', 'violet')]),
+        div('diff-card-head', [text('span', 'diff-field', proj.name), pill('Project', 'neutral')]),
         proj.summary ? text('p', 'field-help', proj.summary) : null,
       ]),
     );
@@ -1228,7 +1216,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
         text('div', 'field-label', `Skills extracted (${draft.skills.length})`),
         div(
           'chips',
-          draft.skills.map(s => pill(s, 'violet')),
+          draft.skills.map(s => pill(s, 'neutral')),
         ),
       ]),
     );
@@ -1250,7 +1238,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
       'preview',
     ),
     draft.narrative.strengths || draft.narrative.careerGoal
-      ? div('note note-violet', [
+      ? div('note', [
           text('strong', '', 'AI Career Summary'),
           draft.narrative.strengths ? text('p', 'field-help', draft.narrative.strengths) : null,
           draft.narrative.careerGoal ? text('p', 'field-help', `Target direction: ${draft.narrative.careerGoal}`) : null,
@@ -1258,29 +1246,29 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
       : el('div', { style: 'display:none' }),
     el('details', { class: 'review-details' }, [
       el('summary', {}, [
-        `Inspect or customize roles, degrees & skills (+${includedRolesCount} roles, +${includedEduCount} degrees, +${newSkillsCount} skills)`,
+        `Roles, degrees and skills (+${includedRolesCount} roles, +${includedEduCount} degrees, +${newSkillsCount} skills)`,
       ]),
       div('stack', detailCards),
     ]),
   ];
 
   wrapper.append(
-    card('Step 2 of 3: Accept & Apply Improvements', {
+    card('Accept the improvements', {
       sub: 'Confirm your contact snapshot below to save everything into your profile and unlock job matching.',
-      link: pill('Step 2 of 3', 'violet'),
+      link: pill('Step 2 of 3', 'neutral'),
       body: [
         stepHeader(2),
         ...previewItems,
         div('wizard-foot', [
           button(
-            ctx.busyAction === 'workspace:approveAiProfileDraft' ? 'Applying changes…' : 'Accept & Apply Changes →',
+            ctx.busyAction === 'workspace:approveAiProfileDraft' ? 'Applying changes…' : 'Save changes',
             'btn btn-primary btn-lg',
             approveDraftNow,
             {
               disabled: ctx.busyAction === 'workspace:approveAiProfileDraft',
               'aria-busy': ctx.busyAction === 'workspace:approveAiProfileDraft',
               'data-busy-label': 'Applying to profile…',
-              'data-progress': 'Saving verified details to Profile & Answers…',
+              'data-progress': 'Saving to Profile and answers…',
             },
           ),
           conflicts.length

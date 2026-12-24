@@ -436,7 +436,7 @@ export async function askWeb(
         percent: 40,
         label: `Verify ${site.name} tab`,
         detail: message,
-        ctaLabel: 'Inspect Tab →',
+        ctaLabel: 'Open that tab',
         targetRoute: 'profile',
         backgroundTab: true,
         needsIntervention: true,

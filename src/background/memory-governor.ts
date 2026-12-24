@@ -442,7 +442,7 @@ export function describeTier(snap: GovernorSnapshot): string {
   };
   const free = Math.round((snap.smoothedBytes / GB) * 10) / 10;
   const total = Math.round(snap.capacityBytes / GB);
-  return `${label[snap.tier]} — up to ${snap.ceiling} background page${snap.ceiling === 1 ? '' : 's'} at a time (${free} GB free of ${total} GB).`;
+  return `${label[snap.tier]}: up to ${snap.ceiling} background page${snap.ceiling === 1 ? '' : 's'} at a time (${free} GB free of ${total} GB).`;
 }
 /** Tier order, lowest to highest. Exported for tests and for anything that needs to compare two tiers. */
 export const TIER_ORDER = ORDER;

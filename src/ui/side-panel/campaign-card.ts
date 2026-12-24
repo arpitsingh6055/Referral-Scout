@@ -151,7 +151,7 @@ export async function renderCampaignCard(host: HTMLElement, force = false): Prom
   const open = document.createElement('button');
   open.type = 'button';
   open.className = 'btn';
-  open.textContent = 'Mission';
+  open.textContent = 'Search goal';
   open.addEventListener('click', () => openWorkbench('setup'));
 
   actions.append(primary, open);

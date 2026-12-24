@@ -94,12 +94,12 @@ function candidates(ctx: Ctx): ContactCandidate[] {
 function companyRankRow(rank: CompanyRank, ctx: Ctx): HTMLElement {
   return div('row row-queue', [
     div('row-title', [
-      div('inline', [text('span', 'cell-strong', rank.company), rank.pinned ? pill('Pinned boost', 'violet') : null]),
+      div('inline', [text('span', 'cell-strong', rank.company), rank.pinned ? pill('Pinned', 'neutral') : null]),
       text('div', 'cell-muted', rank.reasons.join(' · ')),
     ]),
     div('', [text('div', 'cell-strong', `${rank.score}/100`), text('div', 'cell-muted', `${plural(rank.contactCount, 'contact')}`)]),
     div('inline', [
-      button(rank.pinned ? 'Pinned ★' : 'Pin company', rank.pinned ? 'btn btn-sm btn-primary' : 'btn btn-sm', () =>
+      button(rank.pinned ? 'Unpin' : 'Pin company', rank.pinned ? 'btn btn-sm btn-primary' : 'btn btn-sm', () =>
         ctx.run({ kind: 'campaign', action: 'pinCompany', company: rank.company, pinned: !rank.pinned }),
       ),
     ]),
@@ -146,9 +146,9 @@ export function referrals(ctx: Ctx, override?: ContactCandidate[]): HTMLElement 
 
   if (companyRanks.length) {
     page.append(
-      card('Company ranking & boost priority', {
+      card('Company order', {
         sub: 'Why employers rank above one another. Pin a company to boost its score (+15), claim slots first, and bypass cooldown delays.',
-        link: pinnedCompanies.length ? pill(`${pinnedCompanies.length} pinned`, 'violet') : undefined,
+        link: pinnedCompanies.length ? pill(`${pinnedCompanies.length} pinned`, 'neutral') : undefined,
         body: [
           div(
             'rows',
@@ -186,7 +186,7 @@ export function referrals(ctx: Ctx, override?: ContactCandidate[]): HTMLElement 
           a.contact.channel === 'email-unverified' ? 'amber' : 'grey',
         ),
       ]),
-      div('inline', [pill(a.status === 'allocated' ? 'Reserved' : 'Held', a.status === 'allocated' ? 'violet' : 'grey')]),
+      div('inline', [pill(a.status === 'allocated' ? 'Reserved' : 'Held', a.status === 'allocated' ? 'neutral' : 'grey')]),
     ]);
   };
 
@@ -215,7 +215,7 @@ export function referrals(ctx: Ctx, override?: ContactCandidate[]): HTMLElement 
           ['Diminishing returns', 'One strong contact at an employer before a second at the same one.'],
           ['Confidence', 'Unproven influence stays labelled unproven.'],
         ].map(([name, note]) => div('rule-row', [div('', [text('div', 'rule-name', name!), text('div', 'rule-note', note!)])])),
-        div('note note-violet', [
+        div('note', [
           text(
             'p',
             '',
@@ -254,8 +254,8 @@ export function referrals(ctx: Ctx, override?: ContactCandidate[]): HTMLElement 
 }
 
 export const referralsHeader = (ctx: Ctx): { title: string; sub: string; actions: HTMLElement[] } => ({
-  title: 'Referral outreach & invitation budget',
-  sub: 'Spend the weekly contact budget on the strongest remaining opportunities — not an equal number per company.',
+  title: 'Referrals by company',
+  sub: 'Your weekly invitations go to the strongest jobs first.',
   actions: [button('Campaign settings', 'btn', () => ctx.go('setup'))],
 });
 

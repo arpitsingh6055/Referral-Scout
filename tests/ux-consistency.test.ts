@@ -44,7 +44,7 @@ describe('UI/UX & functional review fixes (v0.61.0)', () => {
     });
     expect(stage5.percent).toBeLessThan(100);
     expect(stage5.mode).toBe('completion');
-    expect(stage5.title).toContain('13 Shortlisted');
+    expect(stage5.title).toContain('13 shortlisted');
   });
 
   it('offers "Queue N shortlisted" as primary action on empty Application queue when shortlisted jobs exist', () => {

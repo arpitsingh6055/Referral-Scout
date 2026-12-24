@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.74.0: A new look, and one route for every job
+
+- **Each job is drawn as a route:** found, the person inside who can refer you, the company. It shows where you are and whether the referral was agreed.
+- **Colour now means something.** Black is what you press, orange is your turn, green is confirmed, red is failed or destructive. The purple, the gradients, the glows and the moving stripes are gone, in the dashboard, the side panel and everything drawn on LinkedIn and job pages.
+- **Setup is the same five steps everywhere.** The dashboard, the side panel and the progress bar used to count different steps.
+- **Plainer words.** Buttons say where they lead, and progress is a percentage only while something is running.
+- **Fixed:** the Autopilot warning showed on the search goal page while Autopilot was off.
+- **Fixed:** Google Jobs, which needs no account, no longer offers a sign-in button. Links in lists show a clear outline when reached by keyboard.
+
+Redesign made with the unslop checklist by Damir Sokolovsky (@heydamir), https://github.com/heydamir/unslop, CC BY 4.0.
+
 ## 0.73.11: A job's description on its page
 
 - **"Job description" on each job's page, closed until you open it.** It shows the full description the search already read, so opening it loads nothing from LinkedIn or any job site. Long descriptions scroll inside the box.

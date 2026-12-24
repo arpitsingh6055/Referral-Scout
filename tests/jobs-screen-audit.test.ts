@@ -107,7 +107,7 @@ const tabCount = (name: string) => {
   const t = [...document.querySelectorAll('[role="tab"]')].map(e => e.textContent ?? '').find(x => x.startsWith(name));
   return t ? Number(/(\d+)$/.exec(t)?.[1] ?? NaN) : undefined;
 };
-const rowCount = () => document.querySelectorAll('.row.row-queue').length;
+const rowCount = () => document.querySelectorAll('.row.row-job').length;
 
 beforeEach(() => document.body.replaceChildren());
 

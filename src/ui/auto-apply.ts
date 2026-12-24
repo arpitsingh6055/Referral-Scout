@@ -12,19 +12,19 @@ const ALL_SITES = { origins: ['https://*/*'] };
 
 const style = document.createElement('style');
 style.textContent = `
-html,body{margin:0;padding:0;background:transparent;overflow:hidden;font:600 16px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif}
+html,body{margin:0;padding:0;background:transparent;overflow:hidden;font:600 14px/1.2 system-ui,-apple-system,'Segoe UI',sans-serif}
 button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 16px;border-radius:18px;
-background:#6d4aff;color:#fff;cursor:pointer;white-space:nowrap;font:inherit}
-button:hover{background:#5a37f0}
+background:#1b1b19;color:#fff;cursor:pointer;white-space:nowrap;font:inherit}
+button:hover{background:#3a3935}
 button:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 button[disabled]{opacity:.75;cursor:default}
-p{width:300px;margin:4px 2px 0;font:500 12px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;color:#c0392b;white-space:normal}
+p{width:300px;margin:4px 2px 0;font:500 12px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;color:#b0213a;white-space:normal}
 @media (prefers-color-scheme:dark){p{color:#ff8a80}}`;
 document.head.append(style);
 
 const button = document.createElement('button');
 button.type = 'button';
-button.textContent = '⚡ Auto apply';
+button.textContent = 'Auto apply';
 button.title = externalJob
   ? 'Opens the company’s application, gets past its landing page and fills it. You press Submit.'
   : 'Opens Easy Apply and fills it. You press Submit.';
@@ -73,12 +73,12 @@ button.addEventListener('click', () => {
       // Pressable again after a while, for a second try once this one has finished or stopped.
       setTimeout(() => {
         button.disabled = false;
-        show('⚡ Auto apply');
+        show('Auto apply');
       }, 20000);
     })
     .catch((e: unknown) => {
       button.disabled = false;
-      show('⚡ Auto apply', e instanceof Error ? e.message : String(e));
+      show('Auto apply', e instanceof Error ? e.message : String(e));
     });
 });
 resize();

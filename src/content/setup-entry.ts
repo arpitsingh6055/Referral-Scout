@@ -21,33 +21,33 @@ const CSS = `
 *{box-sizing:border-box;font:inherit}
 .wrap{display:flex;align-items:flex-start;flex-direction:row-reverse}
 .tab{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:10px;width:38px;padding:12px 0 14px;
-  border-radius:12px 0 0 12px;background:linear-gradient(180deg,#5b5bf6,#4338ca);color:#fff;
-  box-shadow:0 8px 24px rgba(67,56,202,.35),0 1px 2px rgba(0,0,0,.2);transition:width .15s ease, background .15s ease}
-.tab:hover{width:42px;background:linear-gradient(180deg,#6366f1,#3730a3)}
-.tab:focus-visible{outline:3px solid #a5b4fc;outline-offset:2px}
-.logo{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:rgba(255,255,255,.18);
-  font-weight:800;font-size:13px;letter-spacing:-.02em}
-.label{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:650;font-size:12.5px;letter-spacing:.02em;white-space:nowrap}
-.dot{width:8px;height:8px;border-radius:50%;background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.28)}
-.card{display:none;width:300px;margin-right:10px;padding:16px;border-radius:14px;background:#fff;color:#1f2937;
-  border:1px solid #e5e7eb;box-shadow:0 18px 48px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.08)}
+  border-radius:12px 0 0 12px;background:#1b1b19;color:#fff;
+  box-shadow:0 8px 24px -8px rgba(27,27,25,.3);transition:background .15s ease}
+.tab:hover{background:#3a3935}
+.tab:focus-visible{outline:2px solid #1b1b19;outline-offset:2px}
+.logo{display:grid;place-items:center;width:24px;height:24px;border-radius:8px;background:rgba(255,255,255,.18);
+  font-weight:600;font-size:13px}
+.label{writing-mode:vertical-rl;transform:rotate(180deg);font-weight:600;font-size:13px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#f0935a}
+.card{display:none;width:300px;margin-right:10px;padding:16px;border-radius:12px;background:#fff;color:#1b1b19;
+  border:1px solid #e4e4e0;box-shadow:0 12px 32px -8px rgba(27,27,25,.24)}
 .open .card{display:block;animation:in .16s ease-out}
 @keyframes in{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
-.kicker{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#4f46e5}
-h2{margin:4px 0 4px;font-size:15.5px;font-weight:700;line-height:1.3;color:#111827}
-p{margin:0;color:#4b5563;font-size:12.5px}
+.kicker{font-size:12px;font-weight:500;color:#66655f}
+h2{margin:4px 0 4px;font-size:16px;font-weight:600;line-height:1.3;color:#1b1b19}
+p{margin:0;color:#4a4944;font-size:13px}
 ol{list-style:none;margin:12px 0 14px;padding:0;display:grid;gap:8px}
-li{display:flex;align-items:center;gap:10px;font-size:13px;color:#111827}
-.n{display:grid;place-items:center;flex:0 0 22px;height:22px;border-radius:50%;background:#eef2ff;color:#4338ca;font-weight:700;font-size:11.5px}
-.bar{height:6px;border-radius:99px;background:#eef2ff;overflow:hidden;margin-top:12px}
-.fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#6366f1,#4338ca)}
-.go{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;text-align:center;padding:10px 12px;border-radius:10px;background:#4f46e5;color:#fff;font-weight:650}
-.go:hover{background:#4338ca}.go:focus-visible{outline:3px solid #a5b4fc;outline-offset:2px}
+li{display:flex;align-items:center;gap:10px;font-size:13px;color:#1b1b19}
+.n{display:grid;place-items:center;flex:0 0 22px;height:22px;border-radius:50%;background:#efefec;color:#3a3935;font-weight:600;font-size:12px}
+.bar{height:6px;border-radius:99px;background:#efefec;overflow:hidden;margin-top:12px}
+.fill{height:100%;border-radius:99px;background:#1b1b19}
+.go{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;text-align:center;padding:10px 12px;border-radius:8px;background:#1b1b19;color:#fff;font-weight:600}
+.go:hover{background:#3a3935}.go:focus-visible{outline:2px solid #1b1b19;outline-offset:2px}
 .row{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
-.link{all:unset;cursor:pointer;color:#6b7280;font-size:12px;padding:4px 2px}.link:hover{color:#111827;text-decoration:underline}
-.link:focus-visible{outline:2px solid #a5b4fc}
-.fine{font-size:11.5px;color:#6b7280}
-.err{color:#b91c1c;font-size:12px;margin-top:8px;display:none}
+.link{all:unset;cursor:pointer;color:#66655f;font-size:12px;padding:4px 2px}.link:hover{color:#1b1b19;text-decoration:underline}
+.link:focus-visible{outline:2px solid #1b1b19}
+.fine{font-size:12px;color:#66655f}
+.err{color:#b0213a;font-size:12px;margin-top:8px;display:none}
 `;
 
 let host: HTMLElement | null = null;
@@ -76,7 +76,7 @@ function build(): void {
   tab.type = 'button';
   tab.setAttribute('aria-label', 'Finish setting up Referral Scout');
   tab.setAttribute('aria-expanded', 'false');
-  tab.append(make('span', 'logo', 'R'), make('span', 'label', 'Finish setup'), make('span', 'dot'));
+  tab.append(make('span', 'logo', 'RS'), make('span', 'label', 'Finish setup'), make('span', 'dot'));
 
   const card = make('div', 'card');
   card.setAttribute('role', 'dialog');

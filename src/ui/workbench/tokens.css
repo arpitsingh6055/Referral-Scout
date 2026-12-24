@@ -1,79 +1,81 @@
 /*
- * Referral Scout Design System Tokens
+ * Referral Scout design tokens, shared by the dashboard and the side panel.
  *
- * Semantic surface hierarchy, WCAG AA+ contrast in both Light and Dark themes, strict 4px/8px spacing,
- * uniform control heights (32px / 36px / 40px), and hairline borders with elevation reserved for floating layers.
- * Green is reserved exclusively for confirmed outcomes.
+ * Colour says one thing each, so the page itself stays neutral:
+ *   ink     what you press, and what is selected
+ *   turn    blaze orange, like a mark on a trail: where you are now, and anything waiting for you
+ *   green   confirmed (sent, saved, agreed)
+ *   red     failed or destructive
+ * Text pairs are checked against WCAG 1.4.3 (4.5:1) on every surface below, control edges against 1.4.11 (3:1).
  */
 
 :root {
-  /* Semantic surfaces */
-  --bg-canvas: #f6f7fb;
+  /* Surfaces */
+  --bg-canvas: #f6f6f4;
   --bg-surface: #ffffff;
-  --bg-elevated: #eff1f7;
-  --bg-subtle: #f9fafc;
-  --bg-overlay: rgb(15 23 42 / 48%);
-
-  /* Navigation rail */
-  --rail-bg: #0f1526;
-  --rail-surface: #182038;
-  --rail-border: #273152;
-  --rail-text: #eef1f8;
-  --rail-muted: #9aa5c4;
+  --bg-elevated: #efefec;
+  --bg-subtle: #fafaf8;
+  --bg-overlay: rgb(27 27 25 / 44%);
 
   /* Borders */
-  --border-subtle: #e4e7f0; /* decoration only: dividers and card edges */
-  --border-strong: #858fa8; /* the edge of a control the person must find: 3.23:1 on white */
+  --border-subtle: #e4e4e0; /* decoration only: dividers and card edges */
+  --border-strong: #8b8a83; /* the edge of a control the person must find: 3.46:1 on white */
+  --border-button: #d3d2cc; /* buttons carry a text label, so their edge may be quieter */
 
-  /* Typography colors */
-  --text-primary: #111827;
-  --text-secondary: #374151;
-  --text-muted: #5b6478;
+  /* Text */
+  --text-primary: #1b1b19;
+  --text-secondary: #4a4944;
+  --text-muted: #66655f; /* 5.08:1 on --bg-elevated, its darkest surface */
 
-  /* Semantic accents & status */
-  --accent-primary: #5e43f3;
-  --accent-hover: #4e35db;
-  --accent-tint: #eeebff;
-
-  --success: #0b7a52;
-  --success-tint: #e7f7f0;
-  --warning: #b45309;
-  --warning-tint: #fef5e7;
-  --destructive: #c8323e;
-  --destructive-hover: #b02430;
-  --destructive-tint: #fdf0f1;
-  --info: #2563eb;
-  --info-tint: #eff6ff;
-
-  /*
-   * Fill colours and the text that sits on them, kept apart from the text colours above. A hue that reads well as
-   * 14px text on a pale tint is rarely the same hue that carries white text on a solid button, and in dark mode the
-   * readable text on a bright fill is the near-black canvas, not white. Measured against WCAG 1.4.3 (4.5:1 for text)
-   * and 1.4.11 (3:1 for the boundary of a control).
-   */
-  --accent-solid: #5e43f3; /* white on it: 5.88:1 */
+  /* Ink: actions and selection */
+  --accent-primary: #1b1b19;
+  --accent-solid: #1b1b19;
+  --accent-hover: #3a3935;
+  --accent-tint: #efefec;
   --on-accent: #ffffff;
-  --on-success: #ffffff; /* on --success: 5.36:1 */
-  --on-warning: #ffffff; /* 5.02:1 */
-  --on-destructive: #ffffff; /* 5.27:1 */
-  --on-info: #ffffff; /* 5.17:1 */
 
-  /* Elevation: crisp hairline surfaces by default, shadows reserved for floating layers */
-  --shadow-xs: 0 1px 2px rgb(15 23 42 / 4%);
-  --shadow-float: 0 12px 32px -8px rgb(15 23 42 / 18%), 0 2px 6px rgb(15 23 42 / 6%);
+  /* Turn: the current waypoint and anything waiting for the person */
+  --turn: #b04600; /* 5.64:1 on white, 4.96:1 on its tint */
+  --turn-tint: #fbeee4;
+  --on-turn: #ffffff;
+  --warning: var(--turn);
+  --warning-tint: var(--turn-tint);
+  --on-warning: var(--on-turn);
 
-  /* Typography */
-  --font-sans: 'Inter', 'Aptos', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  --success: #1b6b45;
+  --success-tint: #e8f3ec;
+  --on-success: #ffffff;
+  --destructive: #b0213a;
+  --destructive-hover: #8f1a2f;
+  --destructive-tint: #fbecee;
+  --on-destructive: #ffffff;
+  --info: var(--text-secondary);
+  --info-tint: var(--bg-elevated);
+  --on-info: var(--bg-surface);
+
+  /* The one dark surface: the search card in the side panel */
+  --slate: #1f1f1d;
+  --on-slate: #f4f4f1;
+  --on-slate-muted: #b9b8b1;
+  --slate-line: rgb(255 255 255 / 16%);
+  --slate-raised: rgb(255 255 255 / 9%);
+  --slate-turn: #f0935a;
+
+  /* Elevation: hairlines by default, a shadow only on layers that float */
+  --shadow-xs: none;
+  --shadow-float: 0 12px 32px -8px rgb(27 27 25 / 18%), 0 2px 6px rgb(27 27 25 / 6%);
+
+  /* Type: the system's own face, one scale, two weights and a rare third */
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-base: 14px;
-  --text-md: 15px;
   --text-lg: 16px;
-  --text-xl: 18px;
-  --text-2xl: 22px;
+  --text-2xl: 20px;
   --text-3xl: 28px;
 
-  /* 4px / 8px spatial rhythm */
+  /* 4px rhythm */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
@@ -81,55 +83,21 @@
   --sp-5: 20px;
   --sp-6: 24px;
   --sp-8: 32px;
-  --rail-w: 256px;
+  --rail-w: 248px;
 
-  /* Radii & standardized control heights */
+  /* Corners and control heights */
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
-  --radius-xl: 14px;
+  --radius-xl: 16px;
   --radius-pill: 9999px;
   --ctrl-sm: 32px;
   --ctrl-md: 36px;
   --ctrl-lg: 40px;
 
   /* Motion */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --dur: 150ms;
-
-  /* Compatibility aliases */
-  --navy: var(--rail-bg);
-  --navy-soft: var(--rail-surface);
-  --navy-line: var(--rail-border);
-  --violet: var(--accent-primary);
-  --violet-solid: var(--accent-solid);
-  --violet-hi: var(--accent-hover);
-  --violet-tint: var(--accent-tint);
-  --canvas: var(--bg-canvas);
-  --card: var(--bg-surface);
-  --green: var(--success);
-  --green-tint: var(--success-tint);
-  --amber: var(--warning);
-  --amber-tint: var(--warning-tint);
-  --red: var(--destructive);
-  --red-tint: var(--destructive-tint);
-  --blue: var(--info);
-  --blue-tint: var(--info-tint);
-  --ink: var(--text-primary);
-  --muted: var(--text-muted);
-  --border: var(--border-subtle);
-  --radius: var(--radius-lg);
-  --shadow: var(--shadow-xs);
-  --shadow-lift: var(--shadow-float);
-  --s1: var(--sp-1);
-  --s2: var(--sp-2);
-  --s3: var(--sp-3);
-  --s4: var(--sp-4);
-  --s5: var(--sp-5);
-  --s6: var(--sp-6);
-  --s8: var(--sp-8);
-  --rail: var(--rail-w);
-  --font: var(--font-sans);
 }
 
 /*
@@ -147,101 +115,79 @@
 
 @media (prefers-color-scheme: dark) {
   :root[data-theme='system'] {
-    --bg-canvas: #090b10;
-    --bg-surface: #111520;
-    --bg-elevated: #181e2e;
-    --bg-subtle: #141926;
-    --bg-overlay: rgb(0 0 0 / 68%);
+    --bg-canvas: #131312;
+    --bg-surface: #1b1b1a;
+    --bg-elevated: #262624;
+    --bg-subtle: #20201e;
+    --bg-overlay: rgb(0 0 0 / 64%);
 
-    --rail-bg: #07090e;
-    --rail-surface: #111625;
-    --rail-border: #20283e;
-    --rail-text: #eef1f8;
-    --rail-muted: #8b96b5;
+    --border-subtle: #30302d;
+    --border-strong: #77766f; /* 3.8:1 on the dark surface */
+    --border-button: #474641;
 
-    --border-subtle: #22293d;
-    --border-strong: #5a6684; /* 3.18:1 on the dark surface */
+    --text-primary: #ededea;
+    --text-secondary: #c3c2bc;
+    --text-muted: #9c9b94; /* 5.44:1 on --bg-elevated */
 
-    --text-primary: #eef1f8;
-    --text-secondary: #c5cde0;
-    --text-muted: #97a2bb; /* also readable on the opaque status tints: 4.96:1 worst case */
+    --accent-primary: #ededea;
+    --accent-solid: #ededea;
+    --accent-hover: #ffffff;
+    --accent-tint: #262624;
+    --on-accent: #1b1b19;
 
-    /*
-     * A tint is translucent, so its real contrast depends on the surface under it. These values are checked against
-     * the darkest case the UI puts them on, --bg-elevated inside a grouped card, not only against --bg-surface.
-     */
-    --accent-primary: #9b8bff; /* on its tint over --bg-elevated: 4.62:1 */
-    --accent-hover: #b0a2ff;
-    --accent-tint: #2c2e4d; /* opaque: a translucent tint let whatever sat behind it change the contrast */
-    --accent-solid: #6149e8; /* white on it: 5.79:1 */
-    --on-accent: #ffffff;
-    --on-success: #090b10; /* white on mint green is 1.9:1; the canvas ink is 10.2:1 */
-    --on-warning: #090b10;
-    --on-destructive: #090b10;
-    --on-info: #090b10;
+    --turn: #f0935a;
+    --turn-tint: #3a281c;
+    --on-turn: #131312;
+    --success: #6fc79b;
+    --success-tint: #1e3228;
+    --on-success: #131312;
+    --destructive: #f2909c;
+    --destructive-hover: #f8b0b9;
+    --destructive-tint: #3d2427;
+    --on-destructive: #131312;
 
-    --success: #34d399;
-    --success-tint: #193738;
-    --warning: #fbbf24;
-    --warning-tint: #393426;
-    --destructive: #fb8c8c; /* on its tint over --bg-elevated: 5.49:1 */
-    --destructive-hover: #ff9d9d;
-    --destructive-tint: #3e2e38;
-    --info: #60a5fa;
-    --info-tint: #21314a;
+    --slate: #242422;
 
-    --shadow-xs: 0 1px 2px rgb(0 0 0 / 32%);
-    --shadow-float: 0 16px 40px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 35%);
+    --shadow-float: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 8px rgb(0 0 0 / 32%);
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg-canvas: #090b10;
-  --bg-surface: #111520;
-  --bg-elevated: #181e2e;
-  --bg-subtle: #141926;
-  --bg-overlay: rgb(0 0 0 / 68%);
+  --bg-canvas: #131312;
+  --bg-surface: #1b1b1a;
+  --bg-elevated: #262624;
+  --bg-subtle: #20201e;
+  --bg-overlay: rgb(0 0 0 / 64%);
 
-  --rail-bg: #07090e;
-  --rail-surface: #111625;
-  --rail-border: #20283e;
-  --rail-text: #eef1f8;
-  --rail-muted: #8b96b5;
+  --border-subtle: #30302d;
+  --border-strong: #77766f; /* 3.8:1 on the dark surface */
+  --border-button: #474641;
 
-  --border-subtle: #22293d;
-  --border-strong: #5a6684; /* 3.18:1 on the dark surface */
+  --text-primary: #ededea;
+  --text-secondary: #c3c2bc;
+  --text-muted: #9c9b94; /* 5.44:1 on --bg-elevated */
 
-  --text-primary: #eef1f8;
-  --text-secondary: #c5cde0;
-  --text-muted: #97a2bb; /* also readable on the opaque status tints: 4.96:1 worst case */
+  --accent-primary: #ededea;
+  --accent-solid: #ededea;
+  --accent-hover: #ffffff;
+  --accent-tint: #262624;
+  --on-accent: #1b1b19;
 
-  /*
-   * A tint is translucent, so its real contrast depends on the surface under it. These values are checked against
-   * the darkest case the UI puts them on, --bg-elevated inside a grouped card, not only against --bg-surface.
-   */
-  --accent-primary: #9b8bff; /* on its tint over --bg-elevated: 4.62:1 */
-  --accent-hover: #b0a2ff;
-  --accent-tint: #2c2e4d; /* opaque: a translucent tint let whatever sat behind it change the contrast */
-  --accent-solid: #6149e8; /* white on it: 5.79:1 */
-  --on-accent: #ffffff;
-  --on-success: #090b10; /* white on mint green is 1.9:1; the canvas ink is 10.2:1 */
-  --on-warning: #090b10;
-  --on-destructive: #090b10;
-  --on-info: #090b10;
+  --turn: #f0935a;
+  --turn-tint: #3a281c;
+  --on-turn: #131312;
+  --success: #6fc79b;
+  --success-tint: #1e3228;
+  --on-success: #131312;
+  --destructive: #f2909c;
+  --destructive-hover: #f8b0b9;
+  --destructive-tint: #3d2427;
+  --on-destructive: #131312;
 
-  --success: #34d399;
-  --success-tint: #193738;
-  --warning: #fbbf24;
-  --warning-tint: #393426;
-  --destructive: #fb8c8c; /* on its tint over --bg-elevated: 5.49:1 */
-  --destructive-hover: #ff9d9d;
-  --destructive-tint: #3e2e38;
-  --info: #60a5fa;
-  --info-tint: #21314a;
+  --slate: #242422;
 
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 32%);
-  --shadow-float: 0 16px 40px rgb(0 0 0 / 55%), 0 2px 8px rgb(0 0 0 / 35%);
+  --shadow-float: 0 16px 40px rgb(0 0 0 / 50%), 0 2px 8px rgb(0 0 0 / 32%);
 }
 
 :root[data-theme='light'] {
@@ -288,6 +234,11 @@ h4,
 p,
 figure {
   margin: 0;
+}
+
+b,
+strong {
+  font-weight: 600;
 }
 
 button,

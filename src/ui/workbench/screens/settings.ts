@@ -102,7 +102,7 @@ export function settings(ctx: Ctx): HTMLElement {
     : [
         button('Open LinkedIn to sign in', 'btn btn-sm btn-primary', () => ctx.openExternal('https://www.linkedin.com/login')),
         button(
-          ctx.busyAction === 'network:import' ? 'Reading…' : "I've signed in — read profile",
+          ctx.busyAction === 'network:import' ? 'Reading…' : 'Read my profile',
           'btn btn-sm btn-primary',
           () => ctx.runNetwork({ kind: 'network', action: 'import' }),
           { disabled: ctx.busyAction === 'network:import', 'aria-busy': ctx.busyAction === 'network:import' },
@@ -207,7 +207,7 @@ export function settings(ctx: Ctx): HTMLElement {
             limitInput.style.width = '84px';
             return div('rule-row', [
               div('', [
-                text('div', 'rule-name', 'AI pacing & quota control'),
+                text('div', 'rule-name', 'Automatic AI questions'),
                 text(
                   'div',
                   'rule-note',
@@ -223,7 +223,7 @@ export function settings(ctx: Ctx): HTMLElement {
                   }
                   void ctx.run({ kind: 'workspace', action: 'setCustomAiLimit', limit: Math.floor(raw) });
                 }),
-                button('Reset Cooldown / Counter', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'resetAiCooldown' })),
+                button('Reset count', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'resetAiCooldown' })),
               ]),
             ]);
           })(),
@@ -411,7 +411,7 @@ export function settings(ctx: Ctx): HTMLElement {
             w.connections.cv ? 'green' : 'grey',
             w.cvName
               ? `${w.cvName} is saved in this browser.`
-              : 'Add a PDF or DOCX in Profile & Answers. This is optional for browsing jobs.',
+              : 'Add a PDF or DOCX in Profile and answers. This is optional for browsing jobs.',
             [button('Manage CV', 'btn btn-sm', () => ctx.go('profile'))],
           ),
         ],
@@ -451,7 +451,7 @@ export function settings(ctx: Ctx): HTMLElement {
     card('Privacy and usage reporting', {
       sub: 'Core features do not depend on usage reporting. Your choice can be changed at any time.',
       body: [
-        div('note note-violet', [
+        div('note', [
           text(
             'p',
             '',
@@ -509,7 +509,7 @@ export function settings(ctx: Ctx): HTMLElement {
           pill('Available', 'green'),
         ]),
         text('h3', 'settings-subhead', 'Other job sites'),
-        div('note note-violet site-promise', [
+        div('note site-promise', [
           icon('lock', 16),
           text(
             'p',
@@ -567,7 +567,7 @@ export function settings(ctx: Ctx): HTMLElement {
                 await confirmModal({
                   title: 'Delete everything from this device?',
                   description:
-                    'This permanently removes your profile, CV, campaigns, jobs, contacts, Answer Bank, API key and activity history from local storage. Actions already taken on LinkedIn or Gmail are unaffected.',
+                    'This permanently removes your profile, CV, campaigns, jobs, contacts, saved answers, API key and activity history from local storage. Actions already taken on LinkedIn or Gmail are unaffected.',
                   confirmLabel: 'Delete everything',
                   tone: 'danger',
                 })
@@ -578,7 +578,7 @@ export function settings(ctx: Ctx): HTMLElement {
             { disabled: ctx.busyAction === 'workspace:clear', 'aria-busy': ctx.busyAction === 'workspace:clear' },
           ),
         ]),
-        div('note note-violet', [
+        div('note', [
           text('p', '', 'The backup records which version of Referral Scout wrote it. Your OpenAI API key is deliberately left out.'),
         ]),
         div('note note-amber', [
@@ -614,5 +614,5 @@ export function settings(ctx: Ctx): HTMLElement {
 
 export const settingsHeader = (): { title: string; sub: string } => ({
   title: 'Settings',
-  sub: 'Accounts, privacy, launch behaviour, sources and your data.',
+  sub: 'Accounts, privacy, job sites and your data.',
 });

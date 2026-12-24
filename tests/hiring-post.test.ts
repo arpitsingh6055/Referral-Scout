@@ -347,7 +347,7 @@ describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces',
     expect(stripText).toContain('RS');
     expect(stripText).toContain('Content Intern at Brightloom');
     expect(stripText).toContain('DM to Apply');
-    expect(stripText).toContain('Prepare DM & Save →');
+    expect(stripText).toContain('Draft a message and save');
 
     // Re-running consider on the same card must not inject a second bar.
     expect(consider(menu)).toBeNull();
@@ -467,7 +467,7 @@ describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces',
     expect(stripText).toContain('Strategy & Consulting at Accenture');
     expect(stripText).toContain('Matches consulting');
     expect(stripText).toContain('⚠ Author rule:');
-    expect(stripText).toContain('Prepare DM & Save →');
+    expect(stripText).toContain('Draft a message and save');
 
     // Bottom mirror is synchronized for long posts.
     const bottomBtn = handle.bottomRoot!.querySelector<HTMLButtonElement>('button.btn')!;
@@ -475,7 +475,7 @@ describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces',
 
     await vi.waitFor(() => {
       expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Hide Pitch');
-      expect(bottomBtn.textContent).toContain('Saved & Ready ✓');
+      expect(bottomBtn.textContent).toContain('Saved');
     });
 
     // Personalized pitch uses real user name/about + direct "Message Riya" link + Mark Applied + Remind 3d.
@@ -484,7 +484,7 @@ describe('Top Opportunity Spotlight Bar, Indigo Bottom CTA & Saved UI Surfaces',
     const directMsgLink = handle.spotlightRoot.querySelector<HTMLAnchorElement>('a.ghost-link')!;
     expect(directMsgLink.textContent).toContain('Message Riya');
 
-    const markAppliedBtn = [...handle.spotlightRoot.querySelectorAll('button')].find(b => b.textContent === 'Mark Applied')!;
+    const markAppliedBtn = [...handle.spotlightRoot.querySelectorAll('button')].find(b => b.textContent === 'Mark applied')!;
     markAppliedBtn.click();
     await vi.waitFor(() => expect(markAppliedBtn.textContent).toBe('Applied ✓'));
     expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'network.remember', action: 'save', status: 'applied' }));
@@ -544,7 +544,7 @@ Send your CV to talent@razorpay.com.`,
     expect(handle.bottomHost).not.toBeNull();
     expect(actionBar.contains(handle.bottomHost)).toBe(true);
     expect(handle.spotlightRoot.textContent).toContain('⚠ Author rule:');
-    expect(handle.bottomRoot?.textContent).toContain('Prepare DM & Save →');
+    expect(handle.bottomRoot?.textContent).toContain('Draft a message and save');
 
     // Trigger via the bottom mirror CTA and verify both top & bottom sync cleanly.
     const bottomBtn = handle.bottomRoot!.querySelector<HTMLButtonElement>('button.btn')!;
@@ -552,7 +552,7 @@ Send your CV to talent@razorpay.com.`,
 
     await vi.waitFor(() => {
       expect(handle.spotlightRoot.querySelector('button.cta')?.textContent).toBe('Hide Pitch');
-      expect(bottomBtn.textContent).toContain('Saved & Ready ✓');
+      expect(bottomBtn.textContent).toContain('Saved');
     });
 
     expect(sendMessage).toHaveBeenCalledWith(
@@ -688,7 +688,7 @@ Send your CV to talent@razorpay.com.`,
     };
 
     const wbEl = workbenchJobs(fakeCtx);
-    expect(wbEl.textContent).toContain('Captured Feed Hiring Posts');
+    expect(wbEl.textContent).toContain('Hiring posts from your feed');
     expect(wbEl.textContent).toContain('Accenture');
     expect(wbEl.textContent).toContain('DM with CV');
     expect(wbEl.textContent).toContain('Author rule: Do not send a referral request');

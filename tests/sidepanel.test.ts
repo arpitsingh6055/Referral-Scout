@@ -67,11 +67,12 @@ afterEach(() => {
 
 it('uses the side panel as a clear first-run launcher and hands profile setup to the dashboard', async () => {
   await open({ profile: null as never, targetSet: false, usageConsent: false });
-  expect(document.querySelectorAll('.step')).toHaveLength(4);
-  expect(document.querySelector('.step')?.textContent).toContain('Privacy & usage reporting');
-  expect(byText('button', 'Open setup dashboard')).toBeTruthy();
-  expect(byText('button', 'Open LinkedIn sign-in')).toBeTruthy();
-  byText('button', 'Open setup dashboard')!.click();
+  // The same five steps the dashboard's setup page shows, in the same words.
+  expect(document.querySelectorAll('.route-stop')).toHaveLength(5);
+  expect(document.querySelector('.route-stop')?.textContent).toContain('Privacy and permissions');
+  expect(byText('button', 'Start setup')).toBeTruthy();
+  expect(byText('button', 'Open LinkedIn to sign in')).toBeTruthy();
+  byText('button', 'Start setup')!.click();
   await vi.waitFor(() => expect(sent.map(r => r.action)).toContain('open-tab'));
   expect(sent.map(r => r.action)).not.toContain('consent');
 });
@@ -234,9 +235,9 @@ it('keeps first-run role selection in the guided dashboard instead of opening a 
   await open({ targetSet: false });
   expect($('.tabs')).toBeNull();
   expect($('.hero')).toBeTruthy();
-  expect(byText('button', 'Open setup dashboard')).toBeTruthy();
+  expect(byText('button', 'Continue setup')).toBeTruthy();
   expect(document.querySelector('textarea')).toBeNull();
-  expect(byText('button', 'Continue')).toBeFalsy();
+  expect([...document.querySelectorAll('button')].some(b => b.textContent === 'Continue')).toBe(false);
 });
 
 it('tracks outcomes: a pipeline row per company, one-press marks on a person, and "I applied" on the job', async () => {
@@ -590,8 +591,8 @@ it('shows a way forward under Needs you, a preview of what will be sent, and nev
 
 it('does not block the extension when optional usage reporting is off', async () => {
   await open({ usageConsent: false, profile: null as never, targetSet: false });
-  expect($('.hero h1')!.textContent).toContain('Start with your profile');
-  expect(byText('button', 'Open setup dashboard')).toBeTruthy();
+  expect($('.hero h1')!.textContent).toContain('Find someone inside, then apply');
+  expect(byText('button', 'Start setup')).toBeTruthy();
   expect(byText('button', 'Accept and continue')).toBeFalsy();
 });
 
@@ -762,7 +763,7 @@ it('offers the acknowledgement, not Resume, when outreach is paused for a risk n
     jobSearch: { status: 'finding', cursor: 0, found: [], startedAt: Date.now() },
   });
   expect(byText('button.primary', 'Resume')).toBeFalsy();
-  const accept = byText('button.primary', 'Read and accept LinkedIn terms →');
+  const accept = byText('button.primary', 'Read and accept the LinkedIn risk');
   expect(accept).toBeTruthy();
 });
 

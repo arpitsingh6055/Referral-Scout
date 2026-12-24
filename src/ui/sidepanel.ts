@@ -1,6 +1,7 @@
 /** Referral Scout side panel: draws the current screen and keeps it up to date. */
 import { askSiteAccess, jobSitePicker } from './job-site-picker';
 import { searchOutcome } from '../shared/referral-progress';
+import './workbench/tokens.css';
 import './network.css';
 import { aiSwitchControl, switchAi } from './ai-switch';
 import { AI_SITES } from '../shared/ai-sites';
@@ -178,7 +179,8 @@ const syncPanelHud = (): void => {
   const onScreen =
     !!leadsTo &&
     (leadsTo === ui.tab ||
-      (leadsTo === 'referrals' && (ui.tab === 'job' || ui.tab === 'home')) ||
+      ui.tab === 'home' || // every to-do is a row of its own under “Needs you” there
+      (leadsTo === 'referrals' && ui.tab === 'job') ||
       (leadsTo === 'home' && choosing && ui.tab === 'referrals'));
   panelHud.update(onScreen ? null : state, handlePanelHudAction);
 };
@@ -361,10 +363,6 @@ function render(s: NetworkState): void {
     );
     if (s.location) targetText.append(node('span', `in ${s.location}`, 'target-place'));
     target.append(targetText, change);
-    // The greeting carried the least information on the screen and had the largest type, two cards below the
-    // controls it was introducing. It stays, small and above, and the heading is now what the person is here for.
-    const firstName = (s.profile?.name ?? '').split(/\s+/)[0] ?? '';
-    if (firstName) hello.append(node('p', `Hi ${firstName}`, 'view-greeting'));
     // Home is about the person's jobs; the search goal is a setting of the search, shown inside its card below.
     hello.append(node('h1', 'Your jobs', 'view-title'));
     // Which AI answers, one tap from Home: people switch when one site is down or out of messages, so it is not
@@ -384,25 +382,14 @@ function render(s: NetworkState): void {
 
     // While new results wait under Jobs the search itself is idle: the card stays calm and points there.
     const run = node('section', '', `card run apply-defer ${choosing ? 'idle' : status.tone}`),
-      stage = journey(s),
-      stepper = node('ol', '', 'journey');
+      stage = journey(s);
     run.setAttribute('role', 'status');
     run.setAttribute('aria-live', 'polite');
     if (hasActiveApplyCard) {
       hello.hidden = true;
       run.hidden = true;
     }
-    ['Discover', 'Shortlist', 'Referrers', 'Reach out', 'Apply'].forEach((label, i) => {
-      const li = node('li', '', i < stage ? 'done' : i === stage ? 'now' : ''),
-        dot = node('i');
-      if (i < stage) dot.append(icon('check'));
-      else dot.textContent = String(i + 1);
-      li.append(dot, node('span', label));
-      stepper.append(li);
-    });
-    // The five-step stepper (Discover → Shortlist → Referrers → Reach out → Apply) put applying last, behind referrals.
-    // Applying is the main path, so the search card now only says what the search is doing.
-    void stepper;
+    // Applying is the main path, so the search card only says what the search is doing, never a ladder of stages.
     const goal = node('p', '', 'jr-target');
     goal.append(
       `Looking for ${settings.roles[0] ?? s.target}${settings.roles.length > 1 ? ` +${settings.roles.length - 1} more` : ''}${s.location ? ` in ${s.location}` : ''} · `,
@@ -423,7 +410,7 @@ function render(s: NetworkState): void {
     const resultsSub = !results
       ? status.sub
       : undecided.length
-        ? `Best matches first. Apply, ask for a referral, or press Not for me on any of them, in any order. Nothing else waits for this list.`
+        ? 'Apply, ask for a referral, or set aside, in any order.'
         : 'Each one is applied to, saved, being asked about, or set aside. Search again for more.';
     run.append(
       node('p', results && inbox!.finishedAt ? `Job search · finished ${ago(inbox!.finishedAt)}` : 'Job search', 'jr-eyebrow'),
@@ -451,7 +438,7 @@ function render(s: NetworkState): void {
           'jr-jobs-link-sub',
         ),
       );
-      go.append(words, node('span', 'Open Jobs →', 'jr-jobs-link-cta'));
+      go.append(words, node('span', 'Open Jobs', 'jr-jobs-link-cta'));
       go.addEventListener('click', () => showJobs('new'));
       best.append(go);
     }
@@ -478,7 +465,7 @@ function render(s: NetworkState): void {
             'This one is not a pause you can resume: outreach stays off until you have read what automated LinkedIn activity risks for your account. It is asked once.',
             'field-help',
           ),
-          button('Read and accept LinkedIn terms →', async () => openWorkbench('setup'), 'btn primary block'),
+          button('Read and accept the LinkedIn risk', async () => openWorkbench('setup'), 'btn primary block'),
         );
       else
         run.append(
@@ -662,7 +649,7 @@ function render(s: NetworkState): void {
         .filter(Boolean);
       const count = job.known ?? knownNames.length;
       const who = knownNames.length
-        ? ` — ${knownNames.slice(0, 4).join(', ')}${knownNames.length > 4 ? `, +${knownNames.length - 4} more` : ''}`
+        ? ` (${knownNames.slice(0, 4).join(', ')}${knownNames.length > 4 ? ` and ${knownNames.length - 4} more` : ''})`
         : '';
       todo(
         'info',
@@ -723,7 +710,7 @@ function render(s: NetworkState): void {
     if (feedPosts.length)
       todo(
         'info',
-        `${feedPosts.length} saved feed hiring ${feedPosts.length === 1 ? 'post awaits' : 'posts await'} your outreach.`,
+        `${feedPosts.length} saved hiring ${feedPosts.length === 1 ? 'post is' : 'posts are'} waiting for you to write.`,
         button(
           'Open saved',
           async () => {
@@ -841,7 +828,7 @@ function render(s: NetworkState): void {
       String(choosing ? search!.found.length : jobs.length),
     );
     referralBox.body.append(buildReferrals(s));
-    const savedLink = node('button', `Saved from LinkedIn (${(s.saved ?? []).length}) →`, 'linkish jr-saved-link');
+    const savedLink = node('button', `Saved from LinkedIn (${(s.saved ?? []).length})`, 'linkish jr-saved-link');
     savedLink.type = 'button';
     savedLink.addEventListener('click', () => setTab('saved', true));
     panels.referrals.append(

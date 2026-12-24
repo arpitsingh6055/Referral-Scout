@@ -8,18 +8,18 @@
  */
 import { node, icon, button, notify, ui, flags, rerender, ago, link, request, confirmPanelAction } from './core';
 import { activeReferrals, referralProgress, REFERRAL_STEPS, type ReferralProgress } from '../shared/referral-progress';
+import { drawRoute } from './route';
 import { personCard } from './people';
 import { applyHome, latestApplyDetect, openApplicationFor, stopApplication } from './apply';
 import {
   GROUPS,
-  MILESTONES,
   STAGE_LABEL,
   groupOf,
   descriptionIds,
   jobKey,
   journeys,
-  milestoneStates,
   readSelectedJob,
+  waypoints,
   referralLine,
   writeSelectedJob,
   guideStep,
@@ -151,7 +151,7 @@ const askReferral = (j: JobJourney): Promise<void> =>
 const toggleSave = (j: JobJourney): Promise<void> =>
   j.saved
     ? journeyAct({ kind: 'journey', action: 'unsave', url: j.url }, 'Removed from saved jobs.')
-    : journeyAct({ kind: 'journey', action: 'save', ...jobOf(j) }, `Saved. Find it under Jobs → To decide.`);
+    : journeyAct({ kind: 'journey', action: 'save', ...jobOf(j) }, `Saved. Find it in Jobs under To decide.`);
 const markApplied = (j: JobJourney, applied: boolean): Promise<void> =>
   journeyAct(
     { kind: 'journey', action: 'applied', ...jobOf(j), applied },
@@ -176,8 +176,8 @@ const TONE: Record<JobJourney['stage'], string> = {
   asking: 'info',
   talking: 'good',
   referred: 'good',
-  applying: 'info',
-  applied: 'done',
+  applying: 'warn',
+  applied: 'neutral',
 };
 export function stageChip(j: JobJourney): HTMLElement {
   return node('span', STAGE_LABEL[j.stage], `jr-chip ${TONE[j.stage]}`);
@@ -217,8 +217,8 @@ function actions(j: JobJourney, compact = false): HTMLElement {
     if (!compact) row.append(button('Not applied yet', () => markApplied(j, false), 'btn ghost'));
     return row;
   }
-  row.append(button('Apply now', () => applyNow(j), primaryClass, 'Opening the application…'));
-  if (!j.referral.asked) row.append(button('Ask for a referral', () => askReferral(j), secondary));
+  row.append(button('Apply now', () => applyNow(j), compact ? secondary : primaryClass, 'Opening the application…'));
+  if (!j.referral.asked) row.append(button('Ask for a referral', () => askReferral(j), compact ? 'btn sm ghost' : secondary));
   if (!compact && !j.saved && j.stage === 'new') row.append(button('Save for later', () => toggleSave(j), 'btn ghost'));
   // Only jobs from a search can be set aside; saved jobs are unsaved on their own screen instead.
   if (j.stage === 'new' && j.fromSearch) row.append(button('Not for me', () => setAside(j), compact ? 'btn sm ghost' : 'btn ghost'));
@@ -238,14 +238,17 @@ export function journeyRow(j: JobJourney, opts: { actions?: boolean; selected?: 
   if (fit) head.append(fit);
   const meta = node('div', '', 'jr-meta');
   meta.append(stageChip(j), node('span', [j.company, j.location].filter(Boolean).join(' · ')));
-  const why = node('p', j.next.why, 'jr-why');
-  open.append(head, meta, why, icon('chevron'));
+  // The general advice for an undecided job is the same on every one, so a row only says what is particular to it.
+  const note = j.stage === 'new' || j.stage === 'saved' ? j.why : j.next.why;
+  open.append(head, meta);
+  if (note) open.append(node('p', note, 'jr-why'));
+  open.append(icon('chevron'));
   open.addEventListener('click', () => openJob(j.key));
   row.append(open);
   // A direct way to the posting on every row, so the person can look at it without opening the job's screen first.
   const acts = opts.actions !== false ? actions(j, true) : node('div', '', 'jr-actions compact');
   if (j.url) {
-    const view = link('View job ↗', j.url, 'linkish jr-view');
+    const view = link('View job', j.url, 'linkish jr-view');
     view.title = `Open ${j.title} at ${j.company} in a new tab`;
     acts.append(view);
   }
@@ -493,28 +496,6 @@ export function jobsList(
 }
 
 /* ---------- one job ---------- */
-function track(j: JobJourney): HTMLElement {
-  const states = milestoneStates(j);
-  const lines = [
-    j.saved ? `Saved ${j.savedAt ? ago(j.savedAt) : ''}`.trim() : states[0] === 'skipped' ? 'Not needed' : 'Not saved',
-    referralLine(j.referral),
-    j.appliedAt ? `Applied ${ago(j.appliedAt)}` : j.queued ? 'In your apply queue' : 'Not yet',
-  ];
-  const ol = node('ol', '', 'jr-track');
-  ol.setAttribute('aria-label', 'Where you are with this job');
-  MILESTONES.forEach((label, i) => {
-    // Saving is not a step towards the job, so it is not shown as one ("Save · Not needed" was on every job).
-    if (label === 'Save') return;
-    const li = node('li', '', states[i]!);
-    const dot = node('i');
-    if (states[i] === 'done') dot.append(icon('check'));
-    else dot.textContent = String(i + 1);
-    li.append(dot, node('b', label), node('span', lines[i]!));
-    ol.append(li);
-  });
-  return ol;
-}
-
 /**
  * The full job description, closed until the person opens it (19 Dec 2026). It is read from what the search
  * already gathered, so opening it loads nothing from LinkedIn or any job site.
@@ -546,27 +527,23 @@ export function jobScreen(s: NetworkState): HTMLElement {
   box.append(back);
   if (!j) {
     const e = node('div', '', 'empty');
-    e.append(node('b', 'Pick a job'), node('span', 'Choose a job under Jobs to see where you stand with it.'));
+    e.append(node('b', 'No job selected'), node('span', 'Choose one under Jobs to see where you stand with it.'));
     box.append(e);
     return box;
   }
   const head = node('header', '', 'jr-detail-head');
-  head.append(
-    node('p', 'Selected job', 'jr-eyebrow'),
-    node('h1', j.title, 'jr-detail-title'),
-    node('p', [j.company, j.location].filter(Boolean).join(' · '), 'jr-detail-sub'),
-  );
+  head.append(node('h1', j.title, 'jr-detail-title'), node('p', [j.company, j.location].filter(Boolean).join(' · '), 'jr-detail-sub'));
   const tags = node('div', '', 'jr-meta');
   tags.append(stageChip(j));
   const fit = fitBadge(j);
   if (fit) tags.append(fit);
   if (j.easyApply) tags.append(node('span', 'Easy Apply', 'jr-chip neutral'));
   head.append(tags);
-  box.append(head, track(j));
+  box.append(head, drawRoute(waypoints(j, ago), { label: 'Where you are with this job' }));
 
   const next = node('section', '', `jr-next ${j.next.kind}`);
   next.setAttribute('aria-live', 'polite');
-  next.append(node('p', 'Next step', 'jr-eyebrow'), node('p', j.next.why, 'jr-next-why'), actions(j));
+  next.append(node('p', j.next.why, 'jr-next-why'), actions(j));
   box.append(next);
 
   if (j.why) {
@@ -762,7 +739,7 @@ export function thisJobCard(d: Detect | null, list: JobJourney[]): HTMLElement |
       ),
       button(
         'Save for later',
-        () => journeyAct({ kind: 'journey', action: 'save', ...job }, 'Saved. Find it under Jobs → To decide.'),
+        () => journeyAct({ kind: 'journey', action: 'save', ...job }, 'Saved. Find it in Jobs under To decide.'),
         'btn sm ghost',
       ),
     );
@@ -787,7 +764,7 @@ export function thisJobCard(d: Detect | null, list: JobJourney[]): HTMLElement |
   if (!j.referral.asked && j.stage !== 'applied') row.append(button('Ask for a referral', () => askReferral(j), 'btn sm'));
   if (!j.saved && j.stage === 'new') row.append(button('Save for later', () => toggleSave(j), 'btn sm ghost'));
   if (j.stage === 'new' && j.fromSearch) row.append(button('Not for me', () => setAside(j), 'btn sm ghost'));
-  const more = node('button', 'Full details →', 'linkish');
+  const more = node('button', 'Full details', 'linkish');
   more.type = 'button';
   more.addEventListener('click', () => openJob(j.key));
   row.append(more);
@@ -920,7 +897,7 @@ export function referralCard(
       ),
     );
   if (c.found && !opts.inJob && p.needs !== 'pick') {
-    const see = node('button', `See the ${c.found === 1 ? 'person' : `${c.found} people`} →`, 'linkish');
+    const see = node('button', `See the ${c.found === 1 ? 'person' : `${c.found} people`}`, 'linkish');
     see.type = 'button';
     see.addEventListener('click', () => openJob(jobKey(p.url)));
     row.append(see);

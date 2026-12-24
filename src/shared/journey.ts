@@ -87,8 +87,14 @@ export const STAGE_LABEL: Record<JourneyStage, string> = {
   applied: 'Applied',
 };
 
-/** The three milestones every journey passes, shown as a short track on the job's own screen. */
-export const MILESTONES = ['Save', 'Referral', 'Apply'] as const;
+/** One stop on a drawn route. `agreed` is a finished stop that is good news: someone will refer the person. */
+export interface Waypoint {
+  label: string;
+  detail?: string;
+  state: 'done' | 'agreed' | 'now' | 'todo' | 'skipped';
+  /** The part of the page this stop leads to, where the stops are links. */
+  target?: string;
+}
 
 /**
  * A stable key for a vacancy, so one job found by search, saved from its page and applied to on the company's site is
@@ -341,6 +347,41 @@ export function milestoneStates(j: JobJourney): ('done' | 'now' | 'todo' | 'skip
     j.referral.referred || j.referral.replied ? 'done' : j.referral.asked ? 'now' : j.appliedAt ? 'skipped' : 'todo';
   const apply: 'done' | 'now' | 'todo' = j.appliedAt ? 'done' : j.stage === 'referred' || j.stage === 'applying' ? 'now' : 'todo';
   return [save, ref, apply];
+}
+
+/**
+ * The job as a route: from where the person found it, through someone inside, to the company. Exactly one stop is
+ * "now" until the job is applied to. A job nobody was asked about has not lost a step, so its middle stop only counts
+ * as skipped once the person has moved on to applying.
+ */
+export function waypoints(j: JobJourney, ago: (at: number) => string): Waypoint[] {
+  const [, ref, apply] = milestoneStates(j);
+  const { referral: r } = j;
+  const talking = !j.appliedAt && ref === 'done' && !r.referred;
+  const middle: Waypoint['state'] = r.referred
+    ? 'agreed'
+    : talking || ref === 'now'
+      ? 'now'
+      : ref === 'todo' && apply === 'now'
+        ? 'skipped'
+        : ref!;
+  const last: Waypoint['state'] = apply === 'now' && middle === 'now' ? 'todo' : apply!;
+  const start: Waypoint['state'] = middle === 'todo' && last === 'todo' ? 'now' : 'done';
+  return [
+    {
+      label: j.saved ? 'Saved' : 'Found',
+      detail: j.saved && j.savedAt ? ago(j.savedAt) : j.postedAt ? `Posted ${ago(j.postedAt)}` : start === 'now' ? 'Yours to decide' : '',
+      state: start,
+    },
+    r.champion
+      ? { label: r.champion, detail: r.referred ? 'Will refer you' : 'Replied to you', state: middle }
+      : { label: 'Someone inside', detail: r.asked ? referralLine(r) : 'Not asked, optional', state: middle },
+    {
+      label: j.company || 'The company',
+      detail: j.appliedAt ? `Applied ${ago(j.appliedAt)}` : j.queued ? 'In your apply queue' : 'Not applied yet',
+      state: last,
+    },
+  ];
 }
 
 /** Short status line for a milestone, e.g. "2 asked · 1 replied". */

@@ -40,7 +40,7 @@ export interface OpportunityNote {
 export interface OpportunityLifecycle {
   stage: OpportunityStage;
   label: string;
-  tone: 'grey' | 'violet' | 'blue' | 'amber' | 'green' | 'red';
+  tone: 'grey' | 'neutral' | 'blue' | 'amber' | 'green' | 'red';
   isApplying: boolean;
   isSubmitted: boolean;
   isNetworking: boolean;
@@ -48,13 +48,13 @@ export interface OpportunityLifecycle {
 }
 
 const STAGE_META: Record<OpportunityStage, { label: string; tone: OpportunityLifecycle['tone'] }> = {
-  discovered: { label: 'Discovered', tone: 'grey' },
+  discovered: { label: 'Found', tone: 'grey' },
   evaluating: { label: 'Evaluating', tone: 'grey' },
   saved: { label: 'Saved', tone: 'grey' },
-  pursuing: { label: 'Shortlisted', tone: 'violet' },
+  pursuing: { label: 'Shortlisted', tone: 'neutral' },
   'application-in-progress': { label: 'Applying', tone: 'blue' },
   'application-submitted': { label: 'Applied', tone: 'green' },
-  'networking-in-progress': { label: 'Networking', tone: 'violet' },
+  'networking-in-progress': { label: 'Networking', tone: 'neutral' },
   'referral-offered': { label: 'Referral offered', tone: 'green' },
   interviewing: { label: 'Interviewing', tone: 'green' },
   offer: { label: 'Offer received', tone: 'green' },

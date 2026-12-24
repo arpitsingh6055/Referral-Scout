@@ -297,80 +297,80 @@ function getFeedUserContext(): Promise<FeedUserContext | null> {
 const SAVE_TIMEOUT_MS = 8000;
 
 const channelCtaText = (channel: HiringPost['channel']): string => {
-  if (channel === 'dm') return 'Prepare DM & Save →';
-  if (channel === 'email') return 'Draft Email & Save →';
-  if (channel === 'link') return 'Save & Open Link →';
-  if (channel === 'comment') return 'Draft Comment & Save →';
-  return 'Save Opportunity →';
+  if (channel === 'dm') return 'Draft a message and save';
+  if (channel === 'email') return 'Draft an email and save';
+  if (channel === 'link') return 'Save and open the link';
+  if (channel === 'comment') return 'Draft a comment and save';
+  return 'Save';
 };
 
 const SPOTLIGHT_CSS = `
-:host{display:block;margin:6px 12px 8px;${FONT};color:#1e1b4b}
+:host{display:block;margin:6px 12px 8px;${FONT};color:#1b1b19}
 *{box-sizing:border-box}
-.strip{background:linear-gradient(135deg,#eef2ff 0%,#f5f3ff 100%);border:1px solid #c7d2fe;border-left:3.5px solid #4f46e5;border-radius:10px;padding:9px 11px;box-shadow:0 2px 8px rgba(79,70,229,.09);transition:border-color .15s ease,box-shadow .15s ease}
-.strip.is-lowmatch{background:#f8fafc;border-color:#cbd5e1;border-left-color:#94a3b8;box-shadow:none}
-.strip.is-saved{border-color:#a7f3d0;border-left-color:#0b7a52;background:linear-gradient(135deg,#ecfdf5 0%,#f0fdf4 100%);box-shadow:0 2px 8px rgba(11,122,82,.08)}
-.strip.is-error{border-color:#fecaca;border-left-color:#b42318;background:#fef2f2}
+.strip{background:#fafaf8;border:1px solid #d3d2cc;border-radius:10px;padding:9px 11px;transition:border-color .15s ease,box-shadow .15s ease}
+.strip.is-lowmatch{background:#fafaf8;border-color:#d3d2cc}
+.strip.is-saved{border-color:#d3d2cc;background:#fafaf8}
+.strip.is-error{border-color:#d3d2cc;background:#fafaf8}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .left{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 220px}
-.badge-rs{width:24px;height:24px;border-radius:6px;background:#4f46e5;color:#fff;font-weight:800;font-size:11px;letter-spacing:-.02em;display:grid;place-items:center;flex:0 0 auto;box-shadow:0 1px 3px rgba(79,70,229,.35)}
-.strip.is-lowmatch .badge-rs{background:#64748b;box-shadow:none}
-.strip.is-saved .badge-rs{background:#0b7a52;box-shadow:0 1px 3px rgba(11,122,82,.3)}
+.badge-rs{width:24px;height:24px;border-radius:6px;background:#1b1b19;color:#fff;font-weight:600;font-size:12px;display:grid;place-items:center;flex:0 0 auto}
+.strip.is-lowmatch .badge-rs{background:#66655f}
+.strip.is-saved .badge-rs{background:#1b6b45}
 .info{min-width:0;flex:1}
 .headline-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.headline{font-size:12.5px;font-weight:700;color:#1e1b4b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
-.strip.is-lowmatch .headline{color:#334155}
-.pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700}
-.channel-pill{background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe}
-.strip.is-saved .channel-pill{background:#d1fae5;color:#065f46;border-color:#a7f3d0}
-.fit-pill{background:#dcfce7;color:#166534;border:1px solid #86efac}
-.fit-caution{background:#fef3c7;color:#92400e;border:1px solid #f59e0b}
-.fit-muted{background:#f1f5f9;color:#475569;border:1px solid #cbd5e1}
-.meta{font-size:11.5px;color:#4338ca;margin-top:2px;font-weight:500}
-.strip.is-lowmatch .meta{color:#64748b}
-.warning-chip{margin-top:6px;padding:5px 8px;border-radius:7px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:11.5px;font-weight:600;line-height:1.35}
+.headline{font-size:13px;font-weight:600;color:#1b1b19;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:340px}
+.strip.is-lowmatch .headline{color:#4a4944}
+.pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:8px;font-size:12px;font-weight:600}
+.channel-pill{background:#efefec;color:#1b1b19;border:1px solid #d3d2cc}
+.strip.is-saved .channel-pill{background:#e8f3ec;color:#1b6b45;border-color:#d3d2cc}
+.fit-pill{background:#e8f3ec;color:#1b6b45;border:1px solid #d3d2cc}
+.fit-caution{background:#fbeee4;color:#b04600;border:1px solid #d3d2cc}
+.fit-muted{background:#efefec;color:#4a4944;border:1px solid #d3d2cc}
+.meta{font-size:12px;color:#3a3935;margin-top:2px;font-weight:500}
+.strip.is-lowmatch .meta{color:#66655f}
+.warning-chip{margin-top:6px;padding:5px 8px;border-radius:8px;background:#fbeee4;border:1px solid #d3d2cc;color:#b04600;font-size:12px;font-weight:600;line-height:1.35}
 .actions{display:flex;align-items:center;gap:6px;flex:0 0 auto}
-.cta{border:0;border-radius:9999px;background:#4f46e5;color:#fff;font-weight:700;font-size:12px;line-height:1;padding:8px 13px;cursor:pointer;box-shadow:0 2px 6px rgba(79,70,229,.28);transition:background-color .15s ease,transform .1s ease}
-.strip.is-lowmatch .cta{background:#475569;box-shadow:none}
-.cta:hover:not(:disabled){background:#4338ca;transform:translateY(-1px)}
-.strip.is-lowmatch .cta:hover:not(:disabled){background:#334155}
+.cta{border:0;border-radius:8px;background:#1b1b19;color:#fff;font-weight:600;font-size:12px;line-height:1;padding:8px 13px;cursor:pointer;transition:background-color .15s ease}
+.strip.is-lowmatch .cta{background:#4a4944}
+.cta:hover:not(:disabled){background:#3a3935}
+.strip.is-lowmatch .cta:hover:not(:disabled){background:#4a4944}
 .cta:active:not(:disabled){transform:translateY(0)}
-.cta:focus-visible,.ghost:focus-visible,.ghost-link:focus-visible,.dismiss:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
+.cta:focus-visible,.ghost:focus-visible,.ghost-link:focus-visible,.dismiss:focus-visible{outline:2px solid #1b1b19;outline-offset:2px}
 .cta:disabled{opacity:.72;cursor:wait}
-.strip.is-saved .cta{background:#0b7a52;box-shadow:0 2px 6px rgba(11,122,82,.25)}
-.strip.is-saved .cta:hover:not(:disabled){background:#096543}
-.ghost,.ghost-link{display:inline-flex;align-items:center;gap:4px;border:1px solid #c7d2fe;border-radius:9999px;background:#fff;color:#3730a3;font-weight:600;font-size:11.5px;padding:6px 10px;cursor:pointer;text-decoration:none;font-family:inherit}
-.ghost:hover,.ghost-link:hover{background:#eef2ff}
-.ghost.is-done{background:#dcfce7;border-color:#86efac;color:#166534}
-.dismiss{border:0;background:transparent;color:#64748b;width:24px;height:24px;border-radius:6px;font-size:15px;line-height:1;cursor:pointer;display:grid;place-items:center}
-.dismiss:hover{background:rgba(99,102,241,.12);color:#1e1b4b}
-.drawer{display:none;margin-top:8px;padding-top:8px;border-top:1px dashed #c7d2fe}
-.strip.is-saved .drawer{border-top-color:#a7f3d0}
+.strip.is-saved .cta{background:#1b6b45}
+.strip.is-saved .cta:hover:not(:disabled){background:#14533a}
+.ghost,.ghost-link{display:inline-flex;align-items:center;gap:4px;border:1px solid #d3d2cc;border-radius:8px;background:#fff;color:#1b1b19;font-weight:600;font-size:12px;padding:6px 10px;cursor:pointer;text-decoration:none;font-family:inherit}
+.ghost:hover,.ghost-link:hover{background:#efefec}
+.ghost.is-done{background:#e8f3ec;border-color:#d3d2cc;color:#1b6b45}
+.dismiss{border:0;background:transparent;color:#66655f;width:24px;height:24px;border-radius:6px;font-size:16px;line-height:1;cursor:pointer;display:grid;place-items:center}
+.dismiss:hover{background:#efefec;color:#1b1b19}
+.drawer{display:none;margin-top:8px;padding-top:8px;border-top:1px solid #d3d2cc}
+.strip.is-saved .drawer{border-top-color:#d3d2cc}
 .drawer.is-open{display:block}
-.drawer-status{font-size:11.5px;font-weight:600;color:#065f46;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.strip.is-error .drawer-status{color:#991b1b}
-.draft{width:100%;font:500 12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;border:1px solid #cbd5e1;border-radius:8px;padding:7px 9px;background:#fff;color:#0f172a;resize:vertical;min-height:54px}
-.comment-box{margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.78);border:1px solid #cbd5e1;font-size:11.5px;color:#334155;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.drawer-status{font-size:12px;font-weight:600;color:#1b6b45;margin-bottom:5px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.strip.is-error .drawer-status{color:#b0213a}
+.draft{width:100%;font:500 12px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;border:1px solid #d3d2cc;border-radius:8px;padding:7px 9px;background:#fff;color:#1b1b19;resize:vertical;min-height:54px}
+.comment-box{margin-top:6px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.78);border:1px solid #d3d2cc;font-size:12px;color:#4a4944;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .drawer-bar{display:flex;align-items:center;gap:6px;margin-top:6px;flex-wrap:wrap}
 `;
 
 const BOTTOM_CSS = `
 :host{display:inline-flex;position:relative;vertical-align:middle;margin-left:6px;${FONT}}
 *{box-sizing:border-box}
-.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:9999px;background:#4f46e5;color:#fff;font-weight:700;font-size:12px;line-height:1;padding:7px 12px;cursor:pointer;box-shadow:0 2px 6px rgba(79,70,229,.28);transition:background-color .15s ease,transform .1s ease}
-.btn:hover:not(:disabled){background:#4338ca;transform:translateY(-1px)}
-.btn:focus-visible{outline:2px solid #4f46e5;outline-offset:2px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:8px;background:#1b1b19;color:#fff;font-weight:600;font-size:12px;line-height:1;padding:7px 12px;cursor:pointer;transition:background-color .15s ease}
+.btn:hover:not(:disabled){background:#3a3935}
+.btn:focus-visible{outline:2px solid #1b1b19;outline-offset:2px}
 .btn:disabled{opacity:.72;cursor:wait}
-.btn.is-saved{background:#0b7a52;box-shadow:0 2px 6px rgba(11,122,82,.25)}
-.btn.is-saved:hover:not(:disabled){background:#096543}
-.btn.is-error{background:#b42318}
-.rs-dot{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:rgba(255,255,255,.22);font-size:9.5px;font-weight:800;letter-spacing:-.02em}
-.tip{display:none;position:absolute;bottom:calc(100% + 8px);right:0;width:280px;background:#fff;color:#1e293b;border:1px solid #c7d2fe;border-radius:10px;padding:10px 12px;box-shadow:0 10px 26px rgba(15,23,42,.18);z-index:2147483000;text-align:left}
+.btn.is-saved{background:#1b6b45}
+.btn.is-saved:hover:not(:disabled){background:#14533a}
+.btn.is-error{background:#b0213a}
+.rs-dot{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;background:rgba(255,255,255,.22);font-size:12px;font-weight:600}
+.tip{display:none;position:absolute;bottom:calc(100% + 8px);right:0;width:280px;background:#fff;color:#1b1b19;border:1px solid #d3d2cc;border-radius:10px;padding:10px 12px;box-shadow:0 12px 32px -8px rgba(27,27,25,.18);z-index:2147483000;text-align:left}
 .tip.is-open{display:block}
-.tip-title{font-weight:700;color:#1e1b4b;font-size:12.5px;margin-bottom:3px}
-.tip-meta{color:#4f46e5;font-weight:600;font-size:11.5px;margin-bottom:4px}
-.tip-warn{background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:6px;padding:4px 7px;font-size:11px;font-weight:600;margin-top:5px}
-.tip-sub{color:#64748b;font-size:11px;margin-top:4px}
+.tip-title{font-weight:600;color:#1b1b19;font-size:13px;margin-bottom:3px}
+.tip-meta{color:#1b1b19;font-weight:600;font-size:12px;margin-bottom:4px}
+.tip-warn{background:#fbeee4;color:#b04600;border:1px solid #d3d2cc;border-radius:6px;padding:4px 7px;font-size:12px;font-weight:600;margin-top:5px}
+.tip-sub{color:#66655f;font-size:12px;margin-top:4px}
 `;
 
 export function mountHiringPostUi(
@@ -459,9 +459,10 @@ export function mountHiringPostUi(
   }
   info.append(headlineRow);
 
-  const metaItems = [summary.meta, contactRel === 'connected' ? `You are already connected with ${firstName} — DM directly` : ''].filter(
-    Boolean,
-  );
+  const metaItems = [
+    summary.meta,
+    contactRel === 'connected' ? `You are connected with ${firstName}, so message them directly` : '',
+  ].filter(Boolean);
   if (metaItems.length) {
     const meta = document.createElement('div');
     meta.className = 'meta';
@@ -480,7 +481,7 @@ export function mountHiringPostUi(
   const openPanelBtn = document.createElement('button');
   openPanelBtn.type = 'button';
   openPanelBtn.className = 'ghost';
-  openPanelBtn.textContent = 'Open Panel →';
+  openPanelBtn.textContent = 'Open side panel';
   openPanelBtn.style.display = 'none';
 
   const dismissBtn = document.createElement('button');
@@ -564,7 +565,7 @@ export function mountHiringPostUi(
     directChannelLink = document.createElement('a');
     directChannelLink.className = 'ghost-link';
     directChannelLink.href = applyEmailMailto(post, pitchDraft, userContext);
-    directChannelLink.textContent = `Compose Email ↗`;
+    directChannelLink.textContent = `Compose email ↗`;
   } else if (post.applyUrl) {
     directChannelLink = document.createElement('a');
     directChannelLink.className = 'ghost-link';
@@ -628,7 +629,7 @@ export function mountHiringPostUi(
   const workbenchBtn = document.createElement('button');
   workbenchBtn.type = 'button';
   workbenchBtn.className = 'ghost';
-  workbenchBtn.textContent = 'Jobs Workbench →';
+  workbenchBtn.textContent = 'Open Jobs';
   workbenchBtn.addEventListener('click', e => {
     e.preventDefault();
     e.stopPropagation();
@@ -702,8 +703,8 @@ export function mountHiringPostUi(
     const tipSub = document.createElement('div');
     tipSub.className = 'tip-sub';
     tipSub.textContent = userContext?.name
-      ? `Saves & copies pitch tailored to ${userContext.firstName || userContext.name}.`
-      : 'Saves to Jobs & Saved and copies a tailored opener.';
+      ? `Saves it and copies a message written for ${userContext.firstName || userContext.name}.`
+      : 'Saves it and copies an opening message.';
     tip.append(tipSub);
 
     const toggleTip = (on: boolean) => () => {
@@ -730,7 +731,7 @@ export function mountHiringPostUi(
     }
 
     markAppliedBtn.className = appliedDone ? 'ghost is-done' : 'ghost';
-    markAppliedBtn.textContent = appliedDone ? 'Applied ✓' : 'Mark Applied';
+    markAppliedBtn.textContent = appliedDone ? 'Applied ✓' : 'Mark applied';
     remindBtn.className = reminderDone ? 'ghost is-done' : 'ghost';
     remindBtn.textContent = reminderDone ? 'Reminder 3d ✓' : 'Remind 3d';
 
@@ -751,14 +752,14 @@ export function mountHiringPostUi(
         ? openHint
         : lastCopied
           ? isEmail
-            ? `Saved & email copied${tailContext}. Compose opens it prefilled; attach your CV before sending.`
-            : `Saved & message copied${tailContext}. Paste it in a DM to the poster.`
-          : `Saved to Jobs & Saved${tailContext} — edit, copy, or launch directly below.`;
+            ? `Saved, and email copied${tailContext}. Compose opens it prefilled; attach your CV before sending.`
+            : `Saved, and message copied${tailContext}. Paste it in a DM to the poster.`
+          : `Saved${tailContext}. Edit or copy it below.`;
     } else {
-      topCta.textContent = 'Retry Save';
+      topCta.textContent = 'Try again';
       openPanelBtn.style.display = 'inline-flex';
       drawer.className = 'drawer is-open';
-      drawerStatus.textContent = 'Could not save to Referral Scout — refresh this tab and retry, or copy the pitch below.';
+      drawerStatus.textContent = 'Could not save to Referral Scout. Refresh this tab and retry, or copy the message below.';
     }
 
     if (bottomBtn) {
@@ -773,9 +774,9 @@ export function mountHiringPostUi(
             : state === 'saved'
               ? appliedDone
                 ? 'Applied ✓'
-                : 'Saved & Ready ✓'
+                : 'Saved'
               : state === 'error'
-                ? 'Retry Save'
+                ? 'Try again'
                 : idleCtaLabel;
       }
     }
@@ -830,7 +831,7 @@ export function mountHiringPostUi(
         type: 'HUD_ACTION_OPEN_SIDEPANEL',
       }).catch(() => null);
       if (reply?.needsToolbarClick || !reply?.opened) {
-        openHint = 'Saved — click the Referral Scout extension icon in your browser toolbar to open the Side Panel.';
+        openHint = 'Saved. Click the Referral Scout icon in the browser toolbar to open the side panel.';
         syncUi();
       }
     })();

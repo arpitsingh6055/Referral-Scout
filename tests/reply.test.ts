@@ -162,7 +162,7 @@ it('filters realistic intents dynamically and enforces the "You replied last" gu
   );
   expect(recentMine.lastSender).toBe('me');
   expect(recentMine.cvSharedInChat).toBe(true);
-  expect(recentMine.waitWarning).toBe('You replied last • Wait 2–3 days before following up');
+  expect(recentMine.waitWarning).toBe('You replied last. Wait 2–3 days before following up');
   expect(recentMine.visibleIntents).not.toContain('Gentle Follow-up');
 
   // 2) [Me] sent the last message 4 days ago -> waitWarning clears and Gentle Follow-up activates.

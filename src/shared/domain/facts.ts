@@ -773,9 +773,7 @@ export function detectCandidateMode(
   if (campaignEmploymentType === 'internship') {
     return {
       mode: 'student-intern',
-      reason: latestEdu?.endDate
-        ? `Internship search · graduating ${latestEdu.endDate}`
-        : 'Internship search — student/fresher defaults apply',
+      reason: latestEdu?.endDate ? `Internship search · graduating ${latestEdu.endDate}` : 'You are searching for internships',
       ...(latestEdu?.endDate ? { gradEnd: latestEdu.endDate } : {}),
     };
   }
@@ -867,27 +865,32 @@ export function factsFromProfileSnapshot(
       key: 'full_name',
       value: profile.identity.fullName,
       source: options.identityConfirmed ? 'user' : 'model',
-      provenance: 'From your Profile & Answers',
+      provenance: 'From your Profile and answers',
     },
     {
       key: 'email',
       value: profile.identity.email,
       source: options.identityConfirmed ? 'user' : 'model',
-      provenance: 'From your Profile & Answers',
+      provenance: 'From your Profile and answers',
     },
     {
       key: 'phone',
       value: profile.identity.phone,
       source: options.identityConfirmed ? 'user' : 'model',
-      provenance: 'From your Profile & Answers',
+      provenance: 'From your Profile and answers',
     },
-    { key: 'city', value: profile.identity.city, source: identitySource, provenance: 'From your Profile & Answers' },
-    { key: 'state', value: profile.identity.state, source: identitySource, provenance: 'From your Profile & Answers' },
-    { key: 'country', value: profile.identity.country, source: identitySource, provenance: 'From your Profile & Answers' },
-    { key: 'address', value: profile.identity.address, source: identitySource, provenance: 'From your Profile & Answers' },
-    { key: 'pincode', value: profile.identity.postalCode, source: identitySource, provenance: 'From your Profile & Answers' },
+    { key: 'city', value: profile.identity.city, source: identitySource, provenance: 'From your Profile and answers' },
+    { key: 'state', value: profile.identity.state, source: identitySource, provenance: 'From your Profile and answers' },
+    { key: 'country', value: profile.identity.country, source: identitySource, provenance: 'From your Profile and answers' },
+    { key: 'address', value: profile.identity.address, source: identitySource, provenance: 'From your Profile and answers' },
+    { key: 'pincode', value: profile.identity.postalCode, source: identitySource, provenance: 'From your Profile and answers' },
     { key: 'linkedin_url', value: profile.identity.profileUrl, source: identitySource, provenance: 'Your LinkedIn profile' },
-    { key: 'portfolio_url', value: profile.identity.portfolioLinks[0], source: identitySource, provenance: 'From your Profile & Answers' },
+    {
+      key: 'portfolio_url',
+      value: profile.identity.portfolioLinks[0],
+      source: identitySource,
+      provenance: 'From your Profile and answers',
+    },
     {
       key: 'highest_qualification',
       value: edu ? [edu.qualification || edu.level, edu.field].filter(Boolean).join(' in ') : undefined,

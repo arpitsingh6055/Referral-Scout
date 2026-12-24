@@ -381,7 +381,7 @@ it('renders Opportunity Workspace, Today Priorities, and People Conversations ta
   convTab.click();
   await vi.waitFor(() => expect(ctx.redraw).toHaveBeenCalled());
   document.body.replaceChildren(people(ctx));
-  expect(document.body.textContent).toContain('Sync Gmail Replies');
+  expect(document.body.textContent).toContain('Check Gmail for replies');
   expect(document.body.textContent).toContain('Assign: PM Intern');
 });
 

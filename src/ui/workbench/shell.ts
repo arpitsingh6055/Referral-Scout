@@ -121,8 +121,8 @@ const NAV: { route: Route; label: string; icon: string; section: 'Workspace' | '
   { route: 'people', label: 'People', icon: 'people', section: 'Workspace' },
   { route: 'applications', label: 'Applications', icon: 'list', section: 'Workspace' },
   { route: 'needs-you', label: 'Needs you', icon: 'bell', section: 'Workspace' },
-  { route: 'profile', label: 'Profile & Answers', icon: 'person', section: 'Candidate' },
-  { route: 'settings', label: 'Settings & Help', icon: 'gear', section: 'System' },
+  { route: 'profile', label: 'Profile and answers', icon: 'person', section: 'Candidate' },
+  { route: 'settings', label: 'Settings', icon: 'gear', section: 'System' },
 ];
 
 let current: Route = 'overview';
@@ -190,14 +190,14 @@ function showSidePanelFallbackPopover(url?: string): void {
   const pop = el('div', {
     class: 'sidepanel-fallback-popover',
     role: 'alertdialog',
-    'aria-label': 'Side Panel blocked by browser policy',
+    'aria-label': 'Side panel could not open',
   });
   const closeBtn = button('×', 'btn btn-ghost btn-sm', () => {
     pop.remove();
     if (fallbackPopoverEl === pop) fallbackPopoverEl = null;
   });
   closeBtn.setAttribute('aria-label', 'Dismiss notice');
-  const focusBtn = button('Focus LinkedIn Tab →', 'btn btn-sm btn-primary', () => {
+  const focusBtn = button('Go to the LinkedIn tab', 'btn btn-sm btn-primary', () => {
     void chrome.runtime
       ?.sendMessage?.({ kind: 'surface', action: 'focus-linkedin-tab', url: targetUrl, tabId: cachedLinkedInTabId })
       ?.catch?.(() => undefined);
@@ -205,11 +205,11 @@ function showSidePanelFallbackPopover(url?: string): void {
     if (fallbackPopoverEl === pop) fallbackPopoverEl = null;
   });
   pop.append(
-    div('sidepanel-fallback-head', [text('strong', '', 'Side Panel needs a toolbar click'), closeBtn]),
+    div('sidepanel-fallback-head', [text('strong', '', 'Open the side panel from the toolbar'), closeBtn]),
     text(
       'p',
       'sidepanel-fallback-body',
-      'Your browser blocked auto-opening the Side Panel. Click the Referral Scout icon in your toolbar (pin it for 1-click access).',
+      'The browser did not let this page open it. Click the Referral Scout icon in the toolbar; pinning it keeps it in view.',
     ),
     div('sidepanel-fallback-actions', [focusBtn]),
   );
@@ -284,7 +284,7 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
     ? NAV
     : [
         { route: 'welcome' as const, label: 'Get started', icon: 'check', section: 'Workspace' as const },
-        { route: 'profile' as const, label: 'Profile & Answers', icon: 'person', section: 'Candidate' as const },
+        { route: 'profile' as const, label: 'Profile and answers', icon: 'person', section: 'Candidate' as const },
         { route: 'setup' as const, label: 'Campaign', icon: 'target', section: 'System' as const },
         { route: 'settings' as const, label: 'Settings', icon: 'gear', section: 'System' as const },
       ];
@@ -367,13 +367,7 @@ function rail(ctx: Ctx): { aside: HTMLElement; backdrop: HTMLElement } {
   const taskPaused = c?.status === 'paused' || railTask?.status === 'error';
 
   const aside = el('aside', { class: mobileDrawerOpen ? 'rail is-open' : 'rail' }, [
-    div('rail-top', [
-      div('brand', [
-        div('brand-mark', ['R']),
-        div('', [text('div', 'brand-name', 'Referral Scout'), text('div', 'brand-tag', 'Apply · Connect · Refer')]),
-      ]),
-      closeBtn,
-    ]),
+    div('rail-top', [div('brand', [div('brand-mark', ['RS']), div('', [text('div', 'brand-name', 'Referral Scout'), null])]), closeBtn]),
     nav,
     c
       ? div(taskRunning ? 'rail-foot is-running' : 'rail-foot', [
@@ -515,11 +509,11 @@ function actionProgress(action: string): string {
     project: 'Saving project and re-checking jobs…',
     skills: 'Saving skills and re-checking jobs…',
     removeRecord: 'Removing record and re-checking jobs…',
-    saveFact: 'Saving answer to your profile & Answer Bank…',
-    applyStudentDefaults: 'Applying Student / Fresher Smart-Defaults…',
-    clearFact: 'Clearing answer from your Answer Bank…',
+    saveFact: 'Saving answer to your profile…',
+    applyStudentDefaults: 'Filling the usual student answers…',
+    clearFact: 'Clearing answer from your saved answers…',
     clearLearnedAnswer: 'Removing learned answer…',
-    pinCompany: 'Updating company boost priority…',
+    pinCompany: 'Updating company priority…',
     judgeJob: 'Updating your job shortlist decision…',
     requalify: 'Re-checking discovered jobs against your profile…',
     enqueueShortlisted: 'Adding shortlisted jobs to your application queue…',
@@ -532,7 +526,7 @@ function actionProgress(action: string): string {
     clearApi: 'Removing your API key…',
     deleteCv: 'Deleting your CV from this device…',
     processProfileWithChatGPT: 'Asking ChatGPT to reconcile your CV and LinkedIn evidence… Nothing is being added to your profile yet.',
-    approveAiProfileDraft: 'Adding the approved ChatGPT suggestions to Profile & Answers…',
+    approveAiProfileDraft: 'Adding the approved ChatGPT suggestions to Profile and answers…',
     start: 'Starting the application queue…',
     control: 'Updating application queue state…',
     enqueue: 'Adding job to the application queue…',
@@ -563,7 +557,7 @@ function memoryPressureKey(snap: GovernorSnapshot | null): string {
 export function memorySaverPill(snap: GovernorSnapshot | null, onClick: () => void): HTMLElement | null {
   if (!snap || snap.source === 'unavailable') return null;
   if (snap.tier !== 'critical' && snap.tier !== 'constrained') return null;
-  const label = snap.tier === 'critical' ? 'Memory saver · Low RAM' : 'Memory saver · Paced';
+  const label = snap.tier === 'critical' ? 'Slowed down: low memory' : 'Slowed down to save memory';
   const tone = snap.tier === 'critical' ? 'pill pill-red' : 'pill pill-amber';
   return button(label, tone, onClick, {
     title: `${describeTier(snap)} Click to view memory details in Settings.`,
@@ -661,7 +655,7 @@ function render(force = false): void {
         busyStartedAt = Date.now();
         busyMessage =
           request.action === 'import'
-            ? 'Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters Profile & Answers.'
+            ? 'Reading your LinkedIn profile… Keep this dashboard open. Referral Scout is saving it as source evidence; ChatGPT will reconcile it with your CV before anything enters Profile and answers.'
             : actionProgress(request.action);
         note = '';
         error = '';
@@ -683,7 +677,7 @@ function render(force = false): void {
             percent: 16,
             label: 'Searching for jobs…',
             detail: 'Scanning your target roles in a background LinkedIn tab',
-            ctaLabel: 'View jobs →',
+            ctaLabel: 'View jobs',
             targetRoute: 'jobs',
             etaSeconds: 30,
           });
@@ -857,7 +851,8 @@ function render(force = false): void {
         focusSelector();
       }
     };
-    floatingHud.update(hudState, navigateHud);
+    // Setup shows its own route with the same next step on it, so the bar only appears there for running work.
+    floatingHud.update(current === 'welcome' && hudState?.mode !== 'processing' ? null : hudState, navigateHud);
   };
 
   const { header, body } = screenFor(ctx);
@@ -894,33 +889,27 @@ function render(force = false): void {
   const jobSearchRunningAway = shop?.jobSearch?.status === 'finding' && current !== 'jobs';
   const showMissionBar = homing.action !== 'none' || jobSearchRunningAway;
   const missionBar = showMissionBar
-    ? el('div', { class: 'mission-bar', role: 'region', 'aria-label': 'Active workflow homing navigation' }, [
+    ? el('div', { class: 'mission-bar', role: 'region', 'aria-label': 'Work in progress' }, [
         div('mission-bar-copy', [
           el('span', { class: 'dot dot-running' }),
           div('', [
             text(
               'div',
               'cell-strong',
-              jobSearchRunningAway
-                ? `Active: Scanning LinkedIn Jobs (${shop?.jobSearch?.found ?? 0} found)`
-                : `Active: ${cachedMission.stageLabel} (${cachedMission.percent}%)`,
+              jobSearchRunningAway ? `Searching for jobs, ${shop?.jobSearch?.found ?? 0} found so far` : cachedMission.stageLabel,
             ),
-            text(
-              'div',
-              'cell-muted',
-              `${jobSearchRunningAway ? 'Job search running in LinkedIn tab' : cachedMission.liveSummary}${!cachedMission.isSidePanelOpen ? ' · Side Panel closed' : ''}`,
-            ),
+            text('div', 'cell-muted', jobSearchRunningAway ? 'Running in the LinkedIn tab' : cachedMission.liveSummary),
           ]),
         ]),
         div('inline', [
           (homing.route && homing.route !== current) || jobSearchRunningAway
-            ? button('Return to Active Step →', 'btn btn-sm btn-primary', () =>
+            ? button(jobSearchRunningAway ? 'Go to Jobs' : homing.label, 'btn btn-sm', () =>
                 ctx.go((jobSearchRunningAway ? 'jobs' : homing.route) as Route),
               )
             : null,
           !cachedMission.isSidePanelOpen || cachedMission.recommendedSurface !== 'workbench' || jobSearchRunningAway
             ? button(
-                'Focus Active LinkedIn Tab →',
+                'Go to the LinkedIn tab',
                 'btn btn-sm',
                 () =>
                   void chrome.runtime
@@ -966,7 +955,7 @@ function render(force = false): void {
 
   const mobileBar = el('header', { class: 'mobile-bar' }, [
     menuBtn,
-    div('brand-mark', ['R']),
+    div('brand-mark', ['RS']),
     text('span', 'mobile-bar-title', header.title),
     header.status ? header.status.cloneNode(true) : null,
   ]);
@@ -1041,7 +1030,7 @@ export async function mount(): Promise<void> {
           el('span', { class: 'banner-copy' }, [
             e instanceof Error ? e.message : 'Referral Scout could not connect to its background service.',
           ]),
-          button('Retry', 'btn btn-sm', () => void mount(), { 'data-allow-during-action': true }),
+          button('Try again', 'btn btn-sm', () => void mount(), { 'data-allow-during-action': true }),
         ]),
       ]),
     );

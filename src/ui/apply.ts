@@ -396,7 +396,7 @@ function drawInner(d: Detect): void {
     card.append(
       node(
         'p',
-        'Applications need your CV file. Add it once in Profile & Answers in the dashboard; it stays on this device and is attached only to forms you choose to fill.',
+        'Applications need your CV file. Add it once in Profile and answers in the dashboard; it stays on this device and is attached only to forms you choose to fill.',
         'card-sub',
       ),
       manageCvButton('Add CV in dashboard'),

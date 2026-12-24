@@ -84,7 +84,7 @@ export function buildActivity(s: NetworkState): HTMLElement {
           await confirmPanelAction({
             title: 'Delete everything from this device?',
             description:
-              'This permanently removes your profile, CV, campaigns, jobs, contacts, Answer Bank, API key and history from this device. It does not undo anything on LinkedIn or Gmail.',
+              'This permanently removes your profile, CV, campaigns, jobs, contacts, saved answers, API key and history from this device. It does not undo anything on LinkedIn or Gmail.',
             confirmLabel: 'Delete everything',
             tone: 'danger',
           })

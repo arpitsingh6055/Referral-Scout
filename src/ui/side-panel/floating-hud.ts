@@ -8,6 +8,7 @@
 
 import type { CampaignView } from '../../background/campaign';
 import type { NetworkState } from '../../shared/network';
+import { setupLeft } from '../../shared/setup-steps';
 import { selectPrimaryProgressTask, type ProcessId, type ProgressTask } from '../../shared/progress-store';
 
 export interface PanelHudAction {
@@ -59,15 +60,13 @@ export function computePanelHudState(input: {
     return {
       mode: persisted.status === 'error' ? 'error' : persisted.status === 'waiting' ? 'completion' : 'processing',
       percent: persisted.percent,
-      title: persisted.needsIntervention
-        ? `Action Needed: ${persisted.label}`
-        : persisted.backgroundTab && persisted.status === 'running'
-          ? `Working in background tab (${persisted.percent}%)…`
-          : `${persisted.percent}% · ${persisted.label}`,
-      detail: persisted.detail ?? (persisted.etaSeconds ? `~${persisted.etaSeconds}s remaining` : 'Synced across extension'),
+      title: persisted.needsIntervention ? `Needs you: ${persisted.label}` : persisted.label,
+      detail:
+        persisted.detail ??
+        (persisted.etaSeconds ? `About ${persisted.etaSeconds}s left` : persisted.backgroundTab ? 'Working in a background tab' : ''),
       ctaLabel: needsTabFocus
-        ? (persisted.ctaLabel ?? 'Inspect Tab →')
-        : (persisted.ctaLabel ?? (persisted.status === 'error' ? 'Retry' : 'Open')),
+        ? (persisted.ctaLabel ?? 'Open that tab')
+        : (persisted.ctaLabel ?? (persisted.status === 'error' ? 'Try again' : 'Open')),
       action:
         persisted.id === 'apply_autofill' && persisted.status === 'error'
           ? {
@@ -94,14 +93,14 @@ export function computePanelHudState(input: {
   /* 2. First-run / setup completion tracking before main campaign launches */
   const hasCampaign = !!cv?.campaign;
   if (!s.profile || (!s.targetSet && !hasCampaign)) {
-    const done = (s.profile ? 1 : 0) + (s.cv ? 1 : 0) + (hasCampaign ? 1 : 0);
-    const pct = Math.round((done / 3) * 100);
+    const left = setupLeft({ privacy: !!s.outreachRiskAckAt, linkedin: !!s.profile, goal: hasCampaign });
     return {
-      mode: pct >= 100 ? 'ready' : 'completion',
-      percent: pct,
-      title: `${pct}% Setup`,
-      detail: !s.profile ? 'Step 1: Connect LinkedIn' : !s.cv ? 'Step 2: Upload CV in Dashboard' : 'Step 3: Create search campaign',
-      ctaLabel: 'Continue →',
+      mode: 'completion',
+      percent: 0,
+      count: left,
+      title: `${left} setup step${left === 1 ? '' : 's'} left`,
+      detail: !s.profile ? 'Connect LinkedIn' : 'Set your search goal',
+      ctaLabel: 'Continue',
       action: { kind: 'open-dashboard', route: 'welcome' },
     };
   }
@@ -113,8 +112,8 @@ export function computePanelHudState(input: {
     return {
       mode: 'processing',
       percent: pct,
-      title: `${pct}% · Searching for jobs`,
-      detail: ranking ? `Scored ${ranking.done} of ${ranking.total} matching roles` : `Found ${s.jobSearch.found.length} roles so far…`,
+      title: 'Searching for jobs',
+      detail: ranking ? `Ranked ${ranking.done} of ${ranking.total}` : `${s.jobSearch.found.length} found so far`,
       ctaLabel: 'Jobs',
       action: { kind: 'tab-referrals' },
     };
@@ -130,8 +129,8 @@ export function computePanelHudState(input: {
       percent: 0,
       count: waitingQuestions,
       title: `${waitingQuestions} search question${waitingQuestions === 1 ? '' : 's'}`,
-      detail: 'Confirm company match so contact scan resumes',
-      ctaLabel: 'Answer →',
+      detail: 'Confirm the company so the search can go on',
+      ctaLabel: 'Answer',
       action: { kind: 'tab-home-turn' },
     };
   }
@@ -142,9 +141,9 @@ export function computePanelHudState(input: {
       mode: 'completion',
       percent: 0,
       count: toApprove,
-      title: `${toApprove} draft${toApprove === 1 ? '' : 's'} ready`,
-      detail: 'Approve referral note before sending',
-      ctaLabel: 'Approve →',
+      title: `${toApprove} draft${toApprove === 1 ? '' : 's'} to approve`,
+      detail: 'Nothing is sent until you approve it',
+      ctaLabel: 'Approve',
       action: { kind: 'tab-people-needs' },
     };
   }
@@ -154,9 +153,9 @@ export function computePanelHudState(input: {
       mode: 'completion',
       percent: 0,
       count: cv.inboxCounts.open,
-      title: `${cv.inboxCounts.open} app${cv.inboxCounts.open === 1 ? '' : 's'} paused`,
-      detail: 'Answer a quick form question to resume',
-      ctaLabel: 'Answer →',
+      title: `${cv.inboxCounts.open} application${cv.inboxCounts.open === 1 ? '' : 's'} paused`,
+      detail: 'A form question needs your answer',
+      ctaLabel: 'Answer',
       action: { kind: 'open-dashboard', route: 'needs-you' },
     };
   }
@@ -169,8 +168,8 @@ export function computePanelHudState(input: {
     return {
       mode: 'completion',
       percent: pct,
-      title: `${pct}% Queue (${done}/${total})`,
-      detail: cv.counts.running ? 'Application queue running smoothly' : `${cv.counts.queued} ready in queue`,
+      title: `${done} of ${total} applied`,
+      detail: cv.counts.running ? 'Applying to the next one' : `${cv.counts.queued} waiting in the queue`,
       ctaLabel: 'Dashboard',
       action: { kind: 'open-dashboard', route: 'applications' },
     };
@@ -190,7 +189,7 @@ export function hudLeadsTo(action: PanelHudAction): string | null {
         : null;
 }
 
-const chipText = (s: PanelHudState): string => (s.count === undefined ? `${s.percent}% · Progress` : `${s.count} to do`);
+const chipText = (s: PanelHudState): string => (s.count === undefined ? `${s.percent}%` : `${s.count} to do`);
 
 const R = 11;
 const C = 2 * Math.PI * R;
@@ -354,7 +353,7 @@ export function createSidePanelHud(host: HTMLElement): SidePanelHudController {
     const minBtn = document.createElement('button');
     minBtn.type = 'button';
     minBtn.className = 'sp-hud-min';
-    minBtn.setAttribute('aria-label', 'Minimize progress bar');
+    minBtn.setAttribute('aria-label', 'Minimize');
     minBtn.setAttribute('aria-expanded', 'true');
     minBtn.textContent = '×';
     minBtn.addEventListener('click', () => {

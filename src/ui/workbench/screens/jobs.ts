@@ -56,9 +56,9 @@ let viewKey = '';
 /** Set by the person when they ask to see results from a goal they have since changed. */
 let showLeftovers = false;
 
-const TIER_TONE: Record<string, 'green' | 'violet' | 'grey' | 'red'> = {
+const TIER_TONE: Record<string, 'green' | 'neutral' | 'grey' | 'red'> = {
   strong: 'green',
-  possible: 'violet',
+  possible: 'neutral',
   weak: 'grey',
   blocked: 'red',
 };
@@ -114,16 +114,25 @@ function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<stri
   const met = job.evidence.filter(e => e.state === 'met').length;
   const inQueue = queuedRefs.has(job.id) || queuedRefs.has(job.url);
   const companyPinned = pinnedSet.has(canonicalCompany(job.company));
-  return div('row row-queue', [
+  // Everything known about the job reads as one line under its title, so the row is just the job and its actions.
+  const scored = job.fitAssessed || job.fit > 0;
+  return div('row row-job', [
     div('row-title', [
-      div('inline', [text('span', 'row-company', job.company), companyPinned ? pill('Pinned', 'violet') : null]),
+      div('inline', [text('span', 'row-company', job.company), companyPinned ? pill('Pinned', 'neutral') : null]),
       externalLink(job.title, job.url, 'cell-strong cell-link'),
       text(
         'div',
         'cell-muted',
-        `${job.location || 'Location unknown'}${job.applyType && job.applyType !== 'unknown' ? ` · ${job.applyType}` : ''}${job.evidence.length ? ` · ${met}/${job.evidence.length} matched` : ''}`,
+        [
+          job.location || 'Location unknown',
+          job.source.replace(/ Jobs$/, ''),
+          job.postedAt ? ago(job.postedAt) : '',
+          job.evidence.length ? `${met}/${job.evidence.length} requirements matched` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       ),
-      job.aiWhy ? text('div', 'cell-muted', `Why: ${job.aiWhy}`) : null,
+      job.aiWhy ? text('div', 'cell-muted', job.aiWhy) : null,
       /*
        * What LinkedIn's own card said. These carry the row when the fit score cannot: measured over the person's
        * own results, fit was present on 2% of rows and matched evidence on none, while the card supplied a
@@ -131,10 +140,21 @@ function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<stri
        * be impossible to miss -- offering back a job they already applied for is worse than showing nothing.
        */
       div('inline signals', [
+        pill(
+          job.tier === 'blocked' ? 'Not eligible' : scored ? `Fit ${job.fit}` : 'Unscored',
+          scored || job.tier === 'blocked' ? (TIER_TONE[job.tier] ?? 'grey') : 'grey',
+        ),
+        inQueue
+          ? pill('In queue', 'grey')
+          : job.judgement === 'shortlisted'
+            ? pill('Shortlisted', 'grey')
+            : job.judgement === 'rejected'
+              ? pill('Dismissed', 'grey')
+              : null,
         job.signals?.applied ? pill('You applied', 'blue') : null,
-        job.signals?.activelyReviewing ? pill('Reviewing applicants', 'green') : null,
-        job.signals?.earlyApplicant ? pill('Early applicant', 'green') : null,
-        job.applyType === 'easy-apply' ? pill('Easy Apply', 'violet') : null,
+        job.signals?.activelyReviewing ? pill('Reviewing applicants', 'grey') : null,
+        job.signals?.earlyApplicant ? pill('Early applicant', 'grey') : null,
+        job.applyType === 'easy-apply' ? pill('Easy Apply', 'neutral') : null,
         job.signals?.verified ? pill('Verified', 'grey') : null,
         job.signals?.viewed && !job.signals.applied ? pill('Seen', 'grey') : null,
         job.networkHint ? text('span', 'cell-muted', job.networkHint) : null,
@@ -146,37 +166,19 @@ function row(job: JobRow, ctx: Ctx, queuedRefs: Set<string>, pinnedSet: Set<stri
           ])
         : null,
     ]),
-    div('col-hide', [pill(job.source.replace(/ Jobs$/, ''), /^LinkedIn/.test(job.source) ? 'grey' : 'blue')]),
-    div('', [
-      pill(
-        job.tier === 'blocked' ? 'Not eligible' : !job.fitAssessed && job.fit === 0 ? 'Unscored' : `Fit ${job.fit}`,
-        !job.fitAssessed && job.fit === 0 ? 'grey' : (TIER_TONE[job.tier] ?? 'grey'),
-      ),
-    ]),
-    div('col-hide', [job.postedAt ? text('div', 'cell-muted', ago(job.postedAt)) : null]),
     div('inline', [
-      inQueue
-        ? pill('In queue', 'blue')
-        : job.judgement === 'shortlisted'
-          ? pill('Shortlisted', 'green')
-          : job.judgement === 'rejected'
-            ? pill('Dismissed', 'red')
-            : null,
       !inQueue && job.tier !== 'blocked'
-        ? button(
-            job.judgement === 'shortlisted' ? 'Unshortlist' : 'Shortlist',
-            job.judgement === 'shortlisted' ? 'btn btn-sm btn-ghost' : 'btn btn-sm',
-            () =>
-              ctx.run({
-                kind: 'workspace',
-                action: 'judgeJob',
-                id: job.id,
-                judgement: job.judgement === 'shortlisted' ? 'none' : 'shortlisted',
-              }),
+        ? button(job.judgement === 'shortlisted' ? 'Unshortlist' : 'Shortlist', 'btn btn-sm btn-ghost', () =>
+            ctx.run({
+              kind: 'workspace',
+              action: 'judgeJob',
+              id: job.id,
+              judgement: job.judgement === 'shortlisted' ? 'none' : 'shortlisted',
+            }),
           )
         : null,
       // Acting on a job happens in one place, Home, with the job selected beside its next step.
-      button('Apply or ask →', 'btn btn-sm btn-primary', () => {
+      button('Apply or ask', 'btn btn-sm', () => {
         writeSelectedJob(jobKey(job.url));
         ctx.go('overview');
       }),
@@ -230,7 +232,7 @@ function feedPostsCard(ctx: Ctx): HTMLElement | null {
         div('row-title', [
           div('inline', [
             post.company ? text('span', 'row-company', post.company) : null,
-            pill(post.applyMethodLabel || 'Feed Hiring Post', 'violet'),
+            pill(post.applyMethodLabel || 'Hiring post', 'neutral'),
             post.status && post.status !== 'saved' ? pill(post.status, 'green') : null,
             text('span', 'cell-muted', `Saved ${ago(post.savedAt)}`),
           ]),
@@ -245,11 +247,11 @@ function feedPostsCard(ctx: Ctx): HTMLElement | null {
         ]),
       ]),
       post.warning ? div('note note-amber', [text('strong', '', 'Author rule: '), post.warning]) : null,
-      post.pitch ? div('note note-violet', [text('strong', '', 'Draft pitch: '), post.pitch]) : null,
+      post.pitch ? div('note', [text('strong', '', 'Draft pitch: '), post.pitch]) : null,
     ]);
   });
-  return card('Captured Feed Hiring Posts', {
-    sub: 'Hiring posts saved from your LinkedIn feed — with author caveats, tailored pitches, and follow-up status.',
+  return card('Hiring posts from your feed', {
+    sub: 'Hiring posts you saved from your LinkedIn feed.',
     body: rows,
   });
 }
@@ -331,7 +333,7 @@ export function jobs(ctx: Ctx): HTMLElement {
             ? 'The search finished without producing jobs to review. Try broadening the role or location in Campaign.'
             : linkedinConnected
               ? 'Start a LinkedIn Jobs search using the roles and location saved in Campaign. Referral Scout searches related titles, reads available descriptions and ranks them against your CV and LinkedIn background.'
-              : 'Read your own LinkedIn profile in Profile & Answers first so Referral Scout can verify your session before searching LinkedIn Jobs.',
+              : 'Read your own LinkedIn profile in Profile and answers first so Referral Scout can verify your session before searching LinkedIn Jobs.',
         action: linkedinConnected
           ? button(
               search?.status === 'finding' ? 'Search is running' : 'Find jobs',
@@ -339,7 +341,7 @@ export function jobs(ctx: Ctx): HTMLElement {
               () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }),
               { disabled: search?.status === 'finding' },
             )
-          : button('Open Profile & Answers', 'btn btn-primary', () => ctx.go('profile')),
+          : button('Open Profile and answers', 'btn btn-primary', () => ctx.go('profile')),
       }),
     );
     return page;
@@ -405,15 +407,15 @@ export function jobs(ctx: Ctx): HTMLElement {
       div('banner banner-note', [
         icon('check', 18),
         counts.shortlisted > 0
-          ? `${counts.shortlisted} role${counts.shortlisted === 1 ? '' : 's'} shortlisted. Review any remaining matches below or click Queue ${counts.shortlisted} shortlisted above to move to Applications.`
-          : `Search complete: ${ctx.workspace.jobSearch.found} roles found. Review the strong matches below and shortlist the ones you want.`,
+          ? `${counts.shortlisted} role${counts.shortlisted === 1 ? '' : 's'} shortlisted. Queue them when you have looked at the rest.`
+          : `${ctx.workspace.jobSearch.found} roles found. Shortlist the ones you want.`,
       ]),
     );
   }
   page.append(
     // The tiles describe everything discovered; the tabs below describe what the search box currently lets through.
     div('grid metrics', [
-      metric('briefcase', 'Discovered', totals.all, 'across your sources'),
+      metric('briefcase', 'Found', totals.all, 'across your sources'),
       metric('star', 'Strong matches', totals.strong, totals.strong ? 'worth applying for' : 'none yet', totals.strong > 0),
       metric('check', 'Shortlisted', totals.shortlisted, 'ready to queue'),
       metric('alert', 'Not eligible', totals.blocked, totals.blocked ? 'with reasons' : 'none'),
@@ -557,21 +559,21 @@ export function jobs(ctx: Ctx): HTMLElement {
         const rationale = `Rank #${rankNum}: ${pinned ? 'Pinned priority, ' : ''}${shortlistedCount ? `${shortlistedCount} shortlisted, ` : ''}${hasScored ? `best fit ${group.topFit}/100` : 'unscored'} across ${plural(group.items.length, 'role')}`;
         const rankBadge = pill(
           hasScored ? `#${rankNum} · ${group.topFit}/100` : `#${rankNum} · Unscored`,
-          !hasScored ? 'grey' : group.topFit >= 80 ? 'green' : 'violet',
+          !hasScored ? 'grey' : group.topFit >= 80 ? 'green' : 'neutral',
         );
         rankBadge.title = rationale;
 
         const primaryCta =
           refs > 0
-            ? button('Referrers →', 'btn btn-sm btn-primary', () => ctx.go('referrals'))
-            : button('Side Panel →', 'btn btn-sm btn-primary', () => ctx.openPanel(panelUrl));
+            ? button('See referrers', 'btn btn-sm', () => ctx.go('referrals'))
+            : button('Open in side panel', 'btn btn-sm', () => ctx.openPanel(panelUrl));
 
         return div('company-group', [
           div('company-group-head', [
             div('company-group-left', [
               div('company-monogram', [monogram]),
               div('row-title', [
-                div('inline', [text('span', 'cell-strong', group.name), rankBadge, pinned ? pill('Pinned', 'violet') : null]),
+                div('inline', [text('span', 'cell-strong', group.name), rankBadge, pinned ? pill('Pinned', 'neutral') : null]),
                 text(
                   'div',
                   'cell-muted',
@@ -700,8 +702,8 @@ export function jobs(ctx: Ctx): HTMLElement {
         ])
       : null;
 
-  const list = card('Discovered jobs', {
-    sub: 'Eligibility first, then how well your evidence matches. Click any title to open the posting.',
+  const list = card('Jobs found', {
+    sub: 'Eligible jobs first, then the closest matches.',
     link: div('inline', [
       button('Export CSV', 'btn-link', exportCsv),
       button('Re-check against my profile', 'btn-link', () => ctx.run({ kind: 'workspace', action: 'requalify' })),
@@ -722,7 +724,7 @@ export function jobs(ctx: Ctx): HTMLElement {
       })
     : card('Why a job is here', {
         body: [
-          div('note note-violet', [
+          div('note', [
             text(
               'p',
               '',
@@ -733,7 +735,7 @@ export function jobs(ctx: Ctx): HTMLElement {
             text(
               'p',
               '',
-              'A requirement marked “not found” means it is not in your profile — not that you cannot do it. Adding it to your profile changes the shortlist.',
+              'A requirement marked “not found” means it is not in your profile, not that you cannot do it. Adding it to your profile changes the shortlist.',
             ),
           ]),
           text('p', 'cell-muted', 'Pick “Why?” on any job to see its evidence.'),
@@ -763,7 +765,7 @@ export const jobsHeader = (ctx: Ctx): { title: string; sub: string; actions: HTM
   const shortlisted = (ctx.workspace?.jobs ?? []).filter(j => j.judgement === 'shortlisted').length;
   return {
     title: 'Jobs',
-    sub: 'LinkedIn Jobs discovery, ranked against your CV and LinkedIn background. Each result shows why it matches and what is uncertain.',
+    sub: 'Ranked against your CV and LinkedIn profile, with the reason for each.',
     actions: [
       button(
         ctx.workspace?.jobSearch?.status === 'finding' ? 'Searching for jobs…' : 'Find jobs',

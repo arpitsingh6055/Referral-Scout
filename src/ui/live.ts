@@ -195,8 +195,7 @@ export function live(s: NetworkState, stage: number): HTMLElement | null {
     for (const job of jobs.slice(0, 10)) {
       const found = s.contacts.filter(p => p.referralJob === job.url).length;
       if (job.finishedAt) steps.push(['done', job.company, `${found} ${found === 1 ? 'person' : 'people'} found`]);
-      else if (job.waiting)
-        steps.push(['you', job.company, 'Needs you — tap to choose: ask who you know, or also find stronger referrers']);
+      else if (job.waiting) steps.push(['you', job.company, 'Needs you: ask only people you know, or look wider']);
       else if (job === current && (job.strategy || job.strategyTried || job.mode !== 'referral'))
         steps.push(['now', job.company, s.status || 'Searching']);
       else steps.push(['later', job.company]);
@@ -307,7 +306,7 @@ export function runSummaryCard(
     headline = 'No matching jobs found this time';
     sub = 'Nothing was sent. Try one of these quick adjustments and run again:';
   } else if (run.outcome === 'paused') {
-    headline = 'Run paused — progress saved';
+    headline = 'Paused, progress saved';
     sub = `${run.jobsRead} jobs read · ${run.companiesFound} companies · ${run.referrersFound} referrers lined up.`;
   } else if (run.outcome === 'error') {
     headline = 'Search stopped early';
@@ -337,7 +336,7 @@ export function runSummaryCard(
       [run.jobsRead, 'Jobs read'],
       [run.companiesFound, 'Companies'],
       [run.strongMatches, 'Strong matches'],
-      [run.referrersFound, 'Referrers'],
+      [run.referrersFound, 'See referrers'],
     ] as const) {
       const cell = node('div', '', 'run-stat');
       cell.append(node('b', String(val)), node('span', label));
@@ -363,7 +362,7 @@ export function runSummaryCard(
       node(
         'p',
         mergedShortlist.length
-          ? `Your shortlisted jobs (${mergedShortlist.length}${mergedShortlist.length > 5 ? ' — showing first 5' : ''})`
+          ? `Your shortlisted jobs (${mergedShortlist.length}${mergedShortlist.length > 5 ? ', showing the first 5' : ''})`
           : 'Top matches from scan (shortlist the ones you want to apply to)',
         'muted small',
       ),
@@ -413,7 +412,7 @@ export function runSummaryCard(
           () => act({ kind: 'network', action: 'resume' } as NetworkRequest, 'Reaching out at a safe pace.'),
           'btn sm primary',
         ),
-        button('Review & apply in Jobs', async () => actions.onOpenJobs(), 'btn sm'),
+        button('Open Jobs', async () => actions.onOpenJobs(), 'btn sm'),
       );
     } else if (mergedShortlist.length && actions.onQueueShortlisted) {
       actionBar.append(
@@ -421,7 +420,7 @@ export function runSummaryCard(
         button('Open Jobs', async () => actions.onOpenJobs(), 'btn sm'),
       );
     } else {
-      actionBar.append(button('Open Jobs & Apply', async () => actions.onOpenJobs(), 'btn sm primary'));
+      actionBar.append(button('Open Jobs', async () => actions.onOpenJobs(), 'btn sm primary'));
     }
   }
 

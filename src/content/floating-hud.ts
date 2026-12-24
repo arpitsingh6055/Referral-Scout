@@ -37,7 +37,7 @@ interface HudActionReply {
   error?: string;
 }
 
-const FONT = "font:500 12.5px/1.35 system-ui,-apple-system,'Segoe UI',sans-serif;box-sizing:border-box";
+const FONT = "font:500 13px/18px 'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;box-sizing:border-box";
 
 let hostEl: HTMLElement | null = null;
 let root: ShadowRoot | null = null;
@@ -140,11 +140,10 @@ function syncDrawer(mission: ActiveMissionState): void {
   const pct = Math.max(0, Math.min(100, Math.round(mission.percent || 25)));
   if (drawerTitleEl) drawerTitleEl.textContent = mission.stageLabel || 'Referral Scout';
   if (drawerPctEl) drawerPctEl.textContent = `${pct}%`;
-  if (drawerTickerEl) drawerTickerEl.textContent = mission.liveSummary || 'Synced with Referral Scout';
+  if (drawerTickerEl) drawerTickerEl.textContent = mission.liveSummary || '';
   if (drawerFillEl) drawerFillEl.style.width = `${pct}%`;
-  if (drawerTrackEl) drawerTrackEl.className = mission.active ? 'track is-running' : 'track';
   if (drawerPauseBtn && !drawerPauseBtn.disabled) {
-    drawerPauseBtn.textContent = mission.active ? 'Pause Engine' : 'Resume Engine';
+    drawerPauseBtn.textContent = mission.active ? 'Pause' : 'Resume';
   }
 }
 
@@ -167,48 +166,40 @@ function ensureHost(): boolean {
   root = hostEl.attachShadow({ mode: 'closed' });
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(
-    `:host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:10px;max-width:calc(100vw - 32px);color-scheme:light dark}` +
-      `@keyframes rs-cd-stripe{from{background-position:0 0}to{background-position:24px 0}}` +
-      `@keyframes rs-cd-sheen{0%{transform:translateX(-100%)}100%{transform:translateX(220%)}}` +
-      `@keyframes rs-cd-radar{0%{box-shadow:0 0 0 0 rgba(124,102,255,0.6)}70%{box-shadow:0 0 0 7px rgba(124,102,255,0)}100%{box-shadow:0 0 0 0 rgba(124,102,255,0)}}` +
-      `@keyframes rs-cd-bounce{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}` +
-      `.box,.drawer{${FONT};width:348px;max-width:calc(100vw - 32px);background:rgba(15,23,42,0.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:#f8fafc;border:1px solid rgba(148,163,184,0.28);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,0.38);overflow:hidden}` +
-      `.row{display:flex;align-items:center;gap:10px;padding:10px 12px}` +
-      `.pct{${FONT};font-variant-numeric:tabular-nums;font-weight:700;font-size:12px;color:#c4b5fd;min-width:34px;text-align:right;flex:none}` +
+    `:host{all:initial;position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;flex-direction:column;align-items:flex-end;gap:8px;max-width:calc(100vw - 32px);color-scheme:dark}` +
+      `.box,.drawer{${FONT};width:348px;max-width:calc(100vw - 32px);background:#1f1f1c;color:#f4f3ee;border:1px solid #3c3b36;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.24);overflow:hidden}` +
+      `.row{display:flex;align-items:center;gap:12px;padding:12px}` +
+      `.pct{${FONT};font-variant-numeric:tabular-nums;color:#f4f3ee;min-width:34px;flex:none}` +
       `.copy{flex:1;min-width:0}` +
-      `.title{${FONT};font-weight:600;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}` +
-      `.sub{${FONT};font-size:11.5px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}` +
-      `.btn{${FONT};border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.12);color:#ffffff;border-radius:7px;padding:6px 9px;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background 140ms ease}` +
-      `.btn:hover:not(:disabled){background:rgba(255,255,255,0.22)}` +
+      `.title{${FONT};color:#f4f3ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}` +
+      `.sub{${FONT};font-weight:400;font-size:12px;color:#b9b7ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}` +
+      `.btn{${FONT};border:1px solid #4a4943;background:transparent;color:#f4f3ee;border-radius:8px;min-height:32px;padding:4px 12px;cursor:pointer;white-space:nowrap;transition:background-color 150ms ease-out}` +
+      `.btn:hover:not(:disabled){background:#33322d}` +
       `.btn:disabled{opacity:0.65;cursor:default}` +
-      `.btn-primary{background:#6d54ff;border-color:#7c66ff;color:#ffffff}` +
-      `.btn-primary:hover:not(:disabled){background:#7c66ff}` +
-      `.close{${FONT};border:0;background:transparent;color:#94a3b8;font-size:15px;line-height:1;padding:2px 6px;cursor:pointer;border-radius:6px}` +
-      `.close:hover{color:#fff;background:rgba(255,255,255,0.12)}` +
-      `.track{position:relative;height:4px;background:rgba(255,255,255,0.12);overflow:hidden}` +
-      `.fill{display:block;position:relative;height:100%;background:#7c66ff;transition:width 220ms cubic-bezier(0.16,1,0.3,1);overflow:hidden}` +
-      `.track.is-running .fill{background-image:repeating-linear-gradient(-45deg,#7c66ff 0 6px,#9380ff 6px 12px);background-size:24px 24px;animation:rs-cd-stripe 1s linear infinite}` +
-      `.track.is-running .fill::after{content:'';position:absolute;inset:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.45),transparent);animation:rs-cd-sheen 1.6s ease-in-out infinite}` +
-      `.box.done .fill,.box.done .pct{background:#10b981;color:#6ee7b7}` +
-      `.box.done .pct{background:transparent}` +
-      `.box.err .fill{background:#ef4444}` +
-      `.box.err .pct{color:#fca5a5}` +
-      `.mini{${FONT};display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;background:rgba(15,23,42,0.92);color:#f8fafc;border:1px solid rgba(148,163,184,0.32);box-shadow:0 8px 24px rgba(0,0,0,0.28);font-weight:600;font-size:12px;cursor:pointer}` +
-      `.drawer-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(148,163,184,0.16)}` +
-      `.drawer-badge{${FONT};width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#5e43f3,#7c66ff);color:#fff;font-weight:800;font-size:10px;display:grid;place-items:center;flex:none}` +
-      `.drawer-radar{width:7px;height:7px;border-radius:50%;background:#34d399;flex:none;animation:rs-cd-radar 1.8s infinite}` +
-      `.drawer-body{padding:10px 12px;display:flex;flex-direction:column;gap:8px}` +
-      `.drawer-ticker{${FONT};font-size:12px;color:#cbd5e1}` +
-      `.drawer-status{${FONT};font-size:11.5px;padding:6px 8px;border-radius:7px;display:none}` +
-      `.drawer-status.is-ok{background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35)}` +
-      `.drawer-status.is-err{background:rgba(239,68,68,0.18);color:#fca5a5;border:1px solid rgba(239,68,68,0.35)}` +
-      `.drawer-refresh{${FONT};margin-left:6px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:6px;border:0;background:#7c66ff;color:#fff;cursor:pointer}` +
-      `.drawer-guide{${FONT};font-size:11.5px;padding:8px 10px;border-radius:8px;background:rgba(124,102,255,0.2);border:1px solid rgba(124,102,255,0.45);color:#ede9fe;display:none;line-height:1.4}` +
-      `.drawer-guide-arrow{display:inline-block;margin-right:4px;animation:rs-cd-bounce 1.2s ease-in-out infinite}` +
-      `.drawer-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}` +
-      `.drawer-foot{display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.14)}` +
-      `.drawer-hint{${FONT};font-size:11px;color:#94a3b8;text-align:center}` +
-      `@media (prefers-reduced-motion: reduce){.track.is-running .fill,.track.is-running .fill::after,.drawer-radar,.drawer-guide-arrow{animation:none!important}}`,
+      `.btn-primary{background:#f4f3ee;border-color:#f4f3ee;color:#1f1f1c}` +
+      `.btn-primary:hover:not(:disabled){background:#ffffff}` +
+      `.close{${FONT};border:0;background:transparent;color:#b9b7ad;font-size:16px;line-height:1;width:28px;height:28px;padding:0;cursor:pointer;border-radius:8px;flex:none}` +
+      `.close:hover{color:#f4f3ee;background:#33322d}` +
+      `.btn:focus-visible,.close:focus-visible,.mini:focus-visible,.drawer-refresh:focus-visible{outline:2px solid #f4f3ee;outline-offset:2px}` +
+      `.track{height:2px;background:#3c3b36;overflow:hidden}` +
+      `.fill{display:block;height:100%;background:#f4f3ee;transition:width 150ms ease-out}` +
+      `.box.done .fill{background:#6fc79b}` +
+      `.box.done .pct{color:#6fc79b}` +
+      `.box.err .fill{background:#f2909c}` +
+      `.box.err .pct{color:#f2909c}` +
+      `.mini{${FONT};display:inline-flex;align-items:center;min-height:36px;padding:4px 12px;border-radius:8px;background:#1f1f1c;color:#f4f3ee;border:1px solid #3c3b36;box-shadow:0 8px 24px rgba(0,0,0,0.24);cursor:pointer}` +
+      `.drawer-head{display:flex;align-items:center;gap:8px;padding:12px}` +
+      `.drawer-badge{${FONT};width:24px;height:24px;border-radius:6px;background:#f4f3ee;color:#1f1f1c;font-weight:600;font-size:11px;display:grid;place-items:center;flex:none}` +
+      `.drawer-body{padding:12px;display:flex;flex-direction:column;gap:12px}` +
+      `.drawer-ticker{${FONT};font-weight:400;color:#b9b7ad}` +
+      `.drawer-status{${FONT};font-size:12px;display:none}` +
+      `.drawer-status.is-ok{color:#6fc79b}` +
+      `.drawer-status.is-err{color:#f2909c}` +
+      `.drawer-refresh{${FONT};margin-left:4px;font-size:12px;min-height:28px;padding:4px 8px;border-radius:8px;border:0;background:#f4f3ee;color:#1f1f1c;cursor:pointer}` +
+      `.drawer-guide{${FONT};font-size:12px;color:#f0935a;display:none;line-height:1.4}` +
+      `.drawer-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}` +
+      `.drawer-foot{display:flex;flex-direction:column;gap:8px}` +
+      `@media (prefers-reduced-motion: reduce){.btn,.fill{transition:none}}`,
   );
   root.adoptedStyleSheets = [sheet];
 
@@ -220,7 +211,7 @@ function ensureHost(): boolean {
   /* --- Expanded Quick-Control Drawer --- */
   drawerEl = document.createElement('section');
   drawerEl.className = 'drawer';
-  drawerEl.setAttribute('aria-label', 'Referral Scout Quick Controls');
+  drawerEl.setAttribute('aria-label', 'Referral Scout controls');
   drawerEl.style.display = 'none';
   stopBubble(drawerEl);
 
@@ -229,9 +220,6 @@ function ensureHost(): boolean {
   const dBadge = document.createElement('span');
   dBadge.className = 'drawer-badge';
   dBadge.textContent = 'RS';
-  const dRadar = document.createElement('span');
-  dRadar.className = 'drawer-radar';
-  dRadar.setAttribute('aria-hidden', 'true');
   drawerTitleEl = document.createElement('div');
   drawerTitleEl.className = 'title copy';
   drawerPctEl = document.createElement('span');
@@ -246,7 +234,7 @@ function ensureHost(): boolean {
     drawerOpen = false;
     renderWayfinding(getCachedActiveMission());
   });
-  dHead.append(dBadge, dRadar, drawerTitleEl, drawerPctEl, dClose);
+  dHead.append(dBadge, drawerTitleEl, drawerPctEl, dClose);
 
   drawerTrackEl = document.createElement('div');
   drawerTrackEl.className = 'track';
@@ -265,13 +253,9 @@ function ensureHost(): boolean {
 
   drawerGuideEl = document.createElement('div');
   drawerGuideEl.className = 'drawer-guide';
-  const guideArrow = document.createElement('span');
-  guideArrow.className = 'drawer-guide-arrow';
-  guideArrow.textContent = '↑';
   const guideText = document.createElement('span');
-  guideText.textContent =
-    'Click the RS icon in your top-right browser toolbar to pin & open the Side Panel, or use Open Full Workbench below.';
-  drawerGuideEl.append(guideArrow, guideText);
+  guideText.textContent = 'The browser only opens the side panel from its toolbar. Click the Referral Scout icon at the top right.';
+  drawerGuideEl.append(guideText);
 
   const dGrid = document.createElement('div');
   dGrid.className = 'drawer-grid';
@@ -279,10 +263,10 @@ function ensureHost(): boolean {
   const scanBtn = document.createElement('button');
   scanBtn.type = 'button';
   scanBtn.className = 'btn';
-  scanBtn.textContent = 'Scan Jobs on Page';
+  scanBtn.textContent = 'Scan this page';
   scanBtn.addEventListener('click', e => {
     e.stopPropagation();
-    withButtonFeedback(scanBtn, 'Scanning…', 'Scan Jobs on Page', async () => {
+    withButtonFeedback(scanBtn, 'Scanning…', 'Scan this page', async () => {
       const reply = await sendHudAction(HUD_ACTIONS.SCAN_JOBS);
       showDrawerStatus(reply.ok ? (reply.message ?? 'Scanning LinkedIn jobs…') : (reply.error ?? 'Could not start scan'), !reply.ok);
     });
@@ -291,48 +275,48 @@ function ensureHost(): boolean {
   const refsBtn = document.createElement('button');
   refsBtn.type = 'button';
   refsBtn.className = 'btn';
-  refsBtn.textContent = 'Find Referrers';
+  refsBtn.textContent = 'Find referrers';
   refsBtn.addEventListener('click', e => {
     e.stopPropagation();
-    withButtonFeedback(refsBtn, 'Opening…', 'Find Referrers', async () => {
+    withButtonFeedback(refsBtn, 'Opening…', 'Find referrers', async () => {
       const reply = await sendHudAction(HUD_ACTIONS.FIND_REFERRERS);
-      showDrawerStatus(reply.ok ? (reply.message ?? 'Opened Referrers') : (reply.error ?? 'Could not open Referrers'), !reply.ok);
+      showDrawerStatus(reply.ok ? (reply.message ?? 'Opened') : (reply.error ?? 'Could not open'), !reply.ok);
     });
   });
 
   drawerPauseBtn = document.createElement('button');
   drawerPauseBtn.type = 'button';
   drawerPauseBtn.className = 'btn';
-  drawerPauseBtn.textContent = 'Pause Engine';
+  drawerPauseBtn.textContent = 'Pause';
   drawerPauseBtn.addEventListener('click', e => {
     e.stopPropagation();
     const currentlyActive = getCachedActiveMission().active;
     const busy = currentlyActive ? 'Pausing…' : 'Resuming…';
-    const fallbackIdle = currentlyActive ? 'Pause Engine' : 'Resume Engine';
+    const fallbackIdle = currentlyActive ? 'Pause' : 'Resume';
     withButtonFeedback(drawerPauseBtn!, busy, fallbackIdle, async () => {
       const reply = await sendHudAction(HUD_ACTIONS.TOGGLE_ENGINE);
       if (reply.ok && typeof reply.active === 'boolean' && drawerPauseBtn) {
-        drawerPauseBtn.textContent = reply.active ? 'Pause Engine' : 'Resume Engine';
+        drawerPauseBtn.textContent = reply.active ? 'Pause' : 'Resume';
       }
-      showDrawerStatus(reply.ok ? (reply.message ?? 'Updated engine') : (reply.error ?? 'Toggle failed'), !reply.ok);
+      showDrawerStatus(reply.ok ? (reply.message ?? 'Updated') : (reply.error ?? 'That did not work'), !reply.ok);
     });
   });
 
   const panelBtn = document.createElement('button');
   panelBtn.type = 'button';
   panelBtn.className = 'btn';
-  panelBtn.textContent = 'Open Side Panel';
+  panelBtn.textContent = 'Open side panel';
   panelBtn.addEventListener('click', e => {
     e.stopPropagation();
-    withButtonFeedback(panelBtn, 'Opening…', 'Open Side Panel', async () => {
+    withButtonFeedback(panelBtn, 'Opening…', 'Open side panel', async () => {
       const reply = await sendHudAction(HUD_ACTIONS.OPEN_SIDEPANEL);
       if (reply.ok && reply.opened) {
         if (drawerGuideEl) drawerGuideEl.style.display = 'none';
-        showDrawerStatus('Side Panel opened ✓');
+        showDrawerStatus('Side panel opened');
       } else if (reply.error === STALE) showDrawerStatus(STALE, true);
       else {
         if (drawerGuideEl) drawerGuideEl.style.display = 'block';
-        showDrawerStatus('Click RS icon in toolbar ↑');
+        showDrawerStatus('Click the Referral Scout icon in the toolbar');
       }
     });
   });
@@ -342,22 +326,18 @@ function ensureHost(): boolean {
   const workbenchBtn = document.createElement('button');
   workbenchBtn.type = 'button';
   workbenchBtn.className = 'btn btn-primary';
-  workbenchBtn.textContent = 'Open Full Workbench →';
+  workbenchBtn.textContent = 'Open dashboard';
   workbenchBtn.addEventListener('click', e => {
     e.stopPropagation();
-    withButtonFeedback(workbenchBtn, 'Opening…', 'Open Full Workbench →', async () => {
+    withButtonFeedback(workbenchBtn, 'Opening…', 'Open dashboard', async () => {
       const reply = await sendHudAction(HUD_ACTIONS.OPEN_WORKBENCH, { route: 'jobs' });
-      showDrawerStatus(reply.ok ? (reply.message ?? 'Workbench focused ✓') : (reply.error ?? 'Could not open Workbench'), !reply.ok);
+      showDrawerStatus(reply.ok ? (reply.message ?? 'Dashboard opened') : (reply.error ?? 'Could not open the dashboard'), !reply.ok);
     });
   });
 
-  const hint = document.createElement('div');
-  hint.className = 'drawer-hint';
-  hint.textContent = 'Or click the RS icon in your browser toolbar';
-
   const dFoot = document.createElement('div');
   dFoot.className = 'drawer-foot';
-  dFoot.append(workbenchBtn, hint);
+  dFoot.append(workbenchBtn);
 
   dBody.append(drawerTickerEl, drawerStatusEl, drawerGuideEl, dGrid, dFoot);
   drawerEl.append(dHead, drawerTrackEl, dBody);
@@ -384,7 +364,7 @@ function ensureHost(): boolean {
   jumpBtn = document.createElement('button');
   jumpBtn.type = 'button';
   jumpBtn.className = 'btn';
-  jumpBtn.textContent = 'Next gap';
+  jumpBtn.textContent = 'Next field';
   jumpBtn.addEventListener('click', e => {
     e.stopPropagation();
     if (currentMode === 'wayfinding') {
@@ -450,14 +430,12 @@ export function updatePageHud(payload: PageHudPayload): void {
   miniPillBtn.style.display = 'none';
   cardEl.style.display = 'block';
   cardEl.className = `box${payload.status === 'done' ? ' done' : payload.status === 'error' ? ' err' : ''}`;
-  if (trackEl) trackEl.className = payload.status === 'running' ? 'track is-running' : 'track';
   const pct = Math.max(0, Math.min(100, Math.round(payload.percent)));
   pctEl.textContent = `${pct}%`;
   fillEl.style.width = `${pct}%`;
   titleEl.textContent = payload.label;
-  detailEl.textContent =
-    payload.detail ?? (payload.status === 'waiting' ? 'Click Next gap to jump to highlighted field' : 'Referral Scout Autofill');
-  jumpBtn.textContent = 'Next gap';
+  detailEl.textContent = payload.detail ?? (payload.status === 'waiting' ? 'Some fields need you' : 'Filling this form');
+  jumpBtn.textContent = 'Next field';
   jumpBtn.hidden = payload.status === 'error' || payload.status === 'done' || !(payload.askCount && payload.askCount > 0);
 
   if (payload.status === 'done') {
@@ -490,20 +468,19 @@ export function renderWayfinding(mission: ActiveMissionState): void {
   if (minimized) {
     cardEl.style.display = 'none';
     miniPillBtn.style.display = 'inline-flex';
-    miniPillBtn.textContent = `RS · ${pct}% Open Controls →`;
+    miniPillBtn.textContent = 'Referral Scout';
     return;
   }
 
   miniPillBtn.style.display = 'none';
   cardEl.style.display = 'block';
   cardEl.className = 'box';
-  if (trackEl) trackEl.className = mission.active ? 'track is-running' : 'track';
   pctEl.textContent = `${pct}%`;
   fillEl.style.width = `${pct}%`;
-  titleEl.textContent = `RS · ${mission.stageLabel}`;
-  detailEl.textContent = `${mission.liveSummary} · Side Panel closed`;
+  titleEl.textContent = mission.stageLabel;
+  detailEl.textContent = mission.liveSummary;
   jumpBtn.hidden = false;
-  jumpBtn.textContent = drawerOpen ? 'Hide Controls ▾' : 'Open Controls →';
+  jumpBtn.textContent = drawerOpen ? 'Hide controls' : 'Open controls';
 }
 
 /** Boots the cross-surface in-page wayfinding pill on LinkedIn & supported ATS domains. */

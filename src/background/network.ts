@@ -319,7 +319,7 @@ function syncMissionFromNetwork(s: NetworkState): Promise<unknown> {
     return publishActiveMission({
       currentStage: 'job_search',
       activeRoute: 'jobs',
-      stageLabel: r ? 'Scoring LinkedIn Jobs' : 'Scanning LinkedIn Jobs',
+      stageLabel: r ? 'Ranking jobs' : 'Searching for jobs',
       liveSummary: `${s.jobSearch.found.length} jobs found${r ? ` · scored ${r.done}/${r.total}` : ''}`,
       percent: pct,
       active: true,
@@ -332,7 +332,7 @@ function syncMissionFromNetwork(s: NetworkState): Promise<unknown> {
     return publishActiveMission({
       currentStage: 'job_shortlist',
       activeRoute: 'jobs',
-      stageLabel: 'Shortlisting Matched Jobs',
+      stageLabel: 'Jobs to look at',
       liveSummary: `${inbox.undecided} roles ready for review`,
       percent: 72,
       active: true,
@@ -345,7 +345,7 @@ function syncMissionFromNetwork(s: NetworkState): Promise<unknown> {
     return publishActiveMission({
       currentStage: pending > 0 ? 'referrals_turn' : 'outreach_running',
       activeRoute: pending > 0 ? 'referrals' : 'people',
-      stageLabel: pending > 0 ? 'Waiting on Your Pick' : 'Finding & Messaging Referrers',
+      stageLabel: pending > 0 ? 'Waiting for your choice' : 'Finding people who can refer you',
       liveSummary: s.status || `${pending} items waiting for review`,
       percent: pending > 0 ? 78 : 85,
       active: Boolean(s.active || waitingReferrals),
@@ -356,8 +356,8 @@ function syncMissionFromNetwork(s: NetworkState): Promise<unknown> {
   return publishActiveMission({
     currentStage: 'overview',
     activeRoute: 'overview',
-    stageLabel: 'Campaign Ready',
-    liveSummary: s.status || 'Open Dashboard or Side Panel to continue',
+    stageLabel: 'Ready when you are',
+    liveSummary: s.status || 'Continue in the dashboard or the side panel',
     percent: s.profile ? 100 : 25,
     active: false,
     pendingBlockerCount: 0,

@@ -197,13 +197,13 @@ export function jobSitesPanel(options: { onChange?: () => void; sample?: { term:
     sw.addEventListener('change', () => toggle(site, sw.checked));
 
     const actions: HTMLElement[] = [];
-    if (on && s?.session !== 'signed-in') {
+    if (on && !site.noAccount && s?.session !== 'signed-in') {
       const signIn = el('button', { type: 'button', class: 'btn btn-sm btn-primary' }, [`Sign in on ${site.name}`, icon('external', 13)]);
       signIn.addEventListener('click', () => void ask({ action: 'openLogin', id: site.id }).catch(e => fail(String(e))));
       actions.push(signIn);
     }
     // Also when a check says signed out: the person can see their own signed-in tab, and the checks can be wrong.
-    if (on && (s?.session === 'unknown' || s?.session === 'signed-out')) {
+    if (on && !site.noAccount && (s?.session === 'unknown' || s?.session === 'signed-out')) {
       const confirm = el('button', { type: 'button', class: 'btn btn-sm' }, ['I’m signed in']);
       confirm.addEventListener('click', () => {
         busy.add(site.id);

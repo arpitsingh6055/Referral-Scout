@@ -639,8 +639,8 @@ export async function processProfileWithChatGPT(): Promise<void> {
       dossier: JSON.stringify(draft),
       dossierSavedAt: Date.now(),
       status: latest.profile
-        ? 'ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to Profile & Answers.'
-        : 'ChatGPT structured your CV into a draft. Review it before adding anything to Profile & Answers.',
+        ? 'ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to Profile and answers.'
+        : 'ChatGPT structured your CV into a draft. Review it before adding anything to Profile and answers.',
     }));
     await publishProgressTask({
       id: 'cv_ai_review',
@@ -650,7 +650,7 @@ export async function processProfileWithChatGPT(): Promise<void> {
       detail: draft.conflicts.length
         ? `${draft.conflicts.length} differences & ${draft.employment.length + draft.education.length} additions ready`
         : '1 click to review and apply improvements',
-      ctaLabel: 'Review diff →',
+      ctaLabel: 'Review changes',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
       startedAt,
@@ -664,7 +664,7 @@ export async function processProfileWithChatGPT(): Promise<void> {
       label: 'AI CV review interrupted',
       detail: msg,
       error: msg,
-      ctaLabel: 'Retry AI →',
+      ctaLabel: 'Try again',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
       startedAt,
@@ -688,7 +688,7 @@ async function approveAiProfileDraft(options?: {
     ...s,
     dossier: '',
     dossierSavedAt: 0,
-    status: 'ChatGPT profile draft approved and verified in Profile & Answers.',
+    status: 'ChatGPT profile draft approved and verified in Profile and answers.',
   }));
   try {
     void chrome.runtime?.sendMessage?.({ kind: 'ui.profileSynced', snapshot: result.snapshot })?.catch?.(() => undefined);
@@ -1220,7 +1220,7 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
     }
     case 'finalizeProfile': {
       await finalizeProfileReview();
-      message = 'Profile & Answers finalized and ready for applications.';
+      message = 'Profile and answers finalized and ready for applications.';
       break;
     }
     case 'reopenProfileReview': {

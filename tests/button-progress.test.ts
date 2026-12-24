@@ -62,7 +62,7 @@ it('keeps navigation available while a background action is pending and ignores 
   await vi.waitFor(() => expect(first.disabled).toBe(false));
 });
 
-it('applies animated running progress classes, radar beacon, and ticker on active HUDs', async () => {
+it('shows running work with its progress and detail on both bars, without decoration that is not information', async () => {
   const { createFloatingHud } = await import('../src/ui/workbench/components/floating-hud');
   const { createSidePanelHud } = await import('../src/ui/side-panel/floating-hud');
 
@@ -79,9 +79,10 @@ it('applies animated running progress classes, radar beacon, and ticker on activ
     vi.fn(),
   );
   expect(wbHud.element.classList.contains('is-processing')).toBe(true);
-  expect(wbHud.element.querySelector('.hud-radar')).toBeTruthy();
-  expect(wbHud.element.querySelector('.hud-ticker')?.textContent).toBe('Matching Lucidya fit score…');
-  expect(wbHud.element.querySelector('.hud-progress-track.is-running')).toBeTruthy();
+  expect(wbHud.element.textContent).toContain('45%');
+  expect(wbHud.element.textContent).toContain('Matching Lucidya fit score…');
+  expect(wbHud.element.querySelector('.hud-ring-fill')).toBeTruthy();
+  expect(wbHud.element.querySelector('.hud-radar')).toBeNull();
 
   const spHud = createSidePanelHud(document.body);
   spHud.update(

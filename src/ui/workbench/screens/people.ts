@@ -55,11 +55,11 @@ function row(contact: ContactRow, ctx: Ctx, pinnedSet: Set<string>): HTMLElement
   const roleLine = `${contact.role ?? 'Role unknown'} · ${RELATIONSHIP[contact.relationship] ?? contact.relationship}`;
   return div('row row-queue', [
     div('row-title', [
-      div('inline', [text('span', 'row-company', contact.company ?? ''), companyPinned ? pill('Pinned', 'violet') : null]),
+      div('inline', [text('span', 'row-company', contact.company ?? ''), companyPinned ? pill('Pinned', 'neutral') : null]),
       externalLink(contact.name, contact.profileUrl, 'cell-strong cell-link'),
       Object.assign(text('div', 'cell-muted clamp', roleLine), { title: roleLine }),
     ]),
-    div('col-hide', [pill(CATEGORY[contact.category] ?? contact.category, contact.category === 'unknown' ? 'grey' : 'violet')]),
+    div('col-hide', [pill(CATEGORY[contact.category] ?? contact.category, contact.category === 'unknown' ? 'grey' : 'neutral')]),
     div('', [!confident ? pill('Identity unconfirmed', 'amber') : null]),
     div('col-hide', [
       contact.email
@@ -72,20 +72,20 @@ function row(contact: ContactRow, ctx: Ctx, pinnedSet: Set<string>): HTMLElement
           : null,
     ]),
     div('inline', [
-      contact.profileUrl ? button('Open profile ↗', 'btn btn-sm btn-primary', () => ctx.openExternal(contact.profileUrl!)) : null,
+      contact.profileUrl ? button('Open profile ↗', 'btn btn-sm', () => ctx.openExternal(contact.profileUrl!)) : null,
       contact.company && ctx.view.campaign
-        ? button(companyPinned ? 'Pinned ★' : 'Pin', companyPinned ? 'btn btn-sm' : 'btn btn-sm btn-ghost', () =>
+        ? button(companyPinned ? 'Unpin' : 'Pin', companyPinned ? 'btn btn-sm' : 'btn btn-sm btn-ghost', () =>
             ctx.run({ kind: 'campaign', action: 'pinCompany', company: contact.company!, pinned: !companyPinned }),
           )
         : null,
       copyLinkButton(contact.profileUrl || contact.email, 'Copy'),
       contact.suppressed
-        ? pill('Suppressed', 'red')
+        ? pill('Do not contact', 'red')
         : button('Never contact', 'btn btn-sm btn-ghost', async () => {
             if (
               await confirmModal({
                 title: `Never contact ${contact.name}?`,
-                description: 'Suppressing this contact holds permanently across every campaign and channel.',
+                description: 'Referral Scout will not contact this person again, anywhere.',
                 confirmLabel: 'Never contact',
                 tone: 'danger',
               })
@@ -123,9 +123,9 @@ export function people(ctx: Ctx): HTMLElement {
   page.append(
     div('grid metrics', [
       metric('people', 'Contacts', active.length, `across ${plural(new Set(active.map(c => c.company)).size, 'company', 'companies')}`),
-      metric('check', 'Confirmed identity', active.filter(c => c.confidence >= 0.8).length, 'safe to approach'),
+      metric('check', 'Identity confirmed', active.filter(c => c.confidence >= 0.8).length, 'safe to approach'),
       metric('mail', 'Conversations', convs.length, `${convs.filter(c => c.status === 'needs-reply').length} needing reply`),
-      metric('alert', 'Suppressed', suppressed.length, suppressed.length ? 'never contacted again' : 'none'),
+      metric('alert', 'Do not contact', suppressed.length, suppressed.length ? 'never contacted again' : 'none'),
     ]),
   );
 
@@ -135,7 +135,7 @@ export function people(ctx: Ctx): HTMLElement {
   for (const [mode, label] of [
     ['active', `Contacts ${active.length}`],
     ['conversations', `Conversations ${convs.length}`],
-    ['suppressed', `Suppressed ${suppressed.length}`],
+    ['suppressed', `Do not contact ${suppressed.length}`],
   ] as const) {
     const b = button(label, 'tab', () => {
       viewMode = mode;
@@ -149,9 +149,9 @@ export function people(ctx: Ctx): HTMLElement {
   if (viewMode === 'conversations') {
     const jobs = ctx.workspace?.jobs ?? [];
     page.append(
-      card('People & Conversations', {
+      card('Conversations', {
         sub: 'LinkedIn invitations, messages, and Gmail threads attributed to exact opportunities.',
-        link: button('Sync Gmail Replies', 'btn btn-sm btn-primary', () => ctx.run({ kind: 'campaign', action: 'gmailSync' })),
+        link: button('Check Gmail for replies', 'btn btn-sm btn-primary', () => ctx.run({ kind: 'campaign', action: 'gmailSync' })),
         body: [
           tabs,
           convs.length
@@ -221,7 +221,7 @@ export function people(ctx: Ctx): HTMLElement {
     rowsHost.replaceChildren(
       ...(paged.length
         ? [...paged.map(c => row(c, ctx, pinnedSet)), ...(pager ? [pager] : [])]
-        : [text('p', 'cell-muted', viewMode === 'suppressed' ? 'Nobody is suppressed.' : 'No matching contacts.')]),
+        : [text('p', 'cell-muted', viewMode === 'suppressed' ? 'Nobody is on this list.' : 'No matching contacts.')]),
     );
   };
   drawRows();
@@ -248,7 +248,7 @@ export function people(ctx: Ctx): HTMLElement {
       }),
       card('How contacts are treated', {
         body: [
-          div('note note-violet', [
+          div('note', [
             text(
               'p',
               '',
@@ -266,7 +266,7 @@ export function people(ctx: Ctx): HTMLElement {
             text(
               'p',
               '',
-              'Suppressing someone holds across every campaign and every channel, for good. Replies, bounces and opt-outs stop their sequence the moment they arrive.',
+              '“Never contact” holds everywhere, for good. Replies, bounces and opt-outs stop their sequence the moment they arrive.',
             ),
           ]),
         ],
@@ -278,6 +278,6 @@ export function people(ctx: Ctx): HTMLElement {
 
 export const peopleHeader = (ctx: Ctx): { title: string; sub: string; actions: HTMLElement[] } => ({
   title: 'People',
-  sub: 'Who could refer you, how strong the connection is and how reliable the evidence is.',
-  actions: [button('Allocation', 'btn', () => ctx.go('referrals'))],
+  sub: 'Who could refer you, and how well you know them.',
+  actions: [button('Referrals by company', 'btn', () => ctx.go('referrals'))],
 });

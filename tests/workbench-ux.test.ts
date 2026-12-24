@@ -159,7 +159,7 @@ it('Home cannot be skipped past an unread LinkedIn profile: it is the one step s
   document.body.replaceChildren(journeyHome(ctx, { network: { ...emptyNetwork(), profile: null } as never, history: [] }));
   expect(document.body.textContent).toContain('Read your LinkedIn profile');
   expect(document.body.textContent).not.toContain('No jobs yet');
-  [...document.querySelectorAll('button')].find(b => b.textContent?.includes('read my profile'))!.click();
+  [...document.querySelectorAll('button')].find(b => b.textContent?.toLowerCase().includes('read my profile'))!.click();
   await vi.waitFor(() => expect(ctx.runNetwork).toHaveBeenCalledWith({ kind: 'network', action: 'import' }));
   // Not a dead "Find more jobs": the header button goes to the step where the profile is read.
   const find = journeyHomeHeader(ctx).actions[0] as HTMLButtonElement;
@@ -173,19 +173,20 @@ it('setup counts reading LinkedIn as required and will not create a campaign bef
   const ctx = makeCtx({ view: { ...makeCtx().view, campaign: null } as Ctx['view'] });
   ctx.workspace!.connections.linkedin = false;
   document.body.replaceChildren(welcome(ctx));
-  expect(document.querySelector('.onboarding-meter-value')!.textContent).toMatch(/\/3$/);
-  const step = [...document.querySelectorAll('.setup-step')].find(e => e.textContent?.includes('Connect LinkedIn'))!;
-  expect(step.textContent).toContain('Required');
-  [...document.querySelectorAll('button')].find(b => b.textContent === 'Create my campaign')!.click();
+  // LinkedIn is still ahead on the route and not marked optional, so it is one of the required steps.
+  const step = [...document.querySelectorAll('.route-stop')].find(e => e.textContent?.includes('Connect LinkedIn'))!;
+  expect(step.classList.contains('is-done')).toBe(false);
+  expect(step.textContent).not.toContain('Optional');
+  [...document.querySelectorAll('button')].find(b => b.textContent === 'Save search goal')!.click();
   await vi.waitFor(() => expect(ctx.fail).toHaveBeenCalledWith(expect.stringContaining('Read your LinkedIn profile first')));
 });
 
-it('jobs screen guides disconnected users to Profile & Answers and flags queued/dismissed jobs cleanly', async () => {
+it('jobs screen guides disconnected users to Profile and answers and flags queued/dismissed jobs cleanly', async () => {
   const ctx = makeCtx();
   ctx.workspace!.connections.linkedin = false;
   document.body.replaceChildren(jobs(ctx));
   expect(document.body.textContent).toContain('Connect LinkedIn first');
-  const openProfile = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open Profile & Answers');
+  const openProfile = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open Profile and answers');
   expect(openProfile).toBeTruthy();
 
   ctx.workspace!.connections.linkedin = true;
@@ -436,7 +437,9 @@ it('FloatingProgressHUD tracks active processing, setup completeness, ready stat
     busyMessage: '',
   })!;
   expect(partial.mode).toBe('completion');
-  expect(partial.title).toContain('% Complete');
+  // The bar names the next step; it does not claim a percentage of setup nobody can check.
+  expect(partial.title).toBe('Your CV is not added yet');
+  expect(partial.ctaLabel).toBe('Upload CV');
 
   ctx.workspace!.connections.linkedin = true;
   ctx.workspace!.cv.hasText = true;
@@ -449,7 +452,7 @@ it('FloatingProgressHUD tracks active processing, setup completeness, ready stat
     busyAction: '',
     busyMessage: '',
   })!;
-  expect(missingIdHud.ctaLabel).toBe('Add Full Name →');
+  expect(missingIdHud.ctaLabel).toBe('Add your full name');
   expect(missingIdHud.targetSelector).toBe('[data-hud-target="identity"]');
 
   ctx.workspace!.profile.identity.fullName = 'Arpit Singh';
@@ -463,18 +466,19 @@ it('FloatingProgressHUD tracks active processing, setup completeness, ready stat
   })!;
   expect(ready.mode).toBe('ready');
   expect(ready.percent).toBe(100);
-  expect(ready.ctaLabel).toBe('Find Jobs on LinkedIn →');
+  expect(ready.ctaLabel).toBe('Find jobs');
 
   const host = document.createElement('div');
   const hud = createFloatingHud(host);
   const onJump = vi.fn();
   hud.update(ready, onJump);
-  expect(host.textContent).toContain('100%');
+  expect(host.textContent).toContain(ready.title);
+  expect(host.textContent).not.toContain('%');
   host.querySelector<HTMLButtonElement>('.hud-minimize')!.click();
   await vi.waitFor(() => expect(host.querySelector('.hud-chip-expand')?.getAttribute('aria-expanded')).toBe('false'));
   host.querySelector<HTMLButtonElement>('.hud-chip-expand')!.click();
   const cta = await vi.waitFor(() => {
-    const b = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Find Jobs on LinkedIn'));
+    const b = [...host.querySelectorAll('button')].find(btn => btn.textContent?.includes('Find jobs'));
     if (!b) throw new Error('waiting for expanded HUD CTA');
     return b;
   });
@@ -491,7 +495,7 @@ it('GuidedReviewWorkspace walks through live bridge, Before/After diffs, and 1-c
   ctx.workspace!.cvName = 'Arpit_CV.pdf';
 
   const pre = guidedReviewWorkspace(ctx)!;
-  expect(pre.textContent).toContain('Start Guided AI Review');
+  expect(pre.textContent).toContain('Review with AI');
 
   ctx.busyAction = 'workspace:processProfileWithChatGPT';
   const bridge = guidedReviewWorkspace(ctx, { busyMessage: 'ChatGPT is drafting your structured profile…' })!;
@@ -538,19 +542,19 @@ it('GuidedReviewWorkspace walks through live bridge, Before/After diffs, and 1-c
   expect(document.body.querySelector('del.diff-strike')?.textContent).toBe('Mumbai');
   expect(document.body.querySelector('ins.diff-add')?.textContent).toBe('Delhi, India');
 
-  const acceptConflict = [...document.querySelectorAll('button')].find(b => b.textContent === 'Accept CV Change')!;
+  const acceptConflict = [...document.querySelectorAll('button')].find(b => b.textContent === 'Use the CV value')!;
   acceptConflict.click();
   await vi.waitFor(() => expect(ctx.redraw).toHaveBeenCalled());
 
-  const nextStepBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Confirm & Review Improvements'))!;
+  const nextStepBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Confirm and continue'))!;
   nextStepBtn.click();
   await new Promise(r => setTimeout(r, 10));
 
   document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Step 2 of 3: Accept & Apply Improvements');
+  expect(document.body.textContent).toContain('Accept the improvements');
   expect(document.body.textContent).toContain('Arpit Singh');
   expect(document.body.textContent).toContain('a@b.com');
-  const applyBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Accept & Apply Changes'))!;
+  const applyBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Save changes'))!;
   applyBtn.click();
   await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'approveAiProfileDraft' }));
 
@@ -559,8 +563,8 @@ it('GuidedReviewWorkspace walks through live bridge, Before/After diffs, and 1-c
   ctx.workspace!.profile.identity.fullName = 'Arpit Singh';
   ctx.workspace!.profile.identity.email = 'a@b.com';
   document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Step 3 of 3: Saved to Your Profile ✓');
-  expect(document.body.textContent).toContain('Saved to Profile ✓');
+  expect(document.body.textContent).toContain('Saved to your profile');
+  expect(document.body.textContent).toContain('Saved');
   expect(document.body.textContent).toContain('Arpit Singh');
 });
 
@@ -607,7 +611,7 @@ it('progress-store rehydrates chrome.storage.local and SidePanel HUD prioritizes
     persistedTasks: rehydrated,
   })!;
   expect(panelState.mode).toBe('processing');
-  expect(panelState.title).toContain('62%');
+  expect(panelState.percent).toBeGreaterThanOrEqual(62);
 
   const host = document.createElement('div');
   const spHud = createSidePanelHud(host);
@@ -626,13 +630,13 @@ it('overview renders guided Launchpad instead of empty zeros and shows LinkedIn 
 
   document.body.replaceChildren(overview(ctx));
   expect(document.body.textContent).toContain('You’re all set to find your first roles.');
-  expect(document.body.textContent).toContain('Find Jobs');
+  expect(document.body.textContent).toContain('Find jobs');
   expect(document.body.textContent).not.toContain('two engines run independently');
 
   ctx.workspace!.jobSearch = { status: 'finding', cursor: 1, totalTerms: 4, found: 3 };
   document.body.replaceChildren(overview(ctx));
   expect(document.body.textContent).toContain('Searching for jobs in another tab');
-  expect(document.body.textContent).toContain('Open LinkedIn Tab');
+  expect(document.body.textContent).toContain('Open LinkedIn');
 });
 
 it('referrals, jobs, people and HUD surface company rank breakdowns, pin boosts and urgent Needs you jumps', async () => {
@@ -676,7 +680,7 @@ it('referrals, jobs, people and HUD surface company rank breakdowns, pin boosts 
   ];
 
   document.body.replaceChildren(referrals(ctx));
-  expect(document.body.textContent).toContain('Company ranking & boost priority');
+  expect(document.body.textContent).toContain('Company order');
   expect(document.body.textContent).toContain('Role fit 92/100');
   const pinRefBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Pin company')!;
   pinRefBtn.click();
@@ -692,7 +696,7 @@ it('referrals, jobs, people and HUD surface company rank breakdowns, pin boosts 
   expect(document.body.textContent).toContain('Pinned');
 
   document.body.replaceChildren(people(ctx));
-  expect(document.body.textContent).toContain('Pinned ★');
+  expect(document.body.textContent).toContain('Unpin');
 
   ctx.view.inboxCounts = { open: 1, urgent: 1, facts: 0, reviews: 0, blocked: 1 };
   ctx.view.inbox = [
@@ -714,7 +718,7 @@ it('referrals, jobs, people and HUD surface company rank breakdowns, pin boosts 
     busyMessage: '',
   })!;
   expect(hudState.mode).toBe('error');
-  expect(hudState.ctaLabel).toBe('Resolve now →');
+  expect(hudState.ctaLabel).toBe('Answer now');
   expect(hudState.targetRoute).toBe('needs-you');
 
   ctx.workspace!.jobSearch = { status: 'choosing', cursor: 2, totalTerms: 2, found: 1, undecided: 1, unseen: true };
@@ -743,7 +747,7 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
     peopleCount: 0,
   });
   expect(s1.stage).toBe(1);
-  expect(s1.ctaLabel).toBe('Connect LinkedIn →');
+  expect(s1.ctaLabel).toBe('Connect LinkedIn');
 
   const s3 = resolveMacroJourney({
     route: 'profile',
@@ -763,7 +767,7 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
     peopleCount: 0,
   });
   expect(s3.stage).toBe(3);
-  expect(s3.ctaLabel).toBe('Set Target Role →');
+  expect(s3.ctaLabel).toBe('Set your search goal');
 
   const s6 = resolveMacroJourney({
     route: 'applications',
@@ -783,7 +787,7 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
     peopleCount: 3,
   });
   expect(s6.stage).toBe(6);
-  expect(s6.ctaLabel).toBe('Open Referrals →');
+  expect(s6.ctaLabel).toBe('Open referrals');
 
   resetReviewSession();
   const ctx = makeCtx();
@@ -801,9 +805,9 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
     missingInformation: ['Current PIN code'],
   };
   document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Step 2 of 3: Accept & Apply Improvements');
+  expect(document.body.textContent).toContain('Accept the improvements');
   expect(document.querySelector('details.review-details')).toBeTruthy();
-  const fastBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Accept & Apply Changes'))!;
+  const fastBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Save changes'))!;
   fastBtn.click();
   await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'approveAiProfileDraft' }));
 });
@@ -886,10 +890,10 @@ it('Answer Bank renders 3-tier layout, Student Smart-Fill preset, 1-click pill p
 
   document.body.replaceChildren(answers(ctx));
   expect(document.body.textContent).toContain('You don’t need to fill everything now.');
-  expect(document.body.textContent).toContain('Student / Fresher Mode Active');
+  expect(document.body.textContent).toContain('Student');
   expect(document.body.textContent).toContain('how did you hear about us');
 
-  const applyDefaultsBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Apply Student Smart-Defaults'))!;
+  const applyDefaultsBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Fill the usual student answers'))!;
   applyDefaultsBtn.click();
   await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'applyStudentDefaults' }));
 
@@ -973,12 +977,12 @@ it('overview Command Center & jobs company grouping launch Side Panel on LinkedI
   ];
 
   const header = overviewHeader(ctx);
-  expect(header.actions.some(a => a.textContent === 'Side Panel on LinkedIn')).toBe(true);
+  expect(header.actions.some(a => a.textContent === 'Open LinkedIn')).toBe(true);
 
   document.body.replaceChildren(overview(ctx));
-  expect(document.body.textContent).toContain('Shortlisted & Target Companies');
+  expect(document.body.textContent).toContain('Shortlisted and target companies');
   expect(document.body.textContent).toContain('#1 · 92/100');
-  const launchBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Side Panel on LinkedIn →')!;
+  const launchBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open LinkedIn')!;
   launchBtn.click();
   await vi.waitFor(() => expect(ctx.openPanel).toHaveBeenCalledWith('https://www.linkedin.com/jobs/'));
 
@@ -987,7 +991,7 @@ it('overview Command Center & jobs company grouping launch Side Panel on LinkedI
   expect(groups.length).toBe(2);
   expect(document.querySelector('.company-group-head .company-monogram')?.textContent).toBe('S');
 
-  const panelBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Side Panel →')!;
+  const panelBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Open in side panel')!;
   panelBtn.click();
   await vi.waitFor(() => expect(ctx.openPanel).toHaveBeenCalledWith('https://www.linkedin.com/jobs/view/101/'));
 
@@ -1020,7 +1024,9 @@ it('FloatingProgressHUD shows silent background tab status and amber Inspect Tab
     },
   });
   expect(runningBg?.mode).toBe('processing');
-  expect(runningBg?.title).toBe('Working in background tab (65%)…');
+  expect(runningBg?.title).toBe('Reconciling profile with ChatGPT');
+  expect(runningBg?.detail).toBe('Extracting skills and career summary');
+  expect(runningBg?.percent).toBe(65);
   expect(runningBg?.inspectTabId).toBe(42);
 
   const intervened = computeHudState({
@@ -1036,7 +1042,7 @@ it('FloatingProgressHUD shows silent background tab status and amber Inspect Tab
         percent: 40,
         label: 'Verify ChatGPT Tab',
         detail: 'ChatGPT is asking you to sign in.',
-        ctaLabel: 'Inspect Tab →',
+        ctaLabel: 'Open that tab',
         backgroundTab: true,
         needsIntervention: true,
         tabId: 42,
@@ -1047,8 +1053,8 @@ it('FloatingProgressHUD shows silent background tab status and amber Inspect Tab
     },
   });
   expect(intervened?.tone).toBe('amber');
-  expect(intervened?.title).toBe('Action Needed: Verify ChatGPT Tab');
-  expect(intervened?.ctaLabel).toBe('Inspect Tab →');
+  expect(intervened?.title).toBe('Needs you: Verify ChatGPT Tab');
+  expect(intervened?.ctaLabel).toBe('Open that tab');
   expect(intervened?.inspectTabId).toBe(42);
 });
 
@@ -1101,14 +1107,14 @@ it('resumable Draft review exposes expandable editable sections, filtered merge 
     busyAction: '',
     busyMessage: '',
   });
-  expect(draftHud?.title).toBe('Profile Extracted • Quick 10s Review Needed');
-  expect(draftHud?.ctaLabel).toBe('Review & Approve →');
+  expect(draftHud?.title).toBe('Check the details read from your CV');
+  expect(draftHud?.ctaLabel).toBe('Review and approve');
 
   // Review-by-Exception workspace shows inline click-to-edit, sections & Approve Profile & Continue CTA.
   document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Pending Review');
-  expect(document.body.textContent).toContain('Merged CV + LinkedIn cleanly ✓');
-  expect(document.body.textContent).toContain('Product Intern — TBX');
+  expect(document.body.textContent).toContain('Not approved yet');
+  expect(document.body.textContent).toContain('CV and LinkedIn combined');
+  expect(document.body.textContent).toContain('Product Intern, TBX');
   expect(document.querySelector('[data-review-accordion="employment"]')).toBeTruthy();
 
   // Inline click-to-edit saves edited identity cell cleanly.
@@ -1130,7 +1136,7 @@ it('resumable Draft review exposes expandable editable sections, filtered merge 
     ),
   );
 
-  const approveBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Approve Profile & Continue →')!;
+  const approveBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Approve profile')!;
   approveBtn.click();
   await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'finalizeProfile' }));
 
@@ -1138,8 +1144,8 @@ it('resumable Draft review exposes expandable editable sections, filtered merge 
   ctx.workspace!.reviewMeta.status = 'approved';
   ctx.workspace!.reviewMeta.pendingPrompts = [];
   document.body.replaceChildren(guidedReviewWorkspace(ctx)!);
-  expect(document.body.textContent).toContain('Approved & Ready ✓');
-  const reopenBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Re-open Review')!;
+  expect(document.body.textContent).toContain('Approved');
+  const reopenBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Review again')!;
   reopenBtn.click();
   await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'reopenProfileReview' }));
 });
@@ -1149,7 +1155,7 @@ it('Cross-surface homing beacon & in-page Shadow DOM Re-Entry Pill sync Side Pan
   const mission = await publishActiveMission({
     currentStage: 'job_search',
     activeRoute: 'jobs',
-    stageLabel: 'Scanning LinkedIn Jobs',
+    stageLabel: 'Searching for jobs',
     liveSummary: '12 roles found',
     percent: 45,
     active: true,
@@ -1164,14 +1170,14 @@ it('Cross-surface homing beacon & in-page Shadow DOM Re-Entry Pill sync Side Pan
   // Wandering onto Settings produces Return to Active Step -> jobs.
   expect(returnToWhereYouBelong(mission, 'settings')).toEqual({
     action: 'navigate-route',
-    label: 'Return to Active Step →',
+    label: 'Go to Jobs',
     route: 'jobs',
   });
 
   // Viewing active route while Side Panel is closed prompts 1-click Side Panel on LinkedIn.
   expect(returnToWhereYouBelong(mission, 'jobs')).toMatchObject({
     action: 'summon-linkedin',
-    label: 'Open Side Panel on LinkedIn →',
+    label: 'Open the side panel on LinkedIn',
     tabId: 88,
   });
 
@@ -1184,7 +1190,7 @@ it('Cross-surface homing beacon & in-page Shadow DOM Re-Entry Pill sync Side Pan
     busyMessage: '',
     mission,
   });
-  expect(hudOnSettings?.ctaLabel).toBe('Return to Active Step →');
+  expect(hudOnSettings?.ctaLabel).toBe('Go to Jobs');
   expect(hudOnSettings?.targetRoute).toBe('jobs');
 
   // Verify open-panel/wayfinding state transitions safely in DOM.
@@ -1433,7 +1439,7 @@ it('content floating-hud expands Shadow-DOM Quick-Control Drawer immediately on 
   const mission = {
     currentStage: 'job_search',
     activeRoute: 'jobs',
-    stageLabel: 'Scanning LinkedIn Jobs',
+    stageLabel: 'Searching for jobs',
     liveSummary: '18 roles found',
     percent: 54,
     active: true,
@@ -1465,9 +1471,9 @@ it('aligns screen titles with nav labels, replaces linear stepper with independe
 
   const ctx = makeCtx();
   ctx.view.counts.total = 1;
-  expect(applicationsHeader().title).toBe('Pipeline');
+  expect(applicationsHeader().title).toBe('Applications');
   expect(needsYouHeader(ctx).title).toBe('Needs you');
-  expect(profileHeader(ctx).title).toBe('Profile & Answers');
+  expect(profileHeader(ctx).title).toBe('Profile and answers');
 
   const ov = overview(ctx);
   expect(ov.querySelectorAll('.status-card').length).toBe(3);
@@ -1527,23 +1533,23 @@ it('shows Memory-Saver pill only under constrained or critical pressure and navi
   expect(memorySaverPill({ ...base, tier: 'critical', source: 'unavailable' }, goSettings)).toBeNull();
 
   const paced = memorySaverPill({ ...base, tier: 'constrained', ceiling: 1 }, goSettings);
-  expect(paced?.textContent).toBe('Memory saver · Paced');
+  expect(paced?.textContent).toBe('Slowed down to save memory');
   expect(paced?.className).toContain('pill-amber');
 
   const low = memorySaverPill({ ...base, tier: 'critical', ceiling: 1 }, goSettings);
-  expect(low?.textContent).toBe('Memory saver · Low RAM');
+  expect(low?.textContent).toBe('Slowed down: low memory');
   expect(low?.className).toContain('pill-red');
   low?.click();
   await Promise.resolve();
   expect(goSettings).toHaveBeenCalledTimes(1);
 });
 
-it('exposes AI pacing limit and Reset Cooldown / Counter actions in Settings', async () => {
+it('exposes AI pacing limit and Reset count actions in Settings', async () => {
   const ctx = makeCtx();
   ctx.workspace!.aiTier = 'free';
   ctx.workspace!.aiUsage = { used: 8, allowed: 8, remaining: 0, cooldownActive: true, cooldownMinutes: 170 };
   const el = settings(ctx);
-  expect(el.textContent).toContain('AI pacing & quota control');
+  expect(el.textContent).toContain('Automatic AI questions');
   expect(el.textContent).toContain('cooldown 170 min left');
 
   const limitInput = el.querySelector<HTMLInputElement>('input[aria-label="Background auto-AI limit"]')!;
@@ -1553,7 +1559,7 @@ it('exposes AI pacing limit and Reset Cooldown / Counter actions in Settings', a
   await new Promise(r => setTimeout(r, 0));
   expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'setCustomAiLimit', limit: 25 });
 
-  const resetBtn = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Reset Cooldown / Counter'))!;
+  const resetBtn = [...el.querySelectorAll('button')].find(b => b.textContent?.includes('Reset count'))!;
   resetBtn.click();
   await new Promise(r => setTimeout(r, 0));
   expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'resetAiCooldown' });
@@ -1581,7 +1587,7 @@ it('exposes CV upload on both Welcome and Profile screens even when LinkedIn is 
 it('renders job application URL input on Pipeline empty state and dispatches campaign enqueue', async () => {
   const ctx = makeCtx();
   document.body.replaceChildren(applications(ctx));
-  const urlInput = document.querySelector<HTMLInputElement>('input[aria-label="Job application URL"]');
+  const urlInput = document.querySelector<HTMLInputElement>('input[aria-label="Link to the application"]');
   expect(urlInput).toBeTruthy();
   urlInput!.value = 'https://boards.greenhouse.io/acme/jobs/12345';
   const addBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Add to queue');

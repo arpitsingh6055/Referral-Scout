@@ -394,7 +394,7 @@ export async function handleHudAction(
         percent: 16,
         label: 'Scanning LinkedIn Jobs…',
         detail: 'Scanning your target roles',
-        ctaLabel: 'View jobs →',
+        ctaLabel: 'View jobs',
         targetRoute: 'jobs',
         etaSeconds: 30,
       });
@@ -413,7 +413,7 @@ export async function handleHudAction(
         if (camp) {
           await changeCampaign(camp.id, c => (c ? applyControl(c, 'pause') : c));
         }
-        await publishActiveMission({ active: false, stageLabel: 'Engine Paused', liveSummary: 'Paused from LinkedIn' });
+        await publishActiveMission({ active: false, stageLabel: 'Paused', liveSummary: 'You paused it from LinkedIn' });
         return { ok: true, active: false, message: 'Engine paused' };
       }
       await updateNetwork(s => {
@@ -424,7 +424,7 @@ export async function handleHudAction(
       if (camp) {
         await changeCampaign(camp.id, c => (c ? applyControl(c, 'resume') : c));
       }
-      await publishActiveMission({ active: true, stageLabel: 'Engine Running', liveSummary: 'Resumed from LinkedIn' });
+      await publishActiveMission({ active: true, stageLabel: 'Running', liveSummary: 'You resumed it from LinkedIn' });
       void networkTick();
       void tick();
       return { ok: true, active: true, message: 'Engine resumed' };

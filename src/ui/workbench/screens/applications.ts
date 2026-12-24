@@ -41,10 +41,10 @@ const MATCH: Record<Filter, (r: QueueRow) => boolean> = {
   skipped: r => r.state === 'skipped' || r.state === 'duplicate',
 };
 
-const TONE: Record<string, 'violet' | 'green' | 'amber' | 'red' | 'grey' | 'blue'> = {
+const TONE: Record<string, 'neutral' | 'green' | 'amber' | 'red' | 'grey' | 'blue'> = {
   queued: 'grey',
-  opening: 'violet',
-  filling: 'violet',
+  opening: 'neutral',
+  filling: 'neutral',
   'needs-you': 'amber',
   ready: 'blue',
   submitted: 'green',
@@ -74,7 +74,7 @@ function rowFor(row: QueueRow, ctx: Ctx): HTMLElement {
     actions.append(button('Review', 'btn btn-sm btn-primary', () => ctx.go('needs-you')));
     actions.append(button('Open', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'open', id: row.id })));
   } else if (row.state === 'failed') {
-    if (row.canRetry) actions.append(button('Retry', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'retry', id: row.id })));
+    if (row.canRetry) actions.append(button('Try again', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'retry', id: row.id })));
     actions.append(button('Skip', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'skip', id: row.id })));
   } else if (row.state === 'submitted' || row.state === 'skipped') {
     if (row.receipt) {
@@ -100,7 +100,7 @@ function rowFor(row: QueueRow, ctx: Ctx): HTMLElement {
     div('col-hide', [pill(row.ats || row.source || 'direct', 'grey')]),
     div('', [pill(row.stateLabel, TONE[row.state] ?? 'grey')]),
     div('col-hide', [
-      progress(row.percent, row.progressLabel, row.state === 'submitted' ? 'green' : row.state === 'needs-you' ? 'amber' : 'violet'),
+      progress(row.percent, row.progressLabel, row.state === 'submitted' ? 'green' : row.state === 'needs-you' ? 'amber' : 'neutral'),
       text('div', 'cell-muted', ago(row.updatedAt)),
     ]),
     actions,
@@ -130,16 +130,16 @@ function rowFor(row: QueueRow, ctx: Ctx): HTMLElement {
 function addJobLinkCard(ctx: Ctx): HTMLElement {
   const urlInput = input('', {
     type: 'url',
-    'aria-label': 'Job application URL',
+    'aria-label': 'Link to the application',
     placeholder: 'https://company.com/careers/role',
   });
   const companyInput = input('', {
     'aria-label': 'Company (optional)',
-    placeholder: 'Optional — inferred from link if left blank',
+    placeholder: 'Taken from the link if left empty',
   });
   const titleInput = input('', {
     'aria-label': 'Role title (optional)',
-    placeholder: 'Optional — defaults to External application',
+    placeholder: '',
   });
   urlInput.addEventListener('input', () => setFieldError(urlInput, ''));
 
@@ -179,11 +179,11 @@ function addJobLinkCard(ctx: Ctx): HTMLElement {
     titleInput.value = '';
   };
 
-  return card('Add job application link', {
-    sub: 'Paste any job form URL (LinkedIn, Workday, Greenhouse, Lever, Google Forms, Typeform, or company careers) to queue it directly.',
+  return card('Add a job by link', {
+    sub: 'LinkedIn, Workday, Greenhouse, Lever, Google Forms, Typeform or a company’s own site.',
     body: [
       div('form-grid', [
-        field('Job application URL', urlInput),
+        field('Link to the application', urlInput),
         field('Company (optional)', companyInput),
         field('Role title (optional)', titleInput),
       ]),
@@ -322,7 +322,7 @@ export function applications(ctx: Ctx): HTMLElement {
           text(
             'div',
             'cell-muted',
-            campaign.statusNote || (running ? 'Processing queued applications.' : 'Paused — not starting new applications.'),
+            campaign.statusNote || (running ? 'Processing queued applications.' : 'Paused. No new applications are started.'),
           ),
         ]),
         div('inline', [
@@ -338,7 +338,7 @@ export function applications(ctx: Ctx): HTMLElement {
     }),
     card('What the queue will do', {
       body: [
-        div('note note-violet', [
+        div('note', [
           text(
             'p',
             '',
@@ -349,7 +349,7 @@ export function applications(ctx: Ctx): HTMLElement {
           text(
             'p',
             '',
-            'If Submit was pressed and the page showed no confirmation, the application is marked uncertain and is never retried on its own — a second application is worse than a missing one.',
+            'If Submit was pressed and the page showed no confirmation, the application is marked uncertain and is never retried on its own, because applying twice is worse than missing one.',
           ),
         ]),
       ],
@@ -361,6 +361,6 @@ export function applications(ctx: Ctx): HTMLElement {
 }
 
 export const applicationsHeader = (): { title: string; sub: string } => ({
-  title: 'Pipeline',
-  sub: 'Shortlisted jobs move step-by-step from queue to submitted application.',
+  title: 'Applications',
+  sub: 'What is queued, being filled and sent.',
 });

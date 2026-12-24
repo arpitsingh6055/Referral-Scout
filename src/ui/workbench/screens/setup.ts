@@ -37,8 +37,8 @@ export function setup(ctx: Ctx): HTMLElement {
   const missionMode = select(
     [
       { value: 'discover', label: 'Discover only (find and rank jobs, no applying)' },
-      { value: 'guided', label: 'Guided (default — fills forms, you review & press Submit)' },
-      { value: 'autopilot', label: 'Autopilot (opt-in — auto-submits when every gate passes)' },
+      { value: 'guided', label: 'Guided: fills the form, you press Submit' },
+      { value: 'autopilot', label: 'Autopilot: also submits when every check passes' },
     ],
     currentMode,
   );
@@ -50,14 +50,14 @@ export function setup(ctx: Ctx): HTMLElement {
   });
   const autoAdmit = select(
     [
-      { value: 'false', label: 'Manual — only jobs I shortlist or queue' },
-      { value: 'true', label: 'Automatic — queue shortlisted & matching jobs' },
+      { value: 'false', label: 'Only jobs I shortlist or queue' },
+      { value: 'true', label: 'Shortlisted and matching jobs, automatically' },
     ],
     String(c?.application.autoAdmit ?? false),
   );
   const strategyOrder = select(
     [
-      { value: 'parallel', label: 'In parallel (recommended — apply & find referrers together)' },
+      { value: 'parallel', label: 'Together (recommended)' },
       { value: 'referral-first', label: 'Ask a referrer first, then apply' },
       { value: 'apply-first', label: 'Apply first, then find referrers' },
     ],
@@ -97,8 +97,8 @@ export function setup(ctx: Ctx): HTMLElement {
   const autopilotBox = div('stack', []);
   const samples = (ctx.view.queue?.length ? ctx.view.queue : []).slice(0, 3);
   const sampleFacts = (ctx.view.facts ?? []).filter(f => f.value.trim()).slice(0, 4);
-  const preflightCard = div('note note-violet', [
-    text('strong', '', preflightApproved ? 'Pre-flight Preview approved' : 'One-time Pre-flight Preview'),
+  const preflightCard = div('note', [
+    text('strong', '', preflightApproved ? 'Answers approved' : 'Check the answers once'),
     text(
       'p',
       '',
@@ -111,29 +111,26 @@ export function setup(ctx: Ctx): HTMLElement {
       'field-help',
       sampleFacts.length
         ? `Answers used from your bank: ${sampleFacts.map(f => `${f.canonicalKey}: ${f.value}`).join(' · ')}`
-        : 'Answers will come from your Profile and Answer Bank. Unanswered required questions always pause for you.',
+        : 'Answers will come from your profile and saved answers. Unanswered required questions always pause for you.',
     ),
     preflightApproved
-      ? pill('Pre-flight approved', 'green')
-      : button('Approve Pre-flight Preview', 'btn btn-sm btn-primary', async () => {
+      ? pill('Approved', 'green')
+      : button('Approve these answers', 'btn btn-sm btn-primary', async () => {
           if (!c) {
-            ctx.fail('Save your Mission first before approving Pre-flight Preview.');
+            ctx.fail('Save your search goal first.');
             return;
           }
           await ctx.run({ kind: 'campaign', action: 'rules', preflightApprove: true });
-          ctx.inform('Pre-flight Preview approved.');
+          ctx.inform('Answers approved.');
         }),
   ]);
 
   autopilotBox.append(
     div('note note-amber', [
-      text('strong', '', 'Autopilot safety & LinkedIn terms'),
+      text('strong', '', 'Before you turn Autopilot on'),
       text('p', '', AUTOPILOT_RISK_DISCLOSURE),
       el('label', { class: 'inline' }, [optInCheck, text('span', '', 'I understand the risks and want to enable Autopilot.')]),
-      el('label', { class: 'inline' }, [
-        consentCheck,
-        text('span', '', 'Allow Autopilot to tick required privacy/terms checkboxes (off by default).'),
-      ]),
+      el('label', { class: 'inline' }, [consentCheck, text('span', '', 'Allow Autopilot to tick required privacy and terms boxes.')]),
     ]),
     preflightCard,
   );
@@ -142,7 +139,7 @@ export function setup(ctx: Ctx): HTMLElement {
     autopilotBox.hidden = missionMode.value !== 'autopilot';
   });
 
-  const save = button(existing ? 'Save mission' : 'Create mission', 'btn btn-primary btn-lg', async () => {
+  const save = button(existing ? 'Save search goal' : 'Save search goal', 'btn btn-primary btn-lg', async () => {
     const targetRoles = roles.value
       .split(/[\n;,]+/)
       .map(r => r.trim())
@@ -196,7 +193,7 @@ export function setup(ctx: Ctx): HTMLElement {
           concurrency: Number(concurrency.value) === 2 ? 2 : 1,
         });
       } catch {
-        warnings.push('The mission target was saved, but its automation rules were not. Reopen Mission to check them.');
+        warnings.push('Your search goal was saved, but not how applications are sent. Check that part again.');
       }
       const preferredEmployment = employment.value === 'any' ? ['internship', 'full-time', 'part-time', 'contract'] : [employment.value];
       const legacyEmployment = employment.value === 'internship' || employment.value === 'full-time' ? employment.value : 'any';
@@ -209,7 +206,7 @@ export function setup(ctx: Ctx): HTMLElement {
           employmentTypes: preferredEmployment,
         });
       } catch {
-        warnings.push('Profile & Answers search preferences could not be synchronised.');
+        warnings.push('Profile and answers search preferences could not be synchronised.');
       }
       try {
         const previous = await sendNetwork({ kind: 'network', action: 'status' });
@@ -229,21 +226,17 @@ export function setup(ctx: Ctx): HTMLElement {
       }
       await ctx.refresh();
       ctx.go('overview');
-      ctx.inform(
-        warnings.length
-          ? `Mission saved with follow-up needed: ${warnings.join(' ')}`
-          : 'Mission settings saved across job discovery, applications, and referrals.',
-      );
+      ctx.inform(warnings.length ? `Search goal saved, with something to check: ${warnings.join(' ')}` : 'Search goal saved.');
     } catch (error) {
-      ctx.fail(error instanceof Error ? error.message : 'The mission could not be saved. Please try again.');
+      ctx.fail(error instanceof Error ? error.message : 'The search goal could not be saved. Try again.');
     }
   });
 
-  const form = card(existing ? 'Mission' : 'Create your mission', {
-    sub: 'One setup controls job discovery, application mode, daily cap, and referral strategy.',
+  const form = card(existing ? 'Search goal' : 'Search goal', {
+    sub: 'What to look for, and how much to do each day.',
     body: [
       div('form-grid', [
-        field('Mission name', name),
+        field('Name', name),
         field('Location', location),
         field('Target roles', roles),
         field('Employment type', employment),
@@ -252,22 +245,20 @@ export function setup(ctx: Ctx): HTMLElement {
         field('Weekly referral invitations', weeklyBudget),
         field('Most contacts per company', maxPerCompany),
       ]),
-      div('note note-violet', [
-        text('p', '', 'Everything here can be changed while your mission is running. Any missing answer pauses only that application.'),
-      ]),
+      div('note', [text('p', '', 'Everything here can be changed at any time. A missing answer pauses only that application.')]),
     ],
   });
 
-  const rules = card('Mode & Automation', {
+  const rules = card('How applications are sent', {
     sub: 'Choose how much of the daily loop runs on its own.',
     body: [
-      div('', [field('Mission mode', missionMode)]),
+      div('field-row', [field('Mode', missionMode)]),
       autopilotBox,
-      div('', [field('Adding shortlisted jobs to queue', autoAdmit)]),
-      div('', [field('Referral & apply order', strategyOrder)]),
-      div('', [field('When to search for referrers', referralTrigger)]),
-      div('', [field('Active hours', activeHoursSelect)]),
-      div('', [field('How many at once', concurrency)]),
+      div('field-row', [field('Adding shortlisted jobs to queue', autoAdmit)]),
+      div('field-row', [field('Referral or application first', strategyOrder)]),
+      div('field-row', [field('When to search for referrers', referralTrigger)]),
+      div('field-row', [field('Active hours', activeHoursSelect)]),
+      div('field-row', [field('How many at once', concurrency)]),
       div('rule-row', [
         div('', [text('div', 'rule-name', 'Gmail outcome sync'), text('div', 'rule-note', 'Match replies to applications and contacts')]),
         pill(ctx.workspace?.connections.gmail ? 'Connected' : 'Not connected', ctx.workspace?.connections.gmail ? 'green' : 'grey'),
@@ -279,7 +270,7 @@ export function setup(ctx: Ctx): HTMLElement {
         ]),
         pill(ctx.workspace?.outreachAutomatic ? 'On' : 'Off', ctx.workspace?.outreachAutomatic ? 'green' : 'grey'),
       ]),
-      div('', [save]),
+      div('field-row', [save]),
     ],
   });
 
@@ -290,7 +281,7 @@ export function setup(ctx: Ctx): HTMLElement {
    */
   const acknowledged = !!ctx.workspace?.outreachRiskAckAt;
   const ackCheck = input('', { type: 'checkbox', ...(acknowledged ? { checked: true, disabled: true } : {}) });
-  const outreachRisk = card('LinkedIn terms & your account', {
+  const outreachRisk = card('The risk to your LinkedIn account', {
     sub: 'Read this before the first invitation or message. It is asked once.',
     body: [
       div(acknowledged ? 'note' : 'note note-amber', [
@@ -323,6 +314,6 @@ export function setup(ctx: Ctx): HTMLElement {
 }
 
 export const setupHeader = (): { title: string; sub: string } => ({
-  title: 'Mission',
-  sub: 'Set your roles, daily cap, referral strategy, and Guided vs. Autopilot mode.',
+  title: 'Search goal',
+  sub: 'Roles, places, daily limits and how applications are sent.',
 });

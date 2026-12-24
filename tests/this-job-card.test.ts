@@ -37,7 +37,7 @@ it('shows the stage of a job from the search, with Not for me and its full detai
   expect(card.textContent).toContain('New match');
   expect(card.textContent).toContain('77% fit');
   const labels = [...card.querySelectorAll('button')].map(b => b.textContent);
-  expect(labels).toEqual(expect.arrayContaining(['Ask for a referral', 'Not for me', 'Full details →']));
+  expect(labels).toEqual(expect.arrayContaining(['Ask for a referral', 'Not for me', 'Full details']));
 });
 
 it('shows nothing off a LinkedIn job page', async () => {
@@ -55,7 +55,7 @@ it('gives every job row a direct link to the posting, opening in a new tab', asy
     },
   } as unknown as ReturnType<typeof emptyNetwork>;
   const row = journeyRow(journeys({ network, history: [] })[0]!);
-  const a = [...row.querySelectorAll('a')].find(x => x.textContent === 'View job ↗')!;
+  const a = [...row.querySelectorAll('a')].find(x => x.textContent === 'View job')!;
   expect(a.href).toBe(page.url);
   expect(a.target).toBe('_blank');
   expect(a.closest('button')).toBeNull(); // not nested inside the row's own button

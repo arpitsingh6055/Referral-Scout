@@ -22,9 +22,9 @@ const ELIGIBILITY_TONE: Record<string, 'green' | 'amber' | 'red'> = {
   ineligible: 'red',
 };
 
-const TIER_TONE: Record<string, 'green' | 'violet' | 'grey' | 'red'> = {
+const TIER_TONE: Record<string, 'green' | 'neutral' | 'grey' | 'red'> = {
   strong: 'green',
-  possible: 'violet',
+  possible: 'neutral',
   weak: 'grey',
   blocked: 'red',
 };
@@ -82,20 +82,20 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
   root.append(
     div('card-head', [
       div('', [
-        text('h2', 'card-title', `${job.title} — ${job.company}`),
+        text('h2', 'card-title', `${job.title}, ${job.company}`),
         text('div', 'card-sub', `${job.location} · ${job.source} · ${job.applyType}`),
       ]),
       div('card-link', [onClose ? button('Close', 'btn-link', onClose) : null]),
     ]),
     div('inline', [
       pill(lifecycle.label, lifecycle.tone),
-      lifecycle.isApplying && lifecycle.isNetworking ? pill('Parallel: Applying + Networking', 'blue') : null,
+      lifecycle.isApplying && lifecycle.isNetworking ? pill('Applying and asking for a referral', 'blue') : null,
       pill(job.fitAssessed ? `Fit ${job.fit}/100` : 'Fit not assessed', TIER_TONE[job.tier] ?? 'grey'),
       pill(
         job.eligibility === 'eligible' ? 'Eligible' : job.eligibility === 'ineligible' ? 'Not eligible' : 'Eligibility unknown',
         ELIGIBILITY_TONE[job.eligibility] ?? 'grey',
       ),
-      companyPinned ? pill('Company pinned', 'violet') : null,
+      companyPinned ? pill('Company pinned', 'neutral') : null,
     ]),
   );
 
@@ -132,13 +132,9 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
       body.append(div('note note-amber', [text('p', '', `Not eligible: ${job.rejectionReasons.join(' ')}`)]));
     }
     if (job.aiWhy) {
-      body.append(
-        div('note note-violet', [
-          text('p', '', `${job.fitSource === 'chatgpt' ? 'ChatGPT assessment' : 'Profile evidence'}: ${job.aiWhy}`),
-        ]),
-      );
+      body.append(div('note', [text('p', '', `${job.fitSource === 'chatgpt' ? 'ChatGPT assessment' : 'Profile evidence'}: ${job.aiWhy}`)]));
     }
-    body.append(text('h3', 'card-title', 'Eligibility & Fit Evidence'));
+    body.append(text('h3', 'card-title', 'Eligibility and fit'));
     if (job.checks.length) {
       for (const c of job.checks) {
         body.append(
@@ -184,7 +180,7 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
           div('rule-row', [
             div('', [
               text('div', 'rule-name', rc.label),
-              text('div', 'rule-note', rc.ready ? `Verified (${rc.source ?? 'saved'})` : 'Missing — add in Answer Bank or Profile'),
+              text('div', 'rule-note', rc.ready ? `Verified (${rc.source ?? 'saved'})` : 'Missing. Add it in your profile'),
             ]),
             pill(rc.ready ? 'Ready' : 'Missing', rc.ready ? 'green' : 'amber'),
           ]),
@@ -197,9 +193,9 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
         div('note', [text('p', '', `Status: ${queueTask.stateLabel} · ${queueTask.note}`)]),
         div('inline', [
           queueTask.state === 'needs-you' || queueTask.state === 'uncertain'
-            ? button('Resolve in Today / Needs You →', 'btn btn-primary btn-sm', () => ctx.go('needs-you'))
+            ? button('Answer in Needs you', 'btn btn-primary btn-sm', () => ctx.go('needs-you'))
             : null,
-          button('View in Application Queue', 'btn btn-sm', () => ctx.go('applications')),
+          button('Open applications', 'btn btn-sm', () => ctx.go('applications')),
         ]),
       );
     } else {
@@ -209,12 +205,12 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
             'p',
             '',
             readiness.ready
-              ? 'All pre-flight facts are ready. Queue this application whenever you want the runner to fill it.'
-              : `Pre-flight check: ${readiness.missing.length} required fact(s) missing (${readiness.missing.map(m => m.label).join(', ')}). You can still queue it, or fill them in Answer Bank first.`,
+              ? 'Everything this form usually asks is saved. Queue it whenever you like.'
+              : `${readiness.missing.length} required ${readiness.missing.length === 1 ? 'answer is' : 'answers are'} missing (${readiness.missing.map(m => m.label).join(', ')}). You can still queue it, or fill them in your saved answers first.`,
           ),
         ]),
         div('inline', [
-          !readiness.ready ? button('Complete Answer Bank →', 'btn btn-sm', () => ctx.go('answers')) : null,
+          !readiness.ready ? button('Finish your answers', 'btn btn-sm', () => ctx.go('answers')) : null,
           button('Add to application queue', 'btn btn-primary btn-sm', () =>
             ctx.run({
               kind: 'campaign',
@@ -241,7 +237,7 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
     if (!companyContacts.length) {
       body.append(
         text('p', 'cell-muted', `No contacts discovered at ${job.company} yet. Launch LinkedIn + Side Panel to find referrers.`),
-        button('Find Referrers on LinkedIn →', 'btn btn-sm btn-primary', () => ctx.openPanel(job.url)),
+        button('Find people on LinkedIn', 'btn btn-sm btn-primary', () => ctx.openPanel(job.url)),
       );
     } else {
       const companyJobIds = new Set((ctx.workspace?.jobs ?? []).filter(j => canonicalCompany(j.company) === coKey).map(j => j.id));
@@ -257,7 +253,7 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
       }
     }
   } else if (activeTab === 'conversations') {
-    body.append(div('inline', [button('Sync Gmail Replies', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'gmailSync' }))]));
+    body.append(div('inline', [button('Check Gmail for replies', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'gmailSync' }))]));
     if (!jobConvs.length) {
       body.append(text('p', 'cell-muted', 'No LinkedIn or Gmail conversations linked to this opportunity yet.'));
     } else {
@@ -381,7 +377,7 @@ export function opportunityWorkspace(job: JobRow, ctx: Ctx, onClose?: () => void
         ? button('Restore job', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'judgeJob', id: job.id, judgement: 'none' }))
         : button('Not for me', 'btn btn-sm', () => ctx.run({ kind: 'workspace', action: 'judgeJob', id: job.id, judgement: 'rejected' })),
       ctx.view.campaign
-        ? button(companyPinned ? 'Pinned ★' : 'Pin company', companyPinned ? 'btn btn-sm btn-primary' : 'btn btn-sm', () =>
+        ? button(companyPinned ? 'Unpin' : 'Pin company', companyPinned ? 'btn btn-sm btn-primary' : 'btn btn-sm', () =>
             ctx.run({ kind: 'campaign', action: 'pinCompany', company: job.company, pinned: !companyPinned }),
           )
         : null,
@@ -404,7 +400,7 @@ function renderContactRow(
     div('inline', [
       text('strong', '', c.name),
       text('span', 'cell-muted', `${c.role ?? 'Role unknown'} · ${c.relationship}`),
-      existingRoleTask ? pill(existingRoleTask.state, existingRoleTask.state === 'approved' ? 'green' : 'violet') : null,
+      existingRoleTask ? pill(existingRoleTask.state, existingRoleTask.state === 'approved' ? 'green' : 'neutral') : null,
     ]),
   );
   if (collision.warning) {

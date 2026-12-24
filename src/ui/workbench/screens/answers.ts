@@ -14,7 +14,7 @@ import type { Ctx } from '../shell';
 import type { FactRow } from '../../../background/workspace';
 
 const STATUS: Record<string, { label: string; tone: 'green' | 'amber' | 'red' | 'grey' }> = {
-  verified: { label: 'Saved ✓', tone: 'green' },
+  verified: { label: 'Saved', tone: 'green' },
   'needs-review': { label: 'From CV · click to confirm', tone: 'amber' },
   stale: { label: 'Confirm again', tone: 'red' },
   empty: { label: 'Ask when needed', tone: 'grey' },
@@ -31,7 +31,7 @@ const SCOPE_NOTE: Record<string, string> = {
 const PLAIN_HELP: Record<string, string> = {
   work_authorization: 'Lets companies confirm you can work legally in this country without extra paperwork.',
   sponsorship: 'Whether an employer must sponsor a visa on your behalf.',
-  notice_period: 'How soon you can start — pick “Immediate” if you are a student or free right away.',
+  notice_period: 'How soon you can start. Pick “Immediate” if you are free now.',
   start_date: 'Earliest joining date or “Immediately”.',
   relocate: 'Whether you are open to moving to another city for this role.',
   expected_ctc: 'Students/interns can pick “As per company standard” if unsure.',
@@ -147,7 +147,7 @@ function smartRow(fact: FactRow, ctx: Ctx, options: { country: string; gradEnd?:
     div('smart-answer-input-row', [
       box,
       div('inline', [
-        button('Save', 'btn btn-sm btn-primary', () => saveValue()),
+        button('Save', 'btn btn-sm', () => saveValue()),
         fact.value
           ? button('Clear', 'btn btn-sm btn-ghost', () => ctx.run({ kind: 'workspace', action: 'clearFact', key: fact.key }))
           : null,
@@ -162,8 +162,8 @@ export function answers(ctx: Ctx): HTMLElement {
     return emptyState({
       icon: 'alert',
       title: 'Your answers could not be loaded',
-      description: 'Something interrupted loading your Answer Bank. Try refreshing.',
-      action: button('Retry', 'btn btn-primary', () => ctx.refresh()),
+      description: 'Something interrupted loading your saved answers. Try refreshing.',
+      action: button('Try again', 'btn btn-primary', () => ctx.refresh()),
     });
 
   const page = div('stack');
@@ -201,7 +201,7 @@ export function answers(ctx: Ctx): HTMLElement {
         text(
           'span',
           '',
-          'Fill the 4–5 essentials below (takes ~30s). If a job ever asks something new, Referral Scout pauses once and remembers it forever.',
+          'Start with the essentials below. When a form asks something new, Referral Scout asks you once and keeps the answer.',
         ),
       ]),
     ]),
@@ -212,15 +212,15 @@ export function answers(ctx: Ctx): HTMLElement {
     page.append(
       div('student-preset-card', [
         div('', [
-          div('inline', [pill('Student / Fresher Mode Active', 'violet'), text('span', 'cell-muted', persona.reason)]),
-          text('div', 'rule-name', 'Skip corporate notice-period & salary fields with 1-click safe defaults.'),
+          div('inline', [pill('Student', 'neutral'), text('span', 'cell-muted', persona.reason)]),
+          text('div', 'rule-name', 'Fill notice period and salary the way students usually do'),
           text(
             'p',
             'field-help',
-            `Pre-fills Notice Period ("Immediate"), Current Salary ("N/A (Student)"), Country work authorization (${country}), and Fresher experience without touching anything you already typed.`,
+            `Notice period “Immediate”, current salary “N/A (Student)”, work authorisation for ${country} and no prior experience. Anything you typed stays.`,
           ),
         ]),
-        button('Apply Student Smart-Defaults →', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'applyStudentDefaults' }), {
+        button('Fill the usual student answers', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'applyStudentDefaults' }), {
           'data-busy-label': 'Applying defaults…',
         }),
       ]),
@@ -232,21 +232,21 @@ export function answers(ctx: Ctx): HTMLElement {
     div('grid metrics', [
       metric(
         'check',
-        'Tier 1 essentials',
+        'Essentials',
         `${readiness.complete}/${readiness.total}`,
-        readiness.complete >= readiness.total ? 'ready for 90% of forms' : 'quick presets below',
+        readiness.complete >= readiness.total ? 'ready for 90% of forms' : 'answered so far',
         readiness.complete >= readiness.total,
       ),
-      metric('person', 'Pre-filled from CV', savedTotal, 'identity, education & skills synced'),
-      metric('star', 'Auto-learned', learned.length, learned.length ? 'captured from real applications' : 'learns as you apply'),
+      metric('person', 'From your CV', savedTotal, 'name, education and skills'),
+      metric('star', 'Learned from forms', learned.length, learned.length ? 'captured from real applications' : 'learns as you apply'),
       metric('clock', 'Need refresh', stale, stale ? 'pay / dates go stale over time' : 'nothing out of date'),
     ]),
   );
 
   /* TIER 1: Core Essentials */
   const tier1Facts = TIER1_KEYS.map(k => byKey.get(k)).filter((f): f is FactRow => !!f);
-  const tier1Card = card('Tier 1 · Core Essentials (~30 seconds)', {
-    sub: 'The universal questions nearly every application asks. Pick a quick chip or type once.',
+  const tier1Card = card('Essentials', {
+    sub: 'Nearly every application asks these.',
     link: pill(`${readiness.complete}/${readiness.total} ready`, readiness.complete >= readiness.total ? 'green' : 'amber'),
     body: [
       div(
@@ -259,10 +259,10 @@ export function answers(ctx: Ctx): HTMLElement {
 
   /* TIER 2: Role & Compensation Preferences */
   const tier2Facts = TIER2_KEYS.map(k => byKey.get(k)).filter((f): f is FactRow => !!f);
-  const tier2Card = card('Tier 2 · Role & Compensation Preferences', {
+  const tier2Card = card('Role and pay', {
     sub:
       persona.mode === 'student-intern'
-        ? 'Tailored for students & interns — Current Salary & Corporate Employer fields stay tucked away in Tier 3.'
+        ? 'Current salary and employer questions are kept under More answers.'
         : 'Helps pre-fill location, compensation expectations, and work-mode filters.',
     body: [
       div(
@@ -304,14 +304,14 @@ export function answers(ctx: Ctx): HTMLElement {
     rowsHost.replaceChildren(
       ...(list.length
         ? list.map(f => smartRow(f, ctx, { country, compact: true }))
-        : [text('p', 'cell-muted', 'No answers in this section yet — Referral Scout fills these as you apply.')]),
+        : [text('p', 'cell-muted', 'None yet. They are added as you apply.')]),
     );
   };
   drawTier3();
 
   const learnedBlock = learned.length
     ? div('stack-xs', [
-        text('div', 'field-label', `Auto-learned from your past applications (${learned.length})`),
+        text('div', 'field-label', `Learned from forms from your past applications (${learned.length})`),
         div(
           'rows',
           learned
@@ -334,7 +334,7 @@ export function answers(ctx: Ctx): HTMLElement {
       searchBar({
         placeholder: 'Search all answers…',
         value: query,
-        ariaLabel: 'Search Answer Bank',
+        ariaLabel: 'Search saved answers',
         onInput: val => {
           query = val;
           tier3Open = true;
@@ -347,9 +347,7 @@ export function answers(ctx: Ctx): HTMLElement {
   ]);
 
   const accordion = el('details', { class: 'review-details card', ...(tier3Open || query.trim() ? { open: true } : {}) }, [
-    el('summary', {}, [
-      `Tier 3 · Auto-Learned, Profile & Advanced Answers (${tier3Facts.length + learned.length} items — click to inspect or edit)`,
-    ]),
+    el('summary', {}, [`More answers (${tier3Facts.length + learned.length})`]),
     tier3Body,
   ]);
   accordion.addEventListener('toggle', () => {
@@ -368,12 +366,8 @@ export function answers(ctx: Ctx): HTMLElement {
               'Equivalent wordings share one answer (e.g. “PIN code” = “ZIP code”), while current vs. expected pay and different countries are kept strictly separate.',
             ),
           ]),
-          div('note note-violet', [
-            text(
-              'p',
-              '',
-              'Diversity, disability, veteran, and legal declarations are never inferred from your CV — only you can fill them if a form asks.',
-            ),
+          div('note', [
+            text('p', '', 'Diversity, disability, veteran, and legal declarations are never guessed from your CV. Only you can fill them.'),
           ]),
         ],
       }),
@@ -392,7 +386,7 @@ export function answers(ctx: Ctx): HTMLElement {
                     ]),
                   ),
               )
-            : text('p', 'cell-muted', 'Everything saved is current — nothing needs re-confirming right now.'),
+            : text('p', 'cell-muted', 'Everything saved is up to date.'),
         ],
       }),
     ]),
@@ -402,8 +396,8 @@ export function answers(ctx: Ctx): HTMLElement {
 }
 
 export const answersHeader = (ctx: Ctx): { title: string; sub: string; actions: HTMLElement[] } => ({
-  title: 'Answer Bank',
-  sub: 'Fill only what forms actually ask upfront; everything else is inferred from your profile or learned once when needed.',
+  title: 'Saved answers',
+  sub: 'What Referral Scout writes on forms for you.',
   actions: [button('Profile', 'btn', () => ctx.go('profile')), button('Needs you', 'btn', () => ctx.go('needs-you'))],
 });
 

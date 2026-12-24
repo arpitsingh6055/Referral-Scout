@@ -1357,7 +1357,9 @@ export function registerNetworkMessages(): void {
         };
         if (req.action === 'findJobs') {
           if (!current.profile)
-            throw new Error('Read your LinkedIn profile first. Open Profile & Answers, sign in to LinkedIn, then choose “Read profile”.');
+            throw new Error(
+              'Read your LinkedIn profile first. Open Profile and answers, sign in to LinkedIn, then choose “Read my profile”.',
+            );
           if (current.jobSearch?.status === 'finding')
             throw new Error('Your LinkedIn job search is already running. Check Activity or Jobs for progress.');
           // Whatever the person has not decided on yet comes along and is shown again beside the new results.
@@ -1380,7 +1382,7 @@ export function registerNetworkMessages(): void {
             percent: 14,
             label: 'Opening LinkedIn Jobs search…',
             detail: 'Checking target roles against your CV in a background tab',
-            ctaLabel: 'View jobs →',
+            ctaLabel: 'View jobs',
             targetRoute: 'jobs',
             etaSeconds: 30,
           });

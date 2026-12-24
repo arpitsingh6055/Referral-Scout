@@ -190,13 +190,13 @@ export function ago(at: number, now = Date.now()): string {
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 /* ---------- feedback & display primitives ---------- */
-export function pill(label: string, tone: 'violet' | 'green' | 'amber' | 'red' | 'blue' | 'grey' = 'violet'): HTMLElement {
-  return el('span', { class: tone === 'violet' ? 'pill' : `pill pill-${tone}` }, [label]);
+export function pill(label: string, tone: 'neutral' | 'green' | 'amber' | 'red' | 'blue' | 'grey' = 'neutral'): HTMLElement {
+  return el('span', { class: tone === 'neutral' ? 'pill' : `pill pill-${tone}` }, [label]);
 }
 
 export const badge = pill;
 
-export function progress(percent: number | null, label: string, tone: 'violet' | 'green' | 'amber' = 'violet'): HTMLElement {
+export function progress(percent: number | null, label: string, tone: 'neutral' | 'green' | 'amber' = 'neutral'): HTMLElement {
   if (percent === null) return el('span', { class: 'bar-none' }, [label]);
   const bar = div(tone === 'green' ? 'bar bar-done' : tone === 'amber' ? 'bar bar-wait' : 'bar', [
     el('span', { style: `width:${Math.max(0, Math.min(100, percent))}%` }),
@@ -209,9 +209,8 @@ export function progress(percent: number | null, label: string, tone: 'violet' |
   return bar;
 }
 
-export function metric(iconName: string, label: string, value: string | number, note?: string, good = false): HTMLElement {
+export function metric(_icon: string, label: string, value: string | number, note?: string, good = false): HTMLElement {
   return div('card metric', [
-    div('metric-icon', [icon(iconName, 18)]),
     div('metric-copy', [
       text('div', 'metric-label', label),
       text('div', 'metric-value', String(value)),
@@ -236,7 +235,6 @@ export function card(
 /** Structured empty state with an icon badge, clear explanation, and optional primary CTA. */
 export function emptyState(options: { icon?: string; title: string; description: string; action?: HTMLElement | undefined }): HTMLElement {
   return div('empty', [
-    div('empty-icon', [icon(options.icon ?? 'search', 20)]),
     text('div', 'empty-title', options.title),
     text('p', 'empty-body', options.description),
     options.action ? div('empty-action', [options.action]) : null,
@@ -599,7 +597,7 @@ export function copyLinkButton(rawUrl: string | undefined | null, label = 'Copy 
   b.addEventListener('click', () => {
     void navigator.clipboard?.writeText(parsed.href).then(
       () => {
-        b.textContent = 'Copied ✓';
+        b.textContent = 'Copied';
         setTimeout(() => {
           b.textContent = label;
         }, 1800);
@@ -616,7 +614,7 @@ export function errorStateWithRetry(title: string, detail: string, onRetry: () =
     icon('alert', 24),
     text('h2', 'empty-title', title),
     text('p', 'empty-desc', detail || 'Something interrupted loading this view. Try again to refresh your local data.'),
-    button('Retry', 'btn btn-primary', onRetry),
+    button('Try again', 'btn btn-primary', onRetry),
   ]);
 }
 

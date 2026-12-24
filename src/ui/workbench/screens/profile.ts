@@ -143,7 +143,7 @@ function employmentForm(record: Partial<EmploymentRecord>, ctx: Ctx): HTMLElemen
     ]),
     field('Achievements (separated by ·)', achievements),
     field('Tools and technologies (comma separated)', technologies),
-    div('note note-violet', [
+    div('note', [
       text(
         'p',
         '',
@@ -252,7 +252,7 @@ export function profile(ctx: Ctx): HTMLElement {
       icon: 'person',
       title: 'Your profile could not be loaded',
       description: 'Something interrupted loading your profile. Try refreshing.',
-      action: button('Retry', 'btn btn-primary', () => ctx.refresh()),
+      action: button('Try again', 'btn btn-primary', () => ctx.refresh()),
     });
   const p = w.profile;
   const approved = isProfileApproved(w.reviewMeta?.status);
@@ -283,7 +283,7 @@ export function profile(ctx: Ctx): HTMLElement {
     page.append(
       div('banner banner-error', [
         icon('alert', 18),
-        `Two sources disagree about your ${w.conflicts.map(c => c.label.toLowerCase()).join(' and ')}. Open the records below and correct the wrong one — a form will ask for this.`,
+        `Two sources disagree about your ${w.conflicts.map(c => c.label.toLowerCase()).join(' and ')}. Open the records below and correct the wrong one, because a form will ask for this.`,
       ]),
     );
 
@@ -314,7 +314,7 @@ export function profile(ctx: Ctx): HTMLElement {
           : [
               button('Open LinkedIn to sign in', 'btn btn-primary', () => ctx.openExternal('https://www.linkedin.com/login')),
               button(
-                ctx.busyAction === 'network:import' ? 'Reading profile…' : "I've signed in — read profile",
+                ctx.busyAction === 'network:import' ? 'Reading profile…' : 'Read my profile',
                 'btn btn-primary',
                 () => ctx.runNetwork({ kind: 'network', action: 'import' }),
                 { disabled: ctx.busyAction === 'network:import', 'aria-busy': ctx.busyAction === 'network:import' },
@@ -363,7 +363,7 @@ export function profile(ctx: Ctx): HTMLElement {
     sub: 'Core fields every job application needs first.',
     body: [
       div('form-grid', [
-        field('Full name', fullName, prefilledName ? { help: 'Pre-filled from LinkedIn — click Save to confirm.' } : {}),
+        field('Full name', fullName, prefilledName ? { help: 'Taken from LinkedIn. Press Save to confirm.' } : {}),
         field('Email', email),
         field('Phone', phone),
         field('Current city', city),
@@ -371,11 +371,7 @@ export function profile(ctx: Ctx): HTMLElement {
         field('Country', country),
         field('Address', address),
         field('PIN / postal code', postalCode),
-        field(
-          'LinkedIn profile URL',
-          profileUrl,
-          prefilledLinkedInUrl ? { help: 'Pre-filled from LinkedIn — click Save to confirm.' } : {},
-        ),
+        field('LinkedIn profile URL', profileUrl, prefilledLinkedInUrl ? { help: 'Taken from LinkedIn. Press Save to confirm.' } : {}),
         field('Portfolio or GitHub links (comma separated)', portfolioLinks),
       ]),
       div('inline', [
@@ -440,7 +436,7 @@ export function profile(ctx: Ctx): HTMLElement {
                   ? educationForm(e, ctx)
                   : div('row row-compact', [
                       div('', [
-                        text('div', 'cell-strong', `${e.qualification || e.level} — ${e.institution}`),
+                        text('div', 'cell-strong', `${e.qualification || e.level}, ${e.institution}`),
                         text(
                           'div',
                           'cell-muted',
@@ -488,7 +484,7 @@ export function profile(ctx: Ctx): HTMLElement {
                   ? employmentForm(e, ctx)
                   : div('row row-compact', [
                       div('', [
-                        text('div', 'cell-strong', `${e.title} — ${e.employer}`),
+                        text('div', 'cell-strong', `${e.title}, ${e.employer}`),
                         text(
                           'div',
                           'cell-muted',
@@ -669,21 +665,15 @@ export function profile(ctx: Ctx): HTMLElement {
             text('p', '', 'No CV saved yet. Add a PDF or DOCX to improve job matching and application autofill. This is optional.'),
           ]),
       div('inline', [el('label', { class: 'btn', for: 'profile-cv-file' }, [w.cvName ? 'Replace CV' : 'Upload CV']), cvFile]),
-      !w.connections.linkedin
-        ? text(
-            'p',
-            'field-help',
-            'You can upload and parse your CV offline anytime. Connect LinkedIn above whenever you want to compare both sources.',
-          )
-        : null,
+      !w.connections.linkedin ? text('p', 'field-help', 'You can add your CV now and connect LinkedIn later.') : null,
       w.cv.hasText
-        ? div('note note-violet', [
+        ? div('note', [
             text(
               'p',
               '',
               w.aiProfileDraft
-                ? 'ChatGPT has prepared a draft. Use the step-by-step Guided Review near the top of this page to apply improvements.'
-                : 'Your CV is saved as source evidence. Re-run Guided AI Review above whenever you upload a newer CV.',
+                ? 'ChatGPT has prepared a draft. Go through it near the top of this page.'
+                : 'Your CV is saved. Run the review above again when you add a newer one.',
             ),
           ])
         : null,
@@ -725,27 +715,25 @@ export const profileHeader = (ctx: Ctx): { title: string; sub: string; status?: 
   if (outOfDate)
     actions.push(button('Re-run AI review', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'processProfileWithChatGPT' })));
   if (isProfilePendingReview(reviewStatus)) {
-    actions.push(
-      button('Approve Profile & Continue →', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'finalizeProfile' })),
-    );
+    actions.push(button('Approve profile', 'btn btn-primary', () => ctx.run({ kind: 'workspace', action: 'finalizeProfile' })));
   } else if (isProfileApproved(reviewStatus) && !outOfDate) {
-    actions.push(button('Re-open Review', 'btn', () => ctx.run({ kind: 'workspace', action: 'reopenProfileReview' })));
+    actions.push(button('Review again', 'btn', () => ctx.run({ kind: 'workspace', action: 'reopenProfileReview' })));
   }
-  actions.push(button('Answer Bank', 'btn', () => ctx.go('answers')));
+  actions.push(button('Saved answers', 'btn', () => ctx.go('answers')));
 
   return {
-    title: 'Profile & Answers',
+    title: 'Profile and answers',
     sub: outOfDate
       ? 'Your CV or LinkedIn profile changed after this review. Applications are reading your CV directly, which is correct but slower. Re-run the review to go back to the quick path.'
       : isProfilePendingReview(reviewStatus)
-        ? 'Quick 10s review — verify extracted details below, then click Approve Profile & Continue →.'
+        ? 'Check the details below, then approve your profile.'
         : isProfileApproved(reviewStatus)
-          ? 'Approved & ready for matching and autofill. You can re-open review or edit records anytime.'
-          : 'Review the information Referral Scout uses before it matches jobs or prepares applications.',
+          ? 'Approved. You can change any of it later.'
+          : 'What Referral Scout knows about you.',
     ...(outOfDate
       ? { status: pill('Review out of date', 'amber') }
       : isProfilePendingReview(reviewStatus)
-        ? { status: pill('Pending Review', 'amber') }
+        ? { status: pill('Not approved yet', 'amber') }
         : {}),
     actions,
   };

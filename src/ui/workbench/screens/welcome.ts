@@ -5,35 +5,11 @@ import { defaultSettings, OUTREACH_RISK_DISCLOSURE } from '../../../shared/netwo
 import { uploadCvForWorkbench } from '../cv-upload';
 import { guidedReviewWorkspace } from '../components/guided-review';
 import { jobSitesPanel } from '../components/job-sites-panel';
+import { drawRoute } from '../../route';
+import { setupLeft, setupRoute } from '../../../shared/setup-steps';
 import type { Ctx } from '../shell';
 
 const cvAccept = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
-function step(
-  number: string,
-  title: string,
-  detail: string,
-  complete: boolean,
-  kind: 'Required' | 'Optional',
-  target: string,
-): HTMLElement {
-  const node = el('a', { class: `setup-step${complete ? ' is-complete' : ''}`, href: `#${target}` }, [
-    div('setup-step-number', [complete ? icon('check', 15) : number]),
-    div('setup-step-copy', [
-      div('setup-step-title-row', [
-        text('div', 'setup-step-title', title),
-        text('span', `setup-step-kind kind-${kind.toLowerCase()}`, kind),
-      ]),
-      text('p', 'setup-step-detail', detail),
-    ]),
-  ]);
-  // In-page jump without touching the router's hash, which drives navigation.
-  node.addEventListener('click', e => {
-    e.preventDefault();
-    document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-  return node;
-}
 
 /** A card to bring into view after the next re-renders, set when the consent card is saved. */
 let scrollAfterRender: { id: string; until: number } | undefined;
@@ -52,10 +28,10 @@ export function welcome(ctx: Ctx): HTMLElement {
   const w = ctx.workspace;
   if (!w)
     return div('stack', [
-      card('Your workspace is not ready', {
+      card('Setup could not load', {
         body: [
           text('p', 'cell-muted', 'The background service did not respond yet. Try refreshing.'),
-          button('Retry', 'btn btn-primary', () => ctx.refresh()),
+          button('Try again', 'btn btn-primary', () => ctx.refresh()),
         ],
       }),
     ]);
@@ -88,8 +64,8 @@ export function welcome(ctx: Ctx): HTMLElement {
   const currentChatGptMode = w.chatgptMode ?? 'incognito';
   const chatGptModeSelect = el('select', { class: 'input', 'aria-label': 'ChatGPT mode' }) as HTMLSelectElement;
   for (const [value, label] of [
-    ['incognito', 'Incognito / Temporary chat (default — keeps searches out of history)'],
-    ['normal', 'Normal chat (saves searches in your ChatGPT history)'],
+    ['incognito', 'Temporary, kept out of your history'],
+    ['normal', 'Normal, saved in your history'],
   ]) {
     chatGptModeSelect.append(el('option', { value, selected: value === currentChatGptMode }, [label]));
   }
@@ -99,30 +75,21 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
 
   const sitesOn = Object.values(w.jobSites ?? {}).filter(x => x?.enabled && x.session === 'signed-in').length;
-  const requiredDone = Number(riskAccepted && privacyConfirmed) + Number(linkedInReady) + Number(!!ctx.view.campaign);
-  const steps = div('setup-steps', [
-    step(
-      '1',
-      'Privacy & permissions',
-      'How your data is handled and the one risk to accept.',
-      riskAccepted && privacyConfirmed,
-      'Required',
-      'setup-consent',
-    ),
-    step('2', 'Connect LinkedIn', 'Read your own profile from your signed-in session.', linkedInReady, 'Required', 'setup-linkedin'),
-    step('3', 'Add your CV', 'PDF or DOCX, read on this device.', cvReady, 'Optional', 'setup-cv'),
-    step(
-      '4',
-      'More job sites',
-      sitesOn ? `${sitesOn} signed in and ready to search.` : 'Naukri, Indeed, Wellfound and more.',
-      sitesOn > 0,
-      'Optional',
-      'setup-sites',
-    ),
-    step('5', 'Set your search goal', 'Roles, location and work type.', !!ctx.view.campaign, 'Required', 'setup-goal'),
-  ]);
+  const setup = {
+    privacy: riskAccepted && privacyConfirmed,
+    linkedin: linkedInReady,
+    cv: cvReady,
+    sites: sitesOn,
+    goal: !!ctx.view.campaign,
+  };
+  const left = setupLeft(setup);
+  const steps = drawRoute(setupRoute(setup), {
+    label: 'Setup steps',
+    across: true,
+    onPick: id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  });
 
-  const profileCard = card('2 · Your LinkedIn profile', {
+  const profileCard = card('Connect LinkedIn', {
     sub: linkedInReady
       ? `${w.profile.identity.fullName || 'Your profile'} was captured ${w.linkedinProfileCapturedAt ? ago(w.linkedinProfileCapturedAt) : 'previously'}. Refresh it whenever your LinkedIn details change.`
       : 'Sign in to LinkedIn in this browser, then let Referral Scout read your own profile.',
@@ -149,9 +116,9 @@ export function welcome(ctx: Ctx): HTMLElement {
               button('Open LinkedIn', 'btn', () => ctx.openExternal('https://www.linkedin.com/')),
             ]
           : [
-              button('Open LinkedIn to sign in', 'btn btn-primary', () => ctx.openExternal('https://www.linkedin.com/login')),
+              button('Open LinkedIn to sign in', 'btn', () => ctx.openExternal('https://www.linkedin.com/login')),
               button(
-                ctx.busyAction === 'network:import' ? 'Reading profile…' : "I've signed in — read profile",
+                ctx.busyAction === 'network:import' ? 'Reading profile…' : 'Read my profile',
                 'btn btn-primary',
                 () => ctx.runNetwork({ kind: 'network', action: 'import' }),
                 {
@@ -168,7 +135,7 @@ export function welcome(ctx: Ctx): HTMLElement {
         'field-help',
         linkedInReady
           ? 'Your profile is read from the LinkedIn session in this browser. Refresh it after you update LinkedIn.'
-          : "First sign in on LinkedIn, then return here and choose “I've signed in — read profile”. Referral Scout never asks for or stores your password.",
+          : 'Sign in on LinkedIn first, then come back and press “Read my profile”. Referral Scout never asks for or stores your password.',
       ),
       ctx.busyAction === 'network:import'
         ? text(
@@ -205,8 +172,8 @@ export function welcome(ctx: Ctx): HTMLElement {
         cvFile.value = '';
       });
   });
-  const cvCard = card('3 · Your CV & AI review', {
-    sub: 'The file is stored in this browser and organized step-by-step before anything enters your profile.',
+  const cvCard = card('Add your CV', {
+    sub: 'Stored in this browser. You check everything before it enters your profile.',
     body: [
       div('inline', [
         pill(cvReady ? 'CV saved' : 'Optional for now', cvReady ? 'green' : 'grey'),
@@ -236,22 +203,18 @@ export function welcome(ctx: Ctx): HTMLElement {
   cvCard.id = 'setup-cv';
   cvFile.id = 'welcome-cv-file';
 
-  const campaignCard = card('5 · What are you looking for?', {
-    sub: 'One clear target is enough to start. Add more role variations later from Mission settings.',
+  const campaignCard = card('Set your search goal', {
+    sub: 'One clear role is enough to start.',
     body: [
       div('form-grid', [
         field('Target role', target),
         field('Location', locations),
         field('Employment type', employment),
-        field('ChatGPT mode for searches & drafts', chatGptModeSelect),
+        field('ChatGPT chats', chatGptModeSelect),
       ]),
-      text(
-        'p',
-        'field-help',
-        'Incognito (Temporary chat) is on by default so job-search and ranking prompts do not clutter your ChatGPT conversation list.',
-      ),
+      text('p', 'field-help', 'Separate several roles with commas.'),
       div('inline', [
-        button(ctx.view.campaign ? 'Update campaign' : 'Create my campaign', 'btn btn-primary btn-lg', async () => {
+        button(ctx.view.campaign ? 'Update search goal' : 'Save search goal', 'btn btn-primary btn-lg', async () => {
           const roles = target.value
             .split(/[\n;,]+/)
             .map(value => value.trim())
@@ -266,9 +229,7 @@ export function welcome(ctx: Ctx): HTMLElement {
             scrollAfterRender = { id: 'setup-linkedin', until: Date.now() + 2500 };
             flashLinkedin = Date.now() + 2500;
             profileCard.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-            return ctx.fail(
-              'Read your LinkedIn profile first: step 2 is highlighted. Sign in to LinkedIn, then press “I’ve signed in — read profile”.',
-            );
+            return ctx.fail('Read your LinkedIn profile first. Sign in to LinkedIn, then press “Read my profile” in the outlined card.');
           }
           if (!roles.length) {
             setFieldError(target, 'Enter at least one role, such as “Product Management Intern”.');
@@ -303,7 +264,7 @@ export function welcome(ctx: Ctx): HTMLElement {
               });
             } catch {
               warnings.push(
-                'Profile & Answers search preferences could not be synchronised. Review Profile & Answers before using matching.',
+                'Profile and answers search preferences could not be synchronised. Review Profile and answers before using matching.',
               );
             }
             // Keep the established side-panel referral workflow aligned with the campaign created in the dashboard.
@@ -337,7 +298,7 @@ export function welcome(ctx: Ctx): HTMLElement {
             ctx.fail(error instanceof Error ? error.message : 'Your campaign could not be saved. Please try again.');
           }
         }),
-        text('span', 'field-help', 'You can edit or pause the campaign at any time.'),
+        text('span', 'field-help', 'You can change this at any time.'),
       ]),
     ],
   });
@@ -381,7 +342,7 @@ export function welcome(ctx: Ctx): HTMLElement {
           ].filter(Boolean) as HTMLElement[],
         ),
       ]),
-      div('note note-violet', [
+      div('note', [
         text(
           'p',
           '',
@@ -535,7 +496,7 @@ export function welcome(ctx: Ctx): HTMLElement {
     ]),
   ]);
 
-  const permissionsCard = card('1 · Privacy & permissions', {
+  const permissionsCard = card('Privacy and permissions', {
     sub: showForm
       ? 'Read once, decide once. Only the LinkedIn risk is required; you can change the rest any time in Settings.'
       : 'Saved. Change these any time here or in Settings.',
@@ -591,7 +552,7 @@ export function welcome(ctx: Ctx): HTMLElement {
             el('h3', { class: 'consent-h', id: 'consent-h-access' }, ['What Referral Scout can reach in your browser']),
             div('consent-access', [
               access('LinkedIn, ChatGPT and Gmail pages', 'Granted at install', 'now'),
-              access('Other job sites (Naukri, Indeed…)', 'Asked one site at a time, in step 4', 'later'),
+              access('Other job sites (Naukri, Indeed…)', 'Asked one site at a time, below', 'later'),
               access('Employer application forms', 'Asked per site when you first autofill', 'later'),
             ]),
           ]),
@@ -620,11 +581,11 @@ export function welcome(ctx: Ctx): HTMLElement {
   permissionsCard.id = 'setup-consent';
   permissionsCard.classList.add('consent-card');
 
-  const sitesCard = card('4 · Search more job sites', {
+  const sitesCard = card('More job sites', {
     sub: 'Optional. Turn on the sites you use, sign in on each site as you normally do, and Referral Scout includes them in every search, merged with LinkedIn and with duplicates removed.',
     link: pill('Optional', 'grey'),
     body: [
-      div('note note-violet site-promise', [
+      div('note site-promise', [
         icon('lock', 16),
         text(
           'p',
@@ -642,24 +603,19 @@ export function welcome(ctx: Ctx): HTMLElement {
   });
   sitesCard.id = 'setup-sites';
 
-  const next = card('What happens after setup?', {
-    sub: 'You stay in control of the decisions that matter.',
+  const next = card('After setup', {
     body: [
       div('next-flow', [
         div('', [
           icon('search', 18),
           text('div', 'rule-name', 'Find relevant jobs'),
-          text('p', 'rule-note', 'Search and rank roles against your profile.'),
+          text('p', 'rule-note', 'Ranked against your profile.'),
         ]),
-        div('', [
-          icon('check', 18),
-          text('div', 'rule-name', 'Choose opportunities'),
-          text('p', 'rule-note', 'Shortlist the companies and applications worth pursuing.'),
-        ]),
+        div('', [icon('check', 18), text('div', 'rule-name', 'Shortlist'), text('p', 'rule-note', 'Keep the ones worth applying to.')]),
         div('', [
           icon('users', 18),
-          text('div', 'rule-name', 'Prepare referrals'),
-          text('p', 'rule-note', 'Review messages before any outreach is sent.'),
+          text('div', 'rule-name', 'Ask for referrals'),
+          text('p', 'rule-note', 'You approve each message before it is sent.'),
         ]),
       ]),
       text('p', 'field-help', 'No application is submitted and no message is sent without the approval required by your settings.'),
@@ -668,21 +624,13 @@ export function welcome(ctx: Ctx): HTMLElement {
 
   return div('stack onboarding-page', [
     div('onboarding-hero', [
-      div('onboarding-hero-top', [
-        div('', [
-          div('onboarding-kicker', ['YOUR JOB SEARCH WORKSPACE']),
-          text('h2', 'onboarding-title', 'A more organised way to find your next role.'),
-          text(
-            'p',
-            'onboarding-intro',
-            'Three steps are required: your privacy choices, reading your LinkedIn profile, and a search goal. The rest make results better and can be done now or later.',
-          ),
-        ]),
-        div('onboarding-meter', [
-          text('div', 'onboarding-meter-value', `${requiredDone}/3`),
-          text('div', 'onboarding-meter-label', requiredDone === 3 ? 'Setup complete' : 'required steps done'),
-        ]),
-      ]),
+      text(
+        'p',
+        'onboarding-intro',
+        left
+          ? `${left === 3 ? 'Three steps are' : left === 2 ? 'Two steps are' : 'One step is'} still needed before you can search. The optional ones can wait.`
+          : 'Everything required is done. The optional steps make results better.',
+      ),
       steps,
     ]),
     div('grid split-wide onboarding-columns', [
@@ -691,7 +639,7 @@ export function welcome(ctx: Ctx): HTMLElement {
         next,
         (() => {
           const more = el('details', { class: 'advanced-settings card' });
-          more.append(el('summary', {}, ['Optional: ChatGPT & Gmail connections']), div('stack', [chatCard]));
+          more.append(el('summary', {}, ['ChatGPT and Gmail, optional']), div('stack', [chatCard]));
           return more;
         })(),
       ]),
@@ -708,5 +656,5 @@ let consentDraft: { risk?: boolean; usage?: boolean; autoTick?: boolean } = {};
 
 export const welcomeHeader = (): { title: string; sub: string } => ({
   title: 'Set up Referral Scout',
-  sub: 'A short guided setup. You can skip optional connections and finish the rest whenever you are ready.',
+  sub: 'Your choices are saved as you go, so you can stop and come back.',
 });

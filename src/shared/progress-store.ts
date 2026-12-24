@@ -71,8 +71,8 @@ export interface ActiveMissionState {
 const DEFAULT_MISSION: ActiveMissionState = {
   currentStage: 'overview',
   activeRoute: 'overview',
-  stageLabel: 'Campaign Ready',
-  liveSummary: 'Open Dashboard or Side Panel to continue',
+  stageLabel: 'Ready when you are',
+  liveSummary: 'Continue in the dashboard or the side panel',
   percent: 0,
   active: false,
   pendingBlockerCount: 0,
@@ -337,6 +337,20 @@ export interface HomingAction {
   url?: string;
 }
 
+/** The screens as the dashboard's menu names them, so a button says exactly where it leads. */
+const SCREEN_NAME: Record<string, string> = {
+  overview: 'Home',
+  jobs: 'Jobs',
+  people: 'People',
+  applications: 'Applications',
+  referrals: 'Referrals',
+  'needs-you': 'Needs you',
+  profile: 'your profile',
+  settings: 'Settings',
+  welcome: 'setup',
+  setup: 'your search goal',
+};
+
 /** Computes the 1-click "Return to Where You Belong" homing target from any Workbench screen. */
 export function returnToWhereYouBelong(mission: ActiveMissionState, currentRoute: string): HomingAction {
   if (!mission.active && mission.pendingBlockerCount <= 0) {
@@ -345,14 +359,14 @@ export function returnToWhereYouBelong(mission: ActiveMissionState, currentRoute
   if (mission.activeRoute && mission.activeRoute !== currentRoute) {
     return {
       action: 'navigate-route',
-      label: 'Return to Active Step →',
+      label: `Go to ${SCREEN_NAME[mission.activeRoute] ?? 'that screen'}`,
       route: mission.activeRoute,
     };
   }
   if (mission.recommendedSurface !== 'workbench' || !mission.isSidePanelOpen) {
     return {
       action: 'summon-linkedin',
-      label: mission.isSidePanelOpen ? 'Focus Active LinkedIn Tab →' : 'Open Side Panel on LinkedIn →',
+      label: mission.isSidePanelOpen ? 'Go to the LinkedIn tab' : 'Open the side panel on LinkedIn',
       ...(mission.activeTabId !== undefined ? { tabId: mission.activeTabId } : {}),
       ...(mission.activeTabUrl ? { url: mission.activeTabUrl } : {}),
     };
@@ -477,10 +491,10 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       mode: input.inboxUrgent > 0 ? 'error' : 'completion',
       percent: 82,
       title: input.inboxUrgent
-        ? `Action needed · ${input.inboxUrgent} confirmation${input.inboxUrgent === 1 ? '' : 's'}`
-        : `Stage 5 of 6 · ${input.inboxOpen} waiting for you`,
-      detail: input.inboxPrompt ?? 'Answer once in Needs you to keep applications moving',
-      ctaLabel: input.route === 'needs-you' ? 'Resolve card above ↑' : 'Resolve now →',
+        ? `${input.inboxUrgent} to confirm`
+        : `${input.inboxOpen} question${input.inboxOpen === 1 ? '' : 's'} waiting for you`,
+      detail: input.inboxPrompt ?? 'Your answer is reused on later forms',
+      ctaLabel: input.route === 'needs-you' ? 'See it above' : 'Answer now',
       targetRoute: 'needs-you',
       targetSelector: '.inbox-item',
     };
@@ -494,12 +508,12 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: conflicts > 0 ? 35 : 42,
-      title: `Stage 2 of 6 · 42% Complete`,
+      title: 'Your CV details are ready to check',
       detail:
         conflicts > 0
-          ? `Next: Review ${conflicts} source difference${conflicts === 1 ? '' : 's'} & save profile`
-          : 'Next: Confirm AI profile summary in 1 click',
-      ctaLabel: input.route === 'profile' ? 'Confirm Profile Below ↓' : 'Review & Confirm CV →',
+          ? `${conflicts} difference${conflicts === 1 ? '' : 's'} between your CV and LinkedIn`
+          : 'Nothing is saved to your profile until you confirm',
+      ctaLabel: input.route === 'profile' ? 'Confirm it below' : 'Review your CV details',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
     };
@@ -512,9 +526,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: input.cvHasText ? 20 : 10,
-      title: `Stage 1 of 6 · ${input.cvHasText ? 20 : 10}% Complete`,
-      detail: 'Next: Connect LinkedIn so jobs and contacts match you',
-      ctaLabel: 'Connect LinkedIn →',
+      title: 'LinkedIn is not connected yet',
+      detail: 'Jobs and contacts are matched to your own profile',
+      ctaLabel: 'Connect LinkedIn',
       targetRoute: input.hasCampaign ? 'profile' : 'welcome',
       targetSelector: '[data-hud-target="linkedin"]',
     };
@@ -526,9 +540,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 25,
-      title: 'Stage 2 of 6 · 25% Complete',
-      detail: 'Next: Upload your PDF or DOCX CV for AI profile setup',
-      ctaLabel: 'Upload CV →',
+      title: 'Your CV is not added yet',
+      detail: 'PDF or DOCX, read on this device',
+      ctaLabel: 'Upload CV',
       targetRoute: input.hasCampaign ? 'profile' : 'welcome',
       targetSelector: '[data-hud-target="cv-upload"]',
     };
@@ -541,9 +555,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 38,
-      title: 'Stage 2 of 6 · 38% Complete',
-      detail: 'Next: Let AI organize your CV into a ready-to-apply profile',
-      ctaLabel: 'Start AI Review →',
+      title: 'Your CV is saved, not reviewed yet',
+      detail: 'Your CV becomes the answers used on application forms',
+      ctaLabel: 'Review with AI',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
     };
@@ -551,15 +565,15 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
 
   // Priority Blocker C: Missing required Name or Email after import
   if (input.missingRequiredIdentity) {
-    const label = input.missingRequiredIdentity === 'fullName' ? 'Full Name' : 'Email';
+    const label = input.missingRequiredIdentity === 'fullName' ? 'full name' : 'email';
     return {
       stage: 2,
       totalStages: 6,
       mode: 'completion',
       percent: 48,
-      title: 'Stage 2 of 6 · Required Detail Missing',
-      detail: `1 required detail before applying: Add your ${label}`,
-      ctaLabel: `Add ${label} →`,
+      title: 'One detail is missing',
+      detail: `Application forms need your ${label}`,
+      ctaLabel: `Add your ${label}`,
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="identity"]',
     };
@@ -572,9 +586,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 54,
-      title: 'Profile Extracted • Quick 10s Review Needed',
-      detail: 'Verify identity, roles & skills, then click Approve Profile & Continue →',
-      ctaLabel: input.route === 'profile' ? 'Review & Approve ↓' : 'Review & Approve →',
+      title: 'Check the details read from your CV',
+      detail: 'Check your name, roles and skills, then approve your profile',
+      ctaLabel: 'Review and approve',
       targetRoute: 'profile',
       targetSelector: '[data-hud-target="cv-review"]',
     };
@@ -587,9 +601,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 58,
-      title: 'Stage 3 of 6 · Profile Ready (58% Complete)',
-      detail: 'Next: Pick your target roles and preferred location',
-      ctaLabel: 'Set Target Role →',
+      title: 'No search goal yet',
+      detail: 'Roles, location and work type',
+      ctaLabel: 'Set your search goal',
       targetRoute: 'welcome',
       targetSelector: '[data-hud-target="campaign-goal"]',
     };
@@ -602,9 +616,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 78,
-      title: 'Stage 5 of 6 · 78% Complete',
-      detail: `Next: Shortlist from ${input.jobsCount} matched roles`,
-      ctaLabel: 'Review Matched Jobs →',
+      title: `${input.jobsCount} ${input.jobsCount === 1 ? 'job' : 'jobs'} to look at`,
+      detail: 'Shortlist the ones worth applying to',
+      ctaLabel: 'Look at the jobs',
       targetRoute: 'jobs',
     };
   }
@@ -616,9 +630,9 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'ready',
       percent: 100,
-      title: 'Setup 100% Ready · Find Jobs',
-      detail: 'Profile & campaign ready — search LinkedIn roles now',
-      ctaLabel: 'Find Jobs on LinkedIn →',
+      title: 'You are set up',
+      detail: 'Search for jobs that match your goal',
+      ctaLabel: 'Find jobs',
       targetRoute: 'jobs',
       command: 'findJobs',
     };
@@ -631,11 +645,11 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
       totalStages: 6,
       mode: 'completion',
       percent: 82,
-      title: input.shortlistedCount ? `${input.shortlistedCount} Shortlisted · Ready to Queue` : `${input.jobsCount} Jobs Matched`,
-      detail: input.shortlistedCount
-        ? 'Next: Add shortlisted roles to your application queue'
-        : 'Next: Shortlist top roles & queue applications',
-      ctaLabel: input.shortlistedCount ? 'View Shortlist & Queue →' : 'Review Top Jobs →',
+      title: input.shortlistedCount
+        ? `${input.shortlistedCount} shortlisted`
+        : `${input.jobsCount} ${input.jobsCount === 1 ? 'job' : 'jobs'} found`,
+      detail: input.shortlistedCount ? 'Add them to your application queue' : 'Shortlist the ones worth applying to',
+      ctaLabel: input.shortlistedCount ? 'Open the shortlist' : 'Look at the jobs',
       targetRoute: 'jobs',
     };
   }
@@ -646,12 +660,12 @@ export function resolveMacroJourney(input: JourneySnapshotInput): JourneyStepSta
     totalStages: 6,
     mode: 'ready',
     percent: input.submittedCount > 0 ? 100 : 92,
-    title: input.submittedCount > 0 ? 'Pipeline Active · 100% Ready' : 'Stage 6 of 6 · Queue Active',
+    title: input.submittedCount > 0 ? `${input.submittedCount} applied` : `${input.queuedCount} in your queue`,
     detail:
       input.peopleCount > 0
-        ? `${input.submittedCount} applied · ${input.peopleCount} referral contacts ranked`
-        : `${input.queuedCount} in queue · ${input.submittedCount} submitted`,
-    ctaLabel: input.route === 'applications' ? 'Open Referrals →' : 'View Queue & Progress →',
+        ? `${input.peopleCount} ${input.peopleCount === 1 ? 'person' : 'people'} who could refer you`
+        : `${input.queuedCount} still in your queue`,
+    ctaLabel: input.route === 'applications' ? 'Open referrals' : 'Open applications',
     targetRoute: input.route === 'applications' ? 'referrals' : 'applications',
   };
 }

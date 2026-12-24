@@ -15,7 +15,7 @@ function buildTodayPriorities(ctx: Ctx): HTMLElement | null {
   if (!actions.length) return null;
   return card("Today's Priorities", {
     sub: 'Highest-impact moves across your applications, replies, and outreach.',
-    link: button('Sync Gmail', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'gmailSync' })),
+    link: button('Check Gmail', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'gmailSync' })),
     body: [
       div(
         'action-feed',
@@ -25,7 +25,7 @@ function buildTodayPriorities(ctx: Ctx): HTMLElement | null {
               div('inline', [
                 pill(
                   a.priorityScore >= 90 ? 'Urgent' : a.priorityScore >= 75 ? 'Action' : 'Next',
-                  a.priorityScore >= 90 ? 'red' : a.priorityScore >= 75 ? 'amber' : 'violet',
+                  a.priorityScore >= 90 ? 'red' : a.priorityScore >= 75 ? 'amber' : 'neutral',
                 ),
                 a.companyName ? text('span', 'row-company', a.companyName) : null,
               ]),
@@ -122,9 +122,9 @@ function buildCommandCenter(ctx: Ctx): HTMLElement | null {
     .slice(0, 12);
   if (!ranked.length) return null;
 
-  return card('Shortlisted & Target Companies', {
+  return card('Shortlisted and target companies', {
     sub: 'Launch LinkedIn with the Side Panel open, review matched roles, or queue applications in 1 click.',
-    link: button('Side Panel on LinkedIn →', 'btn btn-sm btn-primary', () => ctx.openPanel('https://www.linkedin.com/jobs/')),
+    link: button('Open LinkedIn', 'btn btn-sm btn-primary', () => ctx.openPanel('https://www.linkedin.com/jobs/')),
     body: [
       div(
         'rows',
@@ -133,10 +133,10 @@ function buildCommandCenter(ctx: Ctx): HTMLElement | null {
           const monogram = co.name.trim().charAt(0).toUpperCase() || 'C';
           const primaryBtn =
             co.shortlisted > 0 && co.queued < co.shortlisted
-              ? button('Queue Roles', 'btn btn-sm btn-primary', () => ctx.run({ kind: 'workspace', action: 'enqueueShortlisted' }))
+              ? button('Add to queue', 'btn btn-sm btn-primary', () => ctx.run({ kind: 'workspace', action: 'enqueueShortlisted' }))
               : refs > 0
-                ? button('View Referrers', 'btn btn-sm btn-primary', () => ctx.go('people'))
-                : button('Find Referrers', 'btn btn-sm btn-primary', () => ctx.openPanel(co.url || 'https://www.linkedin.com/jobs/'));
+                ? button('See referrers', 'btn btn-sm btn-primary', () => ctx.go('people'))
+                : button('Find referrers', 'btn btn-sm btn-primary', () => ctx.openPanel(co.url || 'https://www.linkedin.com/jobs/'));
           return div('company-cmd-row', [
             div('company-monogram', [monogram]),
             div('row-title', [
@@ -144,9 +144,9 @@ function buildCommandCenter(ctx: Ctx): HTMLElement | null {
                 externalLink(co.name, co.url, 'cell-strong cell-link'),
                 pill(
                   co.hasScored || co.topFit > 0 ? `#${idx + 1} · ${co.topFit}/100` : `#${idx + 1} · Unscored`,
-                  co.topFit >= 80 ? 'green' : co.hasScored || co.topFit > 0 ? 'violet' : 'grey',
+                  co.topFit >= 80 ? 'green' : co.hasScored || co.topFit > 0 ? 'neutral' : 'grey',
                 ),
-                co.pinned ? pill('Pinned', 'violet') : null,
+                co.pinned ? pill('Pinned', 'neutral') : null,
               ]),
               text(
                 'div',
@@ -156,7 +156,7 @@ function buildCommandCenter(ctx: Ctx): HTMLElement | null {
             ]),
             div('inline', [
               primaryBtn,
-              button(co.pinned ? 'Pinned ★' : 'Pin', co.pinned ? 'btn btn-sm' : 'btn btn-sm btn-ghost', () =>
+              button(co.pinned ? 'Unpin' : 'Pin', co.pinned ? 'btn btn-sm' : 'btn btn-sm btn-ghost', () =>
                 ctx.run({ kind: 'campaign', action: 'pinCompany', company: co.name, pinned: !co.pinned }),
               ),
             ]),
@@ -185,7 +185,7 @@ const statusPill = (
           ? pill('Paused', 'grey')
           : status === 'completed'
             ? pill('Completed', 'green')
-            : pill('Ready to start', 'violet');
+            : pill('Ready to start', 'neutral');
 };
 
 export function overview(ctx: Ctx): HTMLElement {
@@ -215,7 +215,7 @@ export function overview(ctx: Ctx): HTMLElement {
             text('h2', 'card-title', 'Searching for jobs in another tab'),
             text('p', 'card-sub', `${pct}. Keep using this dashboard—we’ll surface top matches here automatically.`),
           ]),
-          pill('Live on LinkedIn', 'violet'),
+          pill('Live on LinkedIn', 'neutral'),
         ]),
         div('handoff-rail', [
           div('launchpad-step is-done', [
@@ -224,20 +224,20 @@ export function overview(ctx: Ctx): HTMLElement {
             text('p', 'rule-note', `${campaign.targetRoles[0]} in ${campaign.location}`),
           ]),
           div('launchpad-step is-active', [
-            div('launchpad-step-head', [div('launchpad-dot', ['2']), pill('Running', 'violet')]),
+            div('launchpad-step-head', [div('launchpad-dot', ['2']), pill('Running', 'neutral')]),
             text('div', 'rule-name', 'Scoring against your CV'),
             text('p', 'rule-note', discovery.ranking ? 'Comparing requirements with your experience' : 'Reading LinkedIn search results'),
           ]),
           div('launchpad-step', [
             div('launchpad-step-head', [div('launchpad-dot', ['3']), pill('Next', 'grey')]),
-            text('div', 'rule-name', 'Review & shortlist'),
-            text('p', 'rule-note', 'Pick your favorite roles to apply & ask for referrals'),
+            text('div', 'rule-name', 'Review and shortlist'),
+            text('p', 'rule-note', 'Pick the roles worth applying to'),
           ]),
         ]),
         div('inline', [
-          button('View Live Results →', 'btn btn-primary', () => ctx.go('jobs')),
+          button('See results so far', 'btn btn-primary', () => ctx.go('jobs')),
           button(
-            'Open LinkedIn Tab & Panel',
+            'Open LinkedIn',
             'btn',
             () =>
               void chrome.runtime
@@ -252,7 +252,7 @@ export function overview(ctx: Ctx): HTMLElement {
       card('Your jobs are ready to review', {
         sub: `${discovery.undecided ?? discovery.found} results are scored and ready, best matches first. Apply to the ones you like; the rest can wait or be set aside.`,
         link: pill('Action needed', 'amber'),
-        body: [button('Review Discovered Jobs →', 'btn btn-primary btn-lg', () => ctx.go('jobs'))],
+        body: [button('Look at the jobs', 'btn btn-primary btn-lg', () => ctx.go('jobs'))],
       }),
     );
   } else if (counts.total === 0 && discoveredJobs.length === 0 && peopleIdentified === 0 && inbox.length === 0 && events.length === 0) {
@@ -275,24 +275,24 @@ export function overview(ctx: Ctx): HTMLElement {
             text('p', 'rule-note', `${campaign.employmentType} · ${campaign.location}`),
           ]),
           div('launchpad-step is-active', [
-            div('launchpad-step-head', [div('launchpad-dot', ['2']), pill('Next step', 'violet')]),
+            div('launchpad-step-head', [div('launchpad-dot', ['2']), pill('Next step', 'neutral')]),
             text('div', 'rule-name', '2. Find matching jobs'),
             text('p', 'rule-note', 'Opens LinkedIn quietly, checks descriptions, and ranks fits against your profile.'),
           ]),
           div('launchpad-step', [
             div('launchpad-step-head', [div('launchpad-dot', ['3']), pill('Up next', 'grey')]),
-            text('div', 'rule-name', '3. Apply & request referrals'),
+            text('div', 'rule-name', '3. Apply and ask for referrals'),
             text('p', 'rule-note', 'Approve top matches, autofill forms, and line up referrers at each company.'),
           ]),
         ]),
         div('inline', [
           linkedinConnected
-            ? button('Find Jobs →', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }), {
+            ? button('Find jobs', 'btn btn-primary btn-lg', () => ctx.runNetwork({ kind: 'network', action: 'findJobs' }), {
                 'data-busy-label': 'Starting LinkedIn Search…',
                 'data-progress': 'Opening LinkedIn Jobs search…',
               })
-            : button('Connect LinkedIn First →', 'btn btn-primary btn-lg', () => ctx.go('profile')),
-          button('Edit Search Goal', 'btn btn-ghost', () => ctx.go('setup')),
+            : button('Connect LinkedIn', 'btn btn-primary btn-lg', () => ctx.go('profile')),
+          button('Change search goal', 'btn btn-ghost', () => ctx.go('setup')),
         ]),
       ]),
     );
@@ -350,12 +350,12 @@ export function overview(ctx: Ctx): HTMLElement {
           ? `${discoveredJobs.length} found · ${shortlistedJobsCount} shortlisted`
           : 'Search LinkedIn and your job sites for matching roles',
       ),
-      button('View jobs →', 'btn-link', () => ctx.go('jobs')),
+      button('View jobs', 'btn-link', () => ctx.go('jobs')),
     ]),
     div('status-card', [
       div('between', [
         text('span', 'cell-strong', 'Applications'),
-        pill(applyDone ? 'Submitted' : applyActive ? 'In progress' : 'Not started', applyDone ? 'green' : applyActive ? 'violet' : 'grey'),
+        pill(applyDone ? 'Submitted' : applyActive ? 'In progress' : 'Not started', applyDone ? 'green' : applyActive ? 'neutral' : 'grey'),
       ]),
       text(
         'div',
@@ -366,7 +366,7 @@ export function overview(ctx: Ctx): HTMLElement {
             ? `${counts.queued + counts.running} queued to fill`
             : 'No applications queued yet',
       ),
-      button('Open pipeline →', 'btn-link', () => ctx.go('applications')),
+      button('Open applications', 'btn-link', () => ctx.go('applications')),
     ]),
     div('status-card', [
       div('between', [
@@ -380,7 +380,7 @@ export function overview(ctx: Ctx): HTMLElement {
           ? `${peopleIdentified} contacts${stages[3]?.detail ? ` · ${stages[3].detail}` : ''}`
           : 'Find people who can refer you',
       ),
-      button('View people →', 'btn-link', () => ctx.go('people')),
+      button('View people', 'btn-link', () => ctx.go('people')),
     ]),
   ]);
   page.append(
@@ -426,7 +426,7 @@ export function overview(ctx: Ctx): HTMLElement {
                   progress(
                     row.percent,
                     row.progressLabel,
-                    row.state === 'submitted' ? 'green' : row.state === 'needs-you' ? 'amber' : 'violet',
+                    row.state === 'submitted' ? 'green' : row.state === 'needs-you' ? 'amber' : 'neutral',
                   ),
                 ]),
                 'applications',
@@ -520,7 +520,7 @@ export const overviewHeader = (ctx: Ctx): { title: string; sub: string; status?:
     title: 'Overview',
     // The breadcrumb one line above already names the campaign; repeating it here printed it three times
     // within 80px, beside a second, different-sounding name for the same thing.
-    sub: `${c.targetRoles.join(' · ')} — ${c.location}`,
+    sub: `${c.targetRoles.join(', ')} in ${c.location}`,
     status: statusPill(c.status, ctx.view.inboxCounts.open, ctx.persistedTasks),
     actions: [
       running
@@ -541,7 +541,7 @@ export const overviewHeader = (ctx: Ctx): { title: string; sub: string; status?:
                   : button('Start application queue', 'btn btn-primary', () =>
                       ctx.run({ kind: 'campaign', action: 'control', control: c.status === 'paused' ? 'resume' : 'start' }),
                     ),
-      button('Side Panel on LinkedIn', 'btn', () => ctx.openPanel('https://www.linkedin.com/jobs/')),
+      button('Open LinkedIn', 'btn', () => ctx.openPanel('https://www.linkedin.com/jobs/')),
     ],
   };
 };

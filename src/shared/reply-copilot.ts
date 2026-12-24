@@ -204,7 +204,7 @@ export function analyzeThreadState(
 
   const waitWarning =
     lastSender === 'me' && hoursSinceLastMine !== null && hoursSinceLastMine < 48
-      ? 'You replied last • Wait 2–3 days before following up'
+      ? 'You replied last. Wait 2–3 days before following up'
       : null;
 
   const hasJob = !!opts.hasMatchedJob;

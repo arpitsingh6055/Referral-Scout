@@ -1,6 +1,8 @@
 /** Side-panel launcher and legacy outreach controls; profile, CV and provider connections are managed in the dashboard. */
 import { jobSitePicker } from './job-site-picker';
 import { introduction, renderNote, type NetworkState, type OutreachSettings, SAFE, riskNotes, defaultSettings } from '../shared/network';
+import { drawRoute } from './route';
+import { setupLeft, setupRoute } from '../shared/setup-steps';
 import { buildApplySettings } from './apply';
 import { aiSwitchControl, switchAi } from './ai-switch';
 import { AI_SITES } from '../shared/ai-sites';
@@ -10,58 +12,38 @@ import { node, csv, optional, pad, request, button, act, field, choice, accordio
 /* ---------- screens ---------- */
 export function welcome(s?: NetworkState): HTMLElement {
   const hero = node('section', '', 'hero onboard-launch');
-  const hasPrivacy = s?.usageConsent !== undefined;
-  const hasProfile = !!s?.profile;
-  const hasTarget = !!s?.targetSet;
-  const steps = node('ol', '', 'steps');
-  for (const [i, title, detail, done] of [
-    ['1', 'Privacy & usage reporting', 'Confirm local-first storage and optional one-time usage counting.', hasPrivacy],
-    ['2', 'Read your LinkedIn profile', 'Use your existing LinkedIn sign-in. Referral Scout never asks for your password.', hasProfile],
-    ['3', 'Add your CV and review it', 'Required for application forms — add your PDF or DOCX in Profile & Answers.', false],
-    ['4', 'Choose your target role', 'Set the role, location and work type in the dashboard.', hasTarget],
-  ] as const) {
-    const li = node('li', '', `step${done ? ' is-done' : ''}`);
-    const body = node('div');
-    body.append(node('strong', title), node('span', detail));
-    li.append(node('b', done ? '✓' : i, 'n'), body);
-    steps.append(li);
-  }
+  const progress = {
+    privacy: !!s?.outreachRiskAckAt && s.usageConsent !== undefined,
+    linkedin: !!s?.profile,
+    cv: !!s?.cv,
+    sites: 0,
+    goal: !!s?.targetSet,
+  };
+  const left = setupLeft(progress);
   hero.append(
     node('div', 'RS', 'mark'),
-    node('p', 'Referral Scout', 'eyebrow'),
-    node(
-      'h1',
-      hasProfile && hasTarget
-        ? 'Your workspace is ready.'
-        : hasProfile || hasTarget
-          ? 'Finish setting up your workspace.'
-          : 'Start with your profile.',
-    ),
+    node('h1', left ? 'Find someone inside, then apply' : 'You are set up'),
     node(
       'p',
-      hasProfile && hasTarget
-        ? 'Your profile and search goal are in place. Open the dashboard to review matches and manage your applications.'
-        : hasProfile
-          ? 'Your LinkedIn profile has been read. Open the dashboard to add your CV if useful, choose your target and manage everything in one place.'
-          : hasTarget
-            ? 'Your search goal is saved. Read your LinkedIn profile in the dashboard to personalise matching and prepare applications.'
-            : 'The side panel is your quick-launch space. The full dashboard guides you through LinkedIn, your CV, preferences and the job search.',
+      left
+        ? 'Referral Scout finds jobs that fit you and people there who could refer you. You approve messages and press Submit, unless you turn automation on.'
+        : 'Open the dashboard to look for jobs.',
       'lede',
     ),
-    steps,
-    button('Open setup dashboard', async () => openDashboard('welcome'), 'btn primary block'),
+    drawRoute(setupRoute(progress), { label: 'Setup steps' }),
     button(
-      'Open LinkedIn sign-in',
+      left === 3 ? 'Start setup' : left ? 'Continue setup' : 'Open dashboard',
+      async () => openDashboard(left ? 'welcome' : 'overview'),
+      'btn primary block',
+    ),
+    button(
+      'Open LinkedIn to sign in',
       async () => {
         await chrome.tabs.create({ url: 'https://www.linkedin.com/login', active: true });
       },
       'btn block',
     ),
-    node(
-      'p',
-      'Profile and CV data stay in this browser. Optional usage counting is off unless you choose to enable it in the dashboard.',
-      'fine',
-    ),
+    node('p', 'Your profile and CV stay in this browser.', 'fine'),
   );
   return hero;
 }
@@ -335,8 +317,8 @@ export function buildChatGpt(s: NetworkState): HTMLElement {
     node(
       'p',
       s.cv
-        ? `Your CV (${s.cv.name}) is saved on this device. Open Profile & Answers to replace it, review extracted details or delete it.`
-        : 'Add and manage your CV in Profile & Answers. It is optional for browsing jobs, and useful for matching and application forms.',
+        ? `Your CV (${s.cv.name}) is saved on this device. Open Profile and answers to replace it, review extracted details or delete it.`
+        : 'Add and manage your CV in Profile and answers. It is optional for browsing jobs, and useful for matching and application forms.',
       'card-sub',
     ),
     button('Manage CV in dashboard', () => openDashboard('profile'), 'btn sm primary'),

@@ -1860,7 +1860,7 @@ function create(): ApplyApi {
       : el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement
         ? { el, value: el.value }
         : { el, value: el.textContent ?? '' };
-  const MARK = { done: '#16a34a', check: '#d97706', you: '#2563eb', plan: '#7c3aed' } as const;
+  const MARK = { done: '#1b6b45', check: '#d97706', you: '#2563eb', plan: '#66655f' } as const;
   // Colour is not the only signal: each tone also has its own line style and a hover note.
   const LINE = { done: 'solid', check: 'dashed', you: 'dotted', plan: 'dashed' } as const;
   const NOTE = {

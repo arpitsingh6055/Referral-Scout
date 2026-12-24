@@ -39,7 +39,7 @@ export async function uploadCvForWorkbench(file: File): Promise<string> {
   emitCvProgress(true, 18, `Reading ${file.name}…`);
   try {
     const buffer = await file.arrayBuffer();
-    emitCvProgress(true, 46, 'Extracting CV structure & formatting…');
+    emitCvProgress(true, 46, 'Reading the layout of your CV…');
     const attachment = file.size <= MAX_FILE ? toBase64(new Uint8Array(buffer)) : '';
     // pdf.js transfers the buffer to its worker and detaches it, so a PDF needs its own copy. Nothing else does,
     // and an 8 MB CV already costs the original, the base64 string and the clone sent to the background.
@@ -58,7 +58,7 @@ export async function uploadCvForWorkbench(file: File): Promise<string> {
       ...(pages ? { pages } : {}),
       ...(attachment ? { file: attachment } : {}),
     });
-    emitCvProgress(true, 100, 'CV ready — opening Guided Review');
+    emitCvProgress(true, 100, 'CV ready, opening the review');
     return attachment
       ? `Saved ${file.name}. Next: start Guided AI Review to organize your profile.`
       : `Saved text from ${file.name} (file over 8 MB). Next: start Guided AI Review to organize your profile.`;

@@ -586,7 +586,7 @@ async function syncApplyProgress(tabId: number, s: ApplySession): Promise<void> 
     percent: payload.percent,
     label,
     ...(payload.detail ? { detail: payload.detail } : {}),
-    ctaLabel: isLoginWait ? 'Sign In & Resume' : status === 'waiting' ? 'Inspect Tab →' : status === 'error' ? 'Retry fill' : 'View form',
+    ctaLabel: isLoginWait ? 'Sign in and resume' : status === 'waiting' ? 'Open that tab' : status === 'error' ? 'Retry fill' : 'View form',
     targetRoute: 'overview',
     backgroundTab,
     needsIntervention: status === 'waiting',
@@ -3592,7 +3592,7 @@ export function registerApplyMessages(): void {
       if (tab === undefined) return false;
       void (async () => {
         if (isRunning(tab)) return { started: false, message: 'Already filling this application.' };
-        if (!(await cvFile())) throw new Error('Upload your CV in the dashboard first (Profile & Answers).');
+        if (!(await cvFile())) throw new Error('Upload your CV in the dashboard first (Profile and answers).');
         await start(tab, 1);
         return { started: true };
       })()
@@ -3617,7 +3617,7 @@ export function registerApplyMessages(): void {
           : ((await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0]?.id ?? -1);
       if (req.action === 'start') {
         if (!(await cvFile()))
-          throw new Error('Upload your CV in Profile & Answers in the dashboard first; applications need the file itself.');
+          throw new Error('Upload your CV in Profile and answers in the dashboard first; applications need the file itself.');
         const requestedTabId = req.tabId ?? tabId;
         const old = await loadSession(requestedTabId);
         const activeTabId = await start(
@@ -3659,7 +3659,7 @@ export function registerApplyMessages(): void {
       if (req.action === 'startForJob') {
         // Only filling needs the CV: opening the job to look at it first does not.
         if (req.fill !== false && !(await cvFile()))
-          throw new Error('Upload your CV in Profile & Answers in the dashboard first; applications need the file itself.');
+          throw new Error('Upload your CV in Profile and answers in the dashboard first; applications need the file itself.');
         const tabs = await chrome.tabs.query({}).catch(() => []);
         const existing = tabs.find(t => t.id !== undefined && t.url && sameApplication(t.url, req.url));
         let targetTabId = existing?.id;

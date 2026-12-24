@@ -11,9 +11,9 @@ import { button, card, div, emptyState, input as makeInput, pill, plural, setFie
 import type { Ctx } from '../shell';
 import type { InboxRow } from '../../../background/campaign';
 
-const TONE: Record<string, 'violet' | 'green' | 'amber' | 'red' | 'grey' | 'blue'> = {
-  'reusable-fact': 'violet',
-  'job-choice': 'violet',
+const TONE: Record<string, 'neutral' | 'green' | 'amber' | 'red' | 'grey' | 'blue'> = {
+  'reusable-fact': 'neutral',
+  'job-choice': 'neutral',
   'written-review': 'blue',
   auth: 'amber',
   security: 'amber',
@@ -108,21 +108,21 @@ function itemCard(item: InboxRow, ctx: Ctx): HTMLElement {
           'p',
           '',
           item.kind === 'security'
-            ? 'Referral Scout never solves security checks. Complete it in the open tab, then click Done — resume.'
-            : 'Sign in on the employer portal tab, then click Done — resume so Referral Scout continues automatically.',
+            ? 'Referral Scout never solves security checks. Complete it in the open tab, then press Resume.'
+            : 'Sign in on the employer portal tab, then press Resume.',
         ),
       ]),
     );
     action.append(
       button('Open tab', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'open', id: item.affected[0]!.applicationId })),
-      button('Done — resume', 'btn btn-primary btn-sm', () =>
+      button('Resume', 'btn btn-primary btn-sm', () =>
         ctx.run({ kind: 'campaign', action: 'resolve', exceptionId: item.id, saveToBank: false, then: 'resume' }),
       ),
       button('Skip', 'btn btn-ghost btn-sm', () => ctx.run({ kind: 'campaign', action: 'skip', id: item.affected[0]!.applicationId })),
     );
   } else if (item.resolution === 'review') {
     body.append(
-      div('note note-violet', [
+      div('note', [
         text('p', '', 'Every field is filled and waiting for your final check on the application page before Submit is pressed.'),
       ]),
     );
@@ -135,7 +135,9 @@ function itemCard(item: InboxRow, ctx: Ctx): HTMLElement {
     );
   } else {
     action.append(
-      button('Retry', 'btn btn-primary btn-sm', () => ctx.run({ kind: 'campaign', action: 'retry', id: item.affected[0]!.applicationId })),
+      button('Try again', 'btn btn-primary btn-sm', () =>
+        ctx.run({ kind: 'campaign', action: 'retry', id: item.affected[0]!.applicationId }),
+      ),
       button('Open page', 'btn btn-sm', () => ctx.run({ kind: 'campaign', action: 'open', id: item.affected[0]!.applicationId })),
       button('Skip', 'btn btn-ghost btn-sm', () => ctx.run({ kind: 'campaign', action: 'skip', id: item.affected[0]!.applicationId })),
     );
@@ -163,8 +165,8 @@ export function needsYou(ctx: Ctx): HTMLElement {
   const applyTask = ctx.persistedTasks?.apply_autofill;
   const activeTabBlocker = !!applyTask && (applyTask.status === 'waiting' || applyTask.status === 'error');
   const openCount = inboxCounts.open + (activeTabBlocker ? 1 : 0);
-  const inboxCard = card('Needs you inbox', {
-    sub: 'Exceptions are isolated; unrelated applications carry on.',
+  const inboxCard = card('Waiting for you', {
+    sub: 'Other applications carry on meanwhile.',
     link: openCount ? pill(`${openCount} open`, 'amber') : pill('All clear', 'green'),
     body: [
       activeTabBlocker
@@ -172,7 +174,7 @@ export function needsYou(ctx: Ctx): HTMLElement {
             div('inbox-item-head', [pill(applyTask.status === 'error' ? 'Paused on tab' : 'Needs input on page', 'amber')]),
             div('', [text('div', 'rule-name', applyTask.label), applyTask.detail ? text('div', 'rule-note', applyTask.detail) : null]),
             div('inline', [
-              button('Inspect active tab →', 'btn btn-primary btn-sm', () => {
+              button('Open that tab', 'btn btn-primary btn-sm', () => {
                 if (applyTask.tabId !== undefined || applyTask.tabUrl) {
                   void chrome.runtime
                     .sendMessage({
@@ -191,13 +193,13 @@ export function needsYou(ctx: Ctx): HTMLElement {
         : null,
       choosingJobs
         ? div('banner banner-note', [
-            pill('Outreach search', 'violet'),
+            pill('Outreach search', 'neutral'),
             text(
               'span',
               '',
               `Your search found ${ctx.workspace!.jobSearch!.undecided ?? ctx.workspace!.jobSearch!.found} jobs. Best matches are at the top.`,
             ),
-            button('See the jobs →', 'btn btn-sm btn-primary', () => ctx.go('jobs')),
+            button('See the jobs', 'btn btn-sm btn-primary', () => ctx.go('jobs')),
           ])
         : null,
       inbox.length
@@ -209,19 +211,19 @@ export function needsYou(ctx: Ctx): HTMLElement {
           ? emptyState({
               icon: 'check',
               title: 'Nothing is waiting on you',
-              description: 'The queue will bring anything it cannot decide for itself here.',
+              description: 'Anything Referral Scout cannot decide for you appears here.',
             })
           : null,
     ],
   });
 
-  const bank = card('Candidate Answer Bank', {
-    sub: 'One verified profile, reused across applications.',
+  const bank = card('Saved answers', {
+    sub: 'Used on every application form.',
     body: [
       div('bank-head', [
         div('', [
           text('div', 'bank-count', `${completeness.complete} / ${completeness.total}`),
-          text('div', 'cell-muted', 'common facts complete'),
+          text('div', 'cell-muted', 'common answers saved'),
         ]),
         text(
           'div',
@@ -263,7 +265,7 @@ export function needsYou(ctx: Ctx): HTMLElement {
 
 export const needsYouHeader = (ctx: Ctx): { title: string; sub: string; status?: HTMLElement } => ({
   title: 'Needs you',
-  sub: 'Answer a recurring fact once, resolve waiting applications, and manage your Answer Bank.',
+  sub: 'Questions and checks only you can settle.',
   ...(ctx.view.inboxCounts.blocked
     ? { status: pill(`${plural(ctx.view.inboxCounts.blocked, 'application')} paused for you`, 'amber') }
     : {}),
