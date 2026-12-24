@@ -284,6 +284,13 @@ export interface NetworkState {
     characterCount?: number;
   } | null;
   dossier?: string;
+  /**
+   * The review in progress, as JSON: everything the scan read, and what the person crossed out. `dossier` always holds
+   * the same draft without the crossed-out parts, so nothing that reads it can use something the person removed.
+   */
+  reviewDraft?: string;
+  /** What the person removed from earlier scans, so a new scan leaves it out from the start. */
+  notMine?: string[];
   /** Qualification ids the full profile and CV suggest. Computed for the side panel only; the text itself never leaves the background. */
   suggestedSpecializations?: string[];
   dossierSavedAt?: number;

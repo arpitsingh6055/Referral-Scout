@@ -66,8 +66,10 @@ import { applyProfile, cvFile, PROFILE_KEY } from './apply';
 import { emptyApplyProfile } from '../shared/apply';
 import { buildAddressRecord, hasAddress } from '../shared/address';
 import { read, write } from '../storage/state';
+import type { NetworkState } from '../shared/network';
 import { CONSENT_AUTOTICK_PREF } from '../shared/setup-status';
 import { aiProfileDraftSchema, type AiProfileDraft } from '../shared/profile-draft';
+import { noMarks, recall, recordId, remember, withoutRemoved, worthALook, type ReviewFlag, type ReviewMarks } from '../shared/review-items';
 import { aiService, apiConfigFor, askAi, invalidateAiJob, recoverLatestAiReply, saveAiService } from './ai';
 import { syncAiSiteScripts } from './ai/site-scripts';
 import { AI_SITES, type AiService } from '../shared/ai-sites';
@@ -242,6 +244,10 @@ export interface WorkspaceView {
     mergeNotes?: string[];
     structuredMissing?: StructuredMissingPrompt[];
   };
+  /** What was crossed out or kept so far, and which scan (by its time) that was about. */
+  reviewMarks?: ReviewMarks & { scan: number };
+  /** Items of the draft that do not match the CV or LinkedIn text, or repeat another entry. */
+  reviewFlags?: ReviewFlag[];
   reviewMeta?: {
     status: ProfileReviewStatus;
     draftSavedAt?: number;
@@ -328,8 +334,12 @@ export async function workspaceView(): Promise<WorkspaceView> {
     ...(network?.dossier
       ? (() => {
           try {
-            const draft = normalizeChatGptResponse(network.dossier);
-            return { aiProfileDraft: draft };
+            const { draft, marks } = openReviewDraft(network);
+            return {
+              aiProfileDraft: normalizeChatGptResponse(draft),
+              reviewMarks: { ...marks, scan: network.dossierSavedAt ?? 0 },
+              reviewFlags: worthALook(draft, sourceText(network), me),
+            };
           } catch {
             return {};
           }
@@ -538,6 +548,32 @@ const projectSchema = z.object({
   links: z.array(z.string().max(300)).max(10).optional(),
 });
 
+/**
+ * The draft with everything the scan read, and what was crossed out. The marks only count while the dossier is still
+ * the one they were made on: anything else that writes or clears it starts a fresh review.
+ */
+function openReviewDraft(network: NetworkState): { draft: AiProfileDraft; marks: ReviewMarks } {
+  try {
+    const open = JSON.parse(network.reviewDraft ?? '') as { draft: AiProfileDraft; marks: ReviewMarks };
+    if (JSON.stringify(withoutRemoved(open.draft, open.marks.removed)) === network.dossier) return open;
+  } catch {
+    // None yet.
+  }
+  return { draft: normalizeChatGptResponse(network.dossier), marks: noMarks() };
+}
+
+const heldReview = (draft: AiProfileDraft, marks: ReviewMarks): Pick<NetworkState, 'dossier' | 'reviewDraft'> => ({
+  dossier: JSON.stringify(withoutRemoved(draft, marks.removed)),
+  reviewDraft: JSON.stringify({ draft, marks }),
+});
+
+/** Everything a scan was read from, for checking what it claims. */
+const sourceText = (network: NetworkState): string => {
+  const p = network.profile;
+  const linkedIn = p ? [p.name, p.headline, p.location, p.about, p.rawText, JSON.stringify(p.sections ?? '')] : [];
+  return [network.cv?.text, ...linkedIn].filter(Boolean).join('\n');
+};
+
 export async function processProfileWithChatGPT(): Promise<void> {
   const network = await getNetwork();
   if (!network.cv?.text?.trim()) {
@@ -638,14 +674,18 @@ export async function processProfileWithChatGPT(): Promise<void> {
     const latest = await getNetwork();
     if (latest.profileCapturedAt !== sourceProfileCapturedAt || latest.cv?.savedAt !== sourceCvSavedAt)
       throw new Error('Your LinkedIn profile or CV changed while ChatGPT was processing. Nothing was saved; run the reconciliation again.');
-    await updateNetwork(s => ({
-      ...s,
-      dossier: JSON.stringify(draft),
-      dossierSavedAt: Date.now(),
-      status: latest.profile
-        ? 'ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to Profile and answers.'
-        : 'ChatGPT structured your CV into a draft. Review it before adding anything to Profile and answers.',
-    }));
+    const read = draft;
+    await updateNetwork(s => {
+      const recalled = recall(read, s.notMine ?? []);
+      return {
+        ...s,
+        ...heldReview(read, { ...noMarks(), removed: recalled, recalled }),
+        dossierSavedAt: Date.now(),
+        status: latest.profile
+          ? 'ChatGPT reconciled your CV and LinkedIn profile. Review the draft before adding anything to Profile and answers.'
+          : 'ChatGPT structured your CV into a draft. Review it before adding anything to Profile and answers.',
+      };
+    });
     await publishProgressTask({
       id: 'cv_ai_review',
       status: 'waiting',
@@ -699,6 +739,12 @@ async function approveAiProfileDraft(options?: {
   }
   return result.added;
 }
+
+const marksSchema = z.object({
+  removed: z.array(z.string().max(80)).max(4000),
+  kept: z.array(z.string().max(80)).max(4000),
+  recalled: z.array(z.string().max(80)).max(4000),
+});
 
 export const workspaceRequest = z.discriminatedUnion('action', [
   z.object({ kind: z.literal('workspace'), action: z.literal('view') }),
@@ -768,12 +814,19 @@ export const workspaceRequest = z.discriminatedUnion('action', [
     skippedEducationIndexes: z.array(z.number().int().min(0).max(50)).max(50).optional(),
   }),
   z.object({ kind: z.literal('workspace'), action: z.literal('finalizeProfile') }),
-  z.object({ kind: z.literal('workspace'), action: z.literal('saveReviewDraft'), draft: aiProfileDraftSchema }),
+  z.object({
+    kind: z.literal('workspace'),
+    action: z.literal('saveReviewDraft'),
+    draft: aiProfileDraftSchema,
+    marks: marksSchema.optional(),
+  }),
+  z.object({ kind: z.literal('workspace'), action: z.literal('markReview'), scan: z.number(), marks: marksSchema }),
   z.object({
     kind: z.literal('workspace'),
     action: z.literal('confirmProfileReview'),
     fullName: z.string().max(120).optional(),
     email: z.string().max(200).optional(),
+    marks: marksSchema.optional(),
   }),
   z.object({ kind: z.literal('workspace'), action: z.literal('reopenProfileReview') }),
   z.object({ kind: z.literal('workspace'), action: z.literal('dismissReviewPrompt'), promptId: z.string().max(80) }),
@@ -798,6 +851,22 @@ async function upsert<K extends 'education' | 'employment' | 'projects'>(list: K
     else next.push({ ...made, provenance: unverified('user') });
     return { ...p, [list]: next } as CandidateProfile;
   });
+}
+
+/** Presses come faster than saves finish. They are written in the order they were made, and a confirm comes last. */
+let reviewWork: Promise<unknown> = Promise.resolve();
+const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+  const mine = reviewWork.then(work, work);
+  reviewWork = mine.catch(() => undefined);
+  return mine;
+};
+
+const REVIEW_GONE = 'This review was already confirmed or replaced. Your saved details are shown below.';
+async function changeReview(next: (s: NetworkState) => Pick<NetworkState, 'dossier' | 'reviewDraft'>): Promise<void> {
+  const now = await getNetwork();
+  if (!now.dossier) throw new Error(REVIEW_GONE);
+  next(now);
+  await updateNetwork(s => (s.dossier ? { ...s, ...next(s) } : s));
 }
 
 async function syncFactsFromProfile(
@@ -853,7 +922,11 @@ async function confirmProfileReview(typed: { fullName?: string | undefined; emai
     !!(typed[key]?.trim() || profile.identity[key]?.trim() || draft?.identity[key].trim());
   if (!has('fullName')) throw new Error('Add your full name, then confirm.');
   if (!has('email')) throw new Error('Add your email, then confirm.');
-  if (draft) await approveAiProfileDraft();
+  if (draft) {
+    const { draft: read, marks } = openReviewDraft(network);
+    await approveAiProfileDraft();
+    await updateNetwork(s => ({ ...s, reviewDraft: '', notMine: remember(read, marks.removed, s.notMine) }));
+  }
   const given = Object.fromEntries(Object.entries(typed).filter(([, v]) => v?.trim()));
   if (Object.keys(given).length) await saveIdentity(given);
   await finalizeProfileReview();
@@ -956,11 +1029,19 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
       await requalify();
       await syncFactsFromProfile();
       break;
-    case 'removeRecord':
+    case 'removeRecord': {
+      const records = (await getProfile())[req.list] as { id: string }[];
+      const gone = records.find(r => r.id === req.id);
+      const was = gone ? recordId(req.list, gone) : '';
+      // Removing one of two copies says nothing against the other.
+      if (gone && !records.some(r => r !== gone && recordId(req.list, r) === was)) {
+        await updateNetwork(s => ({ ...s, notMine: [...(s.notMine ?? []).filter(k => k !== was), was].slice(-400) }));
+      }
       await changeProfile(p => ({ ...p, [req.list]: (p[req.list] as { id: string }[]).filter(r => r.id !== req.id) }) as CandidateProfile);
       await requalify();
       await syncFactsFromProfile();
       break;
+    }
     case 'saveFact': {
       const camp = await activeCampaign().catch(() => undefined);
       const profile = await getProfile();
@@ -1257,13 +1338,25 @@ async function handle(req: WorkspaceRequest): Promise<WorkspaceResult | { json: 
       break;
     }
     case 'saveReviewDraft': {
-      const { dossier } = await getNetwork();
-      if (!dossier) throw new Error('This review was already confirmed or replaced. Your saved details are shown below.');
-      await updateNetwork(s => ({ ...s, dossier: JSON.stringify(req.draft) }));
+      await inTurn(() => changeReview(s => heldReview(req.draft, req.marks ?? openReviewDraft(s).marks)));
+      break;
+    }
+    case 'markReview': {
+      await inTurn(() =>
+        changeReview(s => {
+          // A press made just before a newer scan arrived is about items that are no longer there.
+          if ((s.dossierSavedAt ?? 0) !== req.scan) throw new Error(REVIEW_GONE);
+          return heldReview(openReviewDraft(s).draft, req.marks);
+        }),
+      );
       break;
     }
     case 'confirmProfileReview': {
-      await confirmProfileReview({ fullName: req.fullName, email: req.email });
+      const { marks } = req;
+      await inTurn(async () => {
+        if (marks && (await getNetwork()).dossier) await changeReview(s => heldReview(openReviewDraft(s).draft, marks));
+        await confirmProfileReview({ fullName: req.fullName, email: req.email });
+      });
       message = 'Your details are confirmed and saved.';
       break;
     }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.75.0: See everything that was read from your CV, and cross out what is wrong
+
+- **Setup shows the list itself.** The CV step used to say "ready to check" with two buttons. It now lists every role, degree, project and skill that was found, in the same place, as one short line per section that opens when you press it.
+- **One press removes anything:** a role, one line of a role, a skill, your phone number. It stays where it was, crossed out, with "Put back" next to it. Undo takes back the last press.
+- **The likeliest mistakes come first.** Skills and names that are not written in your CV or LinkedIn, figures that are not there, and repeated entries are listed at the top with Keep and Remove.
+- **The button says what it does:** "Add these 11 and continue". Afterwards setup names what went into your profile, not only how many.
+- **What you remove stays removed.** Reading your CV again leaves it out from the start, still with "Put back".
+- What is crossed out is no longer used for messages or forms, even before you confirm.
+
 ## 0.74.1: Checking your CV details, without getting lost
 
 - **Checking what was read from your CV is one screen now.** The top says what is missing, and only your name and email can be. Everything else is already filled in, with an Edit next to it. It used to open the whole Profile page, with 15 form fields and nothing saying which ones mattered.

@@ -7,7 +7,7 @@ import { button, card, div, el, icon, pill, text } from '../dom';
 import type { Ctx } from '../shell';
 import type { WorkspaceView } from '../api';
 import { isProfileApproved, isProfilePendingReview } from '../../../shared/domain/profile';
-import { newIndexes } from '../../../shared/review-items';
+import { newIndexes, withoutRemoved } from '../../../shared/review-items';
 import { getCachedProgressTasks } from '../../../shared/progress-store';
 
 /* ---------- 3-step live bridge ---------- */
@@ -119,7 +119,8 @@ export function cvStage(ctx: Ctx, options: Pick<GuidedReviewOptions, 'cvLiveMess
 
 /** "3 roles, 2 degrees, 1 project and 12 skills": everything the profile has or will have after confirming. */
 export function contentsLine(w: WorkspaceView): string {
-  const { profile: p, aiProfileDraft: d } = w;
+  const { profile: p, aiProfileDraft: read } = w;
+  const d = read ? withoutRemoved(read, w.reviewMarks?.removed ?? []) : undefined;
   const saved = new Set(p.skills.map(s => s.skill.toLowerCase()));
   const count = (list: 'employment' | 'education' | 'projects'): number => p[list].length + (d ? newIndexes(p, d, list).length : 0);
   const parts = (
@@ -133,6 +134,28 @@ export function contentsLine(w: WorkspaceView): string {
     .filter(([n]) => n)
     .map(([n, word]) => `${n} ${word}${n === 1 ? '' : 's'}`);
   return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '');
+}
+
+/** What is really in the profile, by name: a count alone cannot show that something wrong went in. */
+function receipt(w: WorkspaceView): HTMLElement | null {
+  const p = w.profile;
+  const some = (names: string[], most: number): string =>
+    [...names.slice(0, most), ...(names.length > most ? [`and ${names.length - most} more`] : [])].join(', ');
+  const rows = (
+    [
+      ['Experience', p.employment.map(e => [e.title, e.employer].filter(Boolean).join(' at ')), 4],
+      ['Education', p.education.map(e => [e.qualification || e.level, e.institution].filter(Boolean).join(' at ')), 3],
+      ['Projects', p.projects.map(e => e.name), 4],
+      ['Skills', p.skills.map(s => s.skill), 12],
+    ] as [string, string[], number][]
+  ).filter(([, names]) => names.length);
+  return rows.length
+    ? el(
+        'dl',
+        { class: 'rv-facts' },
+        rows.map(([label, names, most]) => div('rv-fact', [text('dt', '', label), text('dd', '', some(names, most))])),
+      )
+    : null;
 }
 
 /** The required details that neither the CV nor the profile has. Nothing else has to be filled in. */
@@ -228,7 +251,7 @@ export function guidedReviewWorkspace(ctx: Ctx, options: GuidedReviewOptions = {
       return show(
         'Your details are confirmed',
         `${[w.profile.identity.fullName, contentsLine(w)].filter(Boolean).join(': ')}. Used for matching jobs and filling forms.`,
-        [div('inline', [check('See or change my details', 'btn'), readCvWithAi(ctx, 'Read my CV again', 'btn btn-ghost')])],
+        [receipt(w), div('inline', [check('See or change my details', 'btn'), readCvWithAi(ctx, 'Read my CV again', 'btn btn-ghost')])],
         pill('Confirmed', 'green'),
       );
   }

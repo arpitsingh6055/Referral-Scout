@@ -4,7 +4,7 @@ import { send, sendGmail, sendNetwork, sendWorkspace } from '../api';
 import { defaultSettings, OUTREACH_RISK_DISCLOSURE } from '../../../shared/network';
 import { uploadCvForWorkbench } from '../cv-upload';
 import { cvStage, guidedReviewWorkspace } from '../components/guided-review';
-import { openReview } from './review';
+import { openReview, reviewInSetup } from './review';
 import { jobSitesPanel } from '../components/job-sites-panel';
 import { drawRoute } from '../../route';
 import { setupLeft, setupRoute } from '../../../shared/setup-steps';
@@ -225,12 +225,14 @@ export function welcome(ctx: Ctx): HTMLElement {
             ]),
         cvFile,
       ]),
-      guidedReviewWorkspace(ctx, {
-        variant: 'welcome',
-        ...live,
-        onCheck: () => openReview(ctx, 'welcome'),
-        onSkip: () => showSetupStep(ctx, 'next'),
-      }),
+      cvStage(ctx, live) === 'ready'
+        ? reviewInSetup(ctx)
+        : guidedReviewWorkspace(ctx, {
+            variant: 'welcome',
+            ...live,
+            onCheck: () => openReview(ctx, 'welcome'),
+            onSkip: () => showSetupStep(ctx, 'next'),
+          }),
     ],
   });
   cvCard.dataset.hudTarget = 'cv-upload';

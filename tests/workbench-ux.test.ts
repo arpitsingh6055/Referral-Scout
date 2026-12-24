@@ -567,17 +567,20 @@ it('GuidedReviewWorkspace walks through live bridge, Before/After diffs, and 1-c
       draft: expect.objectContaining({
         identity: expect.objectContaining({ city: 'Mumbai', country: 'India' }),
       }),
+      marks: { removed: [], kept: [], recalled: [] },
     }),
   );
 
   expect(document.body.textContent).toContain('Nothing is missing');
   expect(document.body.textContent).toContain('Arpit Singh');
   expect(document.body.textContent).toContain('a@b.com');
-  const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+  const confirmBtn = [...document.querySelectorAll('button')].find(b =>
+    /^(Confirm my details|Add (this|these) \d+ to my profile)$/.test(b.textContent ?? ''),
+  )!;
   confirmBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith(expect.objectContaining({ action: 'confirmProfileReview' })));
   await vi.waitFor(() => expect(ctx.go).toHaveBeenCalledWith('profile'));
-  expect(ctx.inform).toHaveBeenCalledWith('Your details are confirmed.');
+  expect(ctx.inform).toHaveBeenCalledWith(expect.stringMatching(/^Added to your profile: /));
 
   delete ctx.workspace!.aiProfileDraft;
   ctx.workspace!.cv.imported = true;
@@ -850,9 +853,9 @@ it('resolveMacroJourney transitions cleanly across all 6 stages and GuidedReview
   expect(document.body.textContent).toContain('Nothing is missing');
   expect(document.querySelectorAll('.rv-diff')).toHaveLength(0);
   expect(document.querySelector('details.review-details')).toBeTruthy();
-  const fastBtn = [...document.querySelectorAll('button')].find(b => b.textContent?.includes('Confirm my details'))!;
+  const fastBtn = [...document.querySelectorAll('button')].find(b => /Confirm my details|to my profile/.test(b.textContent ?? ''))!;
   fastBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith(expect.objectContaining({ action: 'confirmProfileReview' })));
 });
 
 it('Answer Bank renders 3-tier layout, Student Smart-Fill preset, 1-click pill presets, and learned answers accordion', async () => {
@@ -1190,9 +1193,11 @@ it('resumable Draft review exposes expandable editable sections, filtered merge 
   );
 
   document.body.replaceChildren(review(ctx));
-  const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+  const confirmBtn = [...document.querySelectorAll('button')].find(b =>
+    /^(Confirm my details|Add (this|these) \d+ to my profile)$/.test(b.textContent ?? ''),
+  )!;
   confirmBtn.click();
-  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
+  await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith(expect.objectContaining({ action: 'confirmProfileReview' })));
 
   // Confirmed profile card offers "See or change my details" and never sends reopenProfileReview.
   ctx.workspace!.reviewMeta.status = 'approved';

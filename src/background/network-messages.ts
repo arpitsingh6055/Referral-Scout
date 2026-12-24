@@ -128,6 +128,7 @@ async function importProfile(): Promise<void> {
     ownerVerifiedAt: Date.now(),
     dossier: '',
     dossierSavedAt: 0,
+    reviewDraft: '',
     contacts: s.contacts.map(p => {
       if (p.messagedAt) return p;
       const { invitationNote: oldNote, ...rest } = p;
@@ -1078,6 +1079,7 @@ export function registerNetworkMessages(): void {
             },
             dossier: '',
             dossierSavedAt: 0,
+            reviewDraft: '',
             contacts: s.contacts.map(p => {
               if (p.messagedAt) return p;
               const { invitationNote: oldNote, ...rest } = p;
@@ -1105,7 +1107,15 @@ export function registerNetworkMessages(): void {
           await clearAiJobs();
           await clearProgressTask('cv_ai_review');
           await remove('meta', CV_FILE_KEY);
-          await updateNetwork(s => ({ ...s, cv: null, dossier: '', dossierSavedAt: 0, status: 'CV deleted from this device.' }));
+          await updateNetwork(s => ({
+            ...s,
+            cv: null,
+            dossier: '',
+            dossierSavedAt: 0,
+            reviewDraft: '',
+            notMine: [],
+            status: 'CV deleted from this device.',
+          }));
         }
         if (req.action === 'analyze') {
           if (current.active) throw new Error('Pause outreach before reprocessing the owner dossier.');

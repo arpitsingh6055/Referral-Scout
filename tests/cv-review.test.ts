@@ -4,7 +4,7 @@ import { clearDatabase, closeDatabase } from '../src/storage/database';
 import { getProfile } from '../src/shared/persistence/campaign-store';
 import { emptyProfile } from '../src/shared/domain/profile';
 import type { AiProfileDraft } from '../src/shared/profile-draft';
-import { chooseSide, differences, newIndexes } from '../src/shared/review-items';
+import { chooseSide, differences, newIndexes, recall, remember, withoutRemoved, worthALook } from '../src/shared/review-items';
 import { openReview, resetReviewSession, review, reviewHeader } from '../src/ui/workbench/screens/review';
 import type { Ctx } from '../src/ui/workbench/shell';
 import { newCampaign } from '../src/shared/domain/campaign';
@@ -300,7 +300,7 @@ describe('review screen', () => {
     });
     document.body.replaceChildren(review(ctx));
 
-    let confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+    let confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Add these 2 to my profile')!;
     confirmBtn.click();
     await new Promise(r => setTimeout(r, 0));
 
@@ -317,7 +317,7 @@ describe('review screen', () => {
     expect(redrawn.closest('.field')!.querySelector('.field-error')!.textContent).toBe('Add your email, such as name@example.com.');
     document.body.replaceChildren(review(ctx));
     emailInput = document.querySelector<HTMLInputElement>('[data-key="review-missing-email"]')!;
-    confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+    confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Add these 2 to my profile')!;
 
     emailInput.value = 'arpit@example.com';
     emailInput.dispatchEvent(new Event('input', { bubbles: true }));
@@ -329,6 +329,7 @@ describe('review screen', () => {
         kind: 'workspace',
         action: 'confirmProfileReview',
         email: 'arpit@example.com',
+        marks: { removed: [], kept: [], recalled: [] },
       }),
     );
   });
@@ -345,7 +346,7 @@ describe('review screen', () => {
     document.body.replaceChildren(review(ctx));
     expect(document.querySelector('.rv-editor')).toBeTruthy();
 
-    const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm my details')!;
+    const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Add these 2 to my profile')!;
     confirmBtn.click();
     await new Promise(r => setTimeout(r, 0));
 
@@ -387,12 +388,88 @@ describe('review screen', () => {
     (ctx.go as ReturnType<typeof vi.fn>).mockClear();
 
     document.body.replaceChildren(review(ctx));
-    const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Confirm and continue setup')!;
+    const confirmBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'Add these 2 and continue')!;
     confirmBtn.click();
 
-    await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith({ kind: 'workspace', action: 'confirmProfileReview' }));
+    await vi.waitFor(() => expect(ctx.run).toHaveBeenCalledWith(expect.objectContaining({ action: 'confirmProfileReview' })));
     expect(ctx.go).not.toHaveBeenCalled();
     expect(ctx.inform).not.toHaveBeenCalled();
+  });
+});
+
+describe('crossing out', () => {
+  const role = (title: string, achievements: string[] = []): AiProfileDraft['employment'][number] => ({
+    employer: 'TBX',
+    title,
+    location: '',
+    startDate: '',
+    endDate: '',
+    current: false,
+    responsibilities: [],
+    achievements,
+    technologies: ['SQL', 'Figma'],
+  });
+
+  it('withoutRemoved() drops entries, single lines, skills and contact details by place', () => {
+    const draft = makeDraft({ employment: [role('A', ['one', 'two']), role('B')], skills: ['SQL', 'Excel'] });
+    const left = withoutRemoved(draft, [
+      'employment:1',
+      'employment:0:achievements:0',
+      'skills:1',
+      'identity:phone',
+      'narrative:strengths',
+    ]);
+    expect(left.employment).toEqual([{ ...role('A'), achievements: ['two'] }]);
+    expect(left.skills).toEqual(['SQL']);
+    expect(left.identity.phone).toBe('');
+    expect(left.narrative).toEqual({ strengths: '', careerGoal: 'PM' });
+    expect(draft.employment).toHaveLength(2);
+  });
+
+  it('a removal is remembered for the next scan, but removing one of two copies is not', () => {
+    const draft = makeDraft({ employment: [role('A'), role('A'), role('B')], skills: ['SQL', 'Excel'] });
+    const notMine = remember(draft, ['employment:1', 'employment:2', 'skills:1']);
+    const next = makeDraft({ employment: [role('b'), role('A')], skills: ['excel', 'SQL'] });
+    expect(recall(next, notMine)).toEqual(['employment:0', 'skills:0']);
+    // Put back and confirmed: no longer remembered.
+    expect(recall(next, remember(next, [], notMine))).toEqual([]);
+  });
+
+  it('worthALook() flags words and figures that are in no source, and repeats, but not other forms of a word', () => {
+    const draft = makeDraft({
+      employment: [role('PM Intern', ['Grew activation 12%', 'Cut costs by 40%']), role('PM Intern')],
+      skills: ['Data analysis', 'PowerBI', 'Kubernetes', 'C++', 'R'],
+    });
+    const source = 'TBX PM Intern. Grew activation by 12%. Analysed data in Power BI and C++. Read reports.';
+    expect(worthALook(draft, source, emptyProfile())).toEqual([
+      { key: 'employment:0:achievements:1', kind: 'number', about: '40%' },
+      { key: 'employment:1', kind: 'twice', about: 'TBX' },
+      { key: 'skills:2', kind: 'unwritten' },
+      { key: 'skills:4', kind: 'unwritten' },
+    ]);
+  });
+
+  it('a pressed item stays in place with Put back, the count follows, and what is confirmed carries it', async () => {
+    const sendMessage = vi.fn().mockResolvedValue({ ok: true, view: {} });
+    vi.stubGlobal('chrome', { runtime: { sendMessage } });
+    const ctx = makeCtx();
+    const draw = (): void => document.body.replaceChildren(review(ctx));
+    ctx.redraw = vi.fn(draw);
+    draw();
+    document.querySelector<HTMLButtonElement>('[aria-label="Remove SQL"]')!.click();
+    expect(document.querySelector('.skill-chip.is-out')?.textContent).toContain('SQL');
+    expect(document.querySelector('.rv-foot')!.textContent).toContain('1 left out');
+    expect(sendMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ action: 'markReview', marks: { removed: ['skills:0'], kept: [], recalled: [] } }),
+    );
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'Add this 1 to my profile')!.click();
+    await vi.waitFor(() =>
+      expect(ctx.run).toHaveBeenCalledWith({
+        kind: 'workspace',
+        action: 'confirmProfileReview',
+        marks: { removed: ['skills:0'], kept: [], recalled: [] },
+      }),
+    );
   });
 });
 
@@ -478,6 +555,33 @@ describe('background workspace message listener', () => {
     expect(savedProfile.review?.status).toBe('approved');
     expect((await getNetwork()).dossier).toBe('');
     expect(confirmed.view?.aiReviewMissing).toBe(false);
+  });
+
+  it('what is crossed out is out of the dossier at once, can come back, is not saved, and is out of the next scan', async () => {
+    const dispatch = setupMessageListener();
+    const draft = makeDraft({ skills: ['SQL', 'Excel'] });
+    await updateNetwork(s => ({ ...s, dossier: JSON.stringify(draft), dossierSavedAt: 5 }));
+    const marks = (removed: string[]) => ({ removed, kept: [], recalled: [] });
+    const mark = (removed: string[], scan = 5) => dispatch({ kind: 'workspace', action: 'markReview', scan, marks: marks(removed) });
+    const skills = async (): Promise<string[]> => (JSON.parse((await getNetwork()).dossier!) as AiProfileDraft).skills;
+
+    expect((await mark(['skills:0', 'skills:1'])).ok).toBe(true);
+    expect(await skills()).toEqual([]);
+    const back = await mark(['skills:1']);
+    expect(await skills()).toEqual(['SQL']);
+    expect(back.view?.aiProfileDraft?.skills).toEqual(['SQL', 'Excel']);
+    expect(back.view?.reviewMarks).toEqual({ ...marks(['skills:1']), scan: 5 });
+    expect((await mark([], 4)).ok).toBe(false);
+
+    expect((await dispatch({ kind: 'workspace', action: 'confirmProfileReview', marks: marks(['skills:1', 'employment:0']) })).ok).toBe(
+      true,
+    );
+    const profile = await getProfile();
+    expect(profile.skills.map(s => s.skill)).toEqual(['SQL']);
+    expect(profile.employment).toEqual([]);
+    const after = await getNetwork();
+    expect(after.reviewDraft).toBe('');
+    expect(recall(draft, after.notMine!)).toEqual(['employment:0', 'skills:1']);
   });
 
   it('saveReviewDraft without a draft is refused', async () => {
