@@ -3,6 +3,7 @@
  * been, dotted ahead, with one orange mark for where they are now.
  */
 import './route.css';
+import { walkRoute } from './motion';
 import type { Waypoint } from '../shared/journey';
 
 const SPOKEN: Record<Waypoint['state'], string> = {
@@ -20,14 +21,15 @@ const part = (tag: 'span' | 'i', className: string, text = ''): HTMLElement => {
   return n;
 };
 
-/** `onPick` makes every stop with a `target` a link to that part of the page. */
+/** `key` names the job or list this route belongs to, so a step finished since the last draw can be shown. `onPick` makes every stop with a `target` a link to that part of the page. */
 export function drawRoute(
   points: readonly Waypoint[],
-  options: { label: string; across?: boolean; onPick?: (target: string) => void },
+  options: { label: string; key: string; across?: boolean; onPick?: (target: string) => void },
 ): HTMLOListElement {
   const list = document.createElement('ol');
   list.className = options.across ? 'route is-across' : 'route';
   list.setAttribute('aria-label', options.label);
+  const stops: Parameters<typeof walkRoute>[1][number][] = [];
   for (const p of points) {
     const stop = document.createElement('li');
     stop.className = `route-stop is-${p.state}${p.state === 'agreed' ? ' is-done' : ''}`;
@@ -52,6 +54,8 @@ export function drawRoute(
     if (p.detail) words.append(part('span', 'route-detail', p.detail));
     stop.append(mark, words);
     list.append(stop);
+    stops.push({ node: stop, mark, state: p.state });
   }
+  walkRoute(options.key, stops, !!options.across);
   return list;
 }

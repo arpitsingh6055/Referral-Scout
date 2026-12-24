@@ -6,6 +6,7 @@ import './network.css';
 import { aiSwitchControl, switchAi } from './ai-switch';
 import { AI_SITES } from '../shared/ai-sites';
 import { referralPeople, stageCounts, STAGES } from './pipeline';
+import { remember, screenChanged, settle, showScreen, slideMark } from './motion';
 import { errorText, preserveViewportState, shouldSkipRenderWhileEditing } from './render';
 import {
   unfinished,
@@ -187,7 +188,16 @@ const syncPanelHud = (): void => {
 
 /** The running build, so it is easy to tell whether the extension was reloaded after an update. */
 const version = (globalThis as { chrome?: typeof chrome }).chrome?.runtime?.getManifest?.().version ?? '';
+/** Left to right as in the tab bar; a job and Settings open on top of the rest. */
+const PLACES: readonly Tab[] = ['home', 'referrals', 'saved', 'people', 'activity', 'job', 'setup'];
+/** The screen on the page now, to tell a change of screen from a redraw. */
+let onPage: Tab | '' = '';
 function render(s: NetworkState): void {
+  const before = onPage === ui.tab ? remember(page) : null;
+  drawPage(s);
+  settle(page, before);
+}
+function drawPage(s: NetworkState): void {
   announcedUpTo = Math.max(announcedUpTo, (s.log ?? []).at(-1)?.at ?? 0);
   flags.last = s;
   flags.signature = JSON.stringify(s);
@@ -262,6 +272,10 @@ function render(s: NetworkState): void {
       // A job's own screen belongs to Jobs, and Saved is reached from Jobs, so Jobs stays highlighted on both.
       const lit = tab === 'job' || tab === 'saved' ? 'referrals' : tab;
       for (const [name, b] of tabButtons) b.setAttribute(name === 'setup' ? 'aria-pressed' : 'aria-selected', String(name === lit));
+      if (onPage && onPage !== tab) screenChanged(PLACES.indexOf(tab) > PLACES.indexOf(onPage) ? 12 : -12, 0);
+      onPage = tab;
+      slideMark(lit === 'setup' ? null : tabButtons.get(lit));
+      showScreen(panels[tab]);
       syncPanelHud();
       if (top) document.scrollingElement?.scrollTo({ top: 0 });
       // Looking at the list once is what ends "Your turn" for a finished search.

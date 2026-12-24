@@ -6,6 +6,8 @@
  * skeleton loaders, empty states, search bars, inline field validation, and focus-trapped modals.
  */
 
+import { swapWords } from '../motion';
+
 export type Attrs = Record<string, string | number | boolean | undefined>;
 
 export function el<K extends keyof HTMLElementTagNameMap>(
@@ -597,9 +599,9 @@ export function copyLinkButton(rawUrl: string | undefined | null, label = 'Copy 
   b.addEventListener('click', () => {
     void navigator.clipboard?.writeText(parsed.href).then(
       () => {
-        b.textContent = 'Copied';
+        swapWords(b, 'Copied');
         setTimeout(() => {
-          b.textContent = label;
+          swapWords(b, label);
         }, 1800);
       },
       () => undefined,

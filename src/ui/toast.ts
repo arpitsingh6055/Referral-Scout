@@ -1,4 +1,6 @@
 /** Compact, deduplicated notifications enforcing punchy 1-line micro-copy (<= 64 chars). */
+import { leave } from './motion';
+
 export type ToastKind = 'success' | 'error' | 'info' | 'progress';
 export interface Toast {
   update(message: string, kind?: ToastKind): void;
@@ -69,7 +71,7 @@ export function createToaster(host: HTMLElement): Toaster {
     const remove = (): void => {
       if (timer) clearTimeout(timer);
       if (currentKey) activeByKey.delete(currentKey);
-      box.remove();
+      leave(box, () => box.remove());
     };
     const apply = (next: ToastKind, rawText: string): void => {
       const nextText = condenseToastMessage(rawText);

@@ -5,6 +5,7 @@
 
 import './tokens.css';
 import './app.css';
+import { remember, screenChanged, settle, showScreen, slideMark } from '../motion';
 import { createToaster } from '../toast';
 import * as api from './api';
 import { send, sendNetwork, sendWorkspace, view, workspace, type CampaignView, type Request, type WorkspaceView } from './api';
@@ -589,6 +590,9 @@ function syncMemorySnap(): void {
     .catch(() => undefined);
 }
 
+/** The screen on the page now, to tell a change of screen from a redraw. */
+let onPage: Route | '' = '';
+
 function render(force = false): void {
   if (!state) return;
   syncMemorySnap();
@@ -981,6 +985,10 @@ function render(force = false): void {
   // The progress card used to float over the bottom-right corner of every screen, on top of buttons and inputs. It
   // now sits in the page under the heading, where it reads as part of the screen and covers nothing.
   const hudEl = document.querySelector<HTMLElement>('aside.floating-hud');
+  const sameScreen = onPage === current;
+  const before = sameScreen ? remember(root) : null;
+  if (onPage && !sameScreen) screenChanged(0, 8);
+  onPage = current;
   preserveViewportState(root, () => {
     root.replaceChildren(div('app', [aside, backdrop, div('page-wrap', [mobileBar, page])]));
   });
@@ -994,6 +1002,9 @@ function render(force = false): void {
   // Your Pick (78%)", "Return to Active Step") one above the other (13 Dec 2026). The card has the progress, so it
   // stays; the bar only shows when the card does not.
   if (missionBar && hudEl && !hudEl.hidden && hudEl.isConnected) missionBar.remove();
+  slideMark(aside.querySelector<HTMLElement>('.nav-item[aria-current]'));
+  showScreen(page);
+  settle(root, before);
 }
 
 const routeFor = (hash: string): Route | undefined => {

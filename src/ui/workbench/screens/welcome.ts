@@ -124,6 +124,7 @@ export function welcome(ctx: Ctx): HTMLElement {
   };
   const left = setupLeft(setup);
   const steps = drawRoute(setupRoute(setup), {
+    key: 'setup',
     label: 'Setup steps',
     across: true,
     onPick: id => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),

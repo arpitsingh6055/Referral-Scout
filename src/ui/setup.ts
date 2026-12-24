@@ -30,7 +30,7 @@ export function welcome(s?: NetworkState): HTMLElement {
         : 'Open the dashboard to look for jobs.',
       'lede',
     ),
-    drawRoute(setupRoute(progress), { label: 'Setup steps' }),
+    drawRoute(setupRoute(progress), { key: 'setup', label: 'Setup steps' }),
     button(
       left === 3 ? 'Start setup' : left ? 'Continue setup' : 'Open dashboard',
       async () => openDashboard(left ? 'welcome' : 'overview'),

@@ -1,0 +1,168 @@
+/*
+ * The parts of motion.ts that are plain style: presses, hovers, folds, and the edge under the side panel's header.
+ * Every one answers the person or marks a change once. Nothing loops here.
+ */
+
+/* A press is felt at once. */
+.btn,
+.icon-btn,
+.nav-item,
+.tab-ico {
+  transition:
+    background-color var(--dur) var(--ease-out),
+    border-color var(--dur) var(--ease-out),
+    color var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out);
+}
+
+.btn:active:not(:disabled),
+.icon-btn:active,
+.tab:active .tab-ico {
+  transform: scale(0.97);
+}
+
+/* The arrow on something that opens leans the way it will go. */
+.jr-open > .ico {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.jr-open:hover > .ico,
+.jr-open:focus-visible > .ico {
+  transform: translateX(3px);
+}
+
+.jr-row,
+.jh-row,
+.jr-jobs-link,
+.jr-summary-item {
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+.jr-row:has(> .jr-open:hover) {
+  background: var(--bg-subtle);
+}
+
+/* The mark behind the chosen place is a layer of its own, so it can slide under the labels. */
+.nav,
+.tabs {
+  isolation: isolate;
+}
+
+.nav .nav-item[aria-current='page'],
+.tabs .tab[aria-selected='true'] .tab-ico {
+  background: none;
+  border-color: transparent;
+}
+
+.nav .nav-item[aria-current='page'] {
+  position: relative;
+  z-index: -1;
+}
+
+.nav .nav-item[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+}
+
+.tabs .tab[aria-selected='true'] {
+  position: relative;
+  z-index: -1;
+}
+
+.tabs .tab[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(50% - 24px);
+  z-index: -1;
+  width: 48px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+/* The route's line is drawn from the stop just finished. */
+.route-stop::before {
+  transform-origin: 0 0;
+}
+
+/* Crossing out is one stroke of the pen. */
+s.is-striking {
+  position: relative;
+  text-decoration-color: transparent;
+}
+
+s.is-striking::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 54%;
+  border-top: 1px solid currentcolor;
+  transform-origin: 0 0;
+}
+
+/* A finished action's tick lands once. */
+.toast.success .toast-icon {
+  animation: rs-tick 260ms var(--ease-out);
+}
+
+@keyframes rs-tick {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/*
+ * Folds open and shut instead of jumping. Older Chrome versions simply jump. The page-wide rule for less motion does not
+ * reach ::details-content, so this asks for itself.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(::details-content) and (interpolate-size: allow-keywords) {
+    :is(.rv-section, .review-details, .advanced-settings, .acc, .jr-description, .jr-people, .jr-help, .jh-help) {
+      interpolate-size: allow-keywords;
+    }
+
+    :is(.rv-section, .review-details, .advanced-settings, .acc, .jr-description, .jr-people, .jr-help, .jh-help)::details-content {
+      block-size: 0;
+      overflow-y: clip;
+      transition:
+        block-size 200ms var(--ease-out),
+        content-visibility 200ms allow-discrete;
+    }
+
+    :is(.rv-section, .review-details, .advanced-settings, .acc, .jr-description, .jr-people, .jr-help, .jh-help)[open]::details-content {
+      block-size: auto;
+    }
+  }
+}
+
+.rv-section-head svg,
+details.acc > summary::after {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+/* The header gets an edge only once something has scrolled under it. */
+@supports (animation-timeline: scroll()) {
+  .top {
+    animation: rs-edge linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 24px;
+  }
+
+  @keyframes rs-edge {
+    from {
+      box-shadow: 0 1px 0 transparent;
+    }
+
+    to {
+      box-shadow: 0 1px 0 var(--border-subtle);
+    }
+  }
+}

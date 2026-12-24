@@ -168,70 +168,79 @@ function detail(ctx: Ctx, j: JobJourney | undefined): HTMLElement {
   const people = [...j.people].sort(
     (a, b) => Number(b.outcome === 'referred') - Number(a.outcome === 'referred') || Number(!!b.outcome) - Number(!!a.outcome),
   );
-  return el('aside', { class: 'card jh-detail', 'aria-label': `Selected job: ${j.title} at ${j.company}` }, [
-    text('h2', 'jh-detail-title', j.title),
-    text('p', 'jh-detail-sub', [j.company, j.location].filter(Boolean).join(' · ')),
-    div('jh-row-meta', [
-      chip(j),
-      typeof j.fit === 'number' ? text('span', 'jh-fit high', `${j.fit}% fit`) : null,
-      j.easyApply ? el('span', { class: 'pill pill-grey' }, ['Easy Apply']) : null,
-    ]),
-    drawRoute(waypoints(j, ago), { label: 'Where you are with this job' }),
-    el('section', { class: `jh-next jh-next-${j.next.kind}`, 'aria-live': 'polite' }, [
-      text('p', 'jh-next-why', j.next.why),
-      nextActions(ctx, j, false),
-    ]),
-    j.why ? div('jh-block', [text('h3', 'jh-block-title', 'Why it matches you'), text('p', '', j.why)]) : null,
-    div('jh-block', [
-      text('h3', 'jh-block-title', `People at ${j.company}`),
-      people.length
-        ? el(
-            'ul',
-            { class: 'jh-people' },
-            people.map(p =>
-              el('li', {}, [
-                div('', [text('b', '', p.name), text('span', 'jh-muted', p.headline)]),
-                el('span', { class: p.outcome === 'referred' || p.outcome === 'replied' ? 'pill pill-green' : 'pill pill-grey' }, [
-                  p.outcome === 'referred' ? 'Will refer you' : p.outcome === 'replied' ? 'Replied' : (PERSON_STATE[p.state] ?? p.state),
+  return el(
+    'aside',
+    {
+      class: 'card jh-detail',
+      'data-chosen': j.key,
+      'data-scroll-preserve': j.key,
+      'aria-label': `Selected job: ${j.title} at ${j.company}`,
+    },
+    [
+      text('h2', 'jh-detail-title', j.title),
+      text('p', 'jh-detail-sub', [j.company, j.location].filter(Boolean).join(' · ')),
+      div('jh-row-meta', [
+        chip(j),
+        typeof j.fit === 'number' ? text('span', 'jh-fit high', `${j.fit}% fit`) : null,
+        j.easyApply ? el('span', { class: 'pill pill-grey' }, ['Easy Apply']) : null,
+      ]),
+      drawRoute(waypoints(j, ago), { key: j.key, label: 'Where you are with this job' }),
+      el('section', { class: `jh-next jh-next-${j.next.kind}`, 'aria-live': 'polite' }, [
+        text('p', 'jh-next-why', j.next.why),
+        nextActions(ctx, j, false),
+      ]),
+      j.why ? div('jh-block', [text('h3', 'jh-block-title', 'Why it matches you'), text('p', '', j.why)]) : null,
+      div('jh-block', [
+        text('h3', 'jh-block-title', `People at ${j.company}`),
+        people.length
+          ? el(
+              'ul',
+              { class: 'jh-people' },
+              people.map(p =>
+                el('li', {}, [
+                  div('', [text('b', '', p.name), text('span', 'jh-muted', p.headline)]),
+                  el('span', { class: p.outcome === 'referred' || p.outcome === 'replied' ? 'pill pill-green' : 'pill pill-grey' }, [
+                    p.outcome === 'referred' ? 'Will refer you' : p.outcome === 'replied' ? 'Replied' : (PERSON_STATE[p.state] ?? p.state),
+                  ]),
                 ]),
-              ]),
+              ),
+            )
+          : text(
+              'p',
+              'jh-muted',
+              j.referral.asked
+                ? 'Looking for recruiters, the hiring team and people you know there…'
+                : 'Nobody contacted. “Ask for a referral” finds the right people and drafts each message for your approval.',
             ),
-          )
-        : text(
-            'p',
-            'jh-muted',
-            j.referral.asked
-              ? 'Looking for recruiters, the hiring team and people you know there…'
-              : 'Nobody contacted. “Ask for a referral” finds the right people and drafts each message for your approval.',
-          ),
-    ]),
-    el('details', { class: 'jh-block jh-help', ...(j.stage === 'referred' || j.stage === 'applying' ? { open: true } : {}) }, [
-      el('summary', {}, ['How applying works']),
-      el(
-        'ol',
-        { class: 'jh-steps' },
-        [
-          ['Apply now', 'Opens the job, and the side panel beside it.'],
-          ['Referral Scout fills the form', 'From your CV and saved answers, page by page.'],
-          ['You answer what only you know', 'Questions appear in the side panel; nothing is guessed.'],
-          ['Check the highlighted fields', 'Edit, rewrite or shorten any written answer.'],
-          ['You press Submit', 'Nothing is ever submitted for you.'],
-          ...(j.referral.champion ? [[`Tell ${j.referral.champion}`, 'So they can put your name forward.']] : []),
-        ].map(([t, d]) => el('li', {}, [text('b', '', t!), text('span', 'jh-muted', d!)])),
-      ),
-    ]),
-    div('jh-links', [
-      el('a', { href: j.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn-link' }, ['Open the job posting ↗']),
-      j.stage !== 'applied'
-        ? button('I already applied', 'btn-link', () =>
-            journeyCall(ctx, { kind: 'journey', action: 'applied', ...jobOf(j), applied: true }, `Marked as applied: ${j.title}.`),
-          )
-        : null,
-      j.saved
-        ? button('Remove from saved', 'btn-link', () => journeyCall(ctx, { kind: 'journey', action: 'unsave', url: j.url }, 'Removed.'))
-        : null,
-    ]),
-  ]);
+      ]),
+      el('details', { class: 'jh-block jh-help', ...(j.stage === 'referred' || j.stage === 'applying' ? { open: true } : {}) }, [
+        el('summary', {}, ['How applying works']),
+        el(
+          'ol',
+          { class: 'jh-steps' },
+          [
+            ['Apply now', 'Opens the job, and the side panel beside it.'],
+            ['Referral Scout fills the form', 'From your CV and saved answers, page by page.'],
+            ['You answer what only you know', 'Questions appear in the side panel; nothing is guessed.'],
+            ['Check the highlighted fields', 'Edit, rewrite or shorten any written answer.'],
+            ['You press Submit', 'Nothing is ever submitted for you.'],
+            ...(j.referral.champion ? [[`Tell ${j.referral.champion}`, 'So they can put your name forward.']] : []),
+          ].map(([t, d]) => el('li', {}, [text('b', '', t!), text('span', 'jh-muted', d!)])),
+        ),
+      ]),
+      div('jh-links', [
+        el('a', { href: j.url, target: '_blank', rel: 'noopener noreferrer', class: 'btn-link' }, ['Open the job posting ↗']),
+        j.stage !== 'applied'
+          ? button('I already applied', 'btn-link', () =>
+              journeyCall(ctx, { kind: 'journey', action: 'applied', ...jobOf(j), applied: true }, `Marked as applied: ${j.title}.`),
+            )
+          : null,
+        j.saved
+          ? button('Remove from saved', 'btn-link', () => journeyCall(ctx, { kind: 'journey', action: 'unsave', url: j.url }, 'Removed.'))
+          : null,
+      ]),
+    ],
+  );
 }
 
 /**
@@ -293,7 +302,7 @@ export function journeyHome(ctx: Ctx, data: JourneyView | null): HTMLElement {
     [['all', 'All jobs', list.length] as const, ...GROUPS.map(g => [g.id, g.label, counts.get(g.id) ?? 0] as const)].map(
       ([id, label, n]) => {
         const b = el('button', { class: 'jh-tile', type: 'button', 'aria-pressed': String(filter === id) }, [
-          text('b', '', String(n)),
+          el('b', { 'data-tally': id }, [String(n)]),
           text('span', '', label),
         ]);
         b.addEventListener('click', () => {

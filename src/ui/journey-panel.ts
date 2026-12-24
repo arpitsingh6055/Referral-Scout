@@ -284,7 +284,9 @@ export function journeySummary(list: JobJourney[]): HTMLElement | null {
     const n = list.filter(j => groupOf(j) === g.id).length;
     const b = node('button', '', `jr-summary-item${n ? '' : ' empty'}`);
     b.type = 'button';
-    b.append(node('b', String(n)), node('span', g.label));
+    const total = node('b', String(n));
+    total.dataset.tally = g.id;
+    b.append(total, node('span', g.label));
     b.addEventListener('click', () => {
       jobsFilter = g.id;
       go('referrals');
@@ -539,7 +541,7 @@ export function jobScreen(s: NetworkState): HTMLElement {
   if (fit) tags.append(fit);
   if (j.easyApply) tags.append(node('span', 'Easy Apply', 'jr-chip neutral'));
   head.append(tags);
-  box.append(head, drawRoute(waypoints(j, ago), { label: 'Where you are with this job' }));
+  box.append(head, drawRoute(waypoints(j, ago), { key: j.key, label: 'Where you are with this job' }));
 
   const next = node('section', '', `jr-next ${j.next.kind}`);
   next.setAttribute('aria-live', 'polite');
