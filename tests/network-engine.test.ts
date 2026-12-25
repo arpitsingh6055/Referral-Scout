@@ -1120,6 +1120,52 @@ it('ranks jobs against the full background by default when the profile shows a q
   vi.mocked(networkCommand).mockReset();
 });
 
+// 25 Dec 2026: with no ChatGPT score, a degree word in the description earned "75% fit" and the top of the list.
+it('without a ChatGPT score, lists the searched role first and claims no fit', async () => {
+  const { askAi } = await import('../src/background/ai');
+  const roles = ['product manager intern'];
+  const found = (id: string, title: string, company: string, score: number) => ({
+    id,
+    url: `https://www.linkedin.com/jobs/view/${id}/`,
+    title,
+    company,
+    location: 'India',
+    insight: '',
+    term: 'pm intern',
+    forRoles: roles,
+    score,
+    picked: false,
+  });
+  await seed(
+    {
+      plan: { forRoles: roles[0]!, terms: ['pm intern'], titles: { large: [], mid: [], small: [] }, source: 'rules', at: 1 },
+      jobSearch: {
+        status: 'finding',
+        cursor: 1,
+        startedAt: 1,
+        found: [
+          found('222222', 'Business Analyst Intern', 'Dexterz', 90),
+          found('333333', 'Entrepreneur-in-Residence (EIR) Intern - Growth & Strategy', 'YAL', 80),
+          found('111111', 'Product Management Intern', 'Amazon', 40),
+        ],
+      },
+    },
+    { roles, specializations: ['mba'], specializationsChosen: true },
+  );
+  const text = 'MBA/PGDM students preferred.';
+  await harvested({ '111111': { text: 'Build roadmaps.' }, '222222': { text }, '333333': { text } });
+  vi.mocked(askAi).mockClear();
+  vi.mocked(askAi).mockRejectedValueOnce(new Error('ChatGPT took too long'));
+  await networkTick();
+  const search = (await getNetwork()).jobSearch!;
+  expect(search.found[0]!.company).toBe('Amazon');
+  expect(search.found.map(j => j.fit)).toEqual([undefined, undefined, undefined]);
+  expect(search.found.map(j => j.prioritized)).toEqual([undefined, undefined, undefined]);
+  expect(search.found.map(j => j.picked)).toEqual([true, false, false]); // other roles are not pre-ticked
+  expect(search.unscored).toEqual({ count: 3, total: 3, reason: 'ChatGPT took too long' });
+  vi.mocked(networkCommand).mockReset();
+});
+
 it('never opens LinkedIn job pages one by one before ranking: a job the list could not read is ranked on its card', async () => {
   /*
    * The person's standing rule (19 Dec 2026): LinkedIn descriptions are read inside the search list while the

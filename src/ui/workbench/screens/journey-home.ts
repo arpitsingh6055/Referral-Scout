@@ -15,12 +15,14 @@ import {
   STAGE_LABEL,
   groupOf,
   journeys,
+  matchHeading,
   readSelectedJob,
   waypoints,
   writeSelectedJob,
   type GroupId,
   type JobJourney,
 } from '../../../shared/journey';
+import { rankingNote } from '../../../shared/jobsearch';
 import type { JourneyRequest, JourneyView } from '../../../background/journey-actions';
 import { drawRoute } from '../../route';
 import { ago, button, div, el, emptyState, text } from '../dom';
@@ -189,7 +191,7 @@ function detail(ctx: Ctx, j: JobJourney | undefined): HTMLElement {
         text('p', 'jh-next-why', j.next.why),
         nextActions(ctx, j, false),
       ]),
-      j.why ? div('jh-block', [text('h3', 'jh-block-title', 'Why it matches you'), text('p', '', j.why)]) : null,
+      j.why ? div('jh-block', [text('h3', 'jh-block-title', matchHeading(j)), text('p', '', j.why)]) : null,
       div('jh-block', [
         text('h3', 'jh-block-title', `People at ${j.company}`),
         people.length
@@ -323,8 +325,10 @@ export function journeyHome(ctx: Ctx, data: JourneyView | null): HTMLElement {
       ]);
     })
     .filter(Boolean) as HTMLElement[];
+  const note = rankingNote(data?.network.jobSearch);
   return div('jh', [
     tiles,
+    note ? text('p', 'jh-muted', note) : null,
     div('jh-split', [
       div('jh-list', groups.length ? groups : [text('p', 'jh-muted', 'Nothing here right now.')]),
       detail(

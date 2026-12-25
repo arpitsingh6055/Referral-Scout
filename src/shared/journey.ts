@@ -18,7 +18,7 @@
  */
 
 import type { NetworkContact, NetworkState, SavedItem } from './network';
-import type { FoundJob } from './jobsearch';
+import { isScored, orderFit, unscoredReason, type FoundJob } from './jobsearch';
 import type { ReferralJob } from './referral';
 
 export type JourneyStage = 'new' | 'saved' | 'asking' | 'talking' | 'referred' | 'applying' | 'applied';
@@ -58,6 +58,8 @@ export interface JobJourney {
   /** 0-100 when the search ranked it. */
   fit?: number | undefined;
   why?: string | undefined;
+  /** Its place among the others when the score does not decide: the score itself, or how close the title is to the search. */
+  order?: number | undefined;
   easyApply: boolean;
   postedAt?: number | undefined;
   saved: boolean;
@@ -222,6 +224,10 @@ function nextOf(j: Omit<JobJourney, 'next'>): NextStep {
   }
 }
 
+/** The heading over `why`: only a scored job is said to match. */
+export const matchHeading = (j: Pick<JobJourney, 'fit'>): string =>
+  typeof j.fit === 'number' ? 'Why it matches you' : 'How it compares with your search';
+
 export interface JourneyInput {
   network: Pick<NetworkState, 'contacts' | 'jobSearch' | 'referralJobs' | 'saved' | 'applyQueue'>;
   /** Applications sent with the panel's help, newest first. */
@@ -261,8 +267,11 @@ export function journeys({ network, history = [] }: JourneyInput): JobJourney[] 
     if (f.closed) continue;
     const j = upsert(f.url, f, f.postedAt ?? network.jobSearch?.startedAt ?? 0);
     j.fromSearch = true;
-    if (typeof f.fit === 'number') j.fit = f.fit;
-    if (f.why) j.why = f.why;
+    if (isScored(f)) j.fit = f.fit;
+    // Saved before 0.76.1, with a degree word as the whole reason: say what the title says instead.
+    const why = f.fitSource === 'specialization' ? unscoredReason(f.title, f.forRoles ?? [], f.matched) : f.why;
+    if (why) j.why = why;
+    if (isScored(f) || f.forRoles?.length) j.order = orderFit(f);
     if (f.signals?.easyApply) j.easyApply = true;
     if (f.postedAt) j.postedAt = f.postedAt;
     if (f.signals?.applied) j.appliedAt = j.appliedAt ?? network.jobSearch?.startedAt ?? 1;
@@ -312,7 +321,7 @@ export function journeys({ network, history = [] }: JourneyInput): JobJourney[] 
     const full = { ...partial, stage };
     out.push({ ...full, next: nextOf(full) });
   }
-  return out.sort((a, b) => urgency(b) - urgency(a) || (b.fit ?? 0) - (a.fit ?? 0) || b.touchedAt - a.touchedAt);
+  return out.sort((a, b) => urgency(b) - urgency(a) || (b.order ?? 0) - (a.order ?? 0) || b.touchedAt - a.touchedAt);
 }
 
 /** How much a job is waiting on the person right now. Things only they can unblock come first. */

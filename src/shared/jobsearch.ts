@@ -62,8 +62,9 @@ export interface FoundJob {
   prioritized?: boolean | undefined;
   /** The matched qualification labels (badge text), e.g. ["MBA/PGDM"]. */
   matched?: string[] | undefined;
-  /** ChatGPT's 0-100 fit score against the seeker's qualifications/specialisation (used for ordering). */
+  /** ChatGPT's 0-100 fit score. Absent when ChatGPT did not score the job: nothing else may stand in for it. */
   fit?: number | undefined;
+  /** 'specialization' only occurs in lists saved before 0.76.1, where a degree word alone earned 75. It is not a score. */
   fitSource?: 'chatgpt' | 'specialization' | undefined;
   /** Main reason for the score: "degree" (asks for their qualification), "experience" (their work fits), "domain" (their field fits). */
   basis?: 'degree' | 'experience' | 'domain' | undefined;
@@ -94,6 +95,8 @@ export interface JobSearch {
   startedAt: number;
   /** Listings ChatGPT took out of the shortlist as adverts or poor matches, with its reason. Shown, never hidden silently. */
   dropped?: { title: string; company: string; why: string }[];
+  /** Jobs of this search ChatGPT gave no score to, and why. Shown above the list. */
+  unscored?: { count: number; total: number; reason?: string | undefined } | undefined;
   /** While job descriptions are being read and ranked: how many of how many. */
   ranking?: { done: number; total: number } | undefined;
   /** The person asked to choose now: ranking stops after the job in hand and the list is shown with what was ranked. */
@@ -122,7 +125,10 @@ export interface JobSearch {
 }
 export const HELD_BACK_SHOWN = 40;
 export type CompanySize = 'small' | 'mid' | 'large';
+/** Raised when the rules for search terms change, so a stored plan is made again once. 2: no other job functions. */
+export const PLAN_VERSION = 2;
 export interface SearchPlan {
+  version?: number | undefined;
   forRoles: string;
   terms: string[];
   titles: Record<CompanySize, string[]>;
@@ -225,7 +231,7 @@ export function planPrompt(roles: string[], location: string, about: string): st
     VOICE_DISCIPLINE_RULES,
     '',
     'Return exactly these keys:',
-    `"searchTerms": up to ${MAX_TERMS} job titles to search for on LinkedIn Jobs. Include the target role and its real parallel titles (for example an "operations intern" search should also try "supply chain intern", "logistics intern", "business operations intern"). Keep the seniority of the target (intern stays intern). 2 to 4 words each.`,
+    `"searchTerms": up to ${MAX_TERMS} job titles to search for on LinkedIn Jobs. Include the target role and its real parallel titles (for example an "operations intern" search should also try "supply chain intern", "logistics intern", "business operations intern"). A parallel title is the same kind of work under another name, never a different job function (a "product manager intern" search must not add "business analyst intern" or "strategy intern"). Put the target role first. Keep the seniority of the target (intern stays intern). 2 to 4 words each.`,
     '"referralTitles": {"large": [...], "mid": [...], "small": [...]} with up to 8 job titles each: the people at a company of that size whose referral for these roles carries weight AND who are likely to answer a polite stranger. For large companies (over 1,000 staff) do NOT list founders, CEOs, directors or VPs: list recruiters, HR/HRBP, campus hiring, team leads, senior consultants, senior associates and managers in the relevant function. For small companies (under 200) founders and heads of function belong on the list. Titles as they appear in LinkedIn headlines, 1 to 3 words each.',
     '"background": 3 to 8 words naming the seeker\'s two strongest areas of work, taken only from ABOUT THE SEEKER, written to follow "My background is in" (for example "cross-team execution and AI-enabled workflows"). No school, degree, employer, job title, numbers or tool names.',
     `"note": a LinkedIn connection note, at most 200 characters, using {firstName}, {title}, {company}, {background}, in exactly this shape: ${JSON.stringify(PLAIN_EXAMPLES.note)}`,
@@ -276,6 +282,7 @@ export function planFromReply(json: unknown, roles: string[], now = Date.now()):
     ask = usable(parsed.ask, ['{firstName}', '{company}'], PLATFORM_LIMITS.planUsableMax),
     followUp = usable(parsed.followUp, ['{firstName}', '{company}'], PLATFORM_LIMITS.planUsableMax);
   return {
+    version: PLAN_VERSION,
     forRoles: roles.join('|'),
     terms,
     source: 'chatgpt',
@@ -331,6 +338,70 @@ export function jobsSearchUrl(term: string, location: string, page = 0): string 
   if (page > 0) url.searchParams.set('start', String(page * LINKEDIN_PAGE_SIZE));
   return url.href;
 }
+/* ---------- is this the job they searched for? ---------- */
+export type RoleMatch = 'same' | 'near' | 'other';
+/** Words that say the level or the contract, not the work. */
+const LEVEL_WORDS =
+  /\b(?:intern(?:ship)?s?|interns|trainee|apprentice(?:ship)?|summer|winter|associate|assistant|junior|jr|senior|sr|graduate|fresher|entry|level|role|job|full|part|time)\b/g;
+/** A title as its bare work: "Associate Product Management Internship" and "APM Intern" both read "product manager". */
+const roleCore = (title: string): string =>
+  title
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/\ba?pm\b/g, 'product manager')
+    .replace(/\bmanagement\b/g, 'manager')
+    .replace(/\bengineering\b/g, 'engineer')
+    .replace(/[^a-z0-9&]+/g, ' ')
+    .replace(LEVEL_WORDS, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+/**
+ * How a job title compares with the roles the person searched for: the role itself, related work, or something else.
+ * Read from the roles only, never from the planned search terms: those reach wider on purpose, and counting them made
+ * a "Business Analyst Intern" as good a result for "product manager intern" as a product internship.
+ */
+export function roleMatch(title: string, roles: string[]): RoleMatch {
+  const core = roleCore(title),
+    wanted = roles.map(roleCore).filter(Boolean);
+  if (!wanted.length) return 'near'; // "Intern" alone names no work, so no job is a different role
+  // The whole phrase, or the same title without its "manager" ("Product Intern" for "product management").
+  if (wanted.some(w => ` ${core} `.includes(` ${w} `) || (!!core && core === w.replace(/ manager$/, '')))) return 'same';
+  return functionWords(roles).some(w => ` ${core} `.includes(` ${w.toLowerCase()} `)) ? 'near' : 'other';
+}
+/** Where a job without a ChatGPT score stands among scored ones. Used for order only and never shown as a fit. */
+const UNSCORED_ORDER: Record<RoleMatch, number> = { same: 50, near: 35, other: 10 };
+/** True when ChatGPT itself scored the job. */
+export const isScored = (job: Pick<FoundJob, 'fit' | 'fitSource'>): boolean =>
+  typeof job.fit === 'number' && job.fitSource !== 'specialization';
+export const orderFit = (job: Pick<FoundJob, 'fit' | 'fitSource' | 'title' | 'forRoles'>, roles: string[] = job.forRoles ?? []): number =>
+  isScored(job) ? job.fit! : UNSCORED_ORDER[roleMatch(job.title, roles)];
+/** The line under a job ChatGPT did not score: what its title says about the search, with no claim about fit. */
+export function unscoredReason(title: string, roles: string[], matched: string[] = []): string {
+  const match = roleMatch(title, roles),
+    role =
+      (match === 'same' && roles.find(r => roleMatch(title, [r]) === 'same')) || (roles.length === 1 ? roles[0]! : 'your target roles');
+  const lead = !roles.some(roleCore)
+    ? '' // nothing to compare with
+    : match === 'same'
+      ? `The title matches your search for ${role}.`
+      : match === 'near'
+        ? `Related to ${role}, but not the same role.`
+        : `A different role from ${role}.`;
+  return [lead, matched.length ? `The job ${lead ? 'also ' : ''}mentions your ${matched.join(', ')}.` : '', 'Not scored by ChatGPT.']
+    .filter(Boolean)
+    .join(' ');
+}
+/** One line above the job list when some or all of it has no ChatGPT score, or '' when every job was scored. */
+export function rankingNote(search: Pick<JobSearch, 'found' | 'unscored' | 'status'> | undefined): string {
+  if (!search || search.status === 'finding') return '';
+  // Lists saved before 0.76.1 did not record it, but their stand-in scores give it away.
+  const count = search.unscored?.count ?? search.found.filter(j => j.fitSource === 'specialization').length,
+    total = search.unscored?.total ?? search.found.length;
+  if (!count) return '';
+  const reason = search.unscored?.reason?.trim().replace(/[.\s]+$/, '');
+  return `ChatGPT did not score ${count >= total ? 'these jobs' : `${count} of these ${total} jobs`}${reason ? ` (${reason})` : ''}, so ${count >= total ? 'they' : 'those'} are ordered by how close the title is to your search. Search again to get scores.`;
+}
+
 /** How well a job fits the target roles, plus LinkedIn's own hint that the person has a way in ("3 connections work here"). */
 export const PROMOTED_PENALTY = 15;
 export function scoreJob(
@@ -339,13 +410,14 @@ export function scoreJob(
   terms: string[],
 ): number {
   const title = job.title.toLowerCase(),
-    words = functionWords([...roles, ...terms]);
-  let score = words.filter(w => title.includes(w.toLowerCase())).length * 10 - (job.promoted ? PROMOTED_PENALTY : 0); // paid adverts rank below organic matches
-  if (terms.some(t => title.includes(t.toLowerCase().replace(/ intern$| graduate$/, '')))) score += 20;
+    match = roleMatch(job.title, roles);
+  // The searched role leads by more than every other signal together, so no other role can pass it on a connection.
+  let score = (match === 'same' ? 80 : match === 'near' ? 20 : 0) - (job.promoted ? PROMOTED_PENALTY : 0); // paid adverts rank below organic matches
+  if (terms.some(t => title.includes(t.toLowerCase().replace(/ intern$| graduate$/, '')))) score += 10;
   const wantsIntern = roles.some(r => /intern/i.test(r)),
     isIntern = /intern|trainee|apprentice/i.test(title);
   score += wantsIntern === isIntern ? 25 : -25;
-  if (/\b(senior|sr\.?|lead|principal|director|head|vp|manager)\b/i.test(title) && wantsIntern) score -= 30;
+  if (/\b(senior|sr\.?|lead|principal|director|head|vp|manager)\b/i.test(title) && wantsIntern && !isIntern) score -= 80; // a senior job loses the whole lead of its name; "Product Manager Intern" is not one
   const n = Number(/(\d+)/.exec(job.insight)?.[1] ?? 0);
   if (/connections? works? here/i.test(job.insight)) score += 30 + Math.min(n, 10);
   else if (/school alum/i.test(job.insight)) score += 15 + Math.min(n, 10);
@@ -593,6 +665,8 @@ export const PRIORITY_FIT = 60; // a fit score at or above this ("strong" or clo
 export function clampDescription(text: string, max = 2600): string {
   return (text ?? '').replace(/ /g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
+/** The most a job may score when it is not the searched role, whatever ChatGPT wrote: below "strong", and "weak". */
+const ROLE_CAP = { same: 100, near: PRIORITY_FIT - 1, different: 30 } as const;
 export interface JobRank {
   fit: number;
   basis: 'degree' | 'experience' | 'domain' | 'none';
@@ -632,9 +706,15 @@ export function rankPrompt(
         ? `SEEKER BACKGROUND (their LinkedIn profile, and their CV where given - when the two disagree, prefer the CV): ${JSON.stringify(evidence)}`
         : 'SEEKER BACKGROUND: not available. Judge only from the target roles and any qualifications above; do not guess anything else about them.',
     '',
+    'First decide the "role" of each job, from its duties and not only its title:',
+    '- "same": the work is one of the TARGET ROLES, under that name or another (for "product manager intern": "Associate Product Manager Intern", or a generalist internship whose main duties are roadmap, specs and user research).',
+    '- "near": related work in the same function (for "product manager intern": "Product Analyst Intern", "Product Marketing Intern").',
+    '- "different": another function (for "product manager intern": "Business Analyst Intern", "Growth Intern", "Strategy Intern"), however well it suits their degree.',
+    `A "near" job scores at most ${ROLE_CAP.near} and a "different" job at most ${ROLE_CAP.different}. The person searched for the target roles, so those must lead the list.`,
+    '',
     'How to judge each job you keep - compare what the description ACTUALLY asks for with what the background ACTUALLY shows:',
     '1. Hard requirements: a named degree or professional qualification, a minimum number of years, a must-have skill, tool, licence or language. A clear miss lowers the fit a lot.',
-    '2. Function and sector: does their real work (jobs, internships, projects) match this job’s function and industry, or a close neighbour of it?',
+    '2. Their work: do their jobs, internships and projects show the skills this job uses, in its function or industry?',
     '3. Qualification and specialisation: when the description names no degree, does their degree or specialisation suit the work?',
     '4. Direction: the target roles say where they want to go. Score a career switcher on how their COMBINED background fits the job they are aiming for - credit transferable skills; do not mark them down only because past job titles differ.',
     'Handle these cases explicitly:',
@@ -648,10 +728,11 @@ export function rankPrompt(
     '- The background is thin or missing: rely on the target roles and stated qualifications; never invent employers, skills, years or results.',
     '',
     'For each kept listing return:',
-    '- "fit": 0-100, how strong a candidate THIS person is for THIS job. Calibrate: 85-100 meets the stated requirements and has directly relevant work or study; 65-84 strong on most points with a minor gap; 45-64 plausible but with a clear gap; 25-44 weak; 0-24 unrelated to their background and goals.',
+    '- "role": "same", "near" or "different", as decided above.',
+    '- "fit": 0-100, how strong a candidate THIS person is for THIS job, within the limit for its role. A degree many applicants share (an MBA for an MBA internship) is an entry ticket, not a strong fit by itself. Use the whole range: two jobs get the same number only when nothing separates them. Calibrate: 85-100 meets the stated requirements and has directly relevant work or study; 65-84 strong on most points with a minor gap; 45-64 plausible but with a clear gap; 25-44 weak; 0-24 unrelated to their background and goals.',
     '- "basis": the main reason for the score - "degree" when the description asks for a qualification they hold; "experience" when their actual work, internships or projects are the main fit; "domain" when it is their field or specialisation in general; "none" when nothing fits.',
     '- "quals": the qualifications from the list above that the description explicitly asks for or prefers, copied exactly (empty if none or if no list was given).',
-    '- "why": at most 16 plain words - the main reason, then the biggest gap if there is one (for example "PGDM asked for; sales internship fits; no SQL").',
+    '- "why": at most 22 plain words, written to the seeker as "you": what the job does, which specific part of THEIR background fits it, then the biggest gap if there is one (for example "Roadmap and user research work; your app launch project fits; asks for SQL, which you do not show"). Never give the degree as the only reason, and never write a reason that would be true of most jobs in the list. For a "near" or "different" job, say how it differs from the target role.',
     '',
     attach
       ? `LISTINGS: all ${jobs.length} are in the attached file, one after another, each headed "=== LISTING n · id ... ===". Read every one before scoring any, and compare them with each other: the scores must order the whole list, not each listing on its own.`
@@ -666,7 +747,7 @@ export function rankPrompt(
           })),
         )}`,
     '',
-    'Reply with ONLY one JSON object: {"remove":[{"id": the id exactly as given, "why": at most 12 plain words}], "rank":[{"id": the id exactly as given, "fit": 0-100, "basis": "degree"|"experience"|"domain"|"none", "quals": [labels copied exactly], "why": at most 16 plain words}]}. Score EVERY listing you keep. A listing is in at most one of the two lists.',
+    'Reply with ONLY one JSON object: {"remove":[{"id": the id exactly as given, "why": at most 12 plain words}], "rank":[{"id": the id exactly as given, "role": "same"|"near"|"different", "fit": 0-100, "basis": "degree"|"experience"|"domain"|"none", "quals": [labels copied exactly], "why": at most 22 plain words}]}. Score EVERY listing you keep. A listing is in at most one of the two lists.',
   ];
   const prompt = lines.join('\n');
   if (!attach) return prompt;
@@ -691,24 +772,33 @@ export function rankFile(jobs: FoundJob[], descriptions: Record<string, string>,
   });
   return out.join('\n');
 }
-const rankReply = z.object({
-  remove: z
-    .array(z.object({ id: z.union([z.string(), z.number()]).transform(String), why: z.string().max(200).default('') }))
-    .max(RANK_ONE_PASS + 12)
-    .default([]),
-  rank: z
-    .array(
-      z.object({
-        id: z.union([z.string(), z.number()]).transform(String),
-        fit: z.coerce.number().catch(0),
-        basis: z.enum(['degree', 'experience', 'domain', 'none']).catch('none'),
-        quals: z.array(z.string().max(60)).max(12).default([]),
-        why: z.string().max(200).default(''),
-      }),
-    )
-    .max(RANK_ONE_PASS + 12)
-    .default([]),
+/*
+ * Read one entry at a time. Checked as a whole, one reason of 201 characters or one null threw away the scores of
+ * every job in the reply.
+ */
+const shortText = z
+  .string()
+  .catch('')
+  .transform(t => t.trim().slice(0, 200));
+const replyId = z.union([z.string(), z.number()]).transform(id => String(id).trim());
+const removeEntry = z.object({ id: replyId, why: shortText });
+const rankEntry = z.object({
+  id: replyId,
+  role: z.enum(['same', 'near', 'different']).optional().catch(undefined),
+  // "82" and "82%" are scores; an entry without a number was not scored, which is not the same as a score of 0.
+  fit: z
+    .union([z.number(), z.string().regex(/\d/)])
+    .transform(v => (typeof v === 'number' ? v : Number.parseFloat(v)))
+    .pipe(z.number()),
+  basis: z.enum(['degree', 'experience', 'domain', 'none']).catch('none'),
+  quals: z.array(z.unknown()).catch([]),
+  why: shortText,
 });
+const entries = <T>(list: unknown, entry: z.ZodType<T>): T[] =>
+  (Array.isArray(list) ? list : []).flatMap(item => {
+    const read = entry.safeParse(item);
+    return read.success ? [read.data] : [];
+  });
 /**
  * One batch's reply: which to remove, and a fit ranking for the rest. Only real ids and offered qualification labels
  * survive (hallucinations dropped), fit is clamped to 0-100, and a batch that removes most of itself is not trusted
@@ -719,17 +809,17 @@ export function rankFromReply(
   ids: string[],
   allowed: string[],
 ): { remove: Map<string, string>; rank: Map<string, JobRank> } {
-  const parsed = rankReply.parse(json);
+  const reply = z.object({ remove: z.unknown(), rank: z.unknown() }).partial().parse(json);
   const byLower = new Map(allowed.map(a => [a.toLowerCase(), a]));
   let remove = new Map<string, string>();
-  for (const r of parsed.remove) if (ids.includes(r.id)) remove.set(r.id, r.why.trim() || 'Not a good match');
+  for (const r of entries(reply.remove, removeEntry)) if (ids.includes(r.id)) remove.set(r.id, r.why || 'Not a good match');
   if (remove.size > ids.length * 0.6) remove = new Map(); // do not trust a batch that nukes most of itself
   const rank = new Map<string, JobRank>();
-  for (const r of parsed.rank) {
+  for (const r of entries(reply.rank, rankEntry)) {
     if (!ids.includes(r.id) || remove.has(r.id)) continue;
-    const quals = [...new Set(r.quals.map(q => byLower.get(q.trim().toLowerCase())).filter((q): q is string => !!q))];
-    const fit = Math.max(0, Math.min(100, Math.round(r.fit)));
-    rank.set(r.id, { fit, basis: r.basis, quals, why: r.why.trim() });
+    const quals = [...new Set(r.quals.map(q => byLower.get(String(q).trim().toLowerCase())).filter((q): q is string => !!q))];
+    const fit = Math.max(0, Math.min(r.role ? ROLE_CAP[r.role] : 100, Math.round(r.fit)));
+    rank.set(r.id, { fit, basis: r.basis, quals, why: r.why });
   }
   return { remove, rank };
 }

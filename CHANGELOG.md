@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.76.1: The role you searched for comes first
+
+- **Other roles no longer sit level with yours.** A search for product manager intern puts product manager internships first. Business analyst and strategy internships go below, and are never ticked for you.
+- **No more made-up "75% fit".** When ChatGPT gave no score, any job that mentioned an MBA got 75%. Now only ChatGPT's own score is shown as a fit. Without one, the job says how its title compares with your search, and a line above the list says why scores are missing.
+- **Reasons that say something.** ChatGPT is asked what the job does, which part of your background fits it, and what is missing. A degree alone is no longer accepted as a reason in its instructions.
+- **Search terms stay on your role.** ChatGPT is told not to add other job functions to your search. Your saved search plan is made again once.
+- **Fixed:** one overlong reason in ChatGPT's answer threw away the scores of every job.
+- **Fixed:** "Product Manager Intern" lost points as if it were a senior manager's job.
+
 ## 0.76.0: Motion that shows what just happened
 
 - **Jobs move to where they went.** Mark a job as applied and its row glides down to Applied, the numbers at the top change, and its route line draws on. Set one aside and the rest close the gap.

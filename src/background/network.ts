@@ -68,7 +68,12 @@ import {
   clampDescription,
   RANK_ONE_PASS,
   RANK_TARGET,
+  PLAN_VERSION,
   PRIORITY_FIT,
+  isScored,
+  orderFit,
+  roleMatch,
+  unscoredReason,
   type JobRank,
   type FoundJob,
   sizeForType,
@@ -937,7 +942,11 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
   const roles = s.settings?.roles?.length ? s.settings.roles : [s.target],
     search = s.jobSearch!;
   // A plan from ChatGPT made before notes carried a line of background is made again once, to get that line.
-  if (!s.plan || s.plan.forRoles !== roles.join('|') || (s.plan.source === 'chatgpt' && s.plan.background === undefined)) {
+  if (
+    !s.plan ||
+    s.plan.forRoles !== roles.join('|') ||
+    (s.plan.source === 'chatgpt' && (s.plan.background === undefined || s.plan.version !== PLAN_VERSION))
+  ) {
     await note(
       s,
       'Planning your search: asking ChatGPT for similar job titles (up to 3 minutes; a built-in list is used if it does not answer)…',
@@ -1196,24 +1205,18 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
           }
           const r = rank.get(job.id);
           const byKeyword = matchSpecializations(`${job.title}\n${descriptions[job.id] ?? ''}`, specs);
-          // ChatGPT's score weighs the whole background against the whole description, so it is trusted as given.
-          // The keyword match only stands in when ChatGPT did not score this job (unavailable, or it skipped it).
-          let fit: number | undefined = r?.fit;
-          let basis = r && r.basis !== 'none' ? r.basis : undefined;
-          if (!r && byKeyword.length) {
-            fit = 75;
-            basis = 'degree';
-          }
+          // ChatGPT's score weighs the whole background against the whole description. Nothing stands in for it: a
+          // degree word in the description once earned 75, which put any role asking for an MBA on top of the list.
+          const fit = r?.fit;
+          const basis = r && r.basis !== 'none' ? r.basis : undefined;
           const quals = [...new Set([...(r?.quals ?? []), ...byKeyword])];
           if (fit !== undefined) job.fit = fit;
           else delete job.fit;
           if (r) job.fitSource = 'chatgpt';
-          else if (byKeyword.length) job.fitSource = 'specialization';
           else delete job.fitSource;
           if (basis) job.basis = basis;
           if (quals.length) job.matched = quals;
-          if (r?.why) job.why = r.why;
-          else if (byKeyword.length) job.why = `The description asks for ${byKeyword.join(', ')}`;
+          job.why = r ? r.why || undefined : unscoredReason(job.title, roles, byKeyword);
           if (fit !== undefined && fit >= PRIORITY_FIT) {
             job.prioritized = true;
             prioritized += 1;
@@ -1224,11 +1227,13 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
 
     const kept = list.filter(x => !drop.has(x.id));
     // Always order and preselect the best organic candidates, even when no manual specialisation was chosen.
-    // ChatGPT still ranks against the full CV/LinkedIn evidence; if it is unavailable, the transparent title score
-    // is only a provisional ordering, never presented as an assessed fit.
-    kept.sort((a, b) => Number(!!b.prioritized) - Number(!!a.prioritized) || (b.fit ?? -1) - (a.fit ?? -1) || b.score - a.score);
+    // ChatGPT ranks against the full CV/LinkedIn evidence; a job it did not score is placed by how close its title is
+    // to the searched role, never presented as an assessed fit.
+    kept.sort((a, b) => orderFit(b, roles) - orderFit(a, roles) || b.score - a.score);
+    const unscored = kept.filter(j => !isScored(j)).length;
     kept.forEach((j, i) => {
-      j.picked = i < PRETICKED && (!!j.prioritized || j.score > 0);
+      // Another role is there to look at, not to start a referral search for.
+      j.picked = i < PRETICKED && (!!j.prioritized || (j.score > 0 && (isScored(j) || roleMatch(j.title, roles) !== 'other')));
     });
     await updateNetwork(c => {
       const j = c.jobSearch;
@@ -1251,6 +1256,8 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
       j.status = 'choosing';
       delete j.ranking;
       delete j.rankStop;
+      if (unscored) j.unscored = { count: unscored, total: kept.length, ...(why ? { reason: why.slice(0, 160) } : {}) };
+      else delete j.unscored;
       const closedCount = closedIds.size;
       const aiRemoved = drop.size - closedCount;
       const closedNote = closedCount
@@ -1262,7 +1269,9 @@ async function findJobsStepInner(s: NetworkState, signal: AbortSignal): Promise<
           ? `${closedNote} ChatGPT could not check the list, so it is unfiltered.`
           : closedNote;
       const prioritizedCount = kept.filter(x => x.prioritized).length;
-      const priorityNote = prioritizedCount ? ` ${prioritizedCount} fit your qualification and are at the top.` : '';
+      const priorityNote = prioritizedCount
+        ? ` ${prioritizedCount} ${prioritizedCount === 1 ? 'is a strong fit and is' : 'are a strong fit and are'} at the top.`
+        : '';
       const heldCount = memory.summary.suppressed;
       // When a search finds only jobs the person has already judged, saying "nothing found" would be a lie that
       // reads as a broken search. The count is what makes the empty list make sense.

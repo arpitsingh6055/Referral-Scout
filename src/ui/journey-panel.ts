@@ -18,6 +18,7 @@ import {
   descriptionIds,
   jobKey,
   journeys,
+  matchHeading,
   readSelectedJob,
   waypoints,
   referralLine,
@@ -28,6 +29,7 @@ import {
 } from '../shared/journey';
 import { pickable, searchesThisMonth, topPickEach, type NetworkContact, type NetworkState } from '../shared/network';
 import type { ReferralJob } from '../shared/referral';
+import { rankingNote } from '../shared/jobsearch';
 import { read } from '../storage/state';
 import type { Detect } from '../background/apply';
 import type { JourneyRequest, JourneyView } from '../background/journey-actions';
@@ -490,6 +492,8 @@ export function jobsList(
   const body = node('div', '', 'jr-body');
   if (extras.chooser) wrap.append(extras.chooser);
   if (all.length) wrap.append(tools, quick, summary);
+  const note = rankingNote(s.jobSearch);
+  if (note && all.length) wrap.append(node('p', note, 'jr-section-sub'));
   wrap.append(bar, body);
   draw();
   if (extras.referrals) wrap.append(extras.referrals);
@@ -550,7 +554,7 @@ export function jobScreen(s: NetworkState): HTMLElement {
 
   if (j.why) {
     const why = node('section', '', 'jr-block');
-    why.append(node('h2', 'Why it matches you', 'jr-block-title'), node('p', j.why));
+    why.append(node('h2', matchHeading(j), 'jr-block-title'), node('p', j.why));
     box.append(why);
   }
   box.append(descriptionBlock(s, j));
