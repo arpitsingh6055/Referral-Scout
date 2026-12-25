@@ -69,7 +69,7 @@
       .links a { color: var(--ink-2); font-size: 14.5px; font-weight: 500; }
       .links a:not(.btn) { padding: 6px 12px; border-radius: 999px; transition: background 0.2s, color 0.2s; }
       .links a.on { color: var(--brand); background: var(--brand-soft); font-weight: 650; }
-      .nav-progress { position: absolute; left: 0; bottom: -1px; height: 2px; width: 0; background: var(--brand); transition: width 0.1s linear; }
+      .nav-progress { position: absolute; left: 0; bottom: -1px; height: 2px; width: 100%; background: var(--brand); transform: scaleX(0); transform-origin: left; transition: transform 0.1s linear; }
       .nav .here { display: none; font-size: 13px; font-weight: 650; color: var(--brand); background: var(--brand-soft); padding: 5px 11px; border-radius: 999px; margin-left: 10px; }
       @media (max-width: 900px) { .nav .here:not(:empty) { display: inline-block; } }
       .links a:hover { color: var(--ink); text-decoration: none; }
@@ -555,10 +555,12 @@
       .persona:nth-child(3) .av { color: var(--amber); }
       .persona:nth-child(4) .av { color: var(--rose); }
       .persona.other { background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.7) 0 10px, rgba(248, 246, 255, 0.7) 10px 20px); }
-      /* chain: one continuous line running through the four links */
-      .chain { isolation: isolate; }
-      .chain::before { content: ''; position: absolute; left: 6%; right: 6%; top: 58px; height: 2px; z-index: -1; background: linear-gradient(90deg, var(--brand) 0 50%, transparent 50%) 0 0 / 16px 2px repeat-x; opacity: 0.45; animation: dash 1.2s linear infinite; }
-      @keyframes dash { to { background-position: 16px 0; } }
+      /* chain: a line above the four links that draws from the first to the last as the page scrolls */
+      .chain::before, .chain::after { content: ''; position: absolute; left: 24px; top: -30px; width: calc((100% + 16px) * 0.75 + 12px); height: 12px; pointer-events: none;
+        background: radial-gradient(circle at 6px 6px, var(--dot) 4.5px, transparent 5px) 0 0 / calc((100% - 12px) / 3) 12px repeat-x, repeating-linear-gradient(90deg, var(--dot) 0 8px, transparent 8px 16px) 0 50% / 100% 2px no-repeat; }
+      .chain::before { --dot: var(--line-2); }
+      .chain::after { --dot: var(--brand); clip-path: inset(0 calc(100% - var(--draw, 1) * 100%) 0 0); }
+      @media (max-width: 900px) { .chain::before, .chain::after { display: none; } }
       .link:not(:last-child)::after { display: none; }
       .link .lic { position: absolute; top: 24px; right: 22px; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
       .link .break { display: inline-flex; align-items: center; gap: 7px; border-top: 0; margin-top: 16px; padding: 6px 11px; border-radius: 999px; background: var(--rose-soft); font-size: 12.5px; }
@@ -602,8 +604,7 @@
       .reveal { transition: opacity 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); transition-delay: var(--d, 0ms); }
       /* section dividers: a faint gradient rule between plain sections */
       section + section:not(.problem):not(#questions):not(#feedback)::before { content: ''; display: block; max-width: 1120px; height: 1px; margin: -112px auto 111px; background: linear-gradient(90deg, transparent, var(--line), transparent); }
-      @media (prefers-reduced-motion: reduce) { .chain::before { animation: none; } }
-      /* ===== motion: each animation explains something, none loops for decoration except the chain ===== */
+      /* ===== motion: each animation explains something, none loops for decoration ===== */
       /* headline accent draws a soft marker underline when its section arrives */
       h2 em { background: linear-gradient(transparent 72%, rgba(122, 108, 255, 0.18) 72%) no-repeat 0 0 / 0% 100%; transition: background-size 0.9s 0.25s cubic-bezier(0.2, 0.7, 0.2, 1); }
       .seen h2 em { background-size: 100% 100%; }
@@ -1573,7 +1574,7 @@
           for (const it of items) it.a.classList.toggle('on', it === cur);
           here.textContent = cur.a.textContent;
           const max = document.documentElement.scrollHeight - window.innerHeight;
-          bar.style.width = (max > 0 ? (window.scrollY / max) * 100 : 0) + '%';
+          bar.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, window.scrollY / max) : 0).toFixed(4) + ')';
         }
         addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
         addEventListener('resize', update);
@@ -1585,7 +1586,9 @@
         const rot = document.getElementById('rot'); if (!rot || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         const em = rot.firstElementChild, words = ['referral', 'reply', 'contact', 'follow-up', 'job'];
         let i = 0; const fit = () => { rot.style.width = em.offsetWidth + 'px'; }; fit(); document.fonts && document.fonts.ready.then(fit); addEventListener('resize', fit);
-        setInterval(() => {
+        /* one round through the words, back to the first, then it rests */
+        const turn = setInterval(() => {
+          if (i === words.length - 1) clearInterval(turn);
           rot.classList.add('out');
           setTimeout(() => {
             i = (i + 1) % words.length; em.textContent = words[i];
@@ -1710,7 +1713,7 @@
 
         /* scroll depth: hero layers part slightly, tester photos drift inside their frames */
         const still = matchMedia('(prefers-reduced-motion: reduce)'), small = matchMedia('(max-width: 700px)');
-        const hero = document.querySelector('.hero-visual'), photos = document.querySelector('.fb-photos');
+        const chain = document.querySelector('.chain'), hero = document.querySelector('.hero-visual'), photos = document.querySelector('.fb-photos');
         const layers = [['.phone.a', 0.05], ['.phone.b', -0.05], ['.c1', -0.1], ['.c2', -0.07], ['.c3', -0.14]].map(([q, k]) => [hero.querySelector(q), k]);
         const figs = [...photos.children].map(f => [f, f.firstElementChild]);
         const near = new Set();
@@ -1719,7 +1722,8 @@
           queued = false;
           const off = still.matches, vh = innerHeight;
           photos.classList.toggle('depth', !off);
-          if (off) { [...layers, ...figs.map(f => [f[1]])].forEach(([el]) => el.style.removeProperty('--py')); return; }
+          if (off) { [...layers, ...figs.map(f => [f[1]])].forEach(([el]) => el.style.removeProperty('--py')); chain.style.removeProperty('--draw'); return; }
+          if (near.has(chain)) chain.style.setProperty('--draw', Math.max(0, Math.min(1, (vh * 0.8 - chain.getBoundingClientRect().top) / (vh * 0.45))).toFixed(3));
           if (near.has(hero)) {
             /* starts at zero wherever the visual first sits, so nothing jumps on load */
             const top = hero.getBoundingClientRect().top + scrollY;
@@ -1736,7 +1740,7 @@
         };
         const ask = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
         const seen = new IntersectionObserver(es => { es.forEach(e => near[e.isIntersecting ? 'add' : 'delete'](e.target)); ask(); }, { rootMargin: '120px 0px' });
-        seen.observe(hero); seen.observe(photos);
+        seen.observe(chain); seen.observe(hero); seen.observe(photos);
         addEventListener('scroll', () => near.size && ask(), { passive: true });
         addEventListener('resize', ask);
         still.addEventListener('change', ask);
